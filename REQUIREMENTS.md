@@ -1,3 +1,283 @@
-# RSS Money Manager Requirements
+# RSS Money Manager — Product Requirements
 
-Preserve the existing project scope and approved UI/branding. Follow RSS KIT account, security, backup/cloud and branding standards where applicable. Keep this repository isolated from other RSS projects. Do not fabricate application state or synchronization results. Verify builds and applicable tests before completion.
+**Repository:** `riyazamra1/RSS-Money-Manager`  
+**Product:** RSS Money Manager (Android)  
+**Document status:** Consolidated product baseline and implementation checklist  
+**Last updated:** 2026-11-27
+
+This document consolidates the requirements and decisions currently recoverable from the RSS Money Manager project conversations and the existing repository. It is the project-level source of truth for future implementation. Preserve existing working code and approved design; do not restart or redesign the application from scratch.
+
+## 1. Product objective and scope
+
+Build RSS Money Manager as a reliable personal-finance Android application. Users must be able to record and understand income, expenses, transfers, account balances, budgets and savings progress. Financial calculations and persisted records must remain internally consistent.
+
+- Continue the existing Android project in this repository.
+- Keep this project isolated from unrelated RSS product repositories and implementations.
+- Follow applicable RSS KIT standards for account experience, security, backup/cloud capabilities and branding.
+- Use RSS KIT as the design/reference standard for the registration screen, welcome/onboarding experience, app-feature animation walkthrough, slide/navigation menu and settings pages.
+- Do not claim that an RSS KIT service, remote sync, backup, authentication or pricing operation works unless it is actually integrated and verified.
+- Preserve user data and existing behavior when adding or changing features.
+
+## 2. UX, design and branding requirements
+
+### Required RSS KIT-aligned experience
+- Registration/account screen based on RSS KIT standards.
+- Welcome screen for first launch.
+- App-features animation/intro flow to explain the product before or during onboarding.
+- Slide/drawer menu for primary navigation and secondary pages.
+- Settings pages following RSS KIT design conventions.
+- Consistent RSS Money Manager branding and visual language; use approved RSS brand assets without stretching, cropping, recoloring or substituting the logo.
+- Support light, dark and system theme preferences.
+- Maintain readable typography, accessible touch targets, clear empty states, confirmation for destructive actions and useful validation/error messages.
+- Keep navigation and screen transitions consistent; avoid dead controls and placeholder actions presented as working features.
+
+### Current UI evidenced in repository
+- OnboardingActivity is the launcher activity.
+- Main dashboard, transactions, accounts/wallets and More screens exist.
+- Bottom navigation provides Home, Transactions, Add, Accounts and More.
+- RSS KIT menu activity currently includes Settings, About, Contact, Privacy and Terms pages.
+- Settings currently exposes System, Light and Dark theme selection and a local-data-clear action.
+- Do not treat the above as proof that complete registration, remote account authentication, all settings, or all legal content is finished.
+
+## 3. Functional requirements
+
+### 3.1 Onboarding and account
+- Provide the RSS KIT-aligned registration/account experience and welcome flow.
+- Provide clear first-run onboarding and the app-features animation flow.
+- Account/authentication behavior must follow the approved RSS KIT contract when integrated.
+- Define and implement registration, sign-in, sign-out, session persistence and account recovery only against a real supported authentication backend.
+- Never simulate successful registration, authentication or account synchronization.
+- Keep locally available functionality usable where the approved offline behavior permits it.
+
+**Status:** Onboarding activity exists. Full account/registration/authentication integration is not verified by the repository evidence reviewed for this document.
+
+### 3.2 Dashboard
+- Show total balance, income and expenses.
+- Show recent transactions and a meaningful empty state.
+- Provide quick access to add a transaction, wallets/accounts and categories.
+- Refresh dashboard totals and lists after relevant data changes.
+- Derive balances from the underlying wallet and transaction records rather than allowing independent totals to drift.
+
+**Status:** Dashboard and these core display/actions are present in the current code.
+
+### 3.3 Transactions
+Support the following transaction types:
+- Income
+- Expense
+- Transfer between wallets/accounts
+
+Transaction entry should support:
+- Date and time selection.
+- Amount, count/quantity and calculated total.
+- Description and category.
+- Wallet/account selection for income and expense.
+- Source and destination wallet selection for transfers.
+- Optional memo.
+- Optional recurring flag.
+- Optional line items with product name, quantity, unit price and calculated line total.
+- Create, view, edit and delete transactions.
+- Validation of required values and safe handling of invalid/overflowing numeric input.
+- Preserve transaction history and correct wallet attribution when a wallet or category is renamed or deleted.
+
+Transfers must move value between wallets without being counted as income or expense. A transfer must not create or destroy money in the overall combined balance. Prevent invalid same-account transfers and validate source funds according to the final approved overdraft policy.
+
+**Status:** Income, expense, transfer, transaction editing/deletion, date/time, recurring flag and line-item entry are represented in the existing MainActivity implementation. Thorough correctness tests, especially transfer edge cases, remain required.
+
+### 3.4 Accounts and wallets
+Support wallet/account types:
+- Cash
+- Bank
+- Card
+- Savings
+- Credit
+- Investment
+- Other
+
+Requirements:
+- Create wallets with a name, type and opening balance.
+- Display each wallet's current balance.
+- Calculate current balance from opening balance plus/minus relevant transactions and transfers.
+- Edit and rename wallets.
+- Delete wallets with confirmation while preserving transaction history; use a safe historical reference for deleted wallets.
+- Prevent duplicate wallet names where applicable.
+- Refresh dashboard, transaction selectors and account views after changes.
+- Provide sensible default wallets on a fresh install.
+
+**Status:** Wallet/account management and derived balances are implemented in the current code. Verify historical data behavior and transfer accounting with tests.
+
+### 3.5 Categories
+- Provide default categories for a fresh install.
+- Add categories.
+- Prevent duplicate category names (case-insensitive).
+- Rename and delete categories.
+- Preserve historical transactions when a category is renamed or deleted.
+- Refresh category selectors and related screens after changes.
+- Keep category persistence across app restarts.
+
+**Status:** Category management is implemented according to prior project checkpoints. Validate edge cases and data migration.
+
+### 3.6 Budgets
+- Allow users to create and manage budgets.
+- Support an overall budget and category-specific budgets.
+- Store a budget name, category/scope and limit.
+- Calculate spent amount from expense transactions only.
+- Show remaining amount and usage/progress.
+- Update budget calculations when expenses are added, edited or deleted.
+- Handle budget-limit and zero-limit edge cases without division errors.
+- Persist budgets locally and preserve them across restarts.
+
+**Status:** Budget manager and local persistence exist in MainActivity. Complete validation and automated tests remain required.
+
+### 3.7 Savings goals
+- Allow users to create and manage savings goals.
+- Store goal name, target amount, current saved amount and optional target date.
+- Display progress and remaining amount.
+- Validate amounts and prevent invalid progress calculations.
+- Persist goals locally and preserve them across restarts.
+- Define how contributions/withdrawals relate to wallet transactions before implementing automatic linking; do not silently double-count savings.
+
+**Status:** Savings-goal data model, local persistence and manager entry point exist. Full contribution workflow and accounting behavior need validation/definition.
+
+### 3.8 Reports and statistics
+- Provide a reports/statistics area.
+- Use persisted transaction data as the source of truth.
+- Separate income, expenses and transfers correctly.
+- Provide useful period/category/account breakdowns as the reporting scope is implemented.
+- Ensure report totals reconcile with dashboard and transaction records.
+- Clearly handle empty data and selected date ranges.
+
+**Status:** Reports entry point exists. Full reporting coverage and accuracy are not verified.
+
+### 3.9 Additional navigation features / backlog
+The current More screen contains entries for Debt Tracking, Categories, Search, Export / Backup and Settings. These are product requirements/backlog entries, not proof of completed functionality.
+
+- Debt tracking: define debts, repayments, outstanding balance and transaction relationship.
+- Search: search transactions with useful filters (date, type, category, wallet and text).
+- Export/backup: implement safe export and restore with validation, integrity checks and clear user consent.
+- Settings: complete settings pages and connect each control to real behavior.
+- Categories: link the More-screen entry to the existing category manager.
+- Ensure every visible menu item performs its advertised action; remove or clearly label unfinished controls until implemented.
+
+## 4. Data, persistence and financial correctness
+
+- Persist user-created transactions, wallets, categories, budgets and savings goals.
+- Existing implementation currently uses Android SharedPreferences with JSON serialization for several finance collections. Treat this as the current implementation, not the final guarantee of robust long-term storage.
+- Evaluate a safe migration path to structured local persistence (Room is already present as a dependency) without data loss.
+- Use integer minor currency units for financial arithmetic; avoid floating-point money calculations.
+- Guard multiplication, addition and subtraction against overflow.
+- Keep dashboard totals, wallet balances, budgets, savings progress and reports consistent with the same source records.
+- Do not count transfers as income or expense.
+- Preserve history when users rename/delete categories or wallets.
+- Add schema/version migration tests before changing persisted data structures.
+- Destructive operations must be confirmed and must explain what data is affected.
+- Do not clear user data except after an explicit user action and clear confirmation.
+
+## 5. Offline, backup, cloud and account boundaries
+
+- Core transaction entry and viewing should remain useful with no network connection, subject to the final approved account policy.
+- Never make network availability a prerequisite for local ledger calculations.
+- Backup/cloud sync must follow RSS KIT standards where applicable.
+- Before implementing cloud sync, specify the authoritative data model, identity mapping, conflict resolution, encryption, retry behavior, deletion propagation and offline queue behavior.
+- Show truthful sync/backup states (not started, in progress, succeeded, failed, last successful sync).
+- Never report a backup or sync as successful unless the server confirms it.
+- Protect financial data in transit and at rest; do not log secrets, credentials or sensitive transaction contents.
+- Do not introduce a new paid external service, account, domain, API key or infrastructure dependency without explicit approval.
+- Keep this repository self-contained; do not silently couple it to another RSS product's repository or runtime.
+
+**Status:** Local persistence exists. Complete backup, cloud synchronization, account-bound data isolation and end-to-end security are not verified as implemented.
+
+## 6. Currency, locale and regional behavior
+
+- The current UI displays Sri Lankan rupees (Rs.) in examples and defaults.
+- Preserve exact decimal arithmetic using minor units.
+- Make currency formatting consistent across dashboard, transactions, wallets, budgets, savings and reports.
+- Treat multi-currency support, exchange rates and conversion rules as unconfirmed requirements until a project decision is recorded; never add implicit currency conversion.
+- Use device locale appropriately for date/time and number formatting while preserving unambiguous stored timestamps and amounts.
+
+## 7. Pricing and RSS Core boundary
+
+- The current source contains an RSS Core pricing refresh client using project key `rss-money-manager` and base URL `https://rsscore.cv`.
+- Cached pricing is read locally; network refresh is asynchronous.
+- This code alone does not prove that a complete subscription, purchase, entitlement or billing flow exists.
+- Keep pricing display separate from financial ledger data.
+- Do not invent plan prices, subscription terms, payment providers or entitlements. Implement only from an approved RSS Core/API contract and verified server responses.
+- Do not expand RSS Core integration or create new external resources without explicit approval.
+
+## 8. Privacy, security and legal
+- Protect personal financial information.
+- Request only necessary Android permissions.
+- Keep secrets out of source control, logs and APK assets.
+- Use secure transport for network operations.
+- Provide understandable Privacy and Terms pages with accurate, approved content.
+- Ensure backup/export and clear-local-data actions explain their effects and require confirmation.
+- Review Android backup configuration so sensitive financial records are not unintentionally exposed through an unprotected backup path.
+- Authentication and remote APIs must validate authorization server-side; client-side UI checks are not security boundaries.
+
+## 9. Android build, CI and release requirements
+
+- Repository: `riyazamra1/RSS-Money-Manager`; GitHub owner spelling is exactly `riyazamra1`.
+- Preserve the existing Android Gradle project and application ID `com.riyaz.rssmoneymanager`.
+- Keep the GitHub Actions Android debug workflow on `main), supporting push, pull request and manual workflow dispatch.
+- Build the debug APK with Gradle and upload the APK as a GitHub Actions artifact.
+- For a main-branch push, the current workflow creates a prerelease containing the debug APK.
+- Preserve build diagnostics: run Gradle with stacktrace and upload failure logs when a build fails.
+- User's established manual build process: user triggers **Actions → Android Debug APK → Run workflow** on `main`; the assistant must not claim to have manually dispatched the workflow.
+- Expected artifact naming from the user's earlier instruction: `RSS-Money-Manager-debug-APK`. Current workflow artifact name in source is `rss-money-manager-debug-apk`; reconcile naming consistently without breaking existing download expectations.
+- Keep signing credentials in GitHub Secrets or secure local properties only. Never request or print secret values in chat or commit them.
+- Verify actual workflow run, build result, artifact existence and APK installation before claiming a build/release is successful.
+- Do not claim a published APK merely because source code was committed.
+- Increment versionCode/versionName for distributable versioned builds and document changes.
+
+## 10. Testing and acceptance criteria
+
+Before marking a feature complete:
+1. Compile the Android project and inspect the actual CI result.
+2. Add unit/instrumentation tests for financial calculations and persistence where feasible.
+3. Test create/edit/delete and restart persistence for each finance entity.
+4. Test transfers across two wallets, including that combined balance is unchanged and income/expense totals are unchanged.
+5. Test wallet/category rename and delete while preserving transaction history.
+6. Test budgets after expense create/edit/delete and category changes.
+7. Test savings goal progress, invalid values and contribution accounting.
+8. Test date/time, locale and decimal formatting.
+9. Test offline behavior and all network failure states for any connected service.
+10. Install and launch the generated APK on an Android device; verify navigation and critical flows.
+11. Record evidence: commit SHA, workflow run URL/status, artifact name, test results and device checks.
+
+A source commit is not proof of a successful build. A successful build is not proof of correct runtime behavior. A UI control is not complete until its action works.
+
+## 11. Delivery and collaboration rules
+
+- Continue from the current repository state; do not restart the project.
+- Inspect existing code and requirements before changing files.
+- Preserve working features and user data.
+- Make focused, reviewable commits with descriptive messages.
+- Do not claim changes that were not made or tests that were not run.
+- Keep the requirements document current when scope, decisions or implementation status change.
+- When reporting progress, distinguish **implemented in source**, **build verified**, **device tested**, **released**, **pending** and **not yet specified**.
+- Do not fabricate completion percentages or release status.
+
+## 12. Implementation status snapshot (repository inspection, 2026-11-27)
+
+| Area | Evidence in current source | Status |
+|---|---|---|
+| Android app shell / launcher | OnboardingActivity launcher; MainActivity | Present; onboarding completeness unverified |
+| Dashboard | Balance, income, expenses, recent transactions, quick actions | Present |
+| Transactions | Income, expense, transfer, editor, date/time, recurring flag, line items | Present; accounting edge cases need tests |
+| Wallets/accounts | Seven account types, opening balance, edit/delete, derived balance | Present; needs tests |
+| Categories | Add and persist categories; prior checkpoint includes edit/delete/rename behavior | Present; needs tests |
+| Budgets | Budget manager and JSON persistence | Present; needs tests |
+| Savings goals | Goal manager/model and JSON persistence | Present; full contribution workflow needs validation |
+| Reports | Reports entry point | Partial / unverified |
+| RSS KIT menu | Drawer and Settings/About/Contact/Privacy/Terms pages | Present; content/function completeness unverified |
+| Themes | System/Light/Dark preference handlers | Preference saved; runtime theme application must be verified |
+| Registration/authentication | RSS KIT-aligned requirement | Not verified |
+| Feature intro animation | Requirement from project brief | Not verified |
+| Debt tracking | More-screen entry | Not implemented/verified |
+| Search | More-screen entry | Not implemented/verified |
+| Export/backup | More-screen entry | Not implemented/verified |
+| Cloud sync | RSS KIT-aligned requirement | Not verified |
+| RSS Core pricing | Pricing fetch/cache client exists | Partial; full billing/entitlement not verified |
+| Android CI | Workflow source includes build, APK artifact, prerelease and failure diagnostics | Workflow configured; latest commit run not yet verified |
+| Signed production release | No evidence in this inspection | Not verified |
+
+This table is a point-in-time snapshot, not a promise that a feature is production-ready. Update it after each verified implementation.
