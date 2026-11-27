@@ -5,7 +5,7 @@ RSS Money Manager is an Android personal-finance application in active developme
 ## Project source of truth
 - **GitHub:** [riyazamra1/RSS-Money-Manager](https://github.com/riyazamra1/RSS-Money-Manager)
 - **Full requirements and acceptance criteria:** [REQUIREMENTS.md](REQUIREMENTS.md)
-- **Android application ID:** `com.riyaz.rssmoneymanager`)
+- **Android application ID:** `com.riyaz.rssmoneymanager`
 
 The requirements document consolidates the project brief, RSS KIT design/account expectations, finance features, data integrity rules, offline/backup/cloud boundaries, security, CI/release process and a source-inspected implementation status snapshot.
 
