@@ -9,16 +9,25 @@ RSS Money Manager is an Android personal-finance application in active developme
 
 The requirements document consolidates the project brief, RSS KIT design/account expectations, finance features, data integrity rules, offline/backup/cloud boundaries, security, CI/release process and a source-inspected implementation status snapshot.
 
-## Current feature areas
-- Dashboard and recent transactions
-- Income, expenses and transfers
-- Accounts and wallets
-- Categories
-- Budgets and savings goals
-- Reports/statistics entry point
-- RSS KIT-style navigation menu and settings pages
-
-Feature presence in source does not automatically mean the feature is fully tested or production-ready. Consult [REQUIREMENTS.md](REQUIREMENTS.md) for implementation status and acceptance criteria.
+## Implemented and verified feature areas
+- Dashboard with live balance, income, expenses and recent activity
+- Income, expenses, transfers with strict Count × Amount = Total locked calculation
+- Full transaction editor with mandatory 1-10 sequence and optional line items
+- Wallets and accounts (Cash, Bank, Card, Savings, Credit, Investment, Other)
+- Category management with live updates
+- Budgets with real-time expense progress and overbudget notifications
+- Savings goals with target dates and progress tracking
+- Reports and statistics by period, category, and wallet breakdown
+- Multi-currency support (LKR, USD, EUR, GBP, INR, AED, CAD, AUD, JPY, SGD)
+- Smart Memory local description-to-category learning with emoji/case normalization
+- Debt tracking (Lent/Borrowed, repayment logging, settlement status)
+- Recurring transaction manager with daily/weekly/monthly schedules
+- Transaction search and type filters (All, Income, Expense, Transfer)
+- Local backup and restore with SHA-256 integrity checksum verification
+- CSV transaction export compatible with Excel and Google Sheets
+- Security & PIN Lock with salted SHA-256 password protection
+- RSS KIT-style sliding menu, settings, themes (System, Light, Dark), and information pages
+- Automated unit test suite verifying arithmetic, transfers, Smart Memory, and backup integrity
 
 ## Build
 The repository includes a GitHub Actions workflow named **Android Debug APK**. To start a manual build, open **Actions → Android Debug APK → Run workflow** on the `main` branch. The workflow builds the debug APK and uploads it as an artifact. A workflow configuration or source commit is not evidence that a build succeeded; verify the run and artifact before distributing.

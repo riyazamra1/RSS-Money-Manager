@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.riyaz.rssmoneymanager.databinding.ActivityRssKitMenuBinding
 
 class RssKitMenuActivity : AppCompatActivity() {
@@ -30,13 +31,48 @@ class RssKitMenuActivity : AppCompatActivity() {
         binding.pageBackPrivacy.setOnClickListener { showMenu() }
         binding.pageBackTerms.setOnClickListener { showMenu() }
 
+        updateCurrencyDisplay()
+        binding.settingCurrencySelector.setOnClickListener {
+            showCurrencyDialog()
+        }
+
         binding.themeSystem.setOnClickListener { saveTheme("system") }
         binding.themeLight.setOnClickListener { saveTheme("light") }
         binding.themeDark.setOnClickListener { saveTheme("dark") }
         binding.clearLocalData.setOnClickListener {
-            getSharedPreferences("money_manager", MODE_PRIVATE).edit().clear().apply()
-            binding.settingsStatus.text = "Local Money Manager data cleared."
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Clear Local Data")
+                .setMessage("Are you sure you want to clear all local transaction and finance records? This cannot be undone.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clear Data") { _, _ ->
+                    getSharedPreferences("money_manager", MODE_PRIVATE).edit().clear().apply()
+                    binding.settingsStatus.text = "Local Money Manager data cleared."
+                }
+                .show()
         }
+    }
+
+    private fun updateCurrencyDisplay() {
+        val current = CurrencyManager.getSelectedCurrency(this)
+        binding.settingCurrencySelector.text = "Currency: ${current.displayName}"
+    }
+
+    private fun showCurrencyDialog() {
+        val names = CurrencyManager.SUPPORTED_CURRENCIES.map { it.displayName }.toTypedArray()
+        val current = CurrencyManager.getSelectedCurrency(this)
+        val selectedIndex = CurrencyManager.SUPPORTED_CURRENCIES.indexOfFirst { it.code == current.code }.coerceAtLeast(0)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Select Currency")
+            .setSingleChoiceItems(names, selectedIndex) { dialog, which ->
+                val chosen = CurrencyManager.SUPPORTED_CURRENCIES[which]
+                CurrencyManager.setSelectedCurrency(this, chosen.code)
+                updateCurrencyDisplay()
+                binding.settingsStatus.text = "Currency changed to ${chosen.displayName}"
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun saveTheme(theme: String) {

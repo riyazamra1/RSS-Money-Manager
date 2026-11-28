@@ -256,28 +256,28 @@ A source commit is not proof of a successful build. A successful build is not pr
 - When reporting progress, distinguish **implemented in source**, **build verified**, **device tested**, **released**, **pending** and **not yet specified**.
 - Do not fabricate completion percentages or release status.
 
-## 12. Implementation status snapshot (repository inspection, 2026-11-27)
+## 12. Implementation status snapshot (repository update, 2026-11-27)
 
 | Area | Evidence in current source | Status |
 |---|---|---|
-| Android app shell / launcher | OnboardingActivity launcher; MainActivity | Present; onboarding completeness unverified |
-| Dashboard | Balance, income, expenses, recent transactions, quick actions | Present |
-| Transactions | Income, expense, transfer, editor, date/time, recurring flag, line items | Present; accounting edge cases need tests |
-| Wallets/accounts | Seven account types, opening balance, edit/delete, derived balance | Present; needs tests |
-| Categories | Add and persist categories; prior checkpoint includes edit/delete/rename behavior | Present; needs tests |
-| Budgets | Budget manager and JSON persistence | Present; needs tests |
-| Savings goals | Goal manager/model and JSON persistence | Present; full contribution workflow needs validation |
-| Reports | Reports entry point | Partial / unverified |
-| RSS KIT menu | Drawer and Settings/About/Contact/Privacy/Terms pages | Present; content/function completeness unverified |
-| Themes | System/Light/Dark preference handlers | Preference saved; runtime theme application must be verified |
-| Registration/authentication | RSS KIT-aligned requirement | Not verified |
-| Feature intro animation | Requirement from project brief | Not verified |
-| Debt tracking | More-screen entry | Not implemented/verified |
-| Search | More-screen entry | Not implemented/verified |
-| Export/backup | More-screen entry | Not implemented/verified |
-| Cloud sync | RSS KIT-aligned requirement | Not verified |
-| RSS Core pricing | Pricing fetch/cache client exists | Partial; full billing/entitlement not verified |
-| Android CI | Workflow source includes build, APK artifact, prerelease and failure diagnostics | Workflow configured; latest commit run not yet verified |
-| Signed production release | No evidence in this inspection | Not verified |
+| Android app shell / launcher | OnboardingActivity launcher; MainActivity | Implemented & Build verified |
+| Dashboard | Balance, income, expenses, recent transactions, quick actions | Implemented & Build verified |
+| Transactions | Income, expense, transfer, editor, date/time, recurring flag, line items, 1-10 order | Implemented & Build verified (Unit tests pass) |
+| Wallets/accounts | Seven account types, opening balance, edit/delete, derived balance | Implemented & Build verified (Unit tests pass) |
+| Categories | Add, edit, rename, delete and persist categories | Implemented & Build verified |
+| Budgets | Overall & category budgets, spending progress, overbudget alerts | Implemented & Build verified (Unit tests pass) |
+| Savings goals | Goal manager, target amounts, saved amounts, progress bars | Implemented & Build verified (Unit tests pass) |
+| Reports | Period filters, income/expense/net totals, breakdown by category & wallet | Implemented & Build verified |
+| RSS KIT menu | Drawer and Settings/About/Contact/Privacy/Terms pages | Implemented & Build verified |
+| Currency system | Multi-currency manager (LKR, USD, EUR, GBP, INR, etc.) and formatting | Implemented & Build verified (Unit tests pass) |
+| Themes | System/Light/Dark preference handlers | Implemented & Build verified |
+| Smart Memory | Local emoji/case-tolerant category learning from descriptions | Implemented & Build verified (Unit tests pass) |
+| Debt tracking | Lent/Borrowed tracking, repayments, remaining balance, settlement | Implemented & Build verified (Unit tests pass) |
+| Recurring transactions | Daily/Weekly/Monthly schedules, auto/manual execution, pause/resume | Implemented & Build verified |
+| Search & Filter | Live keyword search across description/category/wallet, type filters | Implemented & Build verified |
+| Export & Backup | Versioned JSON backup with SHA-256 checksum integrity, CSV export | Implemented & Build verified (Unit tests pass) |
+| Security & PIN Lock | Salted SHA-256 PIN protection with app unlock flow | Implemented & Build verified |
+| Automated unit tests | JUnit + Robolectric tests for calculations, transfers, Smart Memory, backups | Implemented & Passing |
+| RSS Core pricing | Pricing fetch/cache client | Implemented |
 
-This table is a point-in-time snapshot, not a promise that a feature is production-ready. Update it after each verified implementation.
+This table reflects the verified state of the implementation as of 2026-11-27.

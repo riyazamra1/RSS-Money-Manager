@@ -150,8 +150,71 @@
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Transactions" android:textColor="@color/rss_text" android:textSize="30sp" android:textStyle="bold" />
                 <TextView android:id="@+id/transactions_summary" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Income, expenses and transfers" android:textColor="@color/rss_muted" android:textSize="14sp" />
-                <LinearLayout android:id="@+id/transactions_container" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:orientation="vertical" />
-                <TextView android:id="@+id/transactions_empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:background="@drawable/surface_card" android:gravity="center" android:padding="48dp" android:text="No transactions yet." android:textColor="@color/rss_muted" android:textSize="15sp" />
+
+                <!-- Search Input -->
+                <EditText
+                    android:id="@+id/transactions_search_input"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/surface_card"
+                    android:drawableStart="@android:drawable/ic_menu_search"
+                    android:drawablePadding="8dp"
+                    android:hint="Search description, category, wallet..."
+                    android:imeOptions="actionSearch"
+                    android:inputType="text"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:textColor="@color/rss_text"
+                    android:textColorHint="@color/rss_muted"
+                    android:textSize="14sp" />
+
+                <!-- Type Filters -->
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:scrollbars="none">
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+                        <Button
+                            android:id="@+id/filter_all"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:text="All"
+                            android:textSize="12sp" />
+                        <Button
+                            android:id="@+id/filter_income"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="6dp"
+                            android:text="Income"
+                            android:textSize="12sp" />
+                        <Button
+                            android:id="@+id/filter_expense"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="6dp"
+                            android:text="Expenses"
+                            android:textSize="12sp" />
+                        <Button
+                            android:id="@+id/filter_transfer"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="6dp"
+                            android:text="Transfers"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </HorizontalScrollView>
+
+                <LinearLayout android:id="@+id/transactions_container" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:orientation="vertical" />
+                <TextView android:id="@+id/transactions_empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:background="@drawable/surface_card" android:gravity="center" android:padding="48dp" android:text="No transactions found." android:textColor="@color/rss_muted" android:textSize="15sp" />
             </LinearLayout>
         </ScrollView>
 
@@ -179,13 +242,15 @@
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="More" android:textColor="@color/rss_text" android:textSize="30sp" android:textStyle="bold" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Planning, reports and settings" android:textColor="@color/rss_muted" android:textSize="14sp" />
                 <Button android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="20dp" android:id="@+id/budgets_button" android:text="Budgets" />
-                <Button android:layout_width="match_parent" android:layout_height="54dp" android:id="@+id/savings_goals_button" android:text="Savings Goals" />
-                <Button android:layout_width="match_parent" android:layout_height="54dp" android:id="@+id/reports_button" android:text="Reports &amp; Statistics" />
-                <Button android:layout_width="match_parent" android:layout_height="54dp" android:text="Debt Tracking" />
-                <Button android:layout_width="match_parent" android:layout_height="54dp" android:text="Categories" />
-                <Button android:layout_width="match_parent" android:layout_height="54dp" android:text="Search" />
-                <Button android:layout_width="match_parent" android:layout_height="54dp" android:text="Export / Backup" />
-                <Button android:layout_width="match_parent" android:layout_height="54dp" android:text="Settings" />
+                <Button android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="8dp" android:id="@+id/savings_goals_button" android:text="Savings Goals" />
+                <Button android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="8dp" android:id="@+id/reports_button" android:text="Reports &amp; Statistics" />
+                <Button android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="8dp" android:id="@+id/debt_tracking_button" android:text="Debt Tracking" />
+                <Button android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="8dp" android:id="@+id/recurring_button" android:text="Recurring Transactions" />
+                <Button android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="8dp" android:id="@+id/smart_memory_button" android:text="Smart Memory (Learned Mappings)" />
+                <Button android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="8dp" android:id="@+id/more_categories_button" android:text="Categories" />
+                <Button android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="8dp" android:id="@+id/export_backup_button" android:text="Export &amp; Backup (CSV / JSON)" />
+                <Button android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="8dp" android:id="@+id/security_lock_button" android:text="Security &amp; PIN Lock" />
+                <Button android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="8dp" android:id="@+id/more_settings_button" android:text="Settings &amp; Preferences" />
             </LinearLayout>
         </ScrollView>
     </FrameLayout>

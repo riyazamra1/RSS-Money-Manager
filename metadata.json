@@ -1,0 +1,6 @@
+{
+  "name": "RSS Money Manager",
+  "description": "Native Android personal finance and money manager app",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

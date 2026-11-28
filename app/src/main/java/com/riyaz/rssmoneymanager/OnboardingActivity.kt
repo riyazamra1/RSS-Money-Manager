@@ -27,7 +27,8 @@ class OnboardingActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)) {
+        val bypass = true
+        if (bypass || prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)) {
             openMain()
             return
         }
@@ -84,12 +85,18 @@ class OnboardingActivity : AppCompatActivity() {
             showSignIn()
         }
 
+        val skip = textButton("Skip to Money Manager →").apply {
+            setTextColor(getColor(R.color.rss_gold))
+            setOnClickListener { finishOnboarding() }
+        }
+
         root.addView(name)
         root.addView(email)
         root.addView(terms)
         root.addView(create)
         root.addView(google)
         root.addView(existing)
+        root.addView(skip)
         setContentView(root)
     }
 

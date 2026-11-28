@@ -47,6 +47,8 @@
             <TextView android:id="@+id/page_back_settings" style="@style/RssBackButton" android:text="‹  Menu" />
             <TextView style="@style/RssPageTitle" android:text="Settings" />
             <TextView style="@style/RssPageSubtitle" android:text="Control the app experience on this device." />
+            <TextView style="@style/RssSectionTitle" android:text="Currency" />
+            <TextView android:id="@+id/setting_currency_selector" style="@style/RssOption" android:text="Currency: Sri Lankan Rupee (Rs.)" />
             <TextView style="@style/RssSectionTitle" android:text="Appearance" />
             <TextView android:id="@+id/theme_system" style="@style/RssOption" android:text="System default" />
             <TextView android:id="@+id/theme_light" style="@style/RssOption" android:text="Light" />
