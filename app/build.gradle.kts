@@ -47,12 +47,6 @@ android {
     }
 
     signingConfigs {
-        create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
         if (hasValidSigningProps) {
             create("release") {
                 storeFile = rootProject.file(keystoreProps["storeFile"] as String)
@@ -85,7 +79,6 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debugConfig")
         }
         release {
             if (hasValidSigningProps) {
