@@ -1467,14 +1467,14 @@
         <LinearLayout style="@style/RssPageContainer">
             <TextView android:id="@+id/page_back_about" style="@style/RssBackButton" android:text="‹  Settings" />
             <ImageView
-                android:layout_width="86dp"
-                android:layout_height="86dp"
+                android:layout_width="110dp"
+                android:layout_height="110dp"
                 android:layout_gravity="center_horizontal"
                 android:background="@drawable/bg_logo_circle_frame"
-                android:contentDescription="@string/app_name"
-                android:padding="10dp"
+                android:contentDescription="Razeen Smart Solution"
+                android:padding="8dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/img_app_logo" />
+                android:src="@drawable/img_razeen_brand_logo" />
             <TextView style="@style/RssPageTitleCenter" android:text="RSS Money Manager" />
             <ImageView
                 android:layout_width="180dp"

@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/rss_surface"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <!-- Top Bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp">
+
+        <TextView
+            android:id="@+id/setup_back_button"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:paddingEnd="12dp"
+            android:text="← Back"
+            android:textColor="@color/rss_text"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="Workspace Setup"
+            android:textColor="@color/rss_text"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/setup_skip_button"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:paddingStart="12dp"
+            android:text="Skip"
+            android:textColor="@color/rss_muted"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/rss_card_border" />
+
+    <!-- Scrollable Form Container -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="24dp">
+
+            <!-- 1. Currency -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="1. Primary Currency"
+                android:textColor="@color/rss_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+            <Spinner
+                android:id="@+id/setup_currency_spinner"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="16dp"
+                android:background="@drawable/rss_input_background"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp" />
+
+            <!-- 2. Wallet Name -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="2. Primary Account / Wallet Name"
+                android:textColor="@color/rss_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+            <EditText
+                android:id="@+id/setup_account_name_input"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="16dp"
+                android:background="@drawable/rss_input_background"
+                android:hint="e.g. Cash, Main Bank"
+                android:inputType="textCapWords"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:textColor="@color/rss_text"
+                android:textSize="15sp" />
+
+            <!-- 3. Account Type -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="3. Account Type"
+                android:textColor="@color/rss_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+            <Spinner
+                android:id="@+id/setup_account_type_spinner"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="16dp"
+                android:background="@drawable/rss_input_background"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp" />
+
+            <!-- 4. Start Money -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="4. Start Money (Opening Balance)"
+                android:textColor="@color/rss_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+            <EditText
+                android:id="@+id/setup_start_money_input"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="16dp"
+                android:background="@drawable/rss_input_background"
+                android:hint="0.00"
+                android:inputType="numberDecimal"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:textColor="@color/rss_text"
+                android:textSize="15sp" />
+
+            <!-- 5. First Day of Week -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="5. First Day of Week"
+                android:textColor="@color/rss_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+            <Spinner
+                android:id="@+id/setup_first_day_week_spinner"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="16dp"
+                android:background="@drawable/rss_input_background"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp" />
+
+            <!-- 6. First Day of Month -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="6. First Day of Month (1–28)"
+                android:textColor="@color/rss_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+            <Spinner
+                android:id="@+id/setup_first_day_month_spinner"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="16dp"
+                android:background="@drawable/rss_input_background"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp" />
+
+            <!-- 7. Startup Screen -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="7. Startup Screen"
+                android:textColor="@color/rss_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+            <Spinner
+                android:id="@+id/setup_startup_screen_spinner"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="16dp"
+                android:background="@drawable/rss_input_background"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp" />
+
+            <!-- Checkboxes -->
+            <CheckBox
+                android:id="@+id/setup_carry_over_checkbox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:text="Carry over balances to next month"
+                android:textColor="@color/rss_text"
+                android:textSize="14sp" />
+
+            <CheckBox
+                android:id="@+id/setup_auto_sync_checkbox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:text="Enable periodic encrypted .rmm Auto Sync"
+                android:textColor="@color/rss_text"
+                android:textSize="14sp" />
+
+            <!-- Save & Apply Button -->
+            <TextView
+                android:id="@+id/setup_save_button"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:background="@drawable/yellow_pill"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="Save &amp; Apply Workspace Setup"
+                android:textColor="@color/rss_navy"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Bottom Brand Footer -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingBottom="12dp"
+        android:paddingTop="8dp">
+
+        <ImageView
+            android:layout_width="140dp"
+            android:layout_height="32dp"
+            android:adjustViewBounds="true"
+            android:contentDescription="Razeen Smart Solution"
+            android:scaleType="fitCenter"
+            android:src="@drawable/img_razeen_brand_logo" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:text="Razeen Smart Solution"
+            android:textColor="@color/rss_text"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/setup_footer_version"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:text="Version 1.0 (Build 1)"
+            android:textColor="@color/rss_muted"
+            android:textSize="10sp" />
+    </LinearLayout>
+
+</LinearLayout>

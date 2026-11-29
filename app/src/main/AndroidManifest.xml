@@ -52,6 +52,12 @@
             android:exported="false"
             android:theme="@style/AppTheme" />
 
+        <activity
+            android:name=".FirstTimeSetupActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver
             android:name=".RssMoneyWidgetProvider"
             android:exported="true"

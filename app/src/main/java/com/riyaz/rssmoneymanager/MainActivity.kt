@@ -247,7 +247,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
-        SecurityManager.getInstance(this).recordBackgroundTimestamp()
     }
 
     private fun setupSlideDrawer() {
@@ -1318,8 +1317,8 @@ class MainActivity : AppCompatActivity() {
                     setBackgroundResource(R.drawable.surface_card)
                     isClickable = true
                     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
-                    setOnClickListener { showWalletDialog(wallet) }
-                    setOnLongClickListener { confirmDeleteWallet(wallet); true }
+                    setOnClickListener { showAccountHistory(wallet) }
+                    setOnLongClickListener { showWalletDialog(wallet); true }
                 }
                 val iconCircle = TextView(this).apply {
                     text = badge.emoji
@@ -1342,7 +1341,7 @@ class MainActivity : AppCompatActivity() {
                     setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
                 })
                 info.addView(TextView(this).apply {
-                    text = "${wallet.type} • Tap to edit"
+                    text = "${wallet.type} • Tap for history & transfers"
                     textSize = 12f
                     setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
                 })
@@ -1358,6 +1357,91 @@ class MainActivity : AppCompatActivity() {
                 binding.accountsContainer.addView(card)
             }
         }
+    }
+
+    private fun showAccountHistory(wallet: Wallet) {
+        val bal = walletBalance(wallet)
+        val matchedTxs = recentTransactions.filter { tx ->
+            tx.wallet.equals(wallet.name, true) || (tx.type == "Transfer" && tx.wallet.contains(wallet.name, true))
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+        }
+
+        container.addView(TextView(this).apply {
+            text = "Type: ${wallet.type} • Current Balance: ${displayMinor(bal)}"
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+            setPadding(0, 0, 0, dp(16))
+        })
+
+        if (matchedTxs.isEmpty()) {
+            container.addView(TextView(this).apply {
+                text = "No transactions or transfers found for ${wallet.name}."
+                textSize = 14f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+                setPadding(0, dp(32), 0, dp(32))
+                gravity = Gravity.CENTER
+            })
+        } else {
+            val scrollView = ScrollView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, dp(380), 1f)
+            }
+            val listLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            matchedTxs.sortedByDescending { it.timestampMillis }.forEach { tx ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = ContextCompat.getDrawable(this@MainActivity, R.drawable.surface_card)
+                    setPadding(dp(16), dp(12), dp(16), dp(12))
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+                }
+                val topRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val desc = TextView(this).apply {
+                    text = "${CategoryIconHelper.badgeForCategory(tx.category).emoji} ${tx.description.ifBlank { tx.type }}"
+                    textSize = 15f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                }
+                val amt = TextView(this).apply {
+                    val sign = if (tx.type == "Income") "+" else if (tx.type == "Expense") "-" else "⇄ "
+                    text = "$sign${displayMinor(tx.totalMinor)}"
+                    textSize = 15f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@MainActivity, if (tx.type == "Income") R.color.rss_income else if (tx.type == "Expense") R.color.rss_expense else R.color.rss_blue))
+                }
+                topRow.addView(desc)
+                topRow.addView(amt)
+                card.addView(topRow)
+
+                val sub = TextView(this).apply {
+                    val dateStr = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(tx.timestampMillis))
+                    text = "Wallet: ${tx.wallet} • $dateStr"
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+                    setPadding(0, dp(4), 0, 0)
+                }
+                card.addView(sub)
+                listLayout.addView(card)
+            }
+            scrollView.addView(listLayout)
+            container.addView(scrollView)
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("${wallet.name} — History & Transfers")
+            .setView(container)
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Edit Wallet") { _, _ -> showWalletDialog(wallet) }
+            .show()
     }
 
     private fun showBudgetManager() {

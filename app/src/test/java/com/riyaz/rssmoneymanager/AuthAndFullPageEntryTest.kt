@@ -3,6 +3,7 @@ package com.riyaz.rssmoneymanager
 import android.content.Context
 import android.view.View
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.viewpager2.widget.ViewPager2
 import kotlinx.coroutines.runBlocking
@@ -115,9 +116,8 @@ class AuthAndFullPageEntryTest {
     fun splashRoutesToOnboardingThenAuthThenMain() {
         // 1. Fresh install -> stays on splash before 2800ms, then routes to OnboardingActivity
         val splash1 = Robolectric.buildActivity(SplashActivity::class.java).setup().get()
-        assertEquals(
-            "Razeen Smart Solution",
-            splash1.findViewById<TextView>(R.id.splash_footer_brand).text.toString()
+        assertNotNull(
+            splash1.findViewById<ImageView>(R.id.splash_footer_brand_logo)
         )
         assertTrue(
             splash1.findViewById<TextView>(R.id.splash_footer_version).text.toString().contains("Version")

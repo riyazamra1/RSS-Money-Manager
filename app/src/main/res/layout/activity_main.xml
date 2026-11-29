@@ -35,7 +35,7 @@
                     android:paddingStart="16dp"
                     android:paddingTop="12dp"
                     android:paddingEnd="16dp"
-                    android:paddingBottom="28dp">
+                    android:paddingBottom="120dp">
 
                     <!-- Top Header Bar with Slide Menu Trigger, Account & Balance Dropdown, Theme/Visibility & Logo -->
                     <LinearLayout

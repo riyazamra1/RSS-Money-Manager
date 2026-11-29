@@ -5,6 +5,8 @@ import android.animation.ValueAnimator
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -21,11 +23,23 @@ import kotlin.math.abs
 /**
  * Full-page animated App Features Flow shown immediately after Splash Screen.
  * Guides new users through RSS Money Manager capabilities before Login / Register.
+ * Features automatic card timer playback, manual swipe, and Next button.
  */
 class OnboardingActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityOnboardingBinding
     private lateinit var authStore: AuthAccountStore
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val autoPlayRunnable = object : Runnable {
+        override fun run() {
+            val current = binding.onboardingPager.currentItem
+            if (current < slides.lastIndex) {
+                binding.onboardingPager.setCurrentItem(current + 1, true)
+                handler.postDelayed(this, 3800L)
+            }
+        }
+    }
 
     private data class FeatureSlide(
         val badge: String,
@@ -90,6 +104,16 @@ class OnboardingActivity : AppCompatActivity() {
         setupButtons()
     }
 
+    override fun onResume() {
+        super.onResume()
+        handler.postDelayed(autoPlayRunnable, 3800L)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(autoPlayRunnable)
+        super.onPause()
+    }
+
     private fun setupPager() {
         binding.onboardingPager.adapter = FeaturePagerAdapter(slides)
         binding.onboardingPager.setPageTransformer { page, position ->
@@ -110,6 +134,17 @@ class OnboardingActivity : AppCompatActivity() {
                     .withEndAction {
                         binding.onboardingNextButton.animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
                     }.start()
+            }
+
+            override fun onPageScrollStateChanged(state: Int) {
+                if (state == ViewPager2.SCROLL_STATE_DRAGGING) {
+                    handler.removeCallbacks(autoPlayRunnable)
+                } else if (state == ViewPager2.SCROLL_STATE_IDLE) {
+                    handler.removeCallbacks(autoPlayRunnable)
+                    if (binding.onboardingPager.currentItem < slides.lastIndex) {
+                        handler.postDelayed(autoPlayRunnable, 3800L)
+                    }
+                }
             }
         })
     }
@@ -144,9 +179,11 @@ class OnboardingActivity : AppCompatActivity() {
             proceedToAuth(AuthActivity.MODE_REGISTER)
         }
         binding.onboardingNextButton.setOnClickListener {
+            handler.removeCallbacks(autoPlayRunnable)
             val current = binding.onboardingPager.currentItem
             if (current < slides.lastIndex) {
                 binding.onboardingPager.setCurrentItem(current + 1, true)
+                handler.postDelayed(autoPlayRunnable, 3800L)
             } else {
                 proceedToAuth(AuthActivity.MODE_REGISTER)
             }

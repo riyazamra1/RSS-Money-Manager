@@ -14,11 +14,11 @@
         android:orientation="vertical"
         android:paddingBottom="36dp">
 
-        <!-- Balanced 124dp Logo Card on Light Surface -->
+        <!-- Balanced Logo Card on Light Surface -->
         <FrameLayout
             android:id="@+id/splash_logo_card"
-            android:layout_width="124dp"
-            android:layout_height="124dp"
+            android:layout_width="150dp"
+            android:layout_height="150dp"
             android:background="@drawable/bg_logo_circle_frame"
             android:elevation="6dp"
             android:padding="12dp">
@@ -28,9 +28,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:adjustViewBounds="true"
-                android:contentDescription="@string/app_name"
+                android:contentDescription="Razeen Smart Solution"
                 android:scaleType="fitCenter"
-                android:src="@drawable/img_app_logo" />
+                android:src="@drawable/img_razeen_brand_logo" />
         </FrameLayout>
 
         <!-- App Title -->
@@ -46,12 +46,6 @@
             android:textSize="26sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/splash_app_tagline"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:visibility="gone" />
-
         <!-- Animated Gold Progress Pill -->
         <ProgressBar
             android:id="@+id/splash_progress"
@@ -64,7 +58,7 @@
 
     </LinearLayout>
 
-    <!-- Bottom Brand Footer with Uploaded Razeen Smart Solutions Logo -->
+    <!-- Bottom Brand Footer with Razeen Smart Solutions Logo -->
     <LinearLayout
         android:id="@+id/splash_footer"
         android:layout_width="match_parent"
@@ -72,33 +66,22 @@
         android:layout_gravity="bottom"
         android:gravity="center"
         android:orientation="vertical"
-        android:paddingBottom="10dp">
+        android:paddingBottom="12dp">
 
         <ImageView
             android:id="@+id/splash_footer_brand_logo"
-            android:layout_width="175dp"
-            android:layout_height="44dp"
+            android:layout_width="180dp"
+            android:layout_height="46dp"
             android:adjustViewBounds="true"
             android:contentDescription="Razeen Smart Solution"
             android:scaleType="fitCenter"
             android:src="@drawable/img_razeen_brand_logo" />
 
         <TextView
-            android:id="@+id/splash_footer_brand"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:letterSpacing="0.06"
-            android:text="Razeen Smart Solution"
-            android:textColor="#2E2414"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <TextView
             android:id="@+id/splash_footer_version"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="3dp"
             android:text="Version 1.0 (Build 1)"
             android:textColor="#7A6E5A"
             android:textSize="11sp" />

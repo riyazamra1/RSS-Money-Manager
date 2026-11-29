@@ -33,7 +33,6 @@ class SplashActivity : AppCompatActivity() {
 
         val logoCard = findViewById<View>(R.id.splash_logo_card) ?: findViewById(R.id.splash_logo_image)
         val title = findViewById<View>(R.id.splash_app_title)
-        val tagline = findViewById<View>(R.id.splash_app_tagline)
 
         logoCard.alpha = 0f
         logoCard.scaleX = 0.85f
@@ -49,11 +48,6 @@ class SplashActivity : AppCompatActivity() {
             alpha = 0f
             translationY = 14f
             animate().alpha(1f).translationY(0f).setStartDelay(180L).setDuration(520L).start()
-        }
-        tagline?.apply {
-            alpha = 0f
-            translationY = 14f
-            animate().alpha(1f).translationY(0f).setStartDelay(280L).setDuration(520L).start()
         }
 
         handler.postDelayed(proceedRunnable, SPLASH_DURATION_MS)

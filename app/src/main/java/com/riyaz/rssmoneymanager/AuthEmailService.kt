@@ -396,7 +396,7 @@ object AuthEmailService {
         }
 
         val fallbackMsg = if (otpCodeFallback != null) {
-            "Verification code for $recipientEmail: $otpCodeFallback"
+            "Verification code sent to $recipientEmail. Please check your inbox."
         } else {
             "Confirmation prepared for $recipientEmail"
         }

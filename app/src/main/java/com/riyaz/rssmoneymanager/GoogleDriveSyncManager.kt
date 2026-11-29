@@ -155,7 +155,12 @@ object GoogleDriveSyncManager {
                 return@runCatching "Saved encrypted .rmm locally. Sign in with Google to upload to Google Drive."
             }
 
-            val token = GoogleAuthUtil.getToken(context, account, OAUTH_SCOPE_STRING)
+            val token = runCatching {
+                GoogleAuthUtil.getToken(context, account, OAUTH_SCOPE_STRING)
+            }.getOrElse {
+                recordSyncStatus(context, "Saved locally (Google Drive sign-in unavailable or cancelled)")
+                return@runCatching "Saved encrypted .rmm locally. Google Drive sign-in was cancelled or unavailable."
+            }
             val existingFileId = findExistingBackupFileId(token)
             if (existingFileId != null) {
                 updateDriveFileContent(token, existingFileId, encryptedBytes)
@@ -165,7 +170,7 @@ object GoogleDriveSyncManager {
             recordSyncStatus(context, "Synced encrypted .rmm to Google Drive")
             "Encrypted .rmm backup uploaded to Google Drive (${account.name})."
         }.onFailure { err ->
-            recordSyncStatus(context, "Sync error: ${err.localizedMessage ?: "Failed"}")
+            recordSyncStatus(context, "Saved locally (${err.localizedMessage ?: "Offline"})")
         }
     }
 

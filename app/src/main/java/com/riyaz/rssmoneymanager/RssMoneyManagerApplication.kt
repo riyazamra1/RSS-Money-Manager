@@ -1,7 +1,9 @@
 package com.riyaz.rssmoneymanager
 
+import android.app.Activity
 import android.app.Application
 import android.content.SharedPreferences
+import android.os.Bundle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +24,29 @@ class RssMoneyManagerApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         ThemeManager.applySavedAppearance(this)
+
+        // Track true background state to prevent false lock screens when changing theme or opening internal screens
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private var activityReferences = 0
+            private var isActivityChangingConfigurations = false
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityStarted(activity: Activity) {
+                activityReferences++
+            }
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {
+                isActivityChangingConfigurations = activity.isChangingConfigurations
+                activityReferences--
+                if (activityReferences == 0 && !isActivityChangingConfigurations) {
+                    // App genuinely moved to background (another app or home screen)
+                    SecurityManager.getInstance(activity).recordBackgroundTimestamp()
+                }
+            }
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
 
         val prefs = getSharedPreferences("money_manager", MODE_PRIVATE)
         val dao = database.appStateDao()
@@ -44,7 +69,7 @@ class RssMoneyManagerApplication : Application() {
                 }
             }.get()
         } catch (_: Exception) {
-            // Keep the existing SharedPreferences state if Room cannot initialize.
+            // Keep existing state if Room fails
         }
 
         prefs.registerOnSharedPreferenceChangeListener { sharedPreferences, key ->
