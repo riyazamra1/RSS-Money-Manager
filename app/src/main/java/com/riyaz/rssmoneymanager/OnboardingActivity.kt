@@ -1,280 +1,226 @@
 package com.riyaz.rssmoneymanager
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
-import android.widget.CheckBox
-import android.widget.EditText
+import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import java.util.concurrent.Executors
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.snackbar.Snackbar
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
+import com.riyaz.rssmoneymanager.databinding.ActivityOnboardingBinding
+import kotlin.math.abs
 
+/**
+ * Full-page animated App Features Flow shown immediately after Splash Screen.
+ * Guides new users through RSS Money Manager capabilities before Login / Register.
+ */
 class OnboardingActivity : AppCompatActivity() {
-    private lateinit var root: LinearLayout
-    private val accountClient by lazy { RssKitAccountClient(this) }
-    private val accountExecutor = Executors.newSingleThreadExecutor()
-    private val prefs by lazy { getSharedPreferences("money_manager", MODE_PRIVATE) }
-    private var page = 0
 
-    private val pages = listOf(
-        "Welcome to RSS Money Manager" to "Track income, expenses, wallets and financial goals in one clean workspace.",
-        "See your money clearly" to "Dashboard summaries, transactions and reports are designed to stay simple and readable.",
-        "Stay in control" to "Use budgets, recurring transactions, backup, cloud sync and premium features as they become available."
+    private lateinit var binding: ActivityOnboardingBinding
+    private lateinit var authStore: AuthAccountStore
+
+    private data class FeatureSlide(
+        val badge: String,
+        val emoji: String,
+        val title: String,
+        val subtitle: String,
+        val highlight1: String,
+        val highlight2: String,
+        val highlight3: String
+    )
+
+    private val slides = listOf(
+        FeatureSlide(
+            badge = "FAST ENTRY",
+            emoji = "⚡",
+            title = "Lightning-Fast Money Tracking",
+            subtitle = "Log expenses, income, and wallet transfers on a full-page entry screen built for everyday speed.",
+            highlight1 = "✓  Automatic Count × Amount = Total precision math",
+            highlight2 = "✓  Optional line items & receipt photo attachments",
+            highlight3 = "✓  Smart Memory auto-suggests categories as you type"
+        ),
+        FeatureSlide(
+            badge = "CLEAR REPORTS",
+            emoji = "📊",
+            title = "Clear Reports & Smart Budgets",
+            subtitle = "Understand exactly where every cent goes with live trend graphs, pie rankings, and spending alerts.",
+            highlight1 = "✓  Daily trend curves and category pie breakdowns",
+            highlight2 = "✓  Smart Budgets & Savings Goals with live progress",
+            highlight3 = "✓  Instant search, filters & swipe-to-delete with confirmation"
+        ),
+        FeatureSlide(
+            badge = "ALL ACCOUNTS",
+            emoji = "👛",
+            title = "All Wallets & Currencies Unified",
+            subtitle = "Track Cash, Bank Cards, Savings, Credit Cards, and Debts cleanly across multiple currencies.",
+            highlight1 = "✓  Net Assets summary with one-tap privacy masking",
+            highlight2 = "✓  Seamless wallet-to-wallet transfers & debt tracking",
+            highlight3 = "✓  CSV & JSON backups with checksum verification"
+        ),
+        FeatureSlide(
+            badge = "PRIVATE & YOURS",
+            emoji = "🛡️",
+            title = "Secure, Branded & Customizable",
+            subtitle = "Protected with real email OTP verification, PIN lock, Light/Dark appearance, and 6 rich color themes.",
+            highlight1 = "✓  Real email OTP verification & welcome alerts",
+            highlight2 = "✓  Offline-first database — your records stay private",
+            highlight3 = "✓  Switch themes and Light/Dark appearance anytime"
+        )
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.applySavedAppearance(this)
         super.onCreate(savedInstanceState)
-        val bypass = true
-        if (bypass || prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)) {
-            openMain()
-            return
-        }
-        showRegistration()
+        binding = ActivityOnboardingBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        authStore = AuthAccountStore(this)
+        ThemeManager.applyAccentPill(binding.onboardingNextButton)
+
+        setupPager()
+        setupIndicators(0)
+        setupButtons()
     }
 
-    private fun showRegistration() {
-        page = 0
-        root = baseRoot()
-        title("Create your RSS Money Manager account")
-        subtitle("Your account is handled through RSS KIT. RSS KIT connects this app to the central account service; this screen never creates a local-only account or fakes verification.")
-
-        val name = edit("Full name", "Enter your full name")
-        val email = edit("Email", "Email address")
-        val terms = CheckBox(this).apply {
-            text = "I agree to the Terms & Conditions and Privacy Policy."
-            setTextColor(getColor(com.riyaz.rssmoneymanager.R.color.rss_text))
-            setPadding(0, 8, 0, 8)
+    private fun setupPager() {
+        binding.onboardingPager.adapter = FeaturePagerAdapter(slides)
+        binding.onboardingPager.setPageTransformer { page, position ->
+            val absPos = abs(position)
+            page.alpha = (1f - absPos * 0.45f).coerceIn(0.3f, 1f)
+            val scale = 0.90f + (1f - absPos.coerceAtMost(1f)) * 0.10f
+            page.scaleX = scale
+            page.scaleY = scale
+            page.translationY = absPos * dp(18)
         }
-
-        val create = button("Create Account").apply { isEnabled = false }
-        terms.setOnCheckedChangeListener { _, checked -> create.isEnabled = checked }
-        create.setOnClickListener {
-            val fullName = name.text.toString().trim()
-            val address = email.text.toString().trim()
-            if (fullName.isEmpty() || address.isEmpty()) {
-                Snackbar.make(root, "Enter your full name and email.", Snackbar.LENGTH_SHORT).show()
-                return@setOnClickListener
+        binding.onboardingPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                setupIndicators(position)
+                val isLast = position == slides.lastIndex
+                binding.onboardingNextButton.text = if (isLast) "Get Started  →" else "Next  →"
+                binding.onboardingNextButton.animate()
+                    .scaleX(0.97f).scaleY(0.97f).setDuration(90L)
+                    .withEndAction {
+                        binding.onboardingNextButton.animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
+                    }.start()
             }
-            create.isEnabled = false
-            accountExecutor.execute {
-                val result = runCatching { accountClient.register(fullName, address, true) }
-                    .getOrElse { RssKitAccountClient.Result(false, "RSS KIT account service is temporarily unavailable.") }
-                runOnUiThread {
-                    create.isEnabled = true
-                    if (result.ok && result.verified) {
-                        showWelcome()
-                    } else if (result.ok && result.verificationPending) {
-                        showVerificationPending()
-                    } else {
-                        Snackbar.make(root, result.message, Snackbar.LENGTH_LONG).show()
-                    }
+        })
+    }
+
+    private fun setupIndicators(activeIndex: Int) {
+        binding.onboardingDotsContainer.removeAllViews()
+        val accent = ThemeManager.getColorTheme(this).accent
+        val inactive = ContextCompat.getColor(this, R.color.rss_card_border)
+
+        slides.indices.forEach { idx ->
+            val active = idx == activeIndex
+            val dot = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    dp(if (active) 28 else 9),
+                    dp(9)
+                ).apply {
+                    marginStart = dp(4)
+                    marginEnd = dp(4)
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(9).toFloat()
+                    setColor(if (active) accent else inactive)
                 }
             }
+            binding.onboardingDotsContainer.addView(dot)
         }
+    }
 
-        val google = button("Continue with Google / Gmail")
-        google.setOnClickListener {
-            Snackbar.make(root, "Google / Gmail sign-in is provided through the RSS KIT account flow.", Snackbar.LENGTH_LONG).show()
+    private fun setupButtons() {
+        binding.onboardingSkipButton.setOnClickListener {
+            proceedToAuth(AuthActivity.MODE_REGISTER)
         }
-
-        val existing = textButton("Already have an account? Sign in")
-        existing.setOnClickListener {
-            showSignIn()
+        binding.onboardingNextButton.setOnClickListener {
+            val current = binding.onboardingPager.currentItem
+            if (current < slides.lastIndex) {
+                binding.onboardingPager.setCurrentItem(current + 1, true)
+            } else {
+                proceedToAuth(AuthActivity.MODE_REGISTER)
+            }
         }
-
-        val skip = textButton("Skip to Money Manager →").apply {
-            setTextColor(getColor(R.color.rss_gold))
-            setOnClickListener { finishOnboarding() }
+        binding.onboardingLoginLink.setOnClickListener {
+            proceedToAuth(AuthActivity.MODE_LOGIN)
         }
-
-        root.addView(name)
-        root.addView(email)
-        root.addView(terms)
-        root.addView(create)
-        root.addView(google)
-        root.addView(existing)
-        root.addView(skip)
-        setContentView(root)
     }
 
-    private fun showVerificationPending() {
-        root = baseRoot()
-        title("Verify your RSS KIT account")
-        subtitle("We sent a verification email. You can enter the app after RSS KIT confirms your email.")
-        root.addView(icon())
-        root.addView(spacer(12))
-        root.addView(button("Check Verification Status") {
-            accountExecutor.execute {
-                val result = runCatching { accountClient.checkStatus() }
-                    .getOrElse { RssKitAccountClient.Result(false, "RSS KIT account service is temporarily unavailable.") }
-                runOnUiThread {
-                    if (result.verified) showWelcome()
-                    else Snackbar.make(root, result.message, Snackbar.LENGTH_LONG).show()
-                }
-            }
+    private fun proceedToAuth(initialMode: String) {
+        authStore.setOnboardingCompleted(true)
+        startActivity(Intent(this, AuthActivity::class.java).apply {
+            putExtra(AuthActivity.EXTRA_INITIAL_MODE, initialMode)
         })
-        root.addView(button("Resend Verification Email") {
-            accountExecutor.execute {
-                val result = runCatching { accountClient.resendVerification() }
-                    .getOrElse { RssKitAccountClient.Result(false, "RSS KIT account service is temporarily unavailable.") }
-                runOnUiThread { Snackbar.make(root, result.message, Snackbar.LENGTH_LONG).show() }
-            }
-        })
-        root.addView(textButton("Sign in with RSS KIT account").apply {
-            setOnClickListener { showSignIn() }
-        })
-        setContentView(root)
-    }
-
-    private fun showSignIn() {
-        root = baseRoot()
-        title("Sign in to RSS Money Manager")
-        subtitle("Use the email registered with RSS KIT. Your account state remains server-authoritative.")
-        val email = edit("Email", "Email address")
-        if (accountClient.email().isNotBlank()) email.setText(accountClient.email())
-        root.addView(email)
-        root.addView(button("Sign In") {
-            val address = email.text.toString().trim()
-            if (address.isEmpty()) {
-                Snackbar.make(root, "Enter your RSS KIT account email.", Snackbar.LENGTH_SHORT).show()
-                return@button
-            }
-            accountExecutor.execute {
-                val result = runCatching {
-                    if (accountClient.email() != address) {
-                        getSharedPreferences("money_manager_account", MODE_PRIVATE).edit().putString("email", address).apply()
-                    }
-                    accountClient.createSession()
-                }.getOrElse { RssKitAccountClient.Result(false, "RSS KIT account service is temporarily unavailable.") }
-                runOnUiThread {
-                    if (result.ok && result.verified) showWelcome()
-                    else if (result.message.contains("Verify", true)) showVerificationPending()
-                    else Snackbar.make(root, result.message, Snackbar.LENGTH_LONG).show()
-                }
-            }
-        })
-        root.addView(textButton("Need an account? Create one").apply { setOnClickListener { showRegistration() } })
-        setContentView(root)
-    }
-
-    private fun showWelcome() {
-        page = 1
-        root = baseRoot()
-        title("Welcome to RSS Money Manager")
-        subtitle("A focused money workspace built with the RSS KIT experience: lightweight, animated and professional.")
-        root.addView(icon())
-        root.addView(spacer(14))
-        root.addView(button("Continue") { showFeatures() })
-        setContentView(root)
-    }
-
-    private fun showFeatures() {
-        page = 2
-        root = baseRoot()
-        title(pages[page].first)
-        subtitle(pages[page].second)
-        root.addView(featureCard("01", "Dashboard", "Balance, income, expenses and recent activity at a glance."))
-        root.addView(featureCard("02", "Transactions", "Income, expenses, transfers, recurring entries and item details."))
-        root.addView(featureCard("03", "Wallets", "Organize cash, bank, card, savings and other accounts."))
-        root.addView(featureCard("04", "More tools", "Budgets, reports, search, backup, settings and future RSS KIT services."))
-        root.addView(button("Enter Money Manager") { finishOnboarding() })
-        setContentView(root)
-    }
-
-    private fun finishOnboarding() {
-        prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
-        openMain()
-    }
-
-    private fun openMain() {
-        startActivity(Intent(this, MainActivity::class.java))
         finish()
     }
 
-    private fun baseRoot(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(24), dp(24), dp(24), dp(24))
-        setBackgroundColor(getColor(R.color.rss_surface_soft))
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private inner class FeaturePagerAdapter(
+        private val items: List<FeatureSlide>
+    ) : RecyclerView.Adapter<FeaturePagerAdapter.SlideViewHolder>() {
+
+        inner class SlideViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            val heroContainer: View = itemView.findViewById(R.id.slide_hero_container)
+            val heroEmoji: TextView = itemView.findViewById(R.id.slide_hero_emoji)
+            val badgePill: TextView = itemView.findViewById(R.id.slide_badge_pill)
+            val title: TextView = itemView.findViewById(R.id.slide_title)
+            val subtitle: TextView = itemView.findViewById(R.id.slide_subtitle)
+            val highlight1: TextView = itemView.findViewById(R.id.slide_highlight_1)
+            val highlight2: TextView = itemView.findViewById(R.id.slide_highlight_2)
+            val highlight3: TextView = itemView.findViewById(R.id.slide_highlight_3)
+            var floatAnimator: ObjectAnimator? = null
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SlideViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_onboarding_page, parent, false)
+            return SlideViewHolder(view)
+        }
+
+        override fun onBindViewHolder(holder: SlideViewHolder, position: Int) {
+            val slide = items[position]
+            holder.heroEmoji.text = slide.emoji
+            holder.badgePill.text = slide.badge
+            ThemeManager.applyAccentPill(holder.badgePill)
+            holder.title.text = slide.title
+            holder.subtitle.text = slide.subtitle
+            holder.highlight1.text = slide.highlight1
+            holder.highlight2.text = slide.highlight2
+            holder.highlight3.text = slide.highlight3
+
+            holder.floatAnimator?.cancel()
+            holder.heroContainer.translationY = 0f
+            holder.floatAnimator = ObjectAnimator.ofFloat(
+                holder.heroContainer,
+                View.TRANSLATION_Y,
+                0f,
+                -dp(8).toFloat(),
+                0f
+            ).apply {
+                duration = 2600L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = AccelerateDecelerateInterpolator()
+                start()
+            }
+        }
+
+        override fun onViewRecycled(holder: SlideViewHolder) {
+            holder.floatAnimator?.cancel()
+            holder.floatAnimator = null
+            super.onViewRecycled(holder)
+        }
+
+        override fun getItemCount(): Int = items.size
     }
-
-    private fun icon(): View = android.widget.ImageView(this).apply {
-        setImageResource(R.drawable.rss_money_manager_icon)
-        layoutParams = LinearLayout.LayoutParams(dp(112), dp(112)).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
-        contentDescription = getString(R.string.app_name)
-    }
-
-    private fun title(value: String) {
-        root.addView(TextView(this).apply {
-            text = value
-            textSize = 29f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(getColor(R.color.rss_text))
-        })
-    }
-
-    private fun subtitle(value: String) {
-        root.addView(TextView(this).apply {
-            text = value
-            textSize = 15f
-            setTextColor(getColor(R.color.rss_muted))
-            setPadding(0, dp(8), 0, dp(16))
-        })
-    }
-
-    private fun edit(label: String, hint: String) = EditText(this).apply {
-        this.hint = "$label — $hint"
-        setSingleLine(true)
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-        layoutParams = LinearLayout.LayoutParams(-1, dp(58)).apply { bottomMargin = dp(10) }
-    }
-
-    private fun button(label: String, action: (() -> Unit)? = null) = MaterialButton(this).apply {
-        text = label
-        isAllCaps = false
-        textSize = 15f
-        layoutParams = LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(10) }
-        action?.let { setOnClickListener { it() } }
-    }
-
-    private fun textButton(label: String) = TextView(this).apply {
-        text = label
-        textSize = 14f
-        gravity = android.view.Gravity.CENTER
-        setTextColor(getColor(R.color.rss_navy))
-        setPadding(0, dp(10), 0, dp(10))
-        isClickable = true
-    }
-
-    private fun featureCard(number: String, heading: String, body: String) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(14), dp(16), dp(14))
-        setBackgroundResource(R.drawable.surface_card)
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
-        addView(TextView(this@OnboardingActivity).apply {
-            text = "$number  $heading"
-            textSize = 16f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(getColor(R.color.rss_navy))
-        })
-        addView(TextView(this@OnboardingActivity).apply {
-            text = body
-            textSize = 14f
-            setTextColor(getColor(R.color.rss_muted))
-            setPadding(0, dp(4), 0, 0)
-        })
-    }
-
-    private fun spacer(dp: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, this@OnboardingActivity.dp(dp)) }
-
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-
-    override fun onDestroy() {
-        accountExecutor.shutdownNow()
-        super.onDestroy()
-    }
-
-    companion object { private const val KEY_ONBOARDING_COMPLETE = "onboarding_complete" }
 }

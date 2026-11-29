@@ -89,5 +89,12 @@ release.properties
 # Code On The Go local metadata
 .cg/
 
+# Local environment secrets
+.env
+
 # Code On The Go local metadata
 .cg/
+
+# Environment secrets
+.env
+

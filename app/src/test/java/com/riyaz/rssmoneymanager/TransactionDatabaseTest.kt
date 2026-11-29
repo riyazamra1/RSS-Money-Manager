@@ -1,0 +1,280 @@
+package com.riyaz.rssmoneymanager
+
+import androidx.room.Room
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class TransactionDatabaseTest {
+    private lateinit var db: AppDatabase
+    private lateinit var dao: TransactionDao
+    private lateinit var repository: TransactionRepository
+
+    @Before
+    fun setup() {
+        val context = RuntimeEnvironment.getApplication()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        dao = db.transactionDao()
+        repository = TransactionRepository(dao)
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    @Test
+    fun insertFetchExpensesAndDeleteTransactions() = runBlocking {
+        val expense1Id = repository.insert(
+            Transaction(
+                amount = 1500L,
+                description = "Groceries",
+                category = "Food",
+                date = 1_700_000_000_000L,
+                type = "Expense"
+            )
+        )
+        val expense2Id = repository.insert(
+            Transaction(
+                amount = 2500L,
+                description = "Bus Pass",
+                category = "Transport",
+                date = 1_700_000_100_000L,
+                type = "Expense"
+            )
+        )
+        val incomeId = repository.insert(
+            Transaction(
+                amount = 50000L,
+                description = "Salary",
+                category = "Salary",
+                date = 1_700_000_200_000L,
+                type = "Income"
+            )
+        )
+
+        val expenses = repository.allExpenses.first()
+        assertEquals(2, expenses.size)
+        assertEquals("Bus Pass", expenses[0].description)
+        assertEquals("Groceries", expenses[1].description)
+        assertTrue(expenses.all { it.type == "Expense" })
+
+        val all = repository.allTransactions.first()
+        assertEquals(3, all.size)
+
+        val fetched = repository.getById(expense1Id)
+        assertNotNull(fetched)
+        repository.delete(fetched!!)
+
+        val remainingExpenses = repository.allExpenses.first()
+        assertEquals(1, remainingExpenses.size)
+        assertEquals(expense2Id, remainingExpenses[0].id)
+        assertNull(repository.getById(expense1Id))
+
+        repository.deleteById(incomeId)
+        assertEquals(1, repository.allTransactions.first().size)
+    }
+
+    @Test
+    fun mainActivityLaunchesCleanlyForPreview() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertNotNull(activity)
+
+        // Verify all 4 redesigned bottom navigation tabs switch cleanly
+        activity.findViewById<android.view.View>(R.id.nav_reports).performClick()
+        assertEquals(android.view.View.VISIBLE, activity.findViewById<android.view.View>(R.id.reports_screen).visibility)
+
+        activity.findViewById<android.view.View>(R.id.nav_accounts).performClick()
+        assertEquals(android.view.View.VISIBLE, activity.findViewById<android.view.View>(R.id.accounts_screen).visibility)
+
+        activity.findViewById<android.view.View>(R.id.nav_more).performClick()
+        assertEquals(android.view.View.VISIBLE, activity.findViewById<android.view.View>(R.id.more_screen).visibility)
+
+        // Verify Smart Budgets overlay opens cleanly
+        activity.findViewById<android.view.View>(R.id.budgets_button).performClick()
+
+        // Verify Home tab and single central Add Transaction FAB open cleanly
+        activity.findViewById<android.view.View>(R.id.nav_home).performClick()
+        assertEquals(android.view.View.VISIBLE, activity.findViewById<android.view.View>(R.id.home_screen).visibility)
+
+        val fab = activity.findViewById<android.view.View>(R.id.add_transaction_fab)
+        assertNotNull(fab)
+        fab.performClick()
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun mainScreenRecyclerViewDisplaysTransactionsFromAppDatabase(): Unit = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val appDb = AppDatabase.getInstance(context)
+        val appDao = appDb.transactionDao()
+        appDao.deleteAllTransactions()
+
+        appDao.insertTransaction(
+            Transaction(
+                amount = 12500L,
+                description = "Morning Coffee",
+                category = "Dining",
+                date = 1_700_000_000_000L,
+                type = "Expense",
+                count = 5L,
+                unitMinor = 2500L,
+                wallet = "Cash",
+                memo = "Team coffee run"
+            )
+        )
+        appDao.insertTransaction(
+            Transaction(
+                amount = 85000L,
+                description = "Freelance Payout",
+                category = "Salary",
+                date = 1_700_000_500_000L,
+                type = "Income",
+                count = 1L,
+                unitMinor = 85000L,
+                wallet = "Bank card"
+            )
+        )
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val recyclerView = activity.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.transactions_recycler_view)
+        assertNotNull(recyclerView)
+        assertTrue(recyclerView.adapter is TransactionAdapter)
+
+        // Wait briefly for Room Flow emission on background dispatcher and drain main looper
+        val deadline = System.currentTimeMillis() + 3000L
+        while ((recyclerView.adapter?.itemCount ?: 0) < 2 && System.currentTimeMillis() < deadline) {
+            org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            Thread.sleep(25L)
+        }
+        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertEquals(2, recyclerView.adapter?.itemCount)
+
+        // Force measure/layout so ViewHolders are created and bound
+        recyclerView.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(1920, android.view.View.MeasureSpec.AT_MOST)
+        )
+        recyclerView.layout(0, 0, 1080, 1920)
+
+        val firstHolder = recyclerView.findViewHolderForAdapterPosition(0)
+        val secondHolder = recyclerView.findViewHolderForAdapterPosition(1)
+        assertNotNull(firstHolder)
+        assertNotNull(secondHolder)
+
+        val firstDesc = firstHolder!!.itemView.findViewById<android.widget.TextView>(R.id.transaction_description).text.toString()
+        val firstSub = firstHolder.itemView.findViewById<android.widget.TextView>(R.id.transaction_subtitle).text.toString()
+        val secondDesc = secondHolder!!.itemView.findViewById<android.widget.TextView>(R.id.transaction_description).text.toString()
+        val secondSub = secondHolder.itemView.findViewById<android.widget.TextView>(R.id.transaction_subtitle).text.toString()
+
+        // Ordered by date DESC -> Freelance Payout first, Morning Coffee second
+        assertEquals("Freelance Payout", firstDesc)
+        assertTrue(firstSub.contains("Salary") && firstSub.contains("Bank card"))
+        assertEquals("Morning Coffee", secondDesc)
+        assertTrue(secondSub.contains("Dining") && secondSub.contains("Cash") && secondSub.contains("5×"))
+
+        // Verify filter chip filters RecyclerView items cleanly
+        activity.findViewById<android.view.View>(R.id.filter_expense).performClick()
+        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(1, recyclerView.adapter?.itemCount)
+
+        appDao.deleteAllTransactions()
+        controller.pause().stop().destroy()
+        Unit
+    }
+
+    @Test
+    fun swipeToDeleteRequiresConfirmationBeforeDeletingFromDatabase(): Unit = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val appDb = AppDatabase.getInstance(context)
+        val appDao = appDb.transactionDao()
+        appDao.deleteAllTransactions()
+
+        appDao.insertTransaction(
+            Transaction(
+                amount = 4500L,
+                description = "Taxi Fare",
+                category = "Transport",
+                date = 1_700_001_000_000L,
+                type = "Expense",
+                count = 1L,
+                unitMinor = 4500L,
+                wallet = "Cash"
+            )
+        )
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val recyclerView = activity.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.transactions_recycler_view)
+
+        val deadline = System.currentTimeMillis() + 3000L
+        while ((recyclerView.adapter?.itemCount ?: 0) < 1 && System.currentTimeMillis() < deadline) {
+            org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            Thread.sleep(25L)
+        }
+        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        recyclerView.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(1920, android.view.View.MeasureSpec.AT_MOST)
+        )
+        recyclerView.layout(0, 0, 1080, 1920)
+        val holder = recyclerView.findViewHolderForAdapterPosition(0)
+        assertNotNull(holder)
+
+        // 1. Swipe LEFT -> confirmation dialog appears; database must still contain the item before confirmation
+        activity.swipeToDeleteCallback.onSwiped(holder!!, androidx.recyclerview.widget.ItemTouchHelper.LEFT)
+        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val cancelDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
+        assertNotNull(cancelDialog)
+        assertTrue(cancelDialog!!.isShowing)
+        assertEquals(1, appDao.getTransactionCount())
+
+        // Cancel deletion -> item remains in database
+        cancelDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).performClick()
+        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(1, appDao.getTransactionCount())
+
+        // 2. Swipe RIGHT -> confirm Delete -> item is deleted from AppDatabase
+        activity.swipeToDeleteCallback.onSwiped(holder, androidx.recyclerview.widget.ItemTouchHelper.RIGHT)
+        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val confirmDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
+        assertNotNull(confirmDialog)
+        assertTrue(confirmDialog!!.isShowing)
+        confirmDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).performClick()
+
+        val deleteDeadline = System.currentTimeMillis() + 3000L
+        while (appDao.getTransactionCount() > 0 && System.currentTimeMillis() < deleteDeadline) {
+            org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            Thread.sleep(25L)
+        }
+        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertEquals(0, appDao.getTransactionCount())
+        assertEquals(0, recyclerView.adapter?.itemCount)
+
+        controller.pause().stop().destroy()
+        Unit
+    }
+}

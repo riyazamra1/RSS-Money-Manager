@@ -1,105 +1,1641 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/rss_surface_soft">
+    android:background="@color/rss_surface">
 
+    <!-- MENU DRAWER PAGE -->
     <ScrollView
         android:id="@+id/drawer_panel"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@color/rss_surface"
-        android:elevation="18dp">
+        android:fillViewport="true"
+        android:visibility="gone">
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingStart="22dp"
-            android:paddingTop="26dp"
+            android:paddingTop="28dp"
             android:paddingEnd="22dp"
-            android:paddingBottom="30dp">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-                <ImageView android:layout_width="64dp" android:layout_height="64dp" android:padding="8dp" android:src="@drawable/rss_money_manager_icon" android:contentDescription="@string/app_name" />
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="RSS Money Manager" android:textColor="@color/rss_text" android:textSize="20sp" android:textStyle="bold" />
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:text="Professional personal finance" android:textColor="@color/rss_muted" android:textSize="13sp" />
+            android:paddingBottom="28dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="68dp"
+                    android:layout_height="68dp"
+                    app:cardBackgroundColor="#FBF5E7"
+                    app:cardCornerRadius="34dp"
+                    app:cardElevation="2dp"
+                    app:strokeColor="@color/rss_gold"
+                    app:strokeWidth="2dp">
+
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@string/app_name"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/img_app_logo" />
+                </com.google.android.material.card.MaterialCardView>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/drawer_profile_name"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="RSS Money Manager"
+                        android:textColor="@color/rss_text"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/drawer_profile_email"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="Grow Strong. Manage Smart."
+                        android:textColor="@color/rss_muted"
+                        android:textSize="13sp" />
                 </LinearLayout>
-                <TextView android:id="@+id/menu_close" android:layout_width="44dp" android:layout_height="44dp" android:gravity="center" android:text="×" android:textColor="@color/rss_text" android:textSize="28sp" android:clickable="true" android:focusable="true" />
+
+                <TextView
+                    android:id="@+id/menu_close"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+                    android:background="@drawable/soft_pill"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="←"
+                    android:textColor="@color/rss_text"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
             </LinearLayout>
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="28dp" android:text="MAIN" android:textColor="@color/rss_gold" android:textSize="12sp" android:textStyle="bold" />
-            <TextView android:id="@+id/menu_home" style="@style/RssMenuItem" android:text="⌂   Home" />
-            <TextView android:id="@+id/menu_transactions" style="@style/RssMenuItem" android:text="▤   Transactions" />
-            <TextView android:id="@+id/menu_accounts" style="@style/RssMenuItem" android:text="▣   Accounts &amp; Wallets" />
-            <TextView android:id="@+id/menu_more" style="@style/RssMenuItem" android:text="⋯   More" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="APP" android:textColor="@color/rss_gold" android:textSize="12sp" android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:text="NAVIGATION"
+                android:textColor="@color/rss_gold"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView android:id="@+id/menu_home" style="@style/RssMenuItem" android:text="⌂   Transaction &amp; Home" />
+            <TextView android:id="@+id/menu_transactions" style="@style/RssMenuItem" android:text="📅   Calendar View" />
+            <TextView android:id="@+id/menu_accounts" style="@style/RssMenuItem" android:text="▣   Wallets &amp; Accounts" />
+            <TextView android:id="@+id/menu_more" style="@style/RssMenuItem" android:text="⋯   More Tools" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:text="SETTINGS &amp; COMPANY"
+                android:textColor="@color/rss_gold"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
             <TextView android:id="@+id/menu_settings" style="@style/RssMenuItem" android:text="⚙   Settings" />
             <TextView android:id="@+id/menu_about" style="@style/RssMenuItem" android:text="ⓘ   About" />
             <TextView android:id="@+id/menu_contact" style="@style/RssMenuItem" android:text="✉   Contact" />
             <TextView android:id="@+id/menu_privacy" style="@style/RssMenuItem" android:text="▤   Privacy Policy" />
             <TextView android:id="@+id/menu_terms" style="@style/RssMenuItem" android:text="✓   Terms &amp; Conditions" />
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="28dp" android:background="#E7EAF0" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:gravity="center" android:text="Razeen Secure Solution&#10;RSS • Since 2015" android:textColor="@color/rss_muted" android:textSize="12sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="28dp"
+                android:background="@color/rss_card_border" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center"
+                android:text="Razeen Smart Solution"
+                android:textColor="@color/rss_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/drawer_version_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:text="Version 1.0 (Build 1)"
+                android:textColor="@color/rss_muted"
+                android:textSize="12sp" />
         </LinearLayout>
     </ScrollView>
 
-    <ScrollView android:id="@+id/settings_page" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/rss_surface" android:visibility="gone">
-        <LinearLayout style="@style/RssPageContainer">
-            <TextView android:id="@+id/page_back_settings" style="@style/RssBackButton" android:text="‹  Menu" />
-            <TextView style="@style/RssPageTitle" android:text="Settings" />
-            <TextView style="@style/RssPageSubtitle" android:text="Control the app experience on this device." />
-            <TextView style="@style/RssSectionTitle" android:text="Currency" />
-            <TextView android:id="@+id/setting_currency_selector" style="@style/RssOption" android:text="Currency: Sri Lankan Rupee (Rs.)" />
-            <TextView style="@style/RssSectionTitle" android:text="Appearance" />
-            <TextView android:id="@+id/theme_system" style="@style/RssOption" android:text="System default" />
-            <TextView android:id="@+id/theme_light" style="@style/RssOption" android:text="Light" />
-            <TextView android:id="@+id/theme_dark" style="@style/RssOption" android:text="Dark" />
-            <TextView style="@style/RssSectionTitle" android:text="Data" />
-            <TextView android:id="@+id/clear_local_data" style="@style/RssDangerOption" android:text="Clear local Money Manager data" />
-            <TextView android:id="@+id/settings_status" style="@style/RssPageSubtitle" android:text="No setting changed." />
-            <TextView style="@style/RssSectionTitle" android:text="Account &amp; Sync" />
-            <TextView style="@style/RssPageSubtitle" android:text="RSS Core account, verification, cloud sync and Premium entitlement will appear here when the live RSS Core connection is configured. No connection is faked." />
-        </LinearLayout>
-    </ScrollView>
+    <!-- FULL SETTINGS PAGE (Matching Reference Screenshots 1 & 2) -->
+    <LinearLayout
+        android:id="@+id/settings_page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/rss_surface"
+        android:orientation="vertical">
 
-    <ScrollView android:id="@+id/about_page" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/rss_surface" android:visibility="gone">
+        <!-- Settings Top Bar: <-  Settings -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="18dp">
+
+            <TextView
+                android:id="@+id/page_back_settings"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:clickable="true"
+                android:contentDescription="Back"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="←"
+                android:textColor="@color/rss_text"
+                android:textSize="22sp" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:text="Settings"
+                android:textColor="@color/rss_text"
+                android:textSize="21sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/open_menu_from_settings"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:background="@drawable/soft_pill"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Menu"
+                android:textColor="@color/rss_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/rss_card_border" />
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="32dp">
+
+                <!-- SECTION 1: MANAGEMENT -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/rss_surface_soft"
+                    android:paddingStart="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="10dp"
+                    android:text="MANAGEMENT"
+                    android:textColor="@color/rss_text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <!-- Account -->
+                <LinearLayout
+                    android:id="@+id/mgmt_account_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Account"
+                        android:textColor="@color/rss_text"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Wallet -->
+                <LinearLayout
+                    android:id="@+id/mgmt_wallet_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Wallet"
+                        android:textColor="@color/rss_text"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Currency -->
+                <LinearLayout
+                    android:id="@+id/setting_currency_selector"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp">
+                    <TextView
+                        android:id="@+id/currency_row_title"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Currency"
+                        android:textColor="@color/rss_text"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Category -->
+                <LinearLayout
+                    android:id="@+id/mgmt_category_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Category"
+                        android:textColor="@color/rss_text"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Budget -->
+                <LinearLayout
+                    android:id="@+id/mgmt_budget_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Budget"
+                        android:textColor="@color/rss_text"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Goal -->
+                <LinearLayout
+                    android:id="@+id/mgmt_goal_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Goal"
+                        android:textColor="@color/rss_text"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Debt -->
+                <LinearLayout
+                    android:id="@+id/mgmt_debt_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Debt"
+                        android:textColor="@color/rss_text"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Recurring -->
+                <LinearLayout
+                    android:id="@+id/mgmt_recurring_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Recurring"
+                        android:textColor="@color/rss_text"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+
+                <!-- SECTION 2: CONFIGURATION -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/rss_surface_soft"
+                    android:paddingStart="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="10dp"
+                    android:text="CONFIGURATION"
+                    android:textColor="@color/rss_text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <!-- Set first day of week -->
+                <LinearLayout
+                    android:id="@+id/cfg_first_day_week_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Set first day of week"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_first_day_week_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Monday"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Set first day of month -->
+                <LinearLayout
+                    android:id="@+id/cfg_first_day_month_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Set first day of month"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_first_day_month_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="1st"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Startup screen -->
+                <LinearLayout
+                    android:id="@+id/cfg_startup_screen_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Startup screen"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_startup_screen_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Transaction"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Language -->
+                <LinearLayout
+                    android:id="@+id/cfg_language_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Language"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_language_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="System default"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Password (PIN code, Fingerprint, Lock interval from Immediately) -->
+                <LinearLayout
+                    android:id="@+id/cfg_password_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Password"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_password_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Pin code, Fingerprint • Lock: Immediately"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Smart reminder -->
+                <LinearLayout
+                    android:id="@+id/cfg_smart_reminder_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Smart reminder"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_smart_reminder_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Fire remind notification at 19:00"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Theme (Light / Dark / System + Color Theme) -->
+                <LinearLayout
+                    android:id="@+id/setting_color_theme_selector"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Theme"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_theme_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="System default"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+
+                <!-- Quick Appearance Pills inside Theme -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <TextView
+                        android:id="@+id/theme_light"
+                        android:layout_width="0dp"
+                        android:layout_height="34dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/soft_pill"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="☀️ Light"
+                        android:textColor="@color/rss_text"
+                        android:textSize="12sp" />
+                    <TextView
+                        android:id="@+id/theme_dark"
+                        android:layout_width="0dp"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/soft_pill"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="🌙 Dark"
+                        android:textColor="@color/rss_text"
+                        android:textSize="12sp" />
+                    <TextView
+                        android:id="@+id/theme_system"
+                        android:layout_width="0dp"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/soft_pill"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="📱 System"
+                        android:textColor="@color/rss_text"
+                        android:textSize="12sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Income/Expense colors settings -->
+                <LinearLayout
+                    android:id="@+id/cfg_income_expense_colors_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Income/Expense colors settings"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_income_expense_colors_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Green/Red"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Keyboard zero settings -->
+                <LinearLayout
+                    android:id="@+id/cfg_keyboard_zero_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Keyboard zero settings"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_keyboard_zero_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="2 digits - 00"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Currency format -->
+                <LinearLayout
+                    android:id="@+id/cfg_currency_format_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Currency format"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_currency_format_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Rs 1,234.56"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Carry over -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="14dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Carry over"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Balances from the previous period will be carried forward to the next and displayed as a record on the first day of the selected period."
+                            android:textColor="@color/rss_muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/cfg_carry_over_switch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="Toggle carry over" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Ignore future balance -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="14dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Ignore future balance"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Enable this option to exclude future-dated transactions from your wallet and account balances."
+                            android:textColor="@color/rss_muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/cfg_ignore_future_switch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="Toggle ignore future balance" />
+                </LinearLayout>
+
+                <!-- SECTION 3: BACKUP, AUTO SYNC & UPDATES -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/rss_surface_soft"
+                    android:paddingStart="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="10dp"
+                    android:text="BACKUP, AUTO SYNC &amp; UPDATES"
+                    android:textColor="@color/rss_text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <!-- Auto Sync Toggle -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="14dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Auto sync"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_auto_sync_subtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Automatically sync encrypted .rmm backups on your chosen interval."
+                            android:textColor="@color/rss_muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/cfg_auto_sync_switch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="Toggle auto sync" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Auto Sync Interval Row -->
+                <LinearLayout
+                    android:id="@+id/cfg_sync_interval_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Auto sync interval"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_sync_interval_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Every 1 hour"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Google Drive & Local Encrypted .rmm Backup / Restore -->
+                <LinearLayout
+                    android:id="@+id/cfg_backup_restore_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Backup &amp; Restore (.rmm / Google Drive)"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_backup_restore_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Encrypted .rmm local import/export &amp; Google Drive sync"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Auto Update Toggle -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="14dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Auto update app"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_auto_update_subtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Check updates on start and install automatically without reinstalling."
+                            android:textColor="@color/rss_muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/cfg_auto_update_switch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="Toggle auto update" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Check for Updates Now -->
+                <LinearLayout
+                    android:id="@+id/cfg_check_updates_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Check for updates"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_check_updates_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Version 1.0 (Build 1)"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- First-Time Workspace Setup (Currency, Account, Start Money) -->
+                <LinearLayout
+                    android:id="@+id/cfg_initial_setup_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Currency, Account &amp; Start Money Setup"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_initial_setup_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Configure currency, primary account, opening balance &amp; preferences"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- SECTION 4: ABOUT, PRIVACY & SUPPORT -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/rss_surface_soft"
+                    android:paddingStart="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="10dp"
+                    android:text="ABOUT, PRIVACY &amp; SUPPORT"
+                    android:textColor="@color/rss_text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <!-- About Row -->
+                <LinearLayout
+                    android:id="@+id/cfg_about_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="About RSS Money Manager"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Razeen Smart Solution • www.rssapps.net"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Privacy Policy Row -->
+                <LinearLayout
+                    android:id="@+id/cfg_privacy_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Privacy Policy"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="rssapps.net short privacy policy"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Contact Form Row -->
+                <LinearLayout
+                    android:id="@+id/cfg_contact_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Contact Form"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Send message to support@rssapps.net"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Clear Local Data -->
+                <TextView
+                    android:id="@+id/clear_local_data"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp"
+                    android:text="Clear local Money Manager data"
+                    android:textColor="@color/rss_expense"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/settings_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="18dp"
+                    android:paddingTop="6dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="10dp"
+                    android:text="All settings saved automatically."
+                    android:textColor="@color/rss_muted"
+                    android:textSize="13sp" />
+
+                <!-- Settings Bottom Brand Footer with Uploaded Razeen Smart Solutions Logo -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="24dp">
+
+                    <ImageView
+                        android:id="@+id/settings_footer_brand_logo"
+                        android:layout_width="165dp"
+                        android:layout_height="40dp"
+                        android:adjustViewBounds="true"
+                        android:contentDescription="Razeen Smart Solution"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/img_razeen_brand_logo" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Razeen Smart Solution"
+                        android:textColor="@color/rss_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+
+    <!-- ABOUT PAGE -->
+    <ScrollView
+        android:id="@+id/about_page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/rss_surface"
+        android:visibility="gone">
         <LinearLayout style="@style/RssPageContainer">
-            <TextView android:id="@+id/page_back_about" style="@style/RssBackButton" android:text="‹  Menu" />
-            <ImageView android:layout_width="86dp" android:layout_height="86dp" android:layout_gravity="center_horizontal" android:padding="10dp" android:src="@drawable/rss_money_manager_icon" android:contentDescription="@string/app_name" />
+            <TextView android:id="@+id/page_back_about" style="@style/RssBackButton" android:text="‹  Settings" />
+            <ImageView
+                android:layout_width="86dp"
+                android:layout_height="86dp"
+                android:layout_gravity="center_horizontal"
+                android:background="@drawable/bg_logo_circle_frame"
+                android:contentDescription="@string/app_name"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/img_app_logo" />
             <TextView style="@style/RssPageTitleCenter" android:text="RSS Money Manager" />
-            <TextView style="@style/RssPageSubtitleCenter" android:text="A professional personal finance app by Razeen Secure Solution." />
-            <TextView style="@style/RssSectionTitle" android:text="Company" />
-            <TextView style="@style/RssBody" android:text="Razeen Secure Solution (RSS)&#10;Software development • CCTV • Networking • System Administration&#10;Company since 2015" />
-            <TextView style="@style/RssSectionTitle" android:text="App" />
-            <TextView style="@style/RssBody" android:text="Designed and implemented as an original RSS project using RSS KIT standards." />
+            <ImageView
+                android:layout_width="180dp"
+                android:layout_height="46dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="10dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="Razeen Smart Solution"
+                android:scaleType="fitCenter"
+                android:src="@drawable/img_razeen_brand_logo" />
+            <TextView
+                android:id="@+id/about_version_text"
+                style="@style/RssPageSubtitleCenter"
+                android:text="Version 1.0 (Build 1)" />
+            <TextView style="@style/RssSectionTitle" android:text="Razeen Smart Solution (RSS)" />
+            <TextView style="@style/RssBody" android:text="RSS Money Manager is a fast, offline-first personal &amp; business finance manager with 50 global currencies, Count × Amount calculation, line items, monthly calendar, home screen widget, and user-matched encrypted .rmm backups.&#10;&#10;Website: www.rssapps.net&#10;Support: support@rssapps.net&#10;© Razeen Secure Solution • Since 2015. All rights reserved." />
         </LinearLayout>
     </ScrollView>
 
-    <ScrollView android:id="@+id/contact_page" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/rss_surface" android:visibility="gone">
+    <!-- CONTACT FORM PAGE -->
+    <ScrollView
+        android:id="@+id/contact_page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/rss_surface"
+        android:visibility="gone">
         <LinearLayout style="@style/RssPageContainer">
-            <TextView android:id="@+id/page_back_contact" style="@style/RssBackButton" android:text="‹  Menu" />
-            <TextView style="@style/RssPageTitle" android:text="Contact" />
-            <TextView style="@style/RssPageSubtitle" android:text="Contact Razeen Secure Solution for support or business enquiries." />
-            <TextView style="@style/RssContactCard" android:text="Email&#10;rsscctvsolution@gmail.com" />
-            <TextView style="@style/RssContactCard" android:text="Phone&#10;0771155504  •  0701555504" />
-            <TextView style="@style/RssContactCard" android:text="Website&#10;www.rssapps.cv" />
+            <TextView android:id="@+id/page_back_contact" style="@style/RssBackButton" android:text="‹  Settings" />
+            <TextView style="@style/RssPageTitle" android:text="Contact Form" />
+            <TextView style="@style/RssPageSubtitle" android:text="Send a message directly to Razeen Smart Solution (support@rssapps.net)." />
+
+            <EditText
+                android:id="@+id/contact_name_input"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/rss_input_background"
+                android:hint="Your Name"
+                android:inputType="textPersonName|textCapWords"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="@color/rss_text"
+                android:textColorHint="@color/rss_muted"
+                android:textSize="15sp" />
+
+            <EditText
+                android:id="@+id/contact_email_input"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/rss_input_background"
+                android:hint="Your Email Address"
+                android:inputType="textEmailAddress"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="@color/rss_text"
+                android:textColorHint="@color/rss_muted"
+                android:textSize="15sp" />
+
+            <EditText
+                android:id="@+id/contact_subject_input"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/rss_input_background"
+                android:hint="Subject"
+                android:inputType="textCapSentences"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="@color/rss_text"
+                android:textColorHint="@color/rss_muted"
+                android:textSize="15sp" />
+
+            <EditText
+                android:id="@+id/contact_message_input"
+                android:layout_width="match_parent"
+                android:layout_height="120dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/rss_input_background"
+                android:gravity="top|start"
+                android:hint="Write your message or feedback..."
+                android:inputType="textMultiLine|textCapSentences"
+                android:padding="14dp"
+                android:textColor="@color/rss_text"
+                android:textColorHint="@color/rss_muted"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/contact_send_button"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/yellow_pill"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="Send Message"
+                android:textColor="@color/rss_navy"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/contact_form_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:textColor="@color/rss_income"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <TextView style="@style/RssContactCard" android:layout_marginTop="16dp" android:text="Support Email: support@rssapps.net&#10;Website: www.rssapps.net&#10;Phone: 0771155504 • 0701555504" />
+
+            <ImageView
+                android:layout_width="165dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="18dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="Razeen Smart Solution"
+                android:scaleType="fitCenter"
+                android:src="@drawable/img_razeen_brand_logo" />
         </LinearLayout>
     </ScrollView>
 
-    <ScrollView android:id="@+id/privacy_page" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/rss_surface" android:visibility="gone">
+    <!-- PRIVACY PAGE (Short rssapps.net Privacy Policy) -->
+    <ScrollView
+        android:id="@+id/privacy_page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/rss_surface"
+        android:visibility="gone">
         <LinearLayout style="@style/RssPageContainer">
-            <TextView android:id="@+id/page_back_privacy" style="@style/RssBackButton" android:text="‹  Menu" />
-            <TextView style="@style/RssPageTitle" android:text="Privacy Policy" />
-            <TextView style="@style/RssPageSubtitle" android:text="RSS Money Manager privacy summary" />
-            <TextView style="@style/RssBody" android:text="Data stored locally by the app remains on the device unless you use a connected backup or sync feature. Account, verification, cloud-sync and Premium data may be processed by RSS Core only when those services are actually connected and used.&#10;&#10;The app should not request access to personal data that is not required for an enabled feature. Photo selection is user initiated.&#10;&#10;For the complete current policy, use the official RSS Privacy Policy published by Razeen Secure Solution." />
+            <TextView android:id="@+id/page_back_privacy" style="@style/RssBackButton" android:text="‹  Settings" />
+            <TextView style="@style/RssPageTitle" android:text="Privacy Policy (rssapps.net)" />
+            <TextView style="@style/RssPageSubtitle" android:text="Razeen Smart Solution — Short Privacy Policy Summary" />
+            <TextView style="@style/RssBody" android:text="1. Local-First Data Storage: Your financial transactions, wallets, categories, budgets, and Smart Memory are stored locally on your device.&#10;&#10;2. Account &amp; User-Matched Encrypted Backups: Your email and display name are used only for OTP authentication and user-matched AES-256-GCM encrypted (.rmm) backups. Only the matching user account can restore a user-bound .rmm backup.&#10;&#10;3. Optional Cloud Sync: Data is uploaded to Google Drive only when you explicitly run a Drive backup or enable Auto Sync.&#10;&#10;4. Zero Data Selling: Razeen Smart Solution (www.rssapps.net) never sells, rents, or shares your personal or financial data with third parties.&#10;&#10;5. Contact &amp; Full Policy: Visit https://www.rssapps.net or email support@rssapps.net." />
+            <ImageView
+                android:layout_width="165dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="20dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="Razeen Smart Solution"
+                android:scaleType="fitCenter"
+                android:src="@drawable/img_razeen_brand_logo" />
         </LinearLayout>
     </ScrollView>
 
-    <ScrollView android:id="@+id/terms_page" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/rss_surface" android:visibility="gone">
+    <!-- TERMS PAGE -->
+    <ScrollView
+        android:id="@+id/terms_page"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/rss_surface"
+        android:visibility="gone">
         <LinearLayout style="@style/RssPageContainer">
-            <TextView android:id="@+id/page_back_terms" style="@style/RssBackButton" android:text="‹  Menu" />
+            <TextView android:id="@+id/page_back_terms" style="@style/RssBackButton" android:text="‹  Settings" />
             <TextView style="@style/RssPageTitle" android:text="Terms &amp; Conditions" />
             <TextView style="@style/RssPageSubtitle" android:text="RSS Money Manager terms summary" />
-            <TextView style="@style/RssBody" android:text="Use RSS Money Manager only for lawful personal or business financial record keeping. You are responsible for the accuracy of information entered into the app and for maintaining access to your device and account.&#10;&#10;Backup, cloud sync, account, Premium and payment features depend on their actual service configuration and availability. The app does not claim a successful remote operation unless the connected service confirms it.&#10;&#10;The complete current Terms &amp; Conditions published by Razeen Secure Solution take precedence over this in-app summary." />
+            <TextView style="@style/RssBody" android:text="Use RSS Money Manager for lawful personal or business financial record keeping. © Razeen Secure Solution • Since 2015. All rights reserved." />
         </LinearLayout>
     </ScrollView>
+
 </FrameLayout>

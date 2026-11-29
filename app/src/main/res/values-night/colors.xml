@@ -1,2 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources></resources>
+<resources>
+    <color name="rss_navy">#F4F6FA</color>
+    <color name="rss_navy_2">#D0D6E2</color>
+    <color name="rss_gold">#FFD93D</color>
+    <color name="rss_gold_dark">#F5B800</color>
+    <color name="rss_gold_soft">#3A3319</color>
+    <color name="rss_surface">#1A1D24</color>
+    <color name="rss_surface_soft">#111318</color>
+    <color name="rss_card_border">#2A2E39</color>
+    <color name="rss_pill_bg">#252934</color>
+    <color name="rss_text">#F4F6FA</color>
+    <color name="rss_muted">#9BA3B4</color>
+    <color name="rss_income">#22C55E</color>
+    <color name="rss_expense">#F87171</color>
+    <color name="rss_blue">#60A5FA</color>
+    <color name="rss_orange">#FB923C</color>
+</resources>

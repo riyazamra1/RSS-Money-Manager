@@ -6,7 +6,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
@@ -17,17 +20,30 @@ import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.GravityCompat
+import androidx.core.widget.ImageViewCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.riyaz.rssmoneymanager.databinding.ActivityMainBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -39,734 +55,1543 @@ import org.json.JSONObject
 class MainActivity : AppCompatActivity() {
     private var _binding: ActivityMainBinding? = null
     private val binding get() = checkNotNull(_binding)
+
     private var balanceMinor = 0L
     private var incomeMinor = 0L
     private var expenseMinor = 0L
-    private val recentTransactions = mutableListOf<Transaction>()
+    private val recentTransactions = mutableListOf<UiTransaction>()
     private val categories = mutableListOf<String>()
-    private val defaultCategories = listOf("House Expenses", "Food", "Transport", "Bills", "Shopping", "Salary", "Other")
+    private val defaultCategories = listOf(
+        "Dining", "Beverages", "Transport", "House Expenses",
+        "Bills", "Shopping", "Groceries", "Health",
+        "Sports", "Digital", "Salary", "Other"
+    )
     private val wallets = mutableListOf<Wallet>()
-    private val budgets = mutableListOf<Budget>()
+    private val budgets = mutableListOf<BudgetRecord>()
     private val savingsGoals = mutableListOf<SavingsGoal>()
     private val defaultWallets = listOf(
+        Wallet("Bank card", "Bank", 0L),
         Wallet("Cash", "Cash", 0L),
-        Wallet("Bank", "Bank", 0L),
-        Wallet("Card", "Card", 0L),
         Wallet("Savings", "Savings", 0L),
+        Wallet("Credit card", "Credit", 0L),
         Wallet("Other", "Other", 0L)
     )
     private val prefs by lazy { getSharedPreferences("money_manager", MODE_PRIVATE) }
+
     private var isSessionUnlocked = false
+    private var hideAmounts = false
+    private var currentTab = 0
+    private var isCalendarMode = false
+    private var calendarYear = Calendar.getInstance().get(Calendar.YEAR)
+    private var calendarMonth = Calendar.getInstance().get(Calendar.MONTH)
+    private var selectedCalendarDayOfMonth: Int? = null
+
     private var currentFilterType = "All"
     private var currentSearchQuery = ""
+    private var selectedPeriod = "All time"
+    private var reportTrendType = "Expense"
+    private var reportRankingType = "Expense"
+    private var reportRankingByWallet = false
     private var photoUriHolder: Uri? = null
+    private var isUpdatingAppearanceUi = false
+
+    private val transactionRepository: TransactionRepository by lazy {
+        TransactionRepository(AppDatabase.getInstance(applicationContext).transactionDao())
+    }
+    private var dbTransactions: List<Transaction> = emptyList()
+    private lateinit var transactionAdapter: TransactionAdapter
+    internal lateinit var swipeToDeleteCallback: TransactionSwipeToDeleteCallback
+
+    private lateinit var trendChartView: TrendLineChartView
+    private lateinit var pieChartView: CategoryPieChartView
+    private lateinit var appUpdateController: AppUpdateController
+
+    private val exportRmmLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument(BackupRestoreManager.RMM_MIME_TYPE)
+    ) { uri: Uri? ->
+        if (uri != null) {
+            lifecycleScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    BackupRestoreManager.writeEncryptedRmmToUri(this@MainActivity, uri)
+                }
+                val msg = if (res.isSuccess) {
+                    "Encrypted .rmm backup saved!"
+                } else {
+                    "Could not write .rmm backup file."
+                }
+                Snackbar.make(binding.root, msg, Snackbar.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private val importRmmLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            lifecycleScope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    BackupRestoreManager.readBytesFromUri(this@MainActivity, uri).getOrNull()
+                }
+                if (bytes == null) {
+                    Snackbar.make(binding.root, "Could not read selected backup file.", Snackbar.LENGTH_LONG).show()
+                    return@launch
+                }
+                val validation = BackupRestoreManager.validateRmmOrJson(bytes, this@MainActivity)
+                if (!validation.isValid || validation.parsedJson == null) {
+                    MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle("Backup Cannot Be Restored")
+                        .setMessage(validation.message)
+                        .setPositiveButton("OK", null)
+                        .show()
+                } else {
+                    val userLine = if (validation.ownerEmail.isNotBlank()) "\nUser: ${validation.ownerEmail}" else ""
+                    MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle("Restore Encrypted .rmm Backup")
+                        .setMessage(
+                            "Verified encrypted RSS Money Manager (.rmm) backup with " +
+                                "${validation.transactionCount} transactions and ${validation.walletCount} wallets.$userLine\n\n" +
+                                "Restore this backup now?"
+                        )
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Restore") { _, _ ->
+                            lifecycleScope.launch {
+                                withContext(Dispatchers.IO) {
+                                    BackupRestoreManager.restoreBackup(this@MainActivity, validation.parsedJson)
+                                }
+                                loadPersistedState(forceReloadTransactionsFromPrefs = true)
+                                refreshAllScreens()
+                                Snackbar.make(binding.root, "Encrypted .rmm backup restored!", Snackbar.LENGTH_LONG).show()
+                            }
+                        }
+                        .show()
+                }
+            }
+        }
+    }
+
+    private val driveSignInLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+        val account = runCatching { task.result }.getOrNull()
+        if (account != null) {
+            GoogleDriveSyncManager.recordConnectedAccount(this, account)
+            Snackbar.make(binding.root, "Connected Google Drive: ${account.email}", Snackbar.LENGTH_LONG).show()
+        } else {
+            Snackbar.make(binding.root, "Google Drive sign-in was cancelled or unavailable.", Snackbar.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.applySavedAppearance(this)
         installSplashScreen()
         super.onCreate(savedInstanceState)
         _binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         RssDynamicPricing.refresh(this)
-        setupMagicNavigation()
 
-        binding.menuButton.setOnClickListener { startActivity(Intent(this, RssKitMenuActivity::class.java)) }
-        binding.addTransactionButton.setOnClickListener { showTransactionDialog() }
-        binding.addWalletButton.setOnClickListener { showWalletDialog(null) }
-        binding.homeAddButton.setOnClickListener { showTransactionDialog() }
-        binding.homeAccountsButton.setOnClickListener { showScreen(binding.accountsScreen) }
-        binding.homeCategoriesButton.setOnClickListener { showCategoryManager() }
+        appUpdateController = AppUpdateController(this)
+        appUpdateController.startListening()
+        // Background update check on app start (auto-installs if Auto-Update is ON; prompts if OFF)
+        appUpdateController.checkForUpdates(this, manualCheck = false)
+
+        // Schedule or cancel periodic Google Drive / encrypted .rmm auto-sync
+        GoogleDriveSyncManager.scheduleOrCancelAutoSync(this)
+
+        setupCharts()
+        setupTransactionsRecyclerView()
+        setupBottomNavigation()
+        setupSlideDrawer()
+        setupHomeControls()
+        setupReportsControls()
+        setupAccountsControls()
+        setupMineControls()
 
         loadPersistedState()
+        observeTransactionsFromDatabase()
+        applyActiveColorTheme()
+        refreshAllScreens()
 
-        // More Screen Buttons
-        binding.budgetsButton.setOnClickListener { showBudgetManager() }
-        binding.savingsGoalsButton.setOnClickListener { showSavingsGoalManager() }
-        binding.reportsButton.setOnClickListener { showReports() }
-        binding.debtTrackingButton.setOnClickListener { showDebtTracker() }
-        binding.recurringButton.setOnClickListener { showRecurringManager() }
-        binding.smartMemoryButton.setOnClickListener { showSmartMemoryDialog() }
-        binding.moreCategoriesButton.setOnClickListener { showCategoryManager() }
-        binding.exportBackupButton.setOnClickListener { showBackupRestoreDialog() }
-        binding.securityLockButton.setOnClickListener { showSecurityDialog() }
-        binding.moreSettingsButton.setOnClickListener { startActivity(Intent(this, RssKitMenuActivity::class.java)) }
+        val openScreen = intent.getStringExtra("open_screen")
+        if (openScreen == "calendar") {
+            isCalendarMode = true
+        } else if (prefs.getString("cfg_startup_screen", "Transaction") == "Calendar" && savedInstanceState == null) {
+            isCalendarMode = true
+        }
+        updateHomeViewModeUi()
 
-        // Transactions search and filter
+        val initialTab = savedInstanceState?.getInt(KEY_CURRENT_TAB, -1)?.takeIf { it in 0..3 }
+            ?: when (openScreen) {
+                "reports" -> 1
+                "accounts" -> 2
+                "more" -> 3
+                else -> 0
+            }
+        selectTab(initialTab)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_CURRENT_TAB, currentTab)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        appUpdateController.resumePendingUpdateIfAny(this)
+        checkPinProtection()
+        loadPersistedState()
+        applyActiveColorTheme()
+        refreshAllScreens()
+        transactionAdapter.refreshFormatting()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        SecurityManager.getInstance(this).recordBackgroundTimestamp()
+    }
+
+    private fun setupSlideDrawer() {
+        binding.slideMenuButton.setOnClickListener {
+            updateSlideDrawerHeaderAndFooter()
+            binding.mainDrawerLayout.openDrawer(GravityCompat.START)
+        }
+        binding.slideCloseButton.setOnClickListener {
+            binding.mainDrawerLayout.closeDrawer(GravityCompat.START)
+        }
+        binding.slideEditProfileButton.setOnClickListener {
+            binding.mainDrawerLayout.closeDrawer(GravityCompat.START)
+            startActivity(Intent(this, RssKitMenuActivity::class.java))
+        }
+        binding.slideNavTransactions.setOnClickListener {
+            binding.mainDrawerLayout.closeDrawer(GravityCompat.START)
+            isCalendarMode = false
+            selectedCalendarDayOfMonth = null
+            updateHomeViewModeUi()
+            selectTab(0)
+        }
+        binding.slideNavCalendar.setOnClickListener {
+            binding.mainDrawerLayout.closeDrawer(GravityCompat.START)
+            isCalendarMode = true
+            updateHomeViewModeUi()
+            selectTab(0)
+            renderMonthlyCalendar()
+        }
+        binding.slideNavCategories.setOnClickListener {
+            binding.mainDrawerLayout.closeDrawer(GravityCompat.START)
+            showCategoryManager()
+        }
+        binding.slideNavWallets.setOnClickListener {
+            binding.mainDrawerLayout.closeDrawer(GravityCompat.START)
+            selectTab(2)
+        }
+        binding.slideNavBudgets.setOnClickListener {
+            binding.mainDrawerLayout.closeDrawer(GravityCompat.START)
+            showBudgetManager()
+        }
+        binding.slideNavReports.setOnClickListener {
+            binding.mainDrawerLayout.closeDrawer(GravityCompat.START)
+            selectTab(1)
+        }
+        binding.slideNavBackup.setOnClickListener {
+            binding.mainDrawerLayout.closeDrawer(GravityCompat.START)
+            showBackupRestoreDialog()
+        }
+        binding.slideNavSettings.setOnClickListener {
+            binding.mainDrawerLayout.closeDrawer(GravityCompat.START)
+            startActivity(Intent(this, RssKitMenuActivity::class.java))
+        }
+        binding.slideNavLogout.setOnClickListener {
+            binding.mainDrawerLayout.closeDrawer(GravityCompat.START)
+            confirmSignOut()
+        }
+        updateSlideDrawerHeaderAndFooter()
+    }
+
+    private fun updateSlideDrawerHeaderAndFooter() {
+        val authStore = AuthAccountStore(this)
+        val displayName = authStore.currentDisplayName().ifBlank { "RSS Money Manager" }
+        val email = authStore.currentEmail().ifBlank { "support@rssapps.net" }
+
+        binding.slideUserName.text = displayName
+        binding.slideUserEmail.text = email
+        binding.homeAccountHeaderName.text = displayName
+
+        binding.slideBadgeTransactions.text = recentTransactions.size.toString()
+        binding.slideBadgeCategories.text = categoryNames().size.toString()
+        binding.slideBadgeWallets.text = wallets.size.toString()
+
+        binding.slideFooterBrand.text = "Razeen Smart Solution"
+        binding.slideFooterVersion.text = "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+    }
+
+    private fun setupTransactionsRecyclerView() {
+        transactionAdapter = TransactionAdapter(
+            formatAmount = ::formatMinor,
+            isAmountHidden = { hideAmounts },
+            onTransactionClick = { transaction ->
+                openAddTransactionPage(transaction.id)
+            }
+        )
+        binding.transactionsRecyclerView.apply {
+            layoutManager = LinearLayoutManager(this@MainActivity)
+            adapter = transactionAdapter
+            itemAnimator = null
+            setHasFixedSize(true)
+            setItemViewCacheSize(24)
+        }
+        swipeToDeleteCallback = TransactionSwipeToDeleteCallback(this) { position ->
+            val swiped = transactionAdapter.getTransactionAt(position)
+            if (swiped == null) {
+                transactionAdapter.notifyItemChanged(position)
+            } else {
+                confirmSwipeDeleteTransaction(swiped, position)
+            }
+        }
+        ItemTouchHelper(swipeToDeleteCallback).attachToRecyclerView(binding.transactionsRecyclerView)
+    }
+
+    private fun confirmSwipeDeleteTransaction(transaction: Transaction, adapterPosition: Int) {
+        val label = transaction.description.ifBlank { transaction.category }
+        val amountLabel = if (hideAmounts) "••••" else formatMinor(transaction.amount)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Delete Transaction")
+            .setMessage("Are you sure you want to delete \"$label\" ($amountLabel)?")
+            .setNegativeButton("Cancel") { _, _ ->
+                transactionAdapter.notifyItemChanged(adapterPosition)
+            }
+            .setOnCancelListener {
+                transactionAdapter.notifyItemChanged(adapterPosition)
+            }
+            .setPositiveButton("Delete") { _, _ ->
+                deleteTransactionFromDatabase(transaction)
+            }
+            .show()
+    }
+
+    private fun deleteTransactionFromDatabase(transaction: Transaction) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (transaction.id > 0L) {
+                transactionRepository.deleteById(transaction.id)
+            } else {
+                transactionRepository.delete(transaction)
+            }
+        }
+        recentTransactions.removeAll {
+            (transaction.id > 0L && it.id == transaction.id) ||
+                (it.timestampMillis == transaction.date &&
+                    it.description == transaction.description &&
+                    it.totalMinor == transaction.amount)
+        }
+        persistState()
+        refreshAllScreens()
+        Snackbar.make(binding.root, "Transaction deleted", Snackbar.LENGTH_LONG)
+            .setAction("Undo") {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    transactionRepository.insert(transaction.copy(id = 0L))
+                }
+            }
+            .show()
+    }
+
+    private fun observeTransactionsFromDatabase() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                transactionRepository.allTransactions.collect { transactions ->
+                    dbTransactions = transactions
+                    recentTransactions.clear()
+                    recentTransactions.addAll(transactions.map { it.toUiTransaction() })
+                    refreshAllScreens()
+                }
+            }
+        }
+    }
+
+    private fun setupCharts() {
+        trendChartView = TrendLineChartView(this)
+        binding.reportsLineChartHost.addView(trendChartView, FrameLayout.LayoutParams(-1, -1))
+        pieChartView = CategoryPieChartView(this)
+        binding.reportsPieChartHost.addView(pieChartView, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun setupBottomNavigation() {
+        binding.navHome.setOnClickListener {
+            MagicNavigation.animateTabSelection(binding.navHome)
+            selectTab(0)
+        }
+        binding.navReports.setOnClickListener {
+            MagicNavigation.animateTabSelection(binding.navReports)
+            selectTab(1)
+        }
+        binding.navAccounts.setOnClickListener {
+            MagicNavigation.animateTabSelection(binding.navAccounts)
+            selectTab(2)
+        }
+        binding.navMore.setOnClickListener {
+            MagicNavigation.animateTabSelection(binding.navMore)
+            selectTab(3)
+        }
+        // ONLY Add Transaction button on the main interface: central golden-yellow FAB
+        binding.addTransactionFab.setOnClickListener {
+            MagicNavigation.animateFabPress(binding.addTransactionFab)
+            openAddTransactionPage()
+        }
+    }
+
+    private fun openAddTransactionPage(transactionId: Long = 0L) {
+        val intent = Intent(this, AddTransactionActivity::class.java).apply {
+            if (transactionId > 0L) {
+                putExtra(AddTransactionActivity.EXTRA_TRANSACTION_ID, transactionId)
+            }
+        }
+        startActivity(intent)
+    }
+
+    private fun selectTab(index: Int) {
+        currentTab = index
+        val screens = listOf(binding.homeScreen, binding.reportsScreen, binding.accountsScreen, binding.moreScreen)
+        val target = screens.getOrElse(index) { binding.homeScreen }
+        MagicNavigation.showDestination(target, screens)
+
+        val activeText = ContextCompat.getColor(this, R.color.rss_text)
+        val mutedText = ContextCompat.getColor(this, R.color.rss_muted)
+        val colorTheme = ThemeManager.getColorTheme(this)
+
+        val icons = listOf(binding.navHomeIcon, binding.navReportsIcon, binding.navAccountsIcon, binding.navMoreIcon)
+        val labels = listOf(binding.navHomeLabel, binding.navReportsLabel, binding.navAccountsLabel, binding.navMoreLabel)
+
+        icons.forEachIndexed { i, icon ->
+            val active = i == index
+            ImageViewCompat.setImageTintList(icon, ColorStateList.valueOf(if (active) colorTheme.onAccent else mutedText))
+            icon.background = if (active) {
+                ThemeManager.circleDrawable(this, colorTheme.accent)
+            } else null
+            icon.setPadding(dp(if (active) 3 else 0), dp(if (active) 3 else 0), dp(if (active) 3 else 0), dp(if (active) 3 else 0))
+        }
+        labels.forEachIndexed { i, label ->
+            val active = i == index
+            label.setTextColor(if (active) activeText else mutedText)
+            label.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+        }
+
+        if (index == 1) renderReports()
+        if (index == 2) renderAccounts()
+        if (index == 3) updateMineBadge()
+    }
+
+    private fun setupHomeControls() {
+        binding.menuButton.setOnClickListener { startActivity(Intent(this, RssKitMenuActivity::class.java)) }
+        binding.homeVisibilityToggle.setOnClickListener { toggleAmountVisibility() }
+        binding.homeThemeToggle.setOnClickListener { toggleLightDarkAppearance() }
+        binding.homePeriodSelector.setOnClickListener { showPeriodPicker() }
+        binding.homeAccountHeaderBox.setOnClickListener { showPeriodPicker() }
+        binding.homeBudgetsChip.setOnClickListener { showBudgetManager() }
+        binding.homeCategoriesButton.setOnClickListener { showCategoryManager() }
+        binding.homeAccountsButton.setOnClickListener { selectTab(2) }
+        binding.homeDebtsChip.setOnClickListener { showDebtTracker() }
+        binding.homeFirstTimeSetupChip.setOnClickListener {
+            FirstTimeSetupHelper.showSetupDialog(
+                activity = this,
+                isInitialLaunch = false,
+                onCompleted = {
+                    loadPersistedState(forceReloadTransactionsFromPrefs = true)
+                    refreshAllScreens()
+                    Snackbar.make(binding.root, "Workspace currency, account & start money updated!", Snackbar.LENGTH_SHORT).show()
+                }
+            )
+        }
+
+        binding.homeViewListPill.setOnClickListener {
+            isCalendarMode = false
+            selectedCalendarDayOfMonth = null
+            updateHomeViewModeUi()
+            renderTransactions()
+        }
+        binding.homeViewCalendarPill.setOnClickListener {
+            isCalendarMode = true
+            updateHomeViewModeUi()
+            renderMonthlyCalendar()
+            renderTransactions()
+        }
+        binding.calendarPrevMonth.setOnClickListener {
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.YEAR, calendarYear)
+                set(Calendar.MONTH, calendarMonth)
+                set(Calendar.DAY_OF_MONTH, 1)
+                add(Calendar.MONTH, -1)
+            }
+            calendarYear = cal.get(Calendar.YEAR)
+            calendarMonth = cal.get(Calendar.MONTH)
+            selectedCalendarDayOfMonth = null
+            renderMonthlyCalendar()
+            renderTransactions()
+        }
+        binding.calendarNextMonth.setOnClickListener {
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.YEAR, calendarYear)
+                set(Calendar.MONTH, calendarMonth)
+                set(Calendar.DAY_OF_MONTH, 1)
+                add(Calendar.MONTH, 1)
+            }
+            calendarYear = cal.get(Calendar.YEAR)
+            calendarMonth = cal.get(Calendar.MONTH)
+            selectedCalendarDayOfMonth = null
+            renderMonthlyCalendar()
+            renderTransactions()
+        }
+        binding.calendarMonthTitle.setOnClickListener {
+            selectedCalendarDayOfMonth = null
+            renderMonthlyCalendar()
+            renderTransactions()
+        }
+
         binding.transactionsSearchInput.addTextChangedListener(SimpleTextWatcher {
             currentSearchQuery = binding.transactionsSearchInput.text.toString().trim()
             renderTransactions()
         })
         binding.filterAll.setOnClickListener { setTransactionFilter("All") }
-        binding.filterIncome.setOnClickListener { setTransactionFilter("Income") }
         binding.filterExpense.setOnClickListener { setTransactionFilter("Expense") }
+        binding.filterIncome.setOnClickListener { setTransactionFilter("Income") }
         binding.filterTransfer.setOnClickListener { setTransactionFilter("Transfer") }
+    }
 
-        renderDashboard()
-        renderTransactions()
-        renderAccounts()
-
-        when (intent.getStringExtra("open_screen")) {
-            "transactions" -> showScreen(binding.transactionsScreen)
-            "accounts" -> showScreen(binding.accountsScreen)
-            "more" -> showScreen(binding.moreScreen)
+    private fun updateHomeViewModeUi() {
+        val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
+        if (!isCalendarMode) {
+            ThemeManager.applyAccentPill(binding.homeViewListPill)
+            binding.homeViewListPill.setTypeface(null, Typeface.BOLD)
+            binding.homeViewCalendarPill.setBackgroundResource(R.drawable.soft_pill)
+            binding.homeViewCalendarPill.setTextColor(mutedColor)
+            binding.homeViewCalendarPill.setTypeface(null, Typeface.NORMAL)
+            binding.homeCalendarCard.visibility = View.GONE
+        } else {
+            ThemeManager.applyAccentPill(binding.homeViewCalendarPill)
+            binding.homeViewCalendarPill.setTypeface(null, Typeface.BOLD)
+            binding.homeViewListPill.setBackgroundResource(R.drawable.soft_pill)
+            binding.homeViewListPill.setTextColor(mutedColor)
+            binding.homeViewListPill.setTypeface(null, Typeface.NORMAL)
+            binding.homeCalendarCard.visibility = View.VISIBLE
+            renderMonthlyCalendar()
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        checkPinProtection()
-        loadPersistedState()
-        renderDashboard()
-        renderTransactions()
-        renderAccounts()
-    }
-
-    private fun checkPinProtection() {
-        val security = SecurityManager.getInstance(this)
-        if (security.isPinEnabled() && !isSessionUnlocked) {
-            showPinUnlockDialog()
+    private fun renderMonthlyCalendar() {
+        val monthCal = Calendar.getInstance().apply {
+            set(Calendar.YEAR, calendarYear)
+            set(Calendar.MONTH, calendarMonth)
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
         }
-    }
+        val monthFormat = SimpleDateFormat("MMM yyyy", Locale.getDefault())
+        binding.calendarMonthTitle.text = monthFormat.format(monthCal.time)
 
-    private fun showPinUnlockDialog() {
-        val input = EditText(this).apply {
-            hint = "Enter 4-digit PIN"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setPadding(24, 20, 24, 20)
+        val source = if (dbTransactions.isNotEmpty() || recentTransactions.isEmpty()) {
+            dbTransactions.map { it.toUiTransaction() }
+        } else {
+            recentTransactions.toList()
         }
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle("🔒 RSS Money Manager Locked")
-            .setMessage("Please enter your PIN to access your financial records.")
-            .setView(input)
-            .setCancelable(false)
-            .setPositiveButton("Unlock", null)
-            .create()
 
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val entered = input.text.toString()
-                if (SecurityManager.getInstance(this).verifyPin(entered)) {
-                    isSessionUnlocked = true
-                    dialog.dismiss()
-                } else {
-                    input.setText("")
-                    Snackbar.make(binding.root, "Incorrect PIN. Please try again.", Snackbar.LENGTH_SHORT).show()
+        val monthTx = source.filter { tx ->
+            val c = Calendar.getInstance().apply { timeInMillis = tx.timestampMillis }
+            c.get(Calendar.YEAR) == calendarYear && c.get(Calendar.MONTH) == calendarMonth
+        }
+        val monthIncomeMinor = monthTx.filter { it.type == "Income" }.sumOf { it.totalMinor }
+        val monthExpenseMinor = monthTx.filter { it.type == "Expense" }.sumOf { it.totalMinor }
+        val monthNetMinor = monthIncomeMinor - monthExpenseMinor
+
+        binding.calendarMonthIncome.text = displayMinor(monthIncomeMinor)
+        binding.calendarMonthExpense.text = displayMinor(monthExpenseMinor)
+        binding.calendarMonthTotal.text = if (monthNetMinor < 0L && !hideAmounts) {
+            "-${formatMinor(-monthNetMinor)}"
+        } else {
+            displayMinor(monthNetMinor)
+        }
+
+        val firstDaySetting = prefs.getString("cfg_first_day_week", "Monday") ?: "Monday"
+        val startDayOfWeek = when (firstDaySetting) {
+            "Sunday" -> Calendar.SUNDAY
+            "Saturday" -> Calendar.SATURDAY
+            else -> Calendar.MONDAY
+        }
+        val orderedWeekdays = when (startDayOfWeek) {
+            Calendar.SUNDAY -> listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+            Calendar.SATURDAY -> listOf("Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri")
+            else -> listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        }
+
+        binding.calendarWeekdayHeaderRow.removeAllViews()
+        orderedWeekdays.forEach { label ->
+            binding.calendarWeekdayHeaderRow.addView(TextView(this).apply {
+                text = label
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(
+                    if (label == "Sun") Color.parseColor("#F5003D")
+                    else ContextCompat.getColor(this@MainActivity, R.color.rss_muted)
+                )
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+        }
+
+        // Group month transactions by day of month
+        val byDay = monthTx.groupBy { tx ->
+            Calendar.getInstance().apply { timeInMillis = tx.timestampMillis }.get(Calendar.DAY_OF_MONTH)
+        }
+
+        val firstDayOfWeekInMonth = monthCal.get(Calendar.DAY_OF_WEEK)
+        val leadingEmptyCells = (firstDayOfWeekInMonth - startDayOfWeek + 7) % 7
+        val daysInMonth = monthCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val totalCells = ((leadingEmptyCells + daysInMonth + 6) / 7) * 7
+
+        val todayCal = Calendar.getInstance()
+        val isCurrentMonth = todayCal.get(Calendar.YEAR) == calendarYear &&
+            todayCal.get(Calendar.MONTH) == calendarMonth
+        val todayDay = todayCal.get(Calendar.DAY_OF_MONTH)
+
+        binding.calendarGridContainer.removeAllViews()
+        var currentRow: LinearLayout? = null
+
+        for (cellIndex in 0 until totalCells) {
+            if (cellIndex % 7 == 0) {
+                currentRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(-1, -2)
                 }
+                binding.calendarGridContainer.addView(currentRow)
+            }
+            val dayNumber = cellIndex - leadingEmptyCells + 1
+            val isSundayColumn = orderedWeekdays[cellIndex % 7] == "Sun"
+
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, dp(64), 1f).apply {
+                    setMargins(dp(1), dp(1), dp(1), dp(1))
+                }
+                setPadding(dp(3), dp(3), dp(3), dp(3))
+            }
+
+            if (dayNumber in 1..daysInMonth) {
+                val isToday = isCurrentMonth && dayNumber == todayDay
+                val isSelectedDay = selectedCalendarDayOfMonth == dayNumber
+                cell.background = GradientDrawable().apply {
+                    cornerRadius = dp(6).toFloat()
+                    when {
+                        isSelectedDay -> {
+                            setColor(Color.parseColor("#D8ECFF"))
+                            setStroke(dp(1), Color.parseColor("#0D8BFF"))
+                        }
+                        isToday -> {
+                            setColor(Color.parseColor("#EAF4FF"))
+                            setStroke(dp(1), Color.parseColor("#90CAF9"))
+                        }
+                        else -> {
+                            setColor(ContextCompat.getColor(this@MainActivity, R.color.rss_surface_soft))
+                        }
+                    }
+                }
+                cell.isClickable = true
+                cell.isFocusable = true
+                cell.setOnClickListener {
+                    selectedCalendarDayOfMonth = if (selectedCalendarDayOfMonth == dayNumber) null else dayNumber
+                    renderMonthlyCalendar()
+                    renderTransactions()
+                }
+
+                cell.addView(TextView(this).apply {
+                    text = dayNumber.toString()
+                    textSize = 11f
+                    setTypeface(typeface, if (isToday || isSelectedDay) Typeface.BOLD else Typeface.NORMAL)
+                    setTextColor(
+                        when {
+                            isSundayColumn -> Color.parseColor("#F5003D")
+                            else -> ContextCompat.getColor(this@MainActivity, R.color.rss_text)
+                        }
+                    )
+                })
+
+                val dayTx = byDay[dayNumber].orEmpty()
+                val dayInc = dayTx.filter { it.type == "Income" }.sumOf { it.totalMinor }
+                val dayExp = dayTx.filter { it.type == "Expense" }.sumOf { it.totalMinor }
+                val dayNet = dayInc - dayExp
+
+                if (dayInc > 0L) {
+                    cell.addView(TextView(this).apply {
+                        text = compactMinorLabel(dayInc)
+                        textSize = 8.5f
+                        maxLines = 1
+                        gravity = Gravity.END
+                        setTextColor(Color.parseColor("#129A5A"))
+                    })
+                }
+                if (dayExp > 0L) {
+                    cell.addView(TextView(this).apply {
+                        text = compactMinorLabel(dayExp)
+                        textSize = 8.5f
+                        maxLines = 1
+                        gravity = Gravity.END
+                        setTextColor(Color.parseColor("#F5003D"))
+                    })
+                }
+                if (dayInc > 0L || dayExp > 0L) {
+                    cell.addView(TextView(this).apply {
+                        text = if (dayNet < 0L && !hideAmounts) "-${compactMinorLabel(-dayNet)}" else compactMinorLabel(dayNet)
+                        textSize = 8.5f
+                        maxLines = 1
+                        gravity = Gravity.END
+                        setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+                    })
+                }
+            } else {
+                cell.setBackgroundColor(Color.TRANSPARENT)
+            }
+
+            currentRow?.addView(cell)
+        }
+
+        val selDay = selectedCalendarDayOfMonth
+        if (selDay != null) {
+            binding.calendarSelectedDayBanner.text = "$selDay ${binding.calendarMonthTitle.text}"
+            binding.calendarSelectedDayBanner.visibility = View.VISIBLE
+        } else {
+            binding.calendarSelectedDayBanner.text = ""
+            binding.calendarSelectedDayBanner.visibility = View.GONE
+        }
+    }
+
+    private fun compactMinorLabel(minor: Long): String {
+        if (hideAmounts) return "•••"
+        return BigDecimal.valueOf(minor, 2).stripTrailingZeros().toPlainString()
+    }
+
+    private fun setupReportsControls() {
+        binding.reportsPeriodSelector.setOnClickListener { showPeriodPicker() }
+        binding.reportsFilterButton.setOnClickListener { showPeriodPicker() }
+        binding.reportsTrendToggle.setOnClickListener {
+            reportTrendType = if (reportTrendType == "Expense") "Income" else "Expense"
+            binding.reportsTrendToggle.text = if (reportTrendType == "Expense") "Expenses ⇄" else "Income ⇄"
+            renderReports()
+        }
+        binding.reportsRankingToggle.setOnClickListener {
+            reportRankingType = if (reportRankingType == "Expense") "Income" else "Expense"
+            binding.reportsRankingToggle.text = if (reportRankingType == "Expense") "Expenses ⇄" else "Income ⇄"
+            renderReports()
+        }
+        binding.reportsScopePill.setOnClickListener {
+            reportRankingByWallet = !reportRankingByWallet
+            binding.reportsScopePill.text = if (reportRankingByWallet) "By Wallet ⇄" else "By Category ⇄"
+            renderReports()
+        }
+    }
+
+    private fun setupAccountsControls() {
+        binding.accountsVisibilityToggle.setOnClickListener { toggleAmountVisibility() }
+        binding.addWalletButton.setOnClickListener { showWalletDialog(null) }
+    }
+
+    private fun setupMineControls() {
+        binding.appearanceDarkSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (!isUpdatingAppearanceUi) {
+                val targetMode = if (isChecked) ThemeManager.APPEARANCE_DARK else ThemeManager.APPEARANCE_LIGHT
+                applyAppearanceChange(targetMode)
             }
         }
-        dialog.show()
+        binding.appearanceLightPill.setOnClickListener { applyAppearanceChange(ThemeManager.APPEARANCE_LIGHT) }
+        binding.appearanceDarkPill.setOnClickListener { applyAppearanceChange(ThemeManager.APPEARANCE_DARK) }
+        binding.appearanceSystemPill.setOnClickListener { applyAppearanceChange(ThemeManager.APPEARANCE_SYSTEM) }
+
+        binding.budgetsButton.setOnClickListener { showBudgetManager() }
+        binding.savingsGoalsButton.setOnClickListener { showSavingsGoalManager() }
+        binding.debtTrackingButton.setOnClickListener { showDebtTracker() }
+        binding.recurringButton.setOnClickListener { showRecurringManager() }
+        binding.moreCategoriesButton.setOnClickListener { showCategoryManager() }
+        binding.smartMemoryButton.setOnClickListener { showSmartMemoryDialog() }
+        binding.exportBackupButton.setOnClickListener { showBackupRestoreDialog() }
+        binding.securityLockButton.setOnClickListener { showSecurityDialog() }
+        binding.moreSettingsButton.setOnClickListener { startActivity(Intent(this, RssKitMenuActivity::class.java)) }
+        binding.signOutButton.setOnClickListener { confirmSignOut() }
+    }
+
+    private fun confirmSignOut() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Sign Out")
+            .setMessage("Sign out of your account? Your local transactions remain safely saved on this device.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Sign Out") { _, _ ->
+                AuthAccountStore(this).signOut()
+                startActivity(Intent(this, AuthActivity::class.java).apply {
+                    putExtra(AuthActivity.EXTRA_INITIAL_MODE, AuthActivity.MODE_LOGIN)
+                })
+                finish()
+            }
+            .show()
+    }
+
+    private fun toggleLightDarkAppearance() {
+        val next = ThemeManager.toggleLightDark(this)
+        updateAppearanceControls()
+        Snackbar.make(
+            binding.root,
+            if (next == ThemeManager.APPEARANCE_DARK) "Switched to Dark appearance" else "Switched to Light appearance",
+            Snackbar.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun applyAppearanceChange(mode: String) {
+        if (ThemeManager.getAppearanceMode(this) == mode) {
+            updateAppearanceControls()
+            return
+        }
+        ThemeManager.setAppearanceMode(this, mode)
+        updateAppearanceControls()
+    }
+
+    private fun applyActiveColorTheme() {
+        val colorTheme = ThemeManager.getColorTheme(this)
+        ThemeManager.applyFabTheme(binding.addTransactionFab, binding.addTransactionFabIcon)
+        ThemeManager.applyAccentPill(binding.homeBudgetsChip)
+        ThemeManager.applyAccentPill(binding.reportsTrendToggle)
+        ThemeManager.applyAccentPill(binding.reportsRankingToggle)
+        ThemeManager.applyAccentPill(binding.reportsScopePill)
+
+        updateAppearanceControls()
+        updateHomeViewModeUi()
+        renderThemeSwatches()
+        setTransactionFilter(currentFilterType)
+        updateBottomNavAccent(colorTheme)
+        trendChartView.invalidate()
+        pieChartView.invalidate()
+    }
+
+    private fun updateBottomNavAccent(colorTheme: AppColorTheme) {
+        val activeText = ContextCompat.getColor(this, R.color.rss_text)
+        val mutedText = ContextCompat.getColor(this, R.color.rss_muted)
+        val icons = listOf(binding.navHomeIcon, binding.navReportsIcon, binding.navAccountsIcon, binding.navMoreIcon)
+        val labels = listOf(binding.navHomeLabel, binding.navReportsLabel, binding.navAccountsLabel, binding.navMoreLabel)
+        icons.forEachIndexed { i, icon ->
+            val active = i == currentTab
+            ImageViewCompat.setImageTintList(icon, ColorStateList.valueOf(if (active) colorTheme.onAccent else mutedText))
+            icon.background = if (active) ThemeManager.circleDrawable(this, colorTheme.accent) else null
+            icon.setPadding(dp(if (active) 3 else 0), dp(if (active) 3 else 0), dp(if (active) 3 else 0), dp(if (active) 3 else 0))
+        }
+        labels.forEachIndexed { i, label ->
+            val active = i == currentTab
+            label.setTextColor(if (active) activeText else mutedText)
+            label.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    private fun updateAppearanceControls() {
+        val isDark = ThemeManager.isDarkActive(this)
+        val mode = ThemeManager.getAppearanceMode(this)
+        val colorTheme = ThemeManager.getColorTheme(this)
+        val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
+
+        binding.homeThemeToggle.setImageResource(if (isDark) R.drawable.ic_sun else R.drawable.ic_moon)
+        binding.homeThemeToggle.contentDescription =
+            if (isDark) "Switch to light appearance" else "Switch to dark appearance"
+
+        isUpdatingAppearanceUi = true
+        binding.appearanceDarkSwitch.isChecked = isDark
+        binding.appearanceDarkSwitch.thumbTintList = ColorStateList.valueOf(
+            if (isDark) colorTheme.accent else ContextCompat.getColor(this, R.color.rss_surface)
+        )
+        binding.appearanceDarkSwitch.trackTintList = ColorStateList.valueOf(
+            if (isDark) colorTheme.accentSoft(true) else ContextCompat.getColor(this, R.color.rss_card_border)
+        )
+        isUpdatingAppearanceUi = false
+
+        binding.appearanceModeLabel.text = if (isDark) "🌙  Dark Appearance" else "☀️  Light Appearance"
+
+        val pills = listOf(
+            ThemeManager.APPEARANCE_LIGHT to binding.appearanceLightPill,
+            ThemeManager.APPEARANCE_DARK to binding.appearanceDarkPill,
+            ThemeManager.APPEARANCE_SYSTEM to binding.appearanceSystemPill
+        )
+        pills.forEach { (key, pill) ->
+            val selected = key == mode
+            if (selected) {
+                ThemeManager.applyAccentPill(pill)
+                pill.setTypeface(null, Typeface.BOLD)
+            } else {
+                pill.setBackgroundResource(R.drawable.soft_pill)
+                pill.setTextColor(mutedColor)
+                pill.setTypeface(null, Typeface.NORMAL)
+            }
+        }
+    }
+
+    private fun renderThemeSwatches() {
+        val currentTheme = ThemeManager.getColorTheme(this)
+        binding.mineThemeLabel.text = currentTheme.displayName
+        binding.mineThemeSwatches.removeAllViews()
+
+        ThemeManager.AVAILABLE_THEMES.forEach { theme ->
+            val selected = theme.id == currentTheme.id
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                isClickable = true
+                isFocusable = true
+                contentDescription = "${theme.displayName} theme"
+                layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(12) }
+                setOnClickListener {
+                    ThemeManager.setColorTheme(this@MainActivity, theme.id)
+                    applyActiveColorTheme()
+                    updateMineBadge()
+                    Snackbar.make(binding.root, "Theme: ${theme.displayName}", Snackbar.LENGTH_SHORT).show()
+                }
+            }
+            val swatch = TextView(this).apply {
+                text = if (selected) "✓" else ""
+                textSize = 16f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(theme.onAccent)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(theme.accent)
+                    if (selected) {
+                        setStroke(dp(3), ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+                    }
+                }
+            }
+            val nameLabel = TextView(this).apply {
+                text = theme.displayName.substringBefore(" ")
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(this@MainActivity, if (selected) R.color.rss_text else R.color.rss_muted))
+                setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                setPadding(0, dp(4), 0, 0)
+            }
+            col.addView(swatch)
+            col.addView(nameLabel)
+            binding.mineThemeSwatches.addView(col)
+        }
+    }
+
+    private fun toggleAmountVisibility() {
+        hideAmounts = !hideAmounts
+        renderDashboard()
+        renderMonthlyCalendar()
+        renderAccounts()
+        renderReports()
+        transactionAdapter.refreshFormatting()
+    }
+
+    private fun showPeriodPicker() {
+        val periods = arrayOf("All time", "This month", "This year")
+        val currentIdx = periods.indexOf(selectedPeriod).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Select Period")
+            .setSingleChoiceItems(periods, currentIdx) { dialog, which ->
+                selectedPeriod = periods[which]
+                binding.homePeriodSelector.text = "$selectedPeriod ▾"
+                binding.reportsPeriodSelector.text = "$selectedPeriod ▾"
+                renderDashboard()
+                renderTransactions()
+                renderReports()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun inSelectedPeriod(t: UiTransaction): Boolean {
+        val now = Calendar.getInstance()
+        val date = Calendar.getInstance().apply { timeInMillis = t.timestampMillis }
+        return when (selectedPeriod) {
+            "This month" -> now.get(Calendar.YEAR) == date.get(Calendar.YEAR) && now.get(Calendar.MONTH) == date.get(Calendar.MONTH)
+            "This year" -> now.get(Calendar.YEAR) == date.get(Calendar.YEAR)
+            else -> true
+        }
     }
 
     private fun setTransactionFilter(filter: String) {
         currentFilterType = filter
-        val primaryColor = resolveThemeColor(com.google.android.material.R.attr.colorPrimary)
         val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
-        binding.filterAll.setTextColor(if (filter == "All") primaryColor else mutedColor)
-        binding.filterIncome.setTextColor(if (filter == "Income") primaryColor else mutedColor)
-        binding.filterExpense.setTextColor(if (filter == "Expense") primaryColor else mutedColor)
-        binding.filterTransfer.setTextColor(if (filter == "Transfer") primaryColor else mutedColor)
+
+        val pairs = listOf(
+            "All" to binding.filterAll,
+            "Expense" to binding.filterExpense,
+            "Income" to binding.filterIncome,
+            "Transfer" to binding.filterTransfer
+        )
+        pairs.forEach { (key, chip) ->
+            val selected = key == filter
+            if (selected) {
+                ThemeManager.applyAccentPill(chip)
+                chip.setTypeface(null, Typeface.BOLD)
+            } else {
+                chip.setBackgroundResource(R.drawable.soft_pill)
+                chip.setTextColor(mutedColor)
+                chip.setTypeface(null, Typeface.NORMAL)
+            }
+        }
         renderTransactions()
     }
 
-    private fun setupMagicNavigation() {
-        MagicNavigation.setup(
-            binding.navActiveIndicator,
-            binding.navHome,
-            binding.navTransactions,
-            binding.addTransactionButton,
-            binding.navAccounts,
-            binding.navMore
-        ) { index ->
-            when (index) {
-                0 -> showScreen(binding.homeScreen)
-                1 -> showScreen(binding.transactionsScreen)
-                2 -> showTransactionDialog()
-                3 -> showScreen(binding.accountsScreen)
-                4 -> showScreen(binding.moreScreen)
-            }
+    private fun refreshAllScreens() {
+        recalculateFinancialState()
+        renderDashboard()
+        if (isCalendarMode) {
+            renderMonthlyCalendar()
         }
+        renderTransactions()
+        renderReports()
+        renderAccounts()
+        updateMineBadge()
+        updateSlideDrawerHeaderAndFooter()
     }
 
-    private fun showScreen(screen: View) {
-        val screens = listOf(binding.homeScreen, binding.transactionsScreen, binding.accountsScreen, binding.moreScreen)
-        screens.forEach { if (it !== screen) it.visibility = View.GONE }
-        screen.visibility = View.VISIBLE
-        screen.alpha = 0f
-        screen.translationY = 22f
-        screen.animate().alpha(1f).translationY(0f).setDuration(240L).start()
+    private fun updateMineBadge() {
+        val authStore = AuthAccountStore(this)
+        val displayName = authStore.currentDisplayName()
+        val email = authStore.currentEmail()
+        binding.mineProfileTitle.text = displayName.ifBlank { "RSS Money Manager" }
+        val cur = CurrencyManager.getSelectedCurrency(this)
+        val themeName = ThemeManager.getColorTheme(this).displayName
+        val appearance = ThemeManager.getAppearanceLabel(this)
+        val emailPrefix = if (email.isNotBlank()) "$email\n" else ""
+        binding.mineCurrencyBadge.text = "$emailPrefix${cur.code} (${cur.symbol}) • $themeName • $appearance"
     }
 
-    private fun showTransactionDialog() = showTransactionEditor()
+    private fun checkPinProtection() {
+        val security = SecurityManager.getInstance(this)
+        if (!security.isPinEnabled()) return
 
-    private fun showTransactionEditor(existing: Transaction? = null, editIndex: Int = -1) {
-        val root = binding.root as? ViewGroup ?: return
-        val page = FrameLayout(this).apply {
-            setBackgroundColor(resolveThemeColor(android.R.attr.colorBackground))
-            elevation = 24f
-        }
-        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(20, 8, 20, 28)
-        }
-
-        // Top Toolbar
-        val toolbar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = 64
-        }
-        val back = TextView(this).apply {
-            text = "‹"
-            textSize = 38f
-            gravity = Gravity.CENTER
-            setPadding(4, 0, 18, 0)
-            isClickable = true
-            contentDescription = "Back"
-        }
-        val title = TextView(this).apply {
-            text = if (existing == null) "Add Transaction" else "Edit Transaction"
-            textSize = 21f
-            setTypeface(typeface, Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        }
-        val deleteButton = TextView(this).apply {
-            text = if (existing != null) "DELETE" else ""
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(10, 12, 12, 12)
-            isClickable = existing != null
-            visibility = if (existing != null) View.VISIBLE else View.GONE
-            contentDescription = "Delete transaction"
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense))
-        }
-        val save = TextView(this).apply {
-            text = "SAVE"
-            textSize = 14f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(12, 12, 4, 12)
-            isClickable = true
-            setTextColor(resolveThemeColor(com.google.android.material.R.attr.colorPrimary))
-        }
-        toolbar.addView(back)
-        toolbar.addView(title)
-        toolbar.addView(deleteButton)
-        toolbar.addView(save)
-        content.addView(toolbar)
-
-        var selectedType = existing?.type ?: "Expense"
-
-        // Type Tabs: Income, Expense, Transfer
-        val tabs = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 4, 0, 16)
-        }
-        val incomeTab = entryTab("Income")
-        val expenseTab = entryTab("Expenses")
-        val transferTab = entryTab("Transfer")
-        tabs.addView(incomeTab, LinearLayout.LayoutParams(0, -2, 1f))
-        tabs.addView(expenseTab, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 6; marginEnd = 6 })
-        tabs.addView(transferTab, LinearLayout.LayoutParams(0, -2, 1f))
-
-        // Mandatory Field 1: Date / Time / Recurring with icon
-        val dateTimeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 6, 0, 10)
-        }
-        val dateTime = TextView(this).apply {
-            text = "📅 " + formatDateTime(existing?.timestampMillis ?: System.currentTimeMillis())
-            textSize = 15f
-            setPadding(4, 10, 12, 10)
-            isClickable = true
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        }
-        dateTime.setOnClickListener { pickDateTime(dateTime) }
-
-        val recurring = TextView(this).apply {
-            text = if (existing?.recurring == true) "↻ Recurring: On" else "↻ Recurring: Off"
-            textSize = 14f
-            setPadding(10, 8, 10, 8)
-            isClickable = true
-        }
-        recurring.setOnClickListener {
-            recurring.text = if (recurring.text.toString().endsWith("Off")) "↻ Recurring: On" else "↻ Recurring: Off"
-        }
-        dateTimeRow.addView(dateTime)
-        dateTimeRow.addView(recurring)
-
-        // Mandatory Field 2 & 3: Count (default 1) and Amount (unit price)
-        val count = field("Count", (existing?.count ?: 1L).toString(), InputType.TYPE_CLASS_NUMBER)
-        val amount = field(
-            "Amount",
-            BigDecimal.valueOf(existing?.unitMinor ?: 0L, 2).toPlainString(),
-            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        )
-        val countAmountRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(count, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 8 })
-            addView(amount, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 8 })
-        }
-
-        // Mandatory Field 4: Total — read-only calculated field: Count × Amount
-        val total = TextView(this).apply {
-            textSize = 18f
-            setPadding(4, 6, 4, 14)
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_navy))
-        }
-
-        fun recalculate() {
-            val c = count.text.toString().toLongOrNull()?.coerceAtLeast(1L) ?: 1L
-            val unit = parseMinor(amount.text.toString())
-            val calculated = try {
-                Math.multiplyExact(c, unit)
-            } catch (_: ArithmeticException) {
-                Long.MAX_VALUE
-            }
-            total.text = if (calculated == Long.MAX_VALUE) "Total: —" else "Total: ${formatMinor(calculated)}"
-        }
-        count.addTextChangedListener(SimpleTextWatcher { recalculate() })
-        amount.addTextChangedListener(SimpleTextWatcher { recalculate() })
-
-        // Mandatory Field 5: Description with Smart Memory category learning
-        val description = field("Description", existing?.description ?: "", InputType.TYPE_CLASS_TEXT)
-        val smartMemory = SmartMemoryManager.getInstance(this)
-        val suggestionChip = TextView(this).apply {
-            textSize = 13f
-            setPadding(4, 2, 4, 8)
-            visibility = View.GONE
-            setTextColor(resolveThemeColor(com.google.android.material.R.attr.colorPrimary))
-            isClickable = true
-        }
-
-        // Mandatory Field 7: Category — list view selection
-        val categoryValues = categoryNames()
-        val category = dropdownField("Category", categoryValues, existing?.category ?: categoryValues.firstOrNull().orEmpty())
-
-        description.addTextChangedListener(SimpleTextWatcher {
-            val text = description.text.toString().trim()
-            if (text.length >= 2) {
-                val suggested = smartMemory.suggestCategory(text)
-                if (suggested != null && !suggested.equals(category.text.toString().trim(), ignoreCase = true)) {
-                    suggestionChip.text = "💡 Smart Memory: Suggest \"$suggested\" (tap to apply)"
-                    suggestionChip.visibility = View.VISIBLE
-                    suggestionChip.setOnClickListener {
-                        category.setText(suggested, false)
-                        suggestionChip.visibility = View.GONE
-                    }
-                } else {
-                    suggestionChip.visibility = View.GONE
+        if (security.shouldRequireUnlockOnResume(isSessionUnlocked)) {
+            isSessionUnlocked = false
+            val root = binding.root as? ViewGroup ?: return
+            PinLockOverlay.show(
+                context = this,
+                root = root,
+                titleText = "Enter Password",
+                subtitleText = "Lock interval: ${security.getLockIntervalLabel()}",
+                cancellable = false,
+                allowBiometric = security.isBiometricEnabled(),
+                onBiometricAuthenticated = {
+                    isSessionUnlocked = true
+                    security.clearBackgroundTimestamp()
                 }
-            } else {
-                suggestionChip.visibility = View.GONE
+            ) { pin, dismiss, showError ->
+                if (security.verifyPin(pin)) {
+                    isSessionUnlocked = true
+                    security.clearBackgroundTimestamp()
+                    dismiss()
+                } else {
+                    showError("Incorrect PIN. Please try again.")
+                }
             }
-        })
+        }
+    }
 
-        // Mandatory Field 6: Items — optional and hidden when empty
-        val itemsSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val itemRows = existing?.items?.map { item ->
-            ItemDraft().apply {
-                name = item.name
-                quantity = item.quantity
-                unitMinor = item.unitMinor
+    private fun renderDashboard() {
+        val periodTx = recentTransactions.filter(::inSelectedPeriod)
+        val periodIncome = periodTx.filter { it.type == "Income" }.sumOf { it.totalMinor }
+        val periodExpense = periodTx.filter { it.type == "Expense" }.sumOf { it.totalMinor }
+        val netBalance = if (selectedPeriod == "All time") balanceMinor else (periodIncome - periodExpense)
+
+        binding.balanceText.text = displayMinor(netBalance)
+        binding.incomeText.text = displayMinor(periodIncome)
+        binding.expenseText.text = displayMinor(periodExpense)
+    }
+
+    private fun renderTransactions() {
+        val query = currentSearchQuery.lowercase()
+        val source = if (dbTransactions.isNotEmpty() || recentTransactions.isEmpty()) {
+            dbTransactions
+        } else {
+            recentTransactions.map { it.toEntity() }
+        }
+        val filtered = source.filter { t ->
+            val matchesPeriod = if (isCalendarMode) {
+                val cal = Calendar.getInstance().apply { timeInMillis = t.date }
+                val sameMonth = cal.get(Calendar.YEAR) == calendarYear && cal.get(Calendar.MONTH) == calendarMonth
+                val selDay = selectedCalendarDayOfMonth
+                sameMonth && (selDay == null || cal.get(Calendar.DAY_OF_MONTH) == selDay)
+            } else {
+                inSelectedPeriodMillis(t.date)
             }
-        }?.toMutableList() ?: mutableListOf()
-        val itemsSummary = TextView(this).apply { textSize = 13f; setPadding(4, 4, 4, 4) }
-        val addItemButton = TextView(this).apply {
-            text = "+ Add item (Optional)"; textSize = 14f; setPadding(4, 8, 4, 8); isClickable = true
-            setTextColor(resolveThemeColor(com.google.android.material.R.attr.colorPrimary))
+            val matchesType = when (currentFilterType) {
+                "Income" -> t.type == "Income"
+                "Expense" -> t.type == "Expense"
+                "Transfer" -> t.type == "Transfer"
+                else -> true
+            }
+            val matchesQuery = query.isBlank() ||
+                t.description.lowercase().contains(query) ||
+                t.category.lowercase().contains(query) ||
+                t.wallet.lowercase().contains(query) ||
+                t.memo.lowercase().contains(query) ||
+                t.itemsJson.lowercase().contains(query)
+            matchesPeriod && matchesType && matchesQuery
         }
 
-        fun renderItems() {
-            itemsSection.removeAllViews()
-            itemsSummary.text = if (itemRows.isEmpty()) "" else "${itemRows.size} item(s)"
-            itemRows.forEachIndexed { index, item ->
-                val row = LinearLayout(this).apply {
+        binding.transactionCount.text = "${filtered.size} bill${if (filtered.size == 1) "" else "s"}"
+        binding.transactionsEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+        binding.transactionsRecyclerView.visibility = if (filtered.isEmpty()) View.GONE else View.VISIBLE
+        transactionAdapter.submitList(filtered)
+    }
+
+    private fun inSelectedPeriodMillis(timestampMillis: Long): Boolean {
+        val now = Calendar.getInstance()
+        val date = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+        return when (selectedPeriod) {
+            "This month" -> now.get(Calendar.YEAR) == date.get(Calendar.YEAR) && now.get(Calendar.MONTH) == date.get(Calendar.MONTH)
+            "This year" -> now.get(Calendar.YEAR) == date.get(Calendar.YEAR)
+            else -> true
+        }
+    }
+
+    private fun renderReports() {
+        val periodTx = recentTransactions.filter(::inSelectedPeriod)
+
+        // 1. Trend Line Chart Card
+        val trendTx = periodTx.filter { it.type == reportTrendType }
+        val totalTrendMinor = trendTx.sumOf { it.totalMinor }
+        val groupedByDay = trendTx
+            .groupBy { SimpleDateFormat("d", Locale.getDefault()).format(Date(it.timestampMillis)) }
+            .entries
+            .sortedBy { it.key.toIntOrNull() ?: 0 }
+            .take(10)
+            .map { (day, list) -> day to BigDecimal.valueOf(list.sumOf { it.totalMinor }, 2).toDouble() }
+        val avgMinor = if (groupedByDay.isNotEmpty()) totalTrendMinor / groupedByDay.size else 0L
+        val trendPrefix = if (reportTrendType == "Expense") "Expenses" else "Income"
+        binding.reportsTrendTotal.text = "$trendPrefix: ${displayMinor(totalTrendMinor)}"
+        binding.reportsTrendAvg.text = "Average: ${displayMinor(avgMinor)}"
+        trendChartView.setData(groupedByDay, BigDecimal.valueOf(avgMinor, 2).toDouble())
+
+        // 2. Category / Wallet Ranking + Pie Chart Card
+        val rankTx = periodTx.filter { it.type == reportRankingType }
+        val rankTotalMinor = rankTx.sumOf { it.totalMinor }
+        val grouped = rankTx
+            .groupBy { if (reportRankingByWallet) it.wallet else it.category }
+            .entries
+            .map { (key, list) -> Triple(key, list.sumOf { it.totalMinor }, list.size) }
+            .sortedByDescending { it.second }
+
+        val slices = grouped.mapIndexed { idx, (label, minor, _) ->
+            CategoryPieChartView.Slice(
+                label = label,
+                value = BigDecimal.valueOf(minor, 2).toDouble(),
+                color = CategoryIconHelper.CHART_COLORS[idx % CategoryIconHelper.CHART_COLORS.size]
+            )
+        }
+        pieChartView.setSlices(slices)
+
+        binding.reportsRankingContainer.removeAllViews()
+        if (grouped.isEmpty()) {
+            binding.reportsRankingContainer.addView(TextView(this).apply {
+                text = "No ${reportRankingType.lowercase()} records for $selectedPeriod."
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(16), dp(12), dp(12))
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+            })
+            return
+        }
+
+        grouped.forEachIndexed { idx, (label, minor, count) ->
+            val pct = if (rankTotalMinor > 0L) (minor.toDouble() / rankTotalMinor.toDouble()) * 100.0 else 0.0
+            val barColor = CategoryIconHelper.CHART_COLORS[idx % CategoryIconHelper.CHART_COLORS.size]
+            val badge = if (reportRankingByWallet) CategoryIconHelper.badgeForWallet(label) else CategoryIconHelper.badgeForCategory(label)
+
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(10), 0, dp(10))
+            }
+            val iconCircle = TextView(this).apply {
+                text = badge.emoji
+                textSize = 20f
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(badge.softBgColor)
+                }
+            }
+            val body = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            val topLine = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            topLine.addView(TextView(this).apply {
+                text = "${idx + 1} $label"
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            val sign = if (reportRankingType == "Expense") "-" else "+"
+            topLine.addView(TextView(this).apply {
+                text = if (hideAmounts) "••••" else "$sign${formatMinor(minor)}"
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+            })
+            body.addView(topLine)
+
+            val subLine = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(2), 0, dp(5))
+            }
+            subLine.addView(TextView(this).apply {
+                text = String.format(Locale.US, "%.1f%%", pct)
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            subLine.addView(TextView(this).apply {
+                text = "$count bill${if (count == 1) "" else "s"}"
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+            })
+            body.addView(subLine)
+
+            val track = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, dp(5))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(4).toFloat()
+                    setColor(ContextCompat.getColor(this@MainActivity, R.color.rss_pill_bg))
+                }
+            }
+            val fill = View(this).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(4).toFloat()
+                    setColor(barColor)
+                }
+            }
+            track.addView(fill, FrameLayout.LayoutParams(0, -1))
+            track.post {
+                val w = (track.width * (pct / 100.0)).toInt().coerceAtLeast(dp(6))
+                fill.layoutParams = FrameLayout.LayoutParams(w, -1)
+            }
+            body.addView(track)
+
+            row.addView(iconCircle)
+            row.addView(body)
+            binding.reportsRankingContainer.addView(row)
+        }
+    }
+
+    private fun renderAccounts() {
+        binding.accountsContainer.removeAllViews()
+        if (wallets.isEmpty()) wallets.addAll(defaultWallets.map { it.copy() })
+
+        val balances = wallets.map { it to walletBalance(it) }
+        val assetsMinor = balances.filter { it.second >= 0L }.sumOf { it.second }
+        val negativeWalletMinor = balances.filter { it.second < 0L }.sumOf { -it.second }
+        val borrowedDebtsMinor = DebtManager.getInstance(this).getTotalBorrowedMinor()
+        val totalDebtsMinor = negativeWalletMinor + borrowedDebtsMinor
+        val netAssetsMinor = assetsMinor - totalDebtsMinor
+
+        binding.netAssetsText.text = displayMinor(netAssetsMinor)
+        binding.assetsTotalText.text = displayMinor(assetsMinor)
+        binding.debtsTotalText.text = if (totalDebtsMinor > 0L) "-${displayMinor(totalDebtsMinor)}" else displayMinor(0L)
+
+        val groups = listOf(
+            "Savings & Cash Accounts" to balances.filter { it.first.type in listOf("Bank", "Cash", "Savings") },
+            "Credit & Cards" to balances.filter { it.first.type in listOf("Card", "Credit") },
+            "Other Accounts" to balances.filter { it.first.type !in listOf("Bank", "Cash", "Savings", "Card", "Credit") }
+        )
+
+        groups.forEach { (sectionTitle, sectionWallets) ->
+            if (sectionWallets.isEmpty()) return@forEach
+            binding.accountsContainer.addView(TextView(this).apply {
+                text = sectionTitle
+                textSize = 13f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+            })
+
+            sectionWallets.forEach { (wallet, bal) ->
+                val badge = CategoryIconHelper.badgeForWallet(wallet.type)
+                val card = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, 6, 0, 6)
-                }
-                row.addView(TextView(this).apply {
-                    text = "${item.name.ifBlank { "Item" }} • ${item.quantity} × ${formatMinor(item.unitMinor)}"
-                    textSize = 14f
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                })
-                row.addView(TextView(this).apply {
-                    text = "Remove"
+                    setBackgroundResource(R.drawable.surface_card)
                     isClickable = true
-                    setPadding(10, 8, 0, 8)
-                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense))
-                    setOnClickListener {
-                        itemRows.removeAt(index)
-                        renderItems()
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+                    setOnClickListener { showWalletDialog(wallet) }
+                    setOnLongClickListener { confirmDeleteWallet(wallet); true }
+                }
+                val iconCircle = TextView(this).apply {
+                    text = badge.emoji
+                    textSize = 20f
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) }
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(badge.softBgColor)
                     }
-                })
-                itemsSection.addView(row)
-            }
-            itemsSection.visibility = if (itemRows.isEmpty()) View.GONE else View.VISIBLE
-        }
-
-        fun addItemEditor() {
-            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 8, 0, 8) }
-            val name = field("Product name", "", InputType.TYPE_CLASS_TEXT)
-            val qty = field("Quantity", "1", InputType.TYPE_CLASS_NUMBER)
-            val price = field("Unit price", "0.00", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-            box.addView(name)
-            box.addView(qty)
-            box.addView(price)
-            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-            val cancel = TextView(this).apply { text = "Cancel"; isClickable = true; setPadding(14, 10, 14, 10) }
-            val add = TextView(this).apply {
-                text = "Add Item"
-                isClickable = true
-                setPadding(14, 10, 4, 10)
-                setTextColor(resolveThemeColor(com.google.android.material.R.attr.colorPrimary))
-            }
-            actions.addView(cancel)
-            actions.addView(add)
-            box.addView(actions)
-            cancel.setOnClickListener { content.removeView(box) }
-            add.setOnClickListener {
-                val q = qty.text.toString().toLongOrNull()?.coerceAtLeast(1L) ?: 1L
-                val u = parseMinor(price.text.toString())
-                if (name.text.toString().trim().isEmpty() || u <= 0L) {
-                    Snackbar.make(binding.root, "Enter a product name and valid price", Snackbar.LENGTH_SHORT).show()
-                    return@setOnClickListener
                 }
-                itemRows.add(ItemDraft().apply {
-                    this.name = name.text.toString().trim()
-                    quantity = q
-                    unitMinor = u
+                val info = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                }
+                info.addView(TextView(this).apply {
+                    text = wallet.name
+                    textSize = 16f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
                 })
-                content.removeView(box)
-                renderItems()
+                info.addView(TextView(this).apply {
+                    text = "${wallet.type} • Tap to edit"
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+                })
+                val amountView = TextView(this).apply {
+                    text = displayMinor(bal)
+                    textSize = 16f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@MainActivity, if (bal < 0L) R.color.rss_expense else R.color.rss_text))
+                }
+                card.addView(iconCircle)
+                card.addView(info)
+                card.addView(amountView)
+                binding.accountsContainer.addView(card)
             }
-            content.addView(box, content.indexOfChild(itemsSection))
         }
-        addItemButton.setOnClickListener { addItemEditor() }
-        renderItems()
+    }
 
-        // Mandatory Field 8: Wallet — list view selection
-        val walletValues = walletNames()
-        val wallet = dropdownField("Wallet", walletValues, existing?.wallet ?: walletValues.firstOrNull().orEmpty())
-        val fromWallet = dropdownField("From Account / Wallet", walletValues, walletValues.firstOrNull().orEmpty())
-        val toWallet = dropdownField("To Account / Wallet", walletValues, walletValues.getOrNull(1) ?: walletValues.firstOrNull().orEmpty())
-
-        // Mandatory Field 9: Separator
-        val separator = TextView(this).apply {
-            text = "────────────────────────────────────"
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
-            setPadding(0, 10, 0, 8)
-        }
-
-        // Mandatory Field 10: Memo + camera/gallery photo attachment
-        val memo = field("Memo (optional)", existing?.memo ?: "", InputType.TYPE_CLASS_TEXT)
-        val photoButton = TextView(this).apply {
-            text = "📷 Add receipt / product photo"
-            textSize = 14f
-            setPadding(0, 10, 0, 10)
-            isClickable = true
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_navy))
-        }
-        photoButton.setOnClickListener {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                type = "image/*"
-                addCategory(Intent.CATEGORY_OPENABLE)
-            }
-            @Suppress("DEPRECATION")
-            startActivityForResult(intent, PHOTO_REQUEST)
-            photoButton.text = "📷 Product photo selected"
-        }
-
-        fun selectType(type: String) {
-            selectedType = type
-            listOf(incomeTab, expenseTab, transferTab).forEach {
-                it.isSelected = it.text.toString() == type || (type == "Expense" && it.text.toString() == "Expenses")
-            }
-            val transfer = type == "Transfer"
-            countAmountRow.visibility = if (transfer) View.GONE else View.VISIBLE
-            total.visibility = if (transfer) View.GONE else View.VISIBLE
-            category.visibility = if (transfer) View.GONE else View.VISIBLE
-            wallet.visibility = if (transfer) View.GONE else View.VISIBLE
-            fromWallet.visibility = if (transfer) View.VISIBLE else View.GONE
-            toWallet.visibility = if (transfer) View.VISIBLE else View.GONE
-            recurring.visibility = if (transfer) View.GONE else View.VISIBLE
-            addItemButton.visibility = if (transfer) View.GONE else View.VISIBLE
-            itemsSection.visibility = if (transfer || itemRows.isEmpty()) View.GONE else View.VISIBLE
-            itemsSummary.visibility = if (transfer) View.GONE else View.VISIBLE
-            photoButton.visibility = if (transfer) View.GONE else View.VISIBLE
-        }
-
-        incomeTab.setOnClickListener { selectType("Income") }
-        expenseTab.setOnClickListener { selectType("Expense") }
-        transferTab.setOnClickListener { selectType("Transfer") }
-
-        // Assemble in the exact mandatory order
-        content.addView(tabs)
-        content.addView(dateTimeRow)           // 1. Date / Time / Recurring
-        content.addView(countAmountRow)         // 2 & 3. Count, Amount
-        content.addView(total)                  // 4. Total
-        content.addView(description)            // 5. Description
-        content.addView(suggestionChip)         // Smart Memory hint
-        content.addView(addItemButton)          // 6. Items section toggle
-        content.addView(itemsSection)
-        content.addView(itemsSummary)
-        content.addView(category)               // 7. Category
-        content.addView(wallet)                 // 8. Wallet
-        content.addView(fromWallet)
-        content.addView(toWallet)
-        content.addView(separator)              // 9. Separator
-        content.addView(memo)                   // 10. Memo
-        content.addView(photoButton)            // Photo attachment
-
-        scroll.addView(content)
-        page.addView(scroll, FrameLayout.LayoutParams(-1, -1))
-        root.addView(page, ViewGroup.LayoutParams(-1, -1))
-
-        fun closePage() { root.removeView(page) }
-        back.setOnClickListener { closePage() }
-
-        deleteButton.setOnClickListener {
-            if (editIndex >= 0 && editIndex < recentTransactions.size) {
-                recentTransactions.removeAt(editIndex)
-                recalculateFinancialState()
+    private fun showBudgetManager() {
+        val root = binding.root as? ViewGroup ?: return
+        SmartBudgetsOverlay.show(
+            context = this,
+            root = root,
+            budgets = budgets,
+            categoryNames = categoryNames(),
+            expenseForCategory = { cat ->
+                recentTransactions
+                    .filter { it.type == "Expense" && (cat.equals("Overall", true) || it.category.equals(cat, true)) }
+                    .sumOf { it.totalMinor }
+            },
+            monthlyExpenses = {
+                val cal = Calendar.getInstance()
+                val fmt = SimpleDateFormat("MMM", Locale.getDefault())
+                (5 downTo 0).map { offset ->
+                    val target = (cal.clone() as Calendar).apply { add(Calendar.MONTH, -offset) }
+                    val y = target.get(Calendar.YEAR)
+                    val m = target.get(Calendar.MONTH)
+                    val total = recentTransactions.filter { tx ->
+                        if (tx.type != "Expense") return@filter false
+                        val tc = Calendar.getInstance().apply { timeInMillis = tx.timestampMillis }
+                        tc.get(Calendar.YEAR) == y && tc.get(Calendar.MONTH) == m
+                    }.sumOf { it.totalMinor }
+                    fmt.format(target.time) to BigDecimal.valueOf(total, 2).toDouble()
+                }
+            },
+            onBudgetsChanged = {
                 persistState()
-                renderDashboard()
-                renderTransactions()
-                renderAccounts()
-                closePage()
-                showScreen(binding.transactionsScreen)
-                Snackbar.make(binding.root, "Transaction deleted", Snackbar.LENGTH_SHORT).show()
             }
+        )
+    }
+
+    private fun showSecurityDialog() {
+        val sec = SecurityManager.getInstance(this)
+        val root = binding.root as? ViewGroup ?: return
+
+        if (!sec.isPinEnabled()) {
+            PinLockOverlay.show(
+                context = this,
+                root = root,
+                titleText = "Set 4-Digit Password",
+                subtitleText = "Protect your financial records (PIN + Biometric)",
+                cancellable = true
+            ) { pin, dismiss, _ ->
+                sec.setPin(pin)
+                sec.setBiometricEnabled(true)
+                sec.setLockIntervalMillis(SecurityManager.LOCK_INTERVAL_IMMEDIATELY)
+                isSessionUnlocked = true
+                dismiss()
+                Snackbar.make(binding.root, "PIN & Biometric lock enabled (Lock interval: Immediately)!", Snackbar.LENGTH_LONG).show()
+            }
+        } else {
+            val bioStatus = if (sec.isBiometricEnabled()) "ON" else "OFF"
+            val intervalLabel = sec.getLockIntervalLabel()
+            val options = arrayOf(
+                "Test Lock Screen Now",
+                "Biometric / Fingerprint Unlock: $bioStatus",
+                "Lock Interval: $intervalLabel (starts from Immediately)",
+                "Change 4-Digit PIN",
+                "Disable PIN & Biometric Lock"
+            )
+            MaterialAlertDialogBuilder(this)
+                .setTitle("PIN & Biometric Security")
+                .setItems(options) { _, which ->
+                    when (which) {
+                        0 -> {
+                            isSessionUnlocked = false
+                            sec.recordBackgroundTimestamp(0L)
+                            checkPinProtection()
+                        }
+                        1 -> {
+                            val next = !sec.isBiometricEnabled()
+                            sec.setBiometricEnabled(next)
+                            Snackbar.make(
+                                binding.root,
+                                if (next) "Biometric unlock enabled" else "Biometric unlock disabled",
+                                Snackbar.LENGTH_SHORT
+                            ).show()
+                        }
+                        2 -> showLockIntervalDialog()
+                        3 -> {
+                            PinLockOverlay.show(
+                                context = this,
+                                root = root,
+                                titleText = "Enter New Password",
+                                subtitleText = "Choose a new 4-digit PIN",
+                                cancellable = true
+                            ) { newPin, dismiss, _ ->
+                                sec.setPin(newPin)
+                                dismiss()
+                                Snackbar.make(binding.root, "PIN updated!", Snackbar.LENGTH_SHORT).show()
+                            }
+                        }
+                        4 -> {
+                            PinLockOverlay.show(
+                                context = this,
+                                root = root,
+                                titleText = "Confirm Password",
+                                subtitleText = "Enter current PIN to disable lock",
+                                cancellable = true,
+                                allowBiometric = sec.isBiometricEnabled(),
+                                onBiometricAuthenticated = {
+                                    sec.disablePin()
+                                    Snackbar.make(binding.root, "PIN & Biometric lock disabled.", Snackbar.LENGTH_SHORT).show()
+                                }
+                            ) { enteredPin, dismiss, showError ->
+                                if (sec.verifyPin(enteredPin)) {
+                                    sec.disablePin()
+                                    dismiss()
+                                    Snackbar.make(binding.root, "PIN & Biometric lock disabled.", Snackbar.LENGTH_SHORT).show()
+                                } else {
+                                    showError("Incorrect PIN.")
+                                }
+                            }
+                        }
+                    }
+                }
+                .setNegativeButton("Close", null)
+                .show()
         }
+    }
 
-        save.setOnClickListener {
-            val desc = description.text.toString().trim()
-            if (desc.isEmpty()) {
-                Snackbar.make(binding.root, "Enter a description", Snackbar.LENGTH_SHORT).show()
-                return@setOnClickListener
+    private fun showLockIntervalDialog() {
+        val sec = SecurityManager.getInstance(this)
+        val labels = SecurityManager.LOCK_INTERVAL_OPTIONS.map { it.label }.toTypedArray()
+        val currentIdx = SecurityManager.LOCK_INTERVAL_OPTIONS
+            .indexOfFirst { it.millis == sec.getLockIntervalMillis() }
+            .coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Auto-Lock Interval")
+            .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                val chosen = SecurityManager.LOCK_INTERVAL_OPTIONS[which]
+                sec.setLockIntervalMillis(chosen.millis)
+                Snackbar.make(binding.root, "Lock interval set to ${chosen.label}", Snackbar.LENGTH_SHORT).show()
+                dialog.dismiss()
             }
-            val timestamp = parseReportDate(dateTime.text.toString().replace("📅 ", ""))
-            val transaction: Transaction
-            if (selectedType == "Transfer") {
-                val transferAmount = parseMinor(amount.text.toString())
-                val from = fromWallet.text.toString().trim().ifEmpty { "Cash" }
-                val to = toWallet.text.toString().trim().ifEmpty { "Bank" }
-                if (transferAmount <= 0L || from == to) {
-                    Snackbar.make(binding.root, "Enter a valid transfer and use different accounts", Snackbar.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
-                transaction = Transaction("Transfer", 1L, transferAmount, transferAmount, desc, "Transfer", "$from → $to", memo.text.toString().trim(), emptyList(), false, timestamp)
-            } else {
-                val c = count.text.toString().toLongOrNull()?.coerceAtLeast(1L) ?: 1L
-                val unit = parseMinor(amount.text.toString())
-                val calculated = try {
-                    Math.multiplyExact(c, unit)
-                } catch (_: ArithmeticException) {
-                    Long.MAX_VALUE
-                }
-                if (unit <= 0L || calculated == Long.MAX_VALUE) {
-                    Snackbar.make(binding.root, "Enter a valid amount", Snackbar.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
-                val chosenCategory = category.text.toString().trim().ifEmpty { "Uncategorized" }
-                transaction = Transaction(
-                    type = if (selectedType == "Income") "Income" else "Expense",
-                    count = c,
-                    unitMinor = unit,
-                    totalMinor = calculated,
-                    description = desc,
-                    category = chosenCategory,
-                    wallet = wallet.text.toString().trim().ifEmpty { "Cash" },
-                    memo = memo.text.toString().trim(),
-                    items = itemRows.map { it.toTransactionItem() },
-                    recurring = recurring.text.toString().endsWith("On"),
-                    timestampMillis = timestamp
-                )
-                // Learn Description -> Category mapping in Smart Memory locally!
-                smartMemory.learn(desc, chosenCategory)
-            }
-
-            if (editIndex >= 0 && editIndex < recentTransactions.size) {
-                recentTransactions[editIndex] = transaction
-            } else {
-                recentTransactions.add(0, transaction)
-            }
-
-            recalculateFinancialState()
-            persistState()
-            renderDashboard()
-            renderTransactions()
-            renderAccounts()
-            closePage()
-            showScreen(binding.transactionsScreen)
-            Snackbar.make(binding.root, "Transaction saved", Snackbar.LENGTH_SHORT).show()
-        }
-
-        selectType(selectedType)
-        recalculate()
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun showDebtTracker() {
         val root = binding.root as? ViewGroup ?: return
         val page = FrameLayout(this).apply {
-            setBackgroundColor(resolveThemeColor(android.R.attr.colorBackground))
-            elevation = 24f
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.rss_surface_soft))
+            elevation = 28f
+            isClickable = true
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(20, 8, 20, 28)
-        }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(28)) }
 
-        val toolbar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = 64
-        }
-        val back = TextView(this).apply {
-            text = "‹"
-            textSize = 38f
-            gravity = Gravity.CENTER
-            setPadding(4, 0, 18, 0)
-            isClickable = true
-            contentDescription = "Back"
-        }
-        val title = TextView(this).apply {
-            text = "Debt Tracking"
-            textSize = 21f
-            setTypeface(typeface, Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        }
-        val addBtn = TextView(this).apply {
-            text = "+ ADD"
-            textSize = 14f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(12, 12, 4, 12)
-            isClickable = true
-            setTextColor(resolveThemeColor(com.google.android.material.R.attr.colorPrimary))
-        }
-        toolbar.addView(back)
-        toolbar.addView(title)
-        toolbar.addView(addBtn)
+        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutParams = LinearLayout.LayoutParams(-1, dp(48)) }
+        val back = TextView(this).apply { text = "‹"; textSize = 32f; setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text)); setPadding(dp(4), 0, dp(14), dp(4)); isClickable = true }
+        val title = TextView(this).apply { text = "Debt Tracking"; textSize = 19f; setTypeface(typeface, Typeface.BOLD); setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text)); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        val addBtn = TextView(this).apply { text = "+ Add"; textSize = 13f; setTypeface(typeface, Typeface.BOLD); setBackgroundResource(R.drawable.yellow_pill); setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_navy)); setPadding(dp(14), dp(7), dp(14), dp(7)); isClickable = true }
+        toolbar.addView(back); toolbar.addView(title); toolbar.addView(addBtn)
         content.addView(toolbar)
 
         val debtManager = DebtManager.getInstance(this)
         val summaryCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 14, 18, 14)
             setBackgroundResource(R.drawable.surface_card)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
         }
-        val lentText = TextView(this).apply { textSize = 15f }
-        val borrowedText = TextView(this).apply { textSize = 15f; setPadding(0, 4, 0, 4) }
-        val netText = TextView(this).apply {
-            textSize = 16f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_navy))
-        }
-        summaryCard.addView(lentText)
-        summaryCard.addView(borrowedText)
-        summaryCard.addView(netText)
+        val lentText = TextView(this).apply { textSize = 14f; setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text)) }
+        val borrowedText = TextView(this).apply { textSize = 14f; setPadding(0, dp(4), 0, dp(4)); setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text)) }
+        val netText = TextView(this).apply { textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text)) }
+        summaryCard.addView(lentText); summaryCard.addView(borrowedText); summaryCard.addView(netText)
         content.addView(summaryCard)
 
-        val listContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 16, 0, 0)
-        }
+        val listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(14), 0, 0) }
         content.addView(listContainer)
 
         fun refresh() {
             val totalLent = debtManager.getTotalLentMinor()
             val totalBorrowed = debtManager.getTotalBorrowedMinor()
-            val net = totalLent - totalBorrowed
             lentText.text = "Owed to you (Lent): ${formatMinor(totalLent)}"
             borrowedText.text = "You owe (Borrowed): ${formatMinor(totalBorrowed)}"
-            netText.text = "Net Balance: ${formatMinor(net)}"
+            netText.text = "Net Balance: ${formatMinor(totalLent - totalBorrowed)}"
+            renderAccounts()
 
             listContainer.removeAllViews()
             val debts = debtManager.getAllDebts()
             if (debts.isEmpty()) {
                 listContainer.addView(TextView(this).apply {
-                    text = "No active debts recorded. Tap + ADD to record a debt or loan."
-                    setPadding(12, 24, 12, 24)
+                    text = "No debts recorded yet. Tap + Add to track lent or borrowed money."
+                    setBackgroundResource(R.drawable.surface_card)
                     gravity = Gravity.CENTER
+                    setPadding(dp(16), dp(28), dp(16), dp(28))
                     setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
                 })
             } else {
                 debts.forEach { debt ->
                     val card = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
-                        setPadding(16, 12, 16, 12)
                         setBackgroundResource(R.drawable.surface_card)
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
                     }
                     val topRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                     topRow.addView(TextView(this).apply {
                         text = "${debt.personName} (${debt.type})"
-                        textSize = 16f
+                        textSize = 15f
                         setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
                         layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                     })
                     topRow.addView(TextView(this).apply {
                         text = if (debt.isSettled) "SETTLED" else formatMinor(debt.remainingMinor)
                         textSize = 15f
                         setTypeface(typeface, Typeface.BOLD)
-                        setTextColor(if (debt.isSettled) ContextCompat.getColor(this@MainActivity, R.color.rss_income) else ContextCompat.getColor(this@MainActivity, R.color.rss_navy))
+                        setTextColor(ContextCompat.getColor(this@MainActivity, if (debt.isSettled) R.color.rss_income else R.color.rss_expense))
                     })
                     card.addView(topRow)
-
                     val sub = "Initial: ${formatMinor(debt.initialMinor)}" + if (debt.dueDate.isNotBlank()) " • Due: ${debt.dueDate}" else ""
-                    card.addView(TextView(this).apply { text = sub; textSize = 13f; setPadding(0, 4, 0, 4) })
-                    if (debt.notes.isNotBlank()) {
-                        card.addView(TextView(this).apply { text = "Note: ${debt.notes}"; textSize = 12f })
-                    }
-
+                    card.addView(TextView(this).apply { text = sub; textSize = 12f; setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted)); setPadding(0, dp(4), 0, dp(4)) })
                     val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
                     if (!debt.isSettled) {
-                        val repayBtn = TextView(this).apply {
-                            text = "Record Repayment"
-                            textSize = 13f
-                            setPadding(12, 8, 12, 8)
-                            isClickable = true
-                            setTextColor(resolveThemeColor(com.google.android.material.R.attr.colorPrimary))
+                        actions.addView(TextView(this).apply {
+                            text = "Repay"; textSize = 13f; setTypeface(typeface, Typeface.BOLD); setBackgroundResource(R.drawable.yellow_pill); setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_navy)); setPadding(dp(12), dp(6), dp(12), dp(6)); isClickable = true
                             setOnClickListener {
-                                val repayInput = field("Repayment amount", "0.00", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-                                MaterialAlertDialogBuilder(this@MainActivity)
-                                    .setTitle("Record Repayment")
-                                    .setMessage("Enter the amount paid towards debt with ${debt.personName}:")
-                                    .setView(repayInput)
-                                    .setNegativeButton("Cancel", null)
-                                    .setPositiveButton("Record") { _, _ ->
-                                        val amount = parseMinor(repayInput.text.toString())
-                                        if (amount > 0L) {
-                                            debtManager.recordRepayment(debt.id, amount)
-                                            refresh()
-                                        }
-                                    }.show()
-                            }
-                        }
-                        actions.addView(repayBtn)
-                    }
-                    val deleteDebtBtn = TextView(this).apply {
-                        text = "Delete"
-                        textSize = 13f
-                        setPadding(12, 8, 4, 8)
-                        isClickable = true
-                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense))
-                        setOnClickListener {
-                            MaterialAlertDialogBuilder(this@MainActivity)
-                                .setTitle("Delete Debt")
-                                .setMessage("Delete debt record for ${debt.personName}?")
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Delete") { _, _ ->
-                                    debtManager.deleteDebt(debt.id)
-                                    refresh()
+                                val repayInput = field("Repayment amount", "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+                                MaterialAlertDialogBuilder(this@MainActivity).setTitle("Record Repayment").setView(repayInput).setNegativeButton("Cancel", null).setPositiveButton("Record") { _, _ ->
+                                    val amt = parseMinor(repayInput.text.toString())
+                                    if (amt > 0L) { debtManager.recordRepayment(debt.id, amt); refresh() }
                                 }.show()
-                        }
+                            }
+                        })
                     }
-                    actions.addView(deleteDebtBtn)
+                    actions.addView(TextView(this).apply {
+                        text = "Delete"; textSize = 13f; setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense)); setPadding(dp(14), dp(6), dp(4), dp(6)); isClickable = true
+                        setOnClickListener { debtManager.deleteDebt(debt.id); refresh() }
+                    })
                     card.addView(actions)
                     listContainer.addView(card)
                 }
@@ -774,38 +1599,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         addBtn.setOnClickListener {
-            val addBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
             val person = field("Person / Entity Name", "", InputType.TYPE_CLASS_TEXT)
             val typeSpinner = dropdownField("Type", listOf("Lent (Owed to me)", "Borrowed (I owe)"), "Lent (Owed to me)")
-            val initial = field("Total Amount", "0.00", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            val initial = field("Total Amount", "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
             val due = field("Due Date (optional)", "", InputType.TYPE_CLASS_TEXT)
-            val notes = field("Notes (optional)", "", InputType.TYPE_CLASS_TEXT)
-            addBox.addView(person)
-            addBox.addView(typeSpinner)
-            addBox.addView(initial)
-            addBox.addView(due)
-            addBox.addView(notes)
-
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Add New Debt / Loan")
-                .setView(addBox)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Save") { _, _ ->
-                    val pName = person.text.toString().trim()
-                    val amt = parseMinor(initial.text.toString())
-                    val dType = if (typeSpinner.text.toString().contains("Borrowed")) "Borrowed" else "Lent"
-                    if (pName.isNotEmpty() && amt > 0L) {
-                        debtManager.addDebt(Debt(
-                            personName = pName,
-                            type = dType,
-                            initialMinor = amt,
-                            remainingMinor = amt,
-                            dueDate = due.text.toString().trim(),
-                            notes = notes.text.toString().trim()
-                        ))
-                        refresh()
-                    }
-                }.show()
+            box.addView(person); box.addView(typeSpinner); box.addView(initial); box.addView(due)
+            MaterialAlertDialogBuilder(this).setTitle("Add Debt / Loan").setView(box).setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
+                val p = person.text.toString().trim()
+                val a = parseMinor(initial.text.toString())
+                val t = if (typeSpinner.text.toString().contains("Borrowed")) "Borrowed" else "Lent"
+                if (p.isNotEmpty() && a > 0L) {
+                    debtManager.addDebt(Debt(personName = p, type = t, initialMinor = a, remainingMinor = a, dueDate = due.text.toString().trim()))
+                    refresh()
+                }
+            }.show()
         }
 
         refresh()
@@ -818,52 +1626,22 @@ class MainActivity : AppCompatActivity() {
     private fun showRecurringManager() {
         val root = binding.root as? ViewGroup ?: return
         val page = FrameLayout(this).apply {
-            setBackgroundColor(resolveThemeColor(android.R.attr.colorBackground))
-            elevation = 24f
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.rss_surface_soft))
+            elevation = 28f
+            isClickable = true
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(20, 8, 20, 28)
-        }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(28)) }
 
-        val toolbar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = 64
-        }
-        val back = TextView(this).apply {
-            text = "‹"
-            textSize = 38f
-            gravity = Gravity.CENTER
-            setPadding(4, 0, 18, 0)
-            isClickable = true
-            contentDescription = "Back"
-        }
-        val title = TextView(this).apply {
-            text = "Recurring Transactions"
-            textSize = 21f
-            setTypeface(typeface, Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        }
-        val addBtn = TextView(this).apply {
-            text = "+ ADD"
-            textSize = 14f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(12, 12, 4, 12)
-            isClickable = true
-            setTextColor(resolveThemeColor(com.google.android.material.R.attr.colorPrimary))
-        }
-        toolbar.addView(back)
-        toolbar.addView(title)
-        toolbar.addView(addBtn)
+        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutParams = LinearLayout.LayoutParams(-1, dp(48)) }
+        val back = TextView(this).apply { text = "‹"; textSize = 32f; setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text)); setPadding(dp(4), 0, dp(14), dp(4)); isClickable = true }
+        val title = TextView(this).apply { text = "Recurring Transactions"; textSize = 19f; setTypeface(typeface, Typeface.BOLD); setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text)); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        val addBtn = TextView(this).apply { text = "+ Add"; textSize = 13f; setTypeface(typeface, Typeface.BOLD); setBackgroundResource(R.drawable.yellow_pill); setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_navy)); setPadding(dp(14), dp(7), dp(14), dp(7)); isClickable = true }
+        toolbar.addView(back); toolbar.addView(title); toolbar.addView(addBtn)
         content.addView(toolbar)
 
         val recManager = RecurringTransactionManager.getInstance(this)
-        val listContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 12, 0, 0)
-        }
+        val listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12), 0, 0) }
         content.addView(listContainer)
 
         fun refresh() {
@@ -871,99 +1649,62 @@ class MainActivity : AppCompatActivity() {
             val schedules = recManager.getAll()
             if (schedules.isEmpty()) {
                 listContainer.addView(TextView(this).apply {
-                    text = "No recurring schedules set up yet. Tap + ADD to create a recurring income or expense."
-                    setPadding(12, 24, 12, 24)
+                    text = "No recurring schedules yet. Tap + Add to automate repeating bills or income."
+                    setBackgroundResource(R.drawable.surface_card)
                     gravity = Gravity.CENTER
+                    setPadding(dp(16), dp(28), dp(16), dp(28))
                     setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
                 })
             } else {
                 schedules.forEach { s ->
                     val card = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
-                        setPadding(16, 12, 16, 12)
                         setBackgroundResource(R.drawable.surface_card)
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
                     }
                     val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                    row1.addView(TextView(this).apply {
-                        text = s.description
-                        textSize = 16f
-                        setTypeface(typeface, Typeface.BOLD)
-                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                    })
-                    row1.addView(TextView(this).apply {
-                        text = formatMinor(s.totalMinor)
-                        textSize = 15f
-                        setTypeface(typeface, Typeface.BOLD)
-                        setTextColor(if (s.type == "Income") ContextCompat.getColor(this@MainActivity, R.color.rss_income) else ContextCompat.getColor(this@MainActivity, R.color.rss_expense))
-                    })
+                    row1.addView(TextView(this).apply { text = s.description; textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text)); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+                    row1.addView(TextView(this).apply { text = formatMinor(s.totalMinor); textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(ContextCompat.getColor(this@MainActivity, if (s.type == "Income") R.color.rss_income else R.color.rss_expense)) })
                     card.addView(row1)
-
-                    val sub = "${s.type} • ${s.frequency} • ${s.category} • ${s.wallet}"
-                    card.addView(TextView(this).apply { text = sub; textSize = 13f; setPadding(0, 4, 0, 2) })
-                    card.addView(TextView(this).apply {
-                        text = "Next: " + formatDateTime(s.nextDueDateMillis) + if (s.isActive) " (Active)" else " (Paused)"
-                        textSize = 12f
-                        setTextColor(if (s.isActive) ContextCompat.getColor(this@MainActivity, R.color.rss_income) else ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
-                    })
-
-                    val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-                    val processBtn = TextView(this).apply {
-                        text = "Execute Now"
-                        textSize = 13f
-                        setPadding(12, 8, 12, 8)
-                        isClickable = true
-                        setTextColor(resolveThemeColor(com.google.android.material.R.attr.colorPrimary))
+                    card.addView(TextView(this).apply { text = "${s.frequency} • ${s.category} • ${s.wallet}"; textSize = 12f; setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted)); setPadding(0, dp(4), 0, dp(2)) })
+                    card.addView(TextView(this).apply { text = "Next: ${formatDateTime(s.nextDueDateMillis)} (${if (s.isActive) "Active" else "Paused"})"; textSize = 12f; setTextColor(ContextCompat.getColor(this@MainActivity, if (s.isActive) R.color.rss_income else R.color.rss_muted)) })
+                    val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END; setPadding(0, dp(6), 0, 0) }
+                    actions.addView(TextView(this).apply {
+                        text = "Execute"; textSize = 12f; setTypeface(typeface, Typeface.BOLD); setBackgroundResource(R.drawable.yellow_pill); setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_navy)); setPadding(dp(12), dp(6), dp(12), dp(6)); isClickable = true
                         setOnClickListener {
-                            // Add transaction
-                            recentTransactions.add(0, Transaction(
+                            val generated = UiTransaction(
                                 type = s.type,
                                 count = s.count,
                                 unitMinor = s.unitMinor,
                                 totalMinor = s.totalMinor,
-                                description = s.description + " (Recurring)",
+                                description = "${s.description} (Recurring)",
                                 category = s.category,
                                 wallet = s.wallet,
-                                memo = "Auto-generated from schedule",
+                                memo = "Auto-generated",
                                 items = emptyList(),
                                 recurring = true,
                                 timestampMillis = System.currentTimeMillis()
-                            ))
+                            )
+                            recentTransactions.add(0, generated)
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                transactionRepository.insert(generated.toEntity())
+                            }
                             s.nextDueDateMillis = recManager.calculateNextDate(s.nextDueDateMillis, s.frequency)
                             recManager.update(s)
-                            recalculateFinancialState()
                             persistState()
-                            renderDashboard()
-                            renderTransactions()
-                            renderAccounts()
+                            refreshAllScreens()
                             refresh()
                             Snackbar.make(binding.root, "Recurring transaction created!", Snackbar.LENGTH_SHORT).show()
                         }
-                    }
-                    val toggleBtn = TextView(this).apply {
-                        text = if (s.isActive) "Pause" else "Resume"
-                        textSize = 13f
-                        setPadding(12, 8, 12, 8)
-                        isClickable = true
-                        setOnClickListener {
-                            recManager.toggleActive(s.id)
-                            refresh()
-                        }
-                    }
-                    val deleteBtn = TextView(this).apply {
-                        text = "Delete"
-                        textSize = 13f
-                        setPadding(12, 8, 4, 8)
-                        isClickable = true
-                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense))
-                        setOnClickListener {
-                            recManager.delete(s.id)
-                            refresh()
-                        }
-                    }
-                    actions.addView(processBtn)
-                    actions.addView(toggleBtn)
-                    actions.addView(deleteBtn)
+                    })
+                    actions.addView(TextView(this).apply {
+                        text = if (s.isActive) "Pause" else "Resume"; textSize = 12f; setPadding(dp(12), dp(6), dp(8), dp(6)); isClickable = true
+                        setOnClickListener { recManager.toggleActive(s.id); refresh() }
+                    })
+                    actions.addView(TextView(this).apply {
+                        text = "Delete"; textSize = 12f; setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense)); setPadding(dp(8), dp(6), dp(4), dp(6)); isClickable = true
+                        setOnClickListener { recManager.delete(s.id); refresh() }
+                    })
                     card.addView(actions)
                     listContainer.addView(card)
                 }
@@ -971,45 +1712,23 @@ class MainActivity : AppCompatActivity() {
         }
 
         addBtn.setOnClickListener {
-            val addBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
             val descInput = field("Description", "", InputType.TYPE_CLASS_TEXT)
             val typeSpinner = dropdownField("Type", listOf("Expense", "Income"), "Expense")
-            val amountInput = field("Amount", "0.00", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            val amountInput = field("Amount", "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
             val freqSpinner = dropdownField("Frequency", listOf("Monthly", "Weekly", "Daily"), "Monthly")
             val catSpinner = dropdownField("Category", categoryNames(), categoryNames().firstOrNull().orEmpty())
             val walletSpinner = dropdownField("Wallet", walletNames(), walletNames().firstOrNull().orEmpty())
-            addBox.addView(descInput)
-            addBox.addView(typeSpinner)
-            addBox.addView(amountInput)
-            addBox.addView(freqSpinner)
-            addBox.addView(catSpinner)
-            addBox.addView(walletSpinner)
-
-            MaterialAlertDialogBuilder(this)
-                .setTitle("New Recurring Schedule")
-                .setView(addBox)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Save") { _, _ ->
-                    val desc = descInput.text.toString().trim()
-                    val amt = parseMinor(amountInput.text.toString())
-                    val freq = freqSpinner.text.toString().trim()
-                    if (desc.isNotEmpty() && amt > 0L) {
-                        val nextDate = recManager.calculateNextDate(System.currentTimeMillis(), freq)
-                        recManager.add(RecurringSchedule(
-                            description = desc,
-                            type = typeSpinner.text.toString().trim(),
-                            count = 1L,
-                            unitMinor = amt,
-                            totalMinor = amt,
-                            category = catSpinner.text.toString().trim().ifEmpty { "General" },
-                            wallet = walletSpinner.text.toString().trim().ifEmpty { "Cash" },
-                            frequency = freq,
-                            nextDueDateMillis = nextDate,
-                            isActive = true
-                        ))
-                        refresh()
-                    }
-                }.show()
+            box.addView(descInput); box.addView(typeSpinner); box.addView(amountInput); box.addView(freqSpinner); box.addView(catSpinner); box.addView(walletSpinner)
+            MaterialAlertDialogBuilder(this).setTitle("New Recurring Schedule").setView(box).setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
+                val d = descInput.text.toString().trim()
+                val a = parseMinor(amountInput.text.toString())
+                val f = freqSpinner.text.toString().trim()
+                if (d.isNotEmpty() && a > 0L) {
+                    recManager.add(RecurringSchedule(description = d, type = typeSpinner.text.toString().trim(), count = 1L, unitMinor = a, totalMinor = a, category = catSpinner.text.toString().trim().ifEmpty { "Other" }, wallet = walletSpinner.text.toString().trim().ifEmpty { "Cash" }, frequency = f, nextDueDateMillis = recManager.calculateNextDate(System.currentTimeMillis(), f)))
+                    refresh()
+                }
+            }.show()
         }
 
         refresh()
@@ -1022,55 +1741,27 @@ class MainActivity : AppCompatActivity() {
     private fun showSmartMemoryDialog() {
         val root = binding.root as? ViewGroup ?: return
         val page = FrameLayout(this).apply {
-            setBackgroundColor(resolveThemeColor(android.R.attr.colorBackground))
-            elevation = 24f
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.rss_surface_soft))
+            elevation = 28f
+            isClickable = true
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(20, 8, 20, 28)
-        }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(28)) }
 
-        val toolbar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = 64
-        }
-        val back = TextView(this).apply {
-            text = "‹"
-            textSize = 38f
-            gravity = Gravity.CENTER
-            setPadding(4, 0, 18, 0)
-            isClickable = true
-            contentDescription = "Back"
-        }
-        val title = TextView(this).apply {
-            text = "Smart Memory"
-            textSize = 21f
-            setTypeface(typeface, Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        }
-        val clearBtn = TextView(this).apply {
-            text = "CLEAR ALL"
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(12, 12, 4, 12)
-            isClickable = true
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense))
-        }
-        toolbar.addView(back)
-        toolbar.addView(title)
-        toolbar.addView(clearBtn)
+        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutParams = LinearLayout.LayoutParams(-1, dp(48)) }
+        val back = TextView(this).apply { text = "‹"; textSize = 32f; setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text)); setPadding(dp(4), 0, dp(14), dp(4)); isClickable = true }
+        val title = TextView(this).apply { text = "Smart Memory"; textSize = 19f; setTypeface(typeface, Typeface.BOLD); setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text)); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        val clearBtn = TextView(this).apply { text = "Clear All"; textSize = 13f; setTypeface(typeface, Typeface.BOLD); setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense)); isClickable = true }
+        toolbar.addView(back); toolbar.addView(title); toolbar.addView(clearBtn)
         content.addView(toolbar)
 
         val sm = SmartMemoryManager.getInstance(this)
-        val infoText = TextView(this).apply {
-            text = "Smart Memory learns Description → Category associations strictly on your device. When entering transactions, it suggests matching categories automatically with zero cloud dependency."
-            textSize = 14f
-            setPadding(4, 6, 4, 16)
+        content.addView(TextView(this).apply {
+            text = "Smart Memory learns Description → Category associations locally on your device."
+            textSize = 13f
             setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
-        }
-        content.addView(infoText)
+            setPadding(dp(4), dp(6), dp(4), dp(14))
+        })
 
         val listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(listContainer)
@@ -1080,9 +1771,10 @@ class MainActivity : AppCompatActivity() {
             val mappings = sm.getAll()
             if (mappings.isEmpty()) {
                 listContainer.addView(TextView(this).apply {
-                    text = "No learned associations yet. Enter transactions and Smart Memory will start learning automatically!"
-                    setPadding(12, 24, 12, 24)
+                    text = "No learned associations yet. Enter transactions and Smart Memory will learn automatically."
+                    setBackgroundResource(R.drawable.surface_card)
                     gravity = Gravity.CENTER
+                    setPadding(dp(16), dp(26), dp(16), dp(26))
                     setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
                 })
             } else {
@@ -1090,53 +1782,24 @@ class MainActivity : AppCompatActivity() {
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        setPadding(16, 12, 16, 12)
                         setBackgroundResource(R.drawable.surface_card)
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
                     }
-                    val details = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                    }
-                    details.addView(TextView(this).apply {
-                        text = "\"${entry.sampleDescription}\" → ${entry.category}"
-                        textSize = 15f
-                        setTypeface(typeface, Typeface.BOLD)
-                    })
-                    details.addView(TextView(this).apply {
-                        text = "Used ${entry.usageCount} time(s) • Normalized: ${entry.normalizedKey}"
-                        textSize = 12f
-                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
-                    })
+                    val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+                    details.addView(TextView(this).apply { text = "\"${entry.sampleDescription}\" → ${entry.category}"; textSize = 14f; setTypeface(typeface, Typeface.BOLD); setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text)) })
+                    details.addView(TextView(this).apply { text = "Used ${entry.usageCount} time(s)"; textSize = 12f; setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted)) })
                     row.addView(details)
-
-                    val del = TextView(this).apply {
-                        text = "Remove"
-                        textSize = 13f
-                        isClickable = true
-                        setPadding(10, 8, 4, 8)
-                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense))
-                        setOnClickListener {
-                            sm.remove(entry.normalizedKey)
-                            refresh()
-                        }
-                    }
-                    row.addView(del)
+                    row.addView(TextView(this).apply {
+                        text = "Remove"; textSize = 12f; setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense)); isClickable = true
+                        setOnClickListener { sm.remove(entry.normalizedKey); refresh() }
+                    })
                     listContainer.addView(row)
                 }
             }
         }
 
         clearBtn.setOnClickListener {
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Reset Smart Memory")
-                .setMessage("Delete all learned category associations? You can re-learn them as you use the app.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Reset") { _, _ ->
-                    sm.clear()
-                    refresh()
-                    Snackbar.make(binding.root, "Smart Memory reset.", Snackbar.LENGTH_SHORT).show()
-                }.show()
+            MaterialAlertDialogBuilder(this).setTitle("Reset Smart Memory").setMessage("Delete all learned category mappings?").setNegativeButton("Cancel", null).setPositiveButton("Reset") { _, _ -> sm.clear(); refresh() }.show()
         }
 
         refresh()
@@ -1147,251 +1810,86 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showBackupRestoreDialog() {
+        val autoSyncStatus = if (GoogleDriveSyncManager.isAutoSyncEnabled(this)) {
+            "ON (${GoogleDriveSyncManager.getSyncIntervalLabel(this)})"
+        } else {
+            "OFF"
+        }
         val options = arrayOf(
-            "Export Full Backup (JSON with Checksum)",
-            "Restore Full Backup (from JSON)",
+            "Export Local Encrypted Backup (.rmm)",
+            "Import Local Encrypted Backup (.rmm)",
+            "Google Drive: Upload Encrypted Backup (.rmm)",
+            "Google Drive: Restore Encrypted Backup (.rmm)",
+            "Auto Sync Settings: $autoSyncStatus",
             "Export Transactions to CSV"
         )
         MaterialAlertDialogBuilder(this)
-            .setTitle("Backup & Export")
+            .setTitle("Encrypted .rmm Backup & Google Drive")
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> exportBackupJson()
-                    1 -> showRestoreDialog()
-                    2 -> exportCsv()
+                    0 -> exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName())
+                    1 -> importRmmLauncher.launch(arrayOf("*/*"))
+                    2 -> performGoogleDriveBackup()
+                    3 -> performGoogleDriveRestore()
+                    4 -> startActivity(Intent(this, RssKitMenuActivity::class.java))
+                    5 -> exportCsv()
                 }
             }
             .setNegativeButton("Close", null)
             .show()
     }
 
-    private fun exportBackupJson() {
-        val json = BackupRestoreManager.createBackupJson(this)
-        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
-        val preview = TextView(this).apply {
-            text = "Backup generated with integrity checksum. You can copy it or share it securely."
-            textSize = 14f
-            setPadding(0, 0, 0, 10)
-        }
-        val content = EditText(this).apply {
-            setText(json)
-            textSize = 12f
-            isFocusable = false
-            isClickable = true
-            maxLines = 8
-        }
-        container.addView(preview)
-        container.addView(content)
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle("JSON Backup")
-            .setView(container)
-            .setNeutralButton("Share") { _, _ ->
-                val sendIntent = Intent().apply {
-                    action = Intent.ACTION_SEND
-                    putExtra(Intent.EXTRA_TEXT, json)
-                    type = "text/plain"
+    private fun performGoogleDriveBackup() {
+        val connectedEmail = GoogleDriveSyncManager.getConnectedAccountEmail(this)
+        lifecycleScope.launch {
+            val result = GoogleDriveSyncManager.uploadEncryptedBackupToDrive(this@MainActivity)
+            val msg = result.getOrElse { "Sync error: ${it.localizedMessage ?: "Failed"}" }
+            val bar = Snackbar.make(binding.root, msg, Snackbar.LENGTH_LONG)
+            if (connectedEmail.isBlank()) {
+                bar.setAction("Sign In") {
+                    driveSignInLauncher.launch(GoogleDriveSyncManager.getSignInIntent(this@MainActivity))
                 }
-                startActivity(Intent.createChooser(sendIntent, "Share RSS Money Manager Backup"))
             }
-            .setPositiveButton("Copy to Clipboard") { _, _ ->
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("RSS Money Manager Backup", json))
-                Snackbar.make(binding.root, "Backup JSON copied to clipboard!", Snackbar.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Close", null)
-            .show()
+            bar.show()
+        }
     }
 
-    private fun showRestoreDialog() {
-        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
-        val edit = EditText(this).apply {
-            hint = "Paste RSS Money Manager backup JSON here"
-            textSize = 13f
-            minLines = 4
+    private fun performGoogleDriveRestore() {
+        lifecycleScope.launch {
+            val result = GoogleDriveSyncManager.downloadAndRestoreFromDrive(this@MainActivity)
+            result.fold(
+                onSuccess = { validation ->
+                    loadPersistedState(forceReloadTransactionsFromPrefs = true)
+                    refreshAllScreens()
+                    Snackbar.make(binding.root, validation.message, Snackbar.LENGTH_LONG).show()
+                },
+                onFailure = { err ->
+                    Snackbar.make(binding.root, err.localizedMessage ?: "Google Drive restore failed.", Snackbar.LENGTH_LONG).show()
+                }
+            )
         }
-        container.addView(edit)
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Restore Backup")
-            .setMessage("Paste your verified backup JSON below. Existing data will be replaced safely.")
-            .setView(container)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Verify & Restore") { _, _ ->
-                val raw = edit.text.toString().trim()
-                if (raw.isEmpty()) {
-                    Snackbar.make(binding.root, "Please paste valid backup JSON.", Snackbar.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                val validation = BackupRestoreManager.validateBackupJson(raw)
-                if (!validation.isValid || validation.parsedJson == null) {
-                    MaterialAlertDialogBuilder(this)
-                        .setTitle("Backup Error")
-                        .setMessage(validation.message)
-                        .setPositiveButton("OK", null)
-                        .show()
-                } else {
-                    MaterialAlertDialogBuilder(this)
-                        .setTitle("Confirm Restore")
-                        .setMessage("Found ${validation.transactionCount} transactions and ${validation.walletCount} wallets. Restore now?")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Confirm Restore") { _, _ ->
-                            BackupRestoreManager.restoreBackup(this, validation.parsedJson)
-                            loadPersistedState()
-                            renderDashboard()
-                            renderTransactions()
-                            renderAccounts()
-                            Snackbar.make(binding.root, "Backup restored successfully!", Snackbar.LENGTH_SHORT).show()
-                        }.show()
-                }
-            }.show()
     }
 
     private fun exportCsv() {
         val csv = BackupRestoreManager.exportTransactionsToCsv(this)
-        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
-        val content = EditText(this).apply {
-            setText(csv)
-            textSize = 12f
-            isFocusable = false
-            maxLines = 10
-        }
-        container.addView(content)
-
+        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        container.addView(EditText(this).apply { setText(csv); textSize = 11f; isFocusable = false; maxLines = 10 })
         MaterialAlertDialogBuilder(this)
             .setTitle("CSV Export")
-            .setMessage("All transactions exported in CSV format (compatible with Excel, Google Sheets).")
             .setView(container)
             .setNeutralButton("Share") { _, _ ->
-                val sendIntent = Intent().apply {
-                    action = Intent.ACTION_SEND
-                    putExtra(Intent.EXTRA_TEXT, csv)
-                    type = "text/plain"
-                }
-                startActivity(Intent.createChooser(sendIntent, "Share CSV Transactions"))
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { putExtra(Intent.EXTRA_TEXT, csv); type = "text/plain" }, "Share CSV"))
             }
-            .setPositiveButton("Copy to Clipboard") { _, _ ->
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("RSS Money Manager CSV", csv))
-                Snackbar.make(binding.root, "CSV copied to clipboard!", Snackbar.LENGTH_SHORT).show()
+            .setPositiveButton("Copy") { _, _ ->
+                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("RSS Money Manager CSV", csv))
+                Snackbar.make(binding.root, "CSV copied!", Snackbar.LENGTH_SHORT).show()
             }
             .setNegativeButton("Close", null)
             .show()
     }
 
-    private fun showSecurityDialog() {
-        val sec = SecurityManager.getInstance(this)
-        val isEnabled = sec.isPinEnabled()
-
-        if (!isEnabled) {
-            val input = EditText(this).apply {
-                hint = "Enter 4-digit PIN"
-                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                textSize = 20f
-                gravity = Gravity.CENTER
-            }
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Set PIN Lock")
-                .setMessage("Create a 4-digit numeric PIN to protect your financial records on this device.")
-                .setView(input)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Enable PIN") { _, _ ->
-                    val pin = input.text.toString().trim()
-                    if (pin.length == 4 && pin.all { it.isDigit() }) {
-                        sec.setPin(pin)
-                        isSessionUnlocked = true
-                        Snackbar.make(binding.root, "PIN protection enabled!", Snackbar.LENGTH_SHORT).show()
-                    } else {
-                        Snackbar.make(binding.root, "PIN must be exactly 4 digits.", Snackbar.LENGTH_SHORT).show()
-                    }
-                }.show()
-        } else {
-            val options = arrayOf("Change PIN", "Disable PIN Lock")
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Security & PIN Lock")
-                .setItems(options) { _, which ->
-                    if (which == 0) {
-                        promptPinChange()
-                    } else {
-                        promptPinDisable()
-                    }
-                }
-                .setNegativeButton("Close", null)
-                .show()
-        }
-    }
-
-    private fun promptPinChange() {
-        val sec = SecurityManager.getInstance(this)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
-        val oldPin = EditText(this).apply {
-            hint = "Current PIN"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            textSize = 18f
-        }
-        val newPin = EditText(this).apply {
-            hint = "New 4-digit PIN"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            textSize = 18f
-        }
-        box.addView(oldPin)
-        box.addView(newPin)
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Change PIN")
-            .setView(box)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Change") { _, _ ->
-                if (sec.verifyPin(oldPin.text.toString())) {
-                    val np = newPin.text.toString().trim()
-                    if (np.length == 4 && np.all { it.isDigit() }) {
-                        sec.setPin(np)
-                        Snackbar.make(binding.root, "PIN updated successfully!", Snackbar.LENGTH_SHORT).show()
-                    } else {
-                        Snackbar.make(binding.root, "New PIN must be 4 digits.", Snackbar.LENGTH_SHORT).show()
-                    }
-                } else {
-                    Snackbar.make(binding.root, "Current PIN was incorrect.", Snackbar.LENGTH_SHORT).show()
-                }
-            }.show()
-    }
-
-    private fun promptPinDisable() {
-        val sec = SecurityManager.getInstance(this)
-        val input = EditText(this).apply {
-            hint = "Enter current PIN"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            textSize = 18f
-            gravity = Gravity.CENTER
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Disable PIN Lock")
-            .setMessage("Confirm your PIN to turn off app lock:")
-            .setView(input)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Disable") { _, _ ->
-                if (sec.verifyPin(input.text.toString())) {
-                    sec.disablePin()
-                    Snackbar.make(binding.root, "PIN protection disabled.", Snackbar.LENGTH_SHORT).show()
-                } else {
-                    Snackbar.make(binding.root, "Incorrect PIN.", Snackbar.LENGTH_SHORT).show()
-                }
-            }.show()
-    }
-
-    private fun resolveThemeColor(attr: Int): Int {
-        val tv = android.util.TypedValue()
-        theme.resolveAttribute(attr, tv, true)
-        return if (tv.resourceId != 0) ContextCompat.getColor(this, tv.resourceId) else tv.data
-    }
-
-    private fun categoryNames(): List<String> = categories.ifEmpty { defaultCategories }
-
     private fun showCategoryManager() {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 4, 24, 0)
-        }
+        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(6), dp(20), 0) }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val name = field("New category name", "", InputType.TYPE_CLASS_TEXT)
         container.addView(name)
@@ -1400,112 +1898,60 @@ class MainActivity : AppCompatActivity() {
         fun refresh() {
             list.removeAllViews()
             categories.forEach { categoryName ->
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, 6, 0, 6)
-                }
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+                val badge = CategoryIconHelper.badgeForCategory(categoryName)
+                row.addView(TextView(this).apply { text = "${badge.emoji}  $categoryName"; textSize = 15f; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
                 row.addView(TextView(this).apply {
-                    text = categoryName
-                    textSize = 16f
-                    setPadding(0, 8, 0, 8)
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(TextView(this).apply {
-                    text = "Edit"
-                    textSize = 14f
-                    isClickable = true
-                    setPadding(12, 8, 12, 8)
+                    text = "Edit"; textSize = 13f; isClickable = true; setPadding(dp(10), dp(6), dp(10), dp(6))
                     setOnClickListener {
                         val edit = field("Category name", categoryName, InputType.TYPE_CLASS_TEXT)
-                        MaterialAlertDialogBuilder(this@MainActivity)
-                            .setTitle("Edit Category")
-                            .setView(edit)
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Save") { _, _ ->
-                                val newName = edit.text.toString().trim()
-                                if (newName.isNotEmpty() && !categories.any { it.equals(newName, true) && it != categoryName }) {
-                                    val index = categories.indexOf(categoryName)
-                                    if (index >= 0) categories[index] = newName
-                                    recentTransactions.forEach { if (it.category.equals(categoryName, true)) it.category = newName }
-                                    persistState()
-                                    refresh()
-                                    renderDashboard()
-                                    renderTransactions()
-                                }
-                            }.show()
+                        MaterialAlertDialogBuilder(this@MainActivity).setTitle("Edit Category").setView(edit).setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
+                            val newName = edit.text.toString().trim()
+                            if (newName.isNotEmpty() && !categories.any { it.equals(newName, true) && it != categoryName }) {
+                                val index = categories.indexOf(categoryName)
+                                if (index >= 0) categories[index] = newName
+                                recentTransactions.forEach { if (it.category.equals(categoryName, true)) it.category = newName }
+                                syncTransactionsToDatabase()
+                                persistState(); refresh(); refreshAllScreens()
+                            }
+                        }.show()
                     }
                 })
                 row.addView(TextView(this).apply {
-                    text = "Delete"
-                    textSize = 14f
-                    isClickable = true
-                    setPadding(12, 8, 4, 8)
-                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense))
+                    text = "Delete"; textSize = 13f; isClickable = true; setPadding(dp(8), dp(6), dp(4), dp(6)); setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense))
                     setOnClickListener {
-                        MaterialAlertDialogBuilder(this@MainActivity)
-                            .setTitle("Delete Category")
-                            .setMessage("Delete $categoryName? Existing transactions will keep their category.")
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Delete") { _, _ ->
-                                categories.remove(categoryName)
-                                if (categories.isEmpty()) categories.add("Other")
-                                persistState()
-                                refresh()
-                            }.show()
+                        MaterialAlertDialogBuilder(this@MainActivity).setTitle("Delete Category").setMessage("Delete $categoryName? Existing transactions keep their category.").setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ ->
+                            categories.remove(categoryName)
+                            if (categories.isEmpty()) categories.add("Other")
+                            persistState(); refresh(); updateSlideDrawerHeaderAndFooter()
+                        }.show()
                     }
                 })
                 list.addView(row)
             }
         }
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Categories")
-            .setMessage("Create and manage categories used by transactions.")
-            .setView(container)
-            .setNegativeButton("Close", null)
-            .setPositiveButton("Add", null)
-            .create().also { dialog ->
-                dialog.setOnShowListener {
-                    refresh()
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val newName = name.text.toString().trim()
-                        if (newName.isEmpty()) {
-                            Snackbar.make(binding.root, "Enter a category name", Snackbar.LENGTH_SHORT).show()
-                        } else if (categories.any { it.equals(newName, true) }) {
-                            Snackbar.make(binding.root, "Category already exists", Snackbar.LENGTH_SHORT).show()
-                        } else {
-                            categories.add(newName)
-                            name.setText("")
-                            persistState()
-                            refresh()
-                        }
-                    }
+        val scroll = ScrollView(this).apply { addView(container) }
+        MaterialAlertDialogBuilder(this).setTitle("Categories").setView(scroll).setNegativeButton("Close", null).setPositiveButton("Add", null).create().also { dialog ->
+            dialog.setOnShowListener {
+                refresh()
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val newName = name.text.toString().trim()
+                    if (newName.isEmpty()) Snackbar.make(binding.root, "Enter a category name", Snackbar.LENGTH_SHORT).show()
+                    else if (categories.any { it.equals(newName, true) }) Snackbar.make(binding.root, "Category already exists", Snackbar.LENGTH_SHORT).show()
+                    else { categories.add(newName); name.setText(""); persistState(); refresh(); updateSlideDrawerHeaderAndFooter() }
                 }
-                dialog.show()
             }
+            dialog.show()
+        }
     }
 
-    private fun walletNames(): List<String> = wallets.map { it.name }.ifEmpty { listOf("Cash") }
-
     private fun showWalletDialog(existing: Wallet?) {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 8, 24, 0)
-        }
+        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
         val name = field("Wallet name", existing?.name ?: "", InputType.TYPE_CLASS_TEXT)
-        val type = dropdownField(
-            "Account type",
-            listOf("Cash", "Bank", "Card", "Savings", "Credit", "Investment", "Other"),
-            existing?.type ?: "Cash"
-        )
-        val opening = field(
-            "Opening balance",
-            existing?.openingMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "0.00",
-            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        )
-        container.addView(name)
-        container.addView(type)
-        container.addView(opening)
+        val type = dropdownField("Account type", listOf("Cash", "Bank", "Card", "Savings", "Credit", "Investment", "Other"), existing?.type ?: "Bank")
+        val opening = field("Opening balance", existing?.openingMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "0.00", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        container.addView(name); container.addView(type); container.addView(opening)
 
         val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(if (existing == null) "Add Wallet" else "Edit Wallet")
@@ -1519,36 +1965,20 @@ class MainActivity : AppCompatActivity() {
                 val newName = name.text.toString().trim()
                 val newType = type.text.toString().trim().ifEmpty { "Other" }
                 val newOpening = parseMinor(opening.text.toString())
-                if (newName.isEmpty()) {
-                    Snackbar.make(binding.root, "Enter a wallet name", Snackbar.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
-                if (wallets.any { it.name.equals(newName, true) && it !== existing }) {
-                    Snackbar.make(binding.root, "A wallet with this name already exists", Snackbar.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
+                if (newName.isEmpty()) { Snackbar.make(binding.root, "Enter a wallet name", Snackbar.LENGTH_SHORT).show(); return@setOnClickListener }
+                if (wallets.any { it.name.equals(newName, true) && it !== existing }) { Snackbar.make(binding.root, "Wallet name already exists", Snackbar.LENGTH_SHORT).show(); return@setOnClickListener }
                 if (existing == null) {
                     wallets.add(Wallet(newName, newType, newOpening))
                 } else {
                     val oldName = existing.name
-                    existing.name = newName
-                    existing.type = newType
-                    existing.openingMinor = newOpening
-                    recentTransactions.forEach { transaction ->
-                        if (transaction.type == "Transfer") {
-                            transaction.wallet = transaction.wallet.replace("$oldName → ", "$newName → ")
-                                .replace(" → $oldName", " → $newName")
-                        } else if (transaction.wallet.equals(oldName, true)) {
-                            transaction.wallet = newName
-                        }
+                    existing.name = newName; existing.type = newType; existing.openingMinor = newOpening
+                    recentTransactions.forEach { tx ->
+                        if (tx.type == "Transfer") tx.wallet = tx.wallet.replace("$oldName → ", "$newName → ").replace(" → $oldName", " → $newName")
+                        else if (tx.wallet.equals(oldName, true)) tx.wallet = newName
                     }
+                    syncTransactionsToDatabase()
                 }
-                recalculateFinancialState()
-                persistState()
-                renderDashboard()
-                renderTransactions()
-                renderAccounts()
-                dialog.dismiss()
+                persistState(); refreshAllScreens(); dialog.dismiss()
             }
         }
         dialog.show()
@@ -1557,81 +1987,81 @@ class MainActivity : AppCompatActivity() {
     private fun confirmDeleteWallet(wallet: Wallet) {
         MaterialAlertDialogBuilder(this)
             .setTitle("Delete Wallet")
-            .setMessage("Delete ${wallet.name}? Existing transaction history will be kept.")
+            .setMessage("Delete ${wallet.name}? Existing transaction history will be preserved.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Delete") { _, _ ->
                 val name = wallet.name
                 wallets.remove(wallet)
-                recentTransactions.forEach { transaction ->
-                    if (transaction.type == "Transfer") {
-                        transaction.wallet = transaction.wallet.replace(name, "Deleted wallet")
-                    } else if (transaction.wallet.equals(name, true)) {
-                        transaction.wallet = "Deleted wallet"
-                    }
+                recentTransactions.forEach { tx ->
+                    if (tx.type == "Transfer") tx.wallet = tx.wallet.replace(name, "Deleted wallet")
+                    else if (tx.wallet.equals(name, true)) tx.wallet = "Deleted wallet"
                 }
                 if (wallets.isEmpty()) wallets.add(Wallet("Cash", "Cash", 0L))
-                recalculateFinancialState()
-                persistState()
-                renderDashboard()
-                renderTransactions()
-                renderAccounts()
-            }
-            .show()
+                syncTransactionsToDatabase()
+                persistState(); refreshAllScreens()
+            }.show()
     }
 
-    private fun renderAccounts() {
-        binding.accountsContainer.removeAllViews()
-        if (wallets.isEmpty()) wallets.addAll(defaultWallets.map { it.copy() })
-        wallets.forEach { wallet ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(18, 16, 18, 16)
-                setBackgroundResource(R.drawable.surface_card)
-                isClickable = true
-                setOnClickListener { showWalletDialog(wallet) }
-                setOnLongClickListener { confirmDeleteWallet(wallet); true }
+    private fun showSavingsGoalManager() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(6), dp(20), 0) }
+        val name = field("Goal name", "", InputType.TYPE_CLASS_TEXT)
+        val target = field("Target amount", "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val current = field("Current saved", "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val date = field("Target date (optional)", "", InputType.TYPE_CLASS_TEXT)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(name); box.addView(target); box.addView(current); box.addView(date); box.addView(list)
+
+        lateinit var refresh: () -> Unit
+        refresh = {
+            list.removeAllViews()
+            if (savingsGoals.isEmpty()) {
+                list.addView(TextView(this).apply { text = "No savings goals yet."; textSize = 13f; setPadding(0, dp(10), 0, dp(10)) })
+            } else {
+                savingsGoals.forEachIndexed { idx, g ->
+                    val pct = if (g.targetMinor > 0L) ((g.currentMinor.toDouble() / g.targetMinor.toDouble()) * 100.0).coerceIn(0.0, 100.0).toInt() else 0
+                    val rem = (g.targetMinor - g.currentMinor).coerceAtLeast(0L)
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
+                    row.addView(TextView(this).apply { text = "${g.name} • $pct%"; textSize = 15f; setTypeface(typeface, Typeface.BOLD) })
+                    row.addView(TextView(this).apply { text = "${formatMinor(g.currentMinor)} / ${formatMinor(g.targetMinor)}" + if (g.targetDate.isNotBlank()) " • ${g.targetDate}" else ""; textSize = 12f })
+                    row.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = pct; layoutParams = LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(4); bottomMargin = dp(4) } })
+                    row.addView(TextView(this).apply { text = if (rem > 0L) "${formatMinor(rem)} remaining" else "Goal reached!"; textSize = 12f })
+                    val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                    actions.addView(TextView(this).apply {
+                        text = "Delete"; textSize = 12f; setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense)); isClickable = true; setPadding(0, dp(4), dp(12), dp(4))
+                        setOnClickListener { savingsGoals.removeAt(idx); persistState(); refresh() }
+                    })
+                    row.addView(actions)
+                    list.addView(row)
+                }
             }
-            val header = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+        }
+        val scroll = ScrollView(this).apply { addView(box) }
+        MaterialAlertDialogBuilder(this).setTitle("Savings Goals").setView(scroll).setNegativeButton("Close", null).setPositiveButton("Add Goal", null).create().also { dialog ->
+            dialog.setOnShowListener {
+                refresh()
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val n = name.text.toString().trim()
+                    val t = parseMinor(target.text.toString())
+                    val c = parseMinor(current.text.toString()).coerceAtLeast(0L)
+                    if (n.isEmpty() || t <= 0L) Snackbar.make(binding.root, "Enter a goal name and target", Snackbar.LENGTH_SHORT).show()
+                    else { savingsGoals.add(SavingsGoal(n, t, c.coerceAtMost(t), date.text.toString().trim())); name.setText(""); target.setText(""); current.setText(""); date.setText(""); persistState(); refresh() }
+                }
             }
-            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            info.addView(TextView(this).apply {
-                text = wallet.name
-                textSize = 18f
-                setTypeface(typeface, Typeface.BOLD)
-            })
-            info.addView(TextView(this).apply {
-                text = wallet.type
-                textSize = 12f
-            })
-            header.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-            header.addView(TextView(this).apply {
-                text = formatMinor(walletBalance(wallet))
-                textSize = 17f
-                setTypeface(typeface, Typeface.BOLD)
-            })
-            card.addView(header)
-            card.addView(TextView(this).apply {
-                text = "Tap to edit • Long press to delete"
-                textSize = 11f
-                setPadding(0, 8, 0, 0)
-            })
-            binding.accountsContainer.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+            dialog.show()
         }
     }
 
     private fun walletBalance(wallet: Wallet): Long {
         var balance = wallet.openingMinor
-        recentTransactions.forEach { transaction ->
-            when (transaction.type) {
-                "Income" -> if (transaction.wallet.equals(wallet.name, true)) balance += transaction.totalMinor
-                "Expense" -> if (transaction.wallet.equals(wallet.name, true)) balance -= transaction.totalMinor
+        recentTransactions.forEach { tx ->
+            when (tx.type) {
+                "Income" -> if (tx.wallet.equals(wallet.name, true)) balance += tx.totalMinor
+                "Expense" -> if (tx.wallet.equals(wallet.name, true)) balance -= tx.totalMinor
                 "Transfer" -> {
-                    val parts = transaction.wallet.split(" → ")
+                    val parts = tx.wallet.split(" → ")
                     if (parts.size == 2) {
-                        if (parts[0].equals(wallet.name, true)) balance -= transaction.totalMinor
-                        if (parts[1].equals(wallet.name, true)) balance += transaction.totalMinor
+                        if (parts[0].equals(wallet.name, true)) balance -= tx.totalMinor
+                        if (parts[1].equals(wallet.name, true)) balance += tx.totalMinor
                     }
                 }
             }
@@ -1640,31 +2070,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun recalculateFinancialState() {
-        balanceMinor = wallets.sumOf { wallet -> walletBalance(wallet) }
+        balanceMinor = wallets.sumOf { walletBalance(it) }
         incomeMinor = recentTransactions.filter { it.type == "Income" }.sumOf { it.totalMinor }
         expenseMinor = recentTransactions.filter { it.type == "Expense" }.sumOf { it.totalMinor }
-    }
-
-    private fun entryTab(label: String): TextView = TextView(this).apply {
-        text = label
-        textSize = 14f
-        gravity = Gravity.CENTER
-        setPadding(8, 14, 8, 14)
-        isClickable = true
-        isFocusable = true
-        alpha = if (label == "Expenses") 1f else .72f
-    }
-
-    private fun pickDateTime(target: TextView) {
-        val calendar = Calendar.getInstance()
-        DatePickerDialog(this, { _, year, month, day ->
-            calendar.set(year, month, day)
-            TimePickerDialog(this, { _, hour, minute ->
-                calendar.set(Calendar.HOUR_OF_DAY, hour)
-                calendar.set(Calendar.MINUTE, minute)
-                target.text = "📅 " + formatDateTime(calendar.timeInMillis)
-            }, calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE), true).show()
-        }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show()
     }
 
     private fun persistState() {
@@ -1706,24 +2114,26 @@ class MainActivity : AppCompatActivity() {
             .putString("transactions", transactionsJson.toString())
             .putString("categories", JSONArray(categories).toString())
             .putString("wallets", JSONArray().apply {
-                wallets.forEach { wallet ->
-                    put(JSONObject().apply {
-                        put("name", wallet.name)
-                        put("type", wallet.type)
-                        put("openingMinor", wallet.openingMinor)
-                    })
-                }
+                wallets.forEach { w -> put(JSONObject().apply { put("name", w.name); put("type", w.type); put("openingMinor", w.openingMinor) }) }
             }.toString())
             .apply()
+        RssMoneyWidgetProvider.updateAllWidgets(this)
     }
 
-    private fun loadPersistedState() {
+    private fun syncTransactionsToDatabase() {
+        val snapshot = recentTransactions.map { it.toEntity() }
+        lifecycleScope.launch(Dispatchers.IO) {
+            transactionRepository.replaceAll(snapshot)
+        }
+    }
+
+    private fun loadPersistedState(forceReloadTransactionsFromPrefs: Boolean = false) {
         budgets.clear()
         prefs.getString("budgets", null)?.let { raw ->
             try {
                 val a = JSONArray(raw)
                 for (i in 0 until a.length()) {
-                    a.getJSONObject(i).let { budgets.add(Budget(it.optString("name"), it.optString("category"), it.optLong("limitMinor"))) }
+                    a.getJSONObject(i).let { budgets.add(BudgetRecord(it.optString("name"), it.optString("category"), it.optLong("limitMinor"))) }
                 }
             } catch (_: Exception) {}
         }
@@ -1739,295 +2149,77 @@ class MainActivity : AppCompatActivity() {
         balanceMinor = prefs.getLong("balanceMinor", 0L)
         incomeMinor = prefs.getLong("incomeMinor", 0L)
         expenseMinor = prefs.getLong("expenseMinor", 0L)
+
         categories.clear()
-        val categoriesRaw = prefs.getString("categories", null)
-        if (!categoriesRaw.isNullOrBlank()) {
+        prefs.getString("categories", null)?.takeIf { it.isNotBlank() }?.let { raw ->
             try {
-                val savedCategories = JSONArray(categoriesRaw)
-                for (i in 0 until savedCategories.length()) categories.add(savedCategories.optString(i))
-            } catch (_: Exception) {
-                categories.clear()
-            }
+                val a = JSONArray(raw)
+                for (i in 0 until a.length()) categories.add(a.optString(i))
+            } catch (_: Exception) { categories.clear() }
         }
         if (categories.isEmpty()) categories.addAll(defaultCategories)
+
         wallets.clear()
-        val walletsRaw = prefs.getString("wallets", null)
-        if (!walletsRaw.isNullOrBlank()) {
+        prefs.getString("wallets", null)?.takeIf { it.isNotBlank() }?.let { raw ->
             try {
-                val savedWallets = JSONArray(walletsRaw)
-                for (i in 0 until savedWallets.length()) {
-                    val obj = savedWallets.getJSONObject(i)
-                    wallets.add(Wallet(
-                        obj.optString("name"),
-                        obj.optString("type", "Other"),
-                        obj.optLong("openingMinor", 0L)
-                    ))
+                val a = JSONArray(raw)
+                for (i in 0 until a.length()) {
+                    val obj = a.getJSONObject(i)
+                    wallets.add(Wallet(obj.optString("name"), obj.optString("type", "Other"), obj.optLong("openingMinor", 0L)))
                 }
-            } catch (_: Exception) {
-                wallets.clear()
-            }
+            } catch (_: Exception) { wallets.clear() }
         }
         if (wallets.isEmpty()) wallets.addAll(defaultWallets.map { it.copy() })
-        recentTransactions.clear()
-        val raw = prefs.getString("transactions", null) ?: return
-        try {
-            val transactions = JSONArray(raw)
-            for (i in 0 until transactions.length()) {
-                val obj = transactions.getJSONObject(i)
-                val itemsJson = obj.optJSONArray("items") ?: JSONArray()
-                val items = buildList {
-                    for (j in 0 until itemsJson.length()) {
-                        val item = itemsJson.getJSONObject(j)
-                        add(TransactionItem(
-                            item.optString("name"),
-                            item.optLong("quantity", 1L),
-                            item.optLong("unitMinor", 0L),
-                            item.optLong("totalMinor", 0L)
-                        ))
-                    }
-                }
-                recentTransactions.add(Transaction(
-                    obj.optString("type"),
-                    obj.optLong("count", 1L),
-                    obj.optLong("unitMinor", 0L),
-                    obj.optLong("totalMinor", 0L),
-                    obj.optString("description"),
-                    obj.optString("category"),
-                    obj.optString("wallet"),
-                    obj.optString("memo"),
-                    items,
-                    obj.optBoolean("recurring", false),
-                    obj.optLong("timestampMillis", System.currentTimeMillis())
-                ))
-            }
-        } catch (_: Exception) {
+
+        if (forceReloadTransactionsFromPrefs || dbTransactions.isEmpty()) {
             recentTransactions.clear()
+            val raw = prefs.getString("transactions", null)
+            if (raw != null) {
+                try {
+                    val a = JSONArray(raw)
+                    for (i in 0 until a.length()) {
+                        val obj = a.getJSONObject(i)
+                        val itemsJson = obj.optJSONArray("items") ?: JSONArray()
+                        val items = buildList {
+                            for (j in 0 until itemsJson.length()) {
+                                val item = itemsJson.getJSONObject(j)
+                                add(TransactionItem(item.optString("name"), item.optLong("quantity", 1L), item.optLong("unitMinor", 0L), item.optLong("totalMinor", 0L)))
+                            }
+                        }
+                        recentTransactions.add(
+                            UiTransaction(
+                                type = obj.optString("type"),
+                                count = obj.optLong("count", 1L),
+                                unitMinor = obj.optLong("unitMinor", 0L),
+                                totalMinor = obj.optLong("totalMinor", 0L),
+                                description = obj.optString("description"),
+                                category = obj.optString("category"),
+                                wallet = obj.optString("wallet"),
+                                memo = obj.optString("memo"),
+                                items = items,
+                                recurring = obj.optBoolean("recurring", false),
+                                timestampMillis = obj.optLong("timestampMillis", System.currentTimeMillis())
+                            )
+                        )
+                    }
+                } catch (_: Exception) {
+                    recentTransactions.clear()
+                }
+            }
         }
         recalculateFinancialState()
     }
 
-    private fun showBudgetManager() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 4, 24, 0) }
-        val name = field("Budget name", "", InputType.TYPE_CLASS_TEXT)
-        val category = dropdownField("Category", listOf("Overall") + categoryNames(), "Overall")
-        val limit = field("Limit", "0.00", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        box.addView(name)
-        box.addView(category)
-        box.addView(limit)
-        box.addView(list)
-        fun spentFor(cat: String): Long = recentTransactions.filter { it.type == "Expense" && (cat == "Overall" || it.category.equals(cat, true)) }.sumOf { it.totalMinor }
-        lateinit var refresh: () -> Unit
-        fun renderBudget(budget: Budget, index: Int) {
-            val spent = spentFor(budget.category)
-            val remaining = budget.limitMinor - spent
-            val percent = if (budget.limitMinor > 0L) ((spent.toDouble() / budget.limitMinor.toDouble()) * 100.0).coerceIn(0.0, 100.0).toInt() else 0
-            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 12, 0, 12) }
-            row.addView(TextView(this).apply { text = "${budget.name} • ${budget.category}"; textSize = 16f })
-            row.addView(TextView(this).apply { text = "Spent ${formatMinor(spent)} / ${formatMinor(budget.limitMinor)} • $percent%"; textSize = 13f })
-            row.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = percent; layoutParams = LinearLayout.LayoutParams(-1, 12).apply { topMargin = 6; bottomMargin = 6 } })
-            row.addView(TextView(this).apply { text = if (remaining >= 0L) "${formatMinor(remaining)} remaining" else "${formatMinor(-remaining)} over budget"; textSize = 13f })
-            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            actions.addView(TextView(this).apply {
-                text = "Edit"; isClickable = true; setPadding(12, 8, 16, 8)
-                setOnClickListener {
-                    val editBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 4, 24, 0) }
-                    val editName = field("Budget name", budget.name, InputType.TYPE_CLASS_TEXT)
-                    val editCategory = dropdownField("Category", listOf("Overall") + categoryNames(), budget.category)
-                    val editLimit = field("Limit", BigDecimal.valueOf(budget.limitMinor, 2).toPlainString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-                    editBox.addView(editName); editBox.addView(editCategory); editBox.addView(editLimit)
-                    MaterialAlertDialogBuilder(this@MainActivity).setTitle("Edit Budget").setView(editBox).setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
-                        val newName = editName.text.toString().trim(); val newLimit = parseMinor(editLimit.text.toString())
-                        if (newName.isNotEmpty() && newLimit > 0L) { budgets[index] = Budget(newName, editCategory.text.toString().ifBlank { "Overall" }, newLimit); persistState(); refresh() }
-                    }.show()
-                }
-            })
-            actions.addView(TextView(this).apply {
-                text = "Delete"; isClickable = true; setPadding(16, 8, 12, 8)
-                setOnClickListener { MaterialAlertDialogBuilder(this@MainActivity).setTitle("Delete Budget").setMessage("Delete ${budget.name}?").setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ -> budgets.removeAt(index); persistState(); refresh() }.show() }
-            })
-            row.addView(actions); list.addView(row)
-        }
-        refresh = {
-            list.removeAllViews()
-            if (budgets.isEmpty()) list.addView(TextView(this).apply { text = "No budgets yet. Add a budget to track spending progress."; textSize = 14f; setPadding(0, 12, 0, 12) })
-            else budgets.forEachIndexed { index, budget -> renderBudget(budget, index) }
-        }
-        MaterialAlertDialogBuilder(this).setTitle("Budgets").setView(box).setNegativeButton("Close", null).setPositiveButton("Add Budget", null).create().also { dialog ->
-            dialog.setOnShowListener {
-                refresh()
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    val newName = name.text.toString().trim()
-                    val newLimit = parseMinor(limit.text.toString())
-                    val newCategory = category.text.toString().ifBlank { "Overall" }
-                    if (newName.isEmpty() || newLimit <= 0L) Snackbar.make(binding.root, "Enter a budget name and valid limit", Snackbar.LENGTH_SHORT).show()
-                    else { budgets.add(Budget(newName, newCategory, newLimit)); name.setText(""); limit.setText("0.00"); persistState(); refresh() }
-                }
-            }; dialog.show()
-        }
-    }
-
-    private fun showReports() {
-        val root = binding.root as? ViewGroup ?: return
-        val page = FrameLayout(this).apply {
-            setBackgroundColor(resolveThemeColor(android.R.attr.colorBackground))
-            elevation = 24f
-        }
-        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = 64 }
-        val back = TextView(this).apply { text = "‹"; textSize = 38f; gravity = Gravity.CENTER; setPadding(4, 0, 18, 0); isClickable = true; contentDescription = "Back" }
-        val title = TextView(this).apply { text = "Reports & Statistics"; textSize = 21f; setTypeface(typeface, Typeface.BOLD); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        toolbar.addView(back); toolbar.addView(title)
-        content.addView(toolbar)
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(20, 4, 20, 24)
-        }
-        val period = dropdownField("Period", listOf("All time", "This month", "This year"), "All time")
-        val summary = TextView(this).apply { textSize = 15f; setPadding(0, 12, 0, 8) }
-        val categoryList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val walletList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        box.addView(period); box.addView(summary)
-        box.addView(TextView(this).apply { text = "Expense by category"; textSize = 17f; setPadding(0, 12, 0, 6) })
-        box.addView(categoryList)
-        box.addView(TextView(this).apply { text = "Expense by wallet"; textSize = 17f; setPadding(0, 16, 0, 6) })
-        box.addView(walletList)
-        fun inPeriod(t: Transaction): Boolean {
-            val now = Calendar.getInstance()
-            val date = Calendar.getInstance().apply { timeInMillis = t.timestampMillis }
-            return when (period.text.toString()) {
-                "This month" -> now.get(Calendar.YEAR) == date.get(Calendar.YEAR) && now.get(Calendar.MONTH) == date.get(Calendar.MONTH)
-                "This year" -> now.get(Calendar.YEAR) == date.get(Calendar.YEAR)
-                else -> true
-            }
-        }
-        fun refresh() {
-            val filtered = recentTransactions.filter(::inPeriod)
-            val income = filtered.filter { it.type == "Income" }.sumOf { it.totalMinor }
-            val expense = filtered.filter { it.type == "Expense" }.sumOf { it.totalMinor }
-            val transfers = filtered.filter { it.type == "Transfer" }.sumOf { it.totalMinor }
-            summary.text = "Income: ${formatMinor(income)}\nExpenses: ${formatMinor(expense)}\nNet: ${formatMinor(income - expense)}\nTransfers: ${formatMinor(transfers)}\nTransactions: ${filtered.size}"
-            categoryList.removeAllViews()
-            filtered.filter { it.type == "Expense" }.groupBy { it.category }.entries.sortedByDescending { it.value.sumOf(Transaction::totalMinor) }.forEach { (category, items) ->
-                categoryList.addView(TextView(this).apply { text = "$category • ${formatMinor(items.sumOf(Transaction::totalMinor))}"; textSize = 14f; setPadding(0, 5, 0, 5) })
-            }
-            if (categoryList.childCount == 0) categoryList.addView(TextView(this).apply { text = "No expense data"; textSize = 13f })
-            walletList.removeAllViews()
-            filtered.filter { it.type == "Expense" }.groupBy { it.wallet }.entries.sortedByDescending { it.value.sumOf(Transaction::totalMinor) }.forEach { (wallet, items) ->
-                walletList.addView(TextView(this).apply { text = "$wallet • ${formatMinor(items.sumOf(Transaction::totalMinor))}"; textSize = 14f; setPadding(0, 5, 0, 5) })
-            }
-            if (walletList.childCount == 0) walletList.addView(TextView(this).apply { text = "No expense data"; textSize = 13f })
-        }
-        period.setOnItemClickListener { _, _, _, _ -> refresh() }
-        refresh()
-        content.addView(box)
-        scroll.addView(content)
-        page.addView(scroll, FrameLayout.LayoutParams(-1, -1))
-        root.addView(page, ViewGroup.LayoutParams(-1, -1))
-        back.setOnClickListener { root.removeView(page) }
-    }
-
-    private fun parseReportDate(value: String): Long = try {
-        SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).parse(value)?.time ?: System.currentTimeMillis()
-    } catch (_: Exception) { System.currentTimeMillis() }
-
-    private fun renderDashboard() {
-        binding.balanceText.text = formatMinor(balanceMinor)
-        binding.incomeText.text = formatMinor(incomeMinor)
-        binding.expenseText.text = formatMinor(expenseMinor)
-        binding.transactionCount.text = "${recentTransactions.size} transactions"
-        binding.recentContainer.removeAllViews()
-        binding.emptyText.visibility = if (recentTransactions.isEmpty()) View.VISIBLE else View.GONE
-        recentTransactions.take(8).forEach { transaction ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(16, 14, 16, 14) }
-            row.addView(TextView(this).apply { text = transaction.description; textSize = 16f; setTypeface(typeface, Typeface.BOLD) })
-            row.addView(TextView(this).apply {
-                text = "${transaction.type} • ${transaction.count} × ${formatMinor(transaction.unitMinor)} = ${formatMinor(transaction.totalMinor)} • ${transaction.category}"
-                textSize = 13f
-            })
-            row.addView(TextView(this).apply { text = transaction.wallet + if (transaction.recurring) " • Recurring" else ""; textSize = 12f })
-            if (transaction.items.isNotEmpty()) row.addView(TextView(this).apply { text = "${transaction.items.size} item(s)"; textSize = 12f })
-            row.isClickable = true
-            row.setOnClickListener { val index = recentTransactions.indexOf(transaction); if (index >= 0) showTransactionEditor(transaction, index) }
-            binding.recentContainer.addView(row)
-        }
-    }
-
-    private fun renderTransactions() {
-        binding.transactionsContainer.removeAllViews()
-        val query = currentSearchQuery.lowercase()
-        val filtered = recentTransactions.filter { t ->
-            val matchesType = when (currentFilterType) {
-                "Income" -> t.type == "Income"
-                "Expense" -> t.type == "Expense"
-                "Transfer" -> t.type == "Transfer"
-                else -> true
-            }
-            val matchesQuery = query.isBlank() ||
-                t.description.lowercase().contains(query) ||
-                t.category.lowercase().contains(query) ||
-                t.wallet.lowercase().contains(query) ||
-                t.memo.lowercase().contains(query) ||
-                t.items.any { it.name.lowercase().contains(query) }
-            matchesType && matchesQuery
-        }
-
-        binding.transactionsEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
-        val totalFilteredMinor = filtered.sumOf { it.totalMinor }
-        binding.transactionsSummary.text = "${filtered.size} transaction(s)" + if (currentFilterType != "All") " ($currentFilterType: ${formatMinor(totalFilteredMinor)})" else ""
-
-        filtered.forEach { transaction ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(16, 14, 16, 14)
-                setBackgroundResource(R.drawable.surface_card)
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }
-            }
-            val topRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            topRow.addView(TextView(this).apply {
-                text = transaction.description
-                textSize = 17f
-                setTypeface(typeface, Typeface.BOLD)
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            })
-            topRow.addView(TextView(this).apply {
-                text = formatMinor(transaction.totalMinor)
-                textSize = 15f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(when (transaction.type) {
-                    "Income" -> ContextCompat.getColor(this@MainActivity, R.color.rss_income)
-                    "Expense" -> ContextCompat.getColor(this@MainActivity, R.color.rss_expense)
-                    else -> ContextCompat.getColor(this@MainActivity, R.color.rss_navy)
-                })
-            })
-            row.addView(topRow)
-
-            val details = if (transaction.type == "Transfer") transaction.wallet else "${transaction.category} • ${transaction.wallet}"
-            row.addView(TextView(this).apply { text = details; textSize = 13f; setPadding(0, 2, 0, 2) })
-            val dateStr = formatDateTime(transaction.timestampMillis) + if (transaction.recurring) " • Recurring" else ""
-            row.addView(TextView(this).apply { text = dateStr; textSize = 12f; setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted)) })
-            if (transaction.items.isNotEmpty()) {
-                val itemNames = transaction.items.joinToString(", ") { "${it.name} (${it.quantity}x)" }
-                row.addView(TextView(this).apply { text = "Items: $itemNames"; textSize = 12f })
-            }
-
-            row.isClickable = true
-            row.setOnClickListener {
-                val index = recentTransactions.indexOf(transaction)
-                if (index >= 0) showTransactionEditor(transaction, index)
-            }
-            binding.transactionsContainer.addView(row)
-        }
-    }
+    private fun categoryNames(): List<String> = categories.ifEmpty { defaultCategories }
+    private fun walletNames(): List<String> = wallets.map { it.name }.ifEmpty { listOf("Cash") }
 
     private fun field(hint: String, value: String, inputType: Int) = EditText(this).apply {
         this.hint = hint
         setText(value)
         this.inputType = inputType
-        textSize = 16f
+        textSize = 15f
         setSingleLine(true)
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
     }
 
     private fun dropdownField(hint: String, values: List<String>, value: String): AutoCompleteTextView = AutoCompleteTextView(this).apply {
@@ -2035,33 +2227,97 @@ class MainActivity : AppCompatActivity() {
         setText(value, false)
         setAdapter(ArrayAdapter(this@MainActivity, android.R.layout.simple_dropdown_item_1line, values))
         inputType = InputType.TYPE_CLASS_TEXT
-        textSize = 16f
+        textSize = 15f
         setSingleLine(true)
         setOnClickListener { showDropDown() }
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
     }
 
     private fun parseMinor(value: String): Long = CurrencyManager.parseMinor(value)
-
     private fun formatMinor(value: Long): String = CurrencyManager.formatMinor(this, value)
-
+    private fun displayMinor(value: Long): String = if (hideAmounts) "••••••" else formatMinor(value)
     private fun formatDateTime(millis: Long): String = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(Date(millis))
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     @Deprecated("Activity Result API migration will be handled with attachment persistence")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == PHOTO_REQUEST && resultCode == RESULT_OK) data?.data?.let { uri ->
             photoUriHolder = uri
-            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
     }
 
     override fun onDestroy() {
+        if (::appUpdateController.isInitialized) {
+            appUpdateController.stopListening()
+        }
         _binding = null
         super.onDestroy()
     }
 
-    private data class Transaction(
+    private fun Transaction.toUiTransaction(): UiTransaction {
+        val parsedItems = runCatching {
+            val arr = JSONArray(itemsJson)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    add(
+                        TransactionItem(
+                            name = obj.optString("name"),
+                            quantity = obj.optLong("quantity", 1L),
+                            unitMinor = obj.optLong("unitMinor", 0L),
+                            totalMinor = obj.optLong("totalMinor", 0L)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+
+        return UiTransaction(
+            id = id,
+            type = type,
+            count = count,
+            unitMinor = unitMinor,
+            totalMinor = amount,
+            description = description,
+            category = category,
+            wallet = wallet,
+            memo = memo,
+            items = parsedItems,
+            recurring = recurring,
+            timestampMillis = date
+        )
+    }
+
+    private fun UiTransaction.toEntity(): Transaction {
+        val itemsArray = JSONArray()
+        items.forEach { item ->
+            itemsArray.put(JSONObject().apply {
+                put("name", item.name)
+                put("quantity", item.quantity)
+                put("unitMinor", item.unitMinor)
+                put("totalMinor", item.totalMinor)
+            })
+        }
+        return Transaction(
+            id = id,
+            amount = totalMinor,
+            description = description,
+            category = category,
+            date = timestampMillis,
+            type = type,
+            count = count,
+            unitMinor = unitMinor,
+            wallet = wallet,
+            memo = memo,
+            recurring = recurring,
+            itemsJson = itemsArray.toString()
+        )
+    }
+
+    private data class UiTransaction(
+        val id: Long = 0L,
         val type: String,
         val count: Long,
         val unitMinor: Long,
@@ -2076,19 +2332,8 @@ class MainActivity : AppCompatActivity() {
     )
 
     private data class Wallet(var name: String, var type: String, var openingMinor: Long)
-    private data class Budget(val name: String, val category: String, val limitMinor: Long)
     private data class SavingsGoal(val name: String, val targetMinor: Long, val currentMinor: Long, val targetDate: String)
     private data class TransactionItem(val name: String, val quantity: Long, val unitMinor: Long, val totalMinor: Long)
-
-    private class ItemDraft {
-        var name = ""
-        var quantity = 1L
-        var unitMinor = 0L
-        fun toTransactionItem(): TransactionItem {
-            val total = try { Math.multiplyExact(quantity, unitMinor) } catch (_: ArithmeticException) { 0L }
-            return TransactionItem(name, quantity, unitMinor, total)
-        }
-    }
 
     private class SimpleTextWatcher(private val callback: () -> Unit) : android.text.TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -2098,103 +2343,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val PHOTO_REQUEST = 7001
-    }
-
-    private fun showSavingsGoalManager() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 4, 24, 0) }
-        val name = field("Goal name", "", InputType.TYPE_CLASS_TEXT)
-        val target = field("Target amount", "0.00", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        val current = field("Current saved", "0.00", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        val date = field("Target date (optional)", "", InputType.TYPE_CLASS_TEXT)
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        box.addView(name)
-        box.addView(target)
-        box.addView(current)
-        box.addView(date)
-        box.addView(list)
-        lateinit var refresh: () -> Unit
-        fun renderGoal(goal: SavingsGoal, index: Int) {
-            val percent = if (goal.targetMinor > 0L) ((goal.currentMinor.toDouble() / goal.targetMinor.toDouble()) * 100.0).coerceIn(0.0, 100.0).toInt() else 0
-            val remaining = (goal.targetMinor - goal.currentMinor).coerceAtLeast(0L)
-            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 12, 0, 12) }
-            row.addView(TextView(this).apply { text = "${goal.name} • $percent%"; textSize = 16f })
-            row.addView(TextView(this).apply {
-                text = formatMinor(goal.currentMinor) + " / " + formatMinor(goal.targetMinor) + if (goal.targetDate.isNotBlank()) " • " + goal.targetDate else ""
-                textSize = 13f
-            })
-            row.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100
-                progress = percent
-                layoutParams = LinearLayout.LayoutParams(-1, 12).apply { topMargin = 6; bottomMargin = 6 }
-            })
-            row.addView(TextView(this).apply { text = if (remaining > 0L) "${formatMinor(remaining)} remaining" else "Goal reached!"; textSize = 13f })
-            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            actions.addView(TextView(this).apply {
-                text = "Edit"; isClickable = true; setPadding(12, 8, 16, 8)
-                setOnClickListener {
-                    val editBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 4, 24, 0) }
-                    val editName = field("Goal name", goal.name, InputType.TYPE_CLASS_TEXT)
-                    val editTarget = field("Target amount", BigDecimal.valueOf(goal.targetMinor, 2).toPlainString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-                    val editCurrent = field("Current saved", BigDecimal.valueOf(goal.currentMinor, 2).toPlainString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-                    val editDate = field("Target date (optional)", goal.targetDate, InputType.TYPE_CLASS_TEXT)
-                    editBox.addView(editName)
-                    editBox.addView(editTarget)
-                    editBox.addView(editCurrent)
-                    editBox.addView(editDate)
-                    MaterialAlertDialogBuilder(this@MainActivity).setTitle("Edit Savings Goal").setView(editBox).setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
-                        val newName = editName.text.toString().trim()
-                        val newTarget = parseMinor(editTarget.text.toString())
-                        val newCurrent = parseMinor(editCurrent.text.toString()).coerceAtLeast(0L)
-                        if (newName.isNotEmpty() && newTarget > 0L) {
-                            savingsGoals[index] = SavingsGoal(newName, newTarget, newCurrent.coerceAtMost(newTarget), editDate.text.toString().trim())
-                            persistState()
-                            refresh()
-                        }
-                    }.show()
-                }
-            })
-            actions.addView(TextView(this).apply {
-                text = "Delete"; isClickable = true; setPadding(16, 8, 12, 8)
-                setOnClickListener {
-                    MaterialAlertDialogBuilder(this@MainActivity)
-                        .setTitle("Delete Savings Goal")
-                        .setMessage("Delete ${goal.name}?")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Delete") { _, _ ->
-                            savingsGoals.removeAt(index)
-                            persistState()
-                            refresh()
-                        }.show()
-                }
-            })
-            row.addView(actions)
-            list.addView(row)
-        }
-        refresh = {
-            list.removeAllViews()
-            if (savingsGoals.isEmpty()) list.addView(TextView(this).apply { text = "No savings goals yet. Add a goal to track progress."; textSize = 14f; setPadding(0, 12, 0, 12) })
-            else savingsGoals.forEachIndexed { index, goal -> renderGoal(goal, index) }
-        }
-        MaterialAlertDialogBuilder(this).setTitle("Savings Goals").setView(box).setNegativeButton("Close", null).setPositiveButton("Add Goal", null).create().also { dialog ->
-            dialog.setOnShowListener {
-                refresh()
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    val newName = name.text.toString().trim()
-                    val newTarget = parseMinor(target.text.toString())
-                    val newCurrent = parseMinor(current.text.toString()).coerceAtLeast(0L)
-                    if (newName.isEmpty() || newTarget <= 0L) Snackbar.make(binding.root, "Enter a goal name and valid target", Snackbar.LENGTH_SHORT).show()
-                    else {
-                        savingsGoals.add(SavingsGoal(newName, newTarget, newCurrent.coerceAtMost(newTarget), date.text.toString().trim()))
-                        name.setText("")
-                        target.setText("0.00")
-                        current.setText("0.00")
-                        date.setText("")
-                        persistState()
-                        refresh()
-                    }
-                }
-            }
-            dialog.show()
-        }
+        private const val KEY_CURRENT_TAB = "current_tab"
     }
 }

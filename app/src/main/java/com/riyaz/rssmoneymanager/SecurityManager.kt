@@ -1,12 +1,19 @@
 package com.riyaz.rssmoneymanager
 
 import android.content.Context
+import androidx.biometric.BiometricManager
 import java.security.MessageDigest
 
+/**
+ * Manages PIN code protection, Biometric (Fingerprint/Face) unlock preference,
+ * and configurable Auto-Lock Interval starting from Immediately (0 seconds).
+ */
 class SecurityManager(private val context: Context) {
     private val prefs by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
-    fun isPinEnabled(): Boolean = prefs.getBoolean(KEY_PIN_ENABLED, false)
+    data class LockIntervalOption(val millis: Long, val label: String)
+
+    fun isPinEnabled(): Boolean = prefs.getBoolean(KEY_PIN_ENABLED, false) && hasPin()
 
     fun hasPin(): Boolean = prefs.getString(KEY_PIN_HASH, null) != null
 
@@ -28,9 +35,66 @@ class SecurityManager(private val context: Context) {
     fun disablePin(): Boolean {
         prefs.edit()
             .putBoolean(KEY_PIN_ENABLED, false)
+            .putBoolean(KEY_BIOMETRIC_ENABLED, false)
             .remove(KEY_PIN_HASH)
             .apply()
         return true
+    }
+
+    fun isBiometricEnabled(): Boolean =
+        prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)
+
+    fun setBiometricEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BIOMETRIC_ENABLED, enabled).apply()
+    }
+
+    fun isBiometricAvailableOnDevice(): Boolean = runCatching {
+        val manager = BiometricManager.from(context)
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
+        manager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+    }.getOrDefault(false)
+
+    /**
+     * Lock interval in milliseconds. Defaults to 0L ("Immediately").
+     */
+    fun getLockIntervalMillis(): Long =
+        prefs.getLong(KEY_LOCK_INTERVAL_MILLIS, 0L).coerceAtLeast(0L)
+
+    fun setLockIntervalMillis(intervalMillis: Long) {
+        prefs.edit().putLong(KEY_LOCK_INTERVAL_MILLIS, intervalMillis.coerceAtLeast(0L)).apply()
+    }
+
+    fun getLockIntervalLabel(): String {
+        val current = getLockIntervalMillis()
+        return LOCK_INTERVAL_OPTIONS.firstOrNull { it.millis == current }?.label ?: "Immediately"
+    }
+
+    fun recordBackgroundTimestamp(timestampMillis: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong(KEY_LAST_BACKGROUND_AT, timestampMillis).apply()
+    }
+
+    fun clearBackgroundTimestamp() {
+        prefs.edit().remove(KEY_LAST_BACKGROUND_AT).apply()
+    }
+
+    fun shouldRequireUnlockOnResume(
+        isSessionCurrentlyUnlocked: Boolean,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (!isPinEnabled()) return false
+        if (!isSessionCurrentlyUnlocked) return true
+        val lastBg = prefs.getLong(KEY_LAST_BACKGROUND_AT, 0L)
+        if (lastBg <= 0L) return false
+        val interval = getLockIntervalMillis()
+        val elapsed = (nowMillis - lastBg).coerceAtLeast(0L)
+        return elapsed >= interval
+    }
+
+    fun getSecuritySummary(): String {
+        if (!isPinEnabled()) return "Off (Tap to set PIN & Biometric)"
+        val bio = if (isBiometricEnabled()) "PIN + Fingerprint" else "PIN code"
+        return "$bio • Lock: ${getLockIntervalLabel()}"
     }
 
     private fun hashPin(pin: String): String {
@@ -43,6 +107,20 @@ class SecurityManager(private val context: Context) {
         private const val PREFS_NAME = "money_manager_security"
         private const val KEY_PIN_ENABLED = "pin_lock_enabled"
         private const val KEY_PIN_HASH = "pin_hash"
+        private const val KEY_BIOMETRIC_ENABLED = "biometric_enabled"
+        private const val KEY_LOCK_INTERVAL_MILLIS = "lock_interval_millis"
+        private const val KEY_LAST_BACKGROUND_AT = "last_background_at"
+
+        const val LOCK_INTERVAL_IMMEDIATELY = 0L
+        const val LOCK_INTERVAL_30_SECONDS = 30_000L
+
+        val LOCK_INTERVAL_OPTIONS = listOf(
+            LockIntervalOption(LOCK_INTERVAL_IMMEDIATELY, "Immediately"),
+            LockIntervalOption(LOCK_INTERVAL_30_SECONDS, "After 30 seconds"),
+            LockIntervalOption(60_000L, "After 1 minute"),
+            LockIntervalOption(300_000L, "After 5 minutes"),
+            LockIntervalOption(900_000L, "After 15 minutes")
+        )
 
         @Volatile
         private var INSTANCE: SecurityManager? = null

@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="rss_navy">#0B1630</color>
-    <color name="rss_navy_2">#122344</color>
-    <color name="rss_gold">#D4AF37</color>
-    <color name="rss_gold_soft">#F4E8B2</color>
+    <color name="rss_navy">#1E1F22</color>
+    <color name="rss_navy_2">#2C2F36</color>
+    <color name="rss_gold">#FFD93D</color>
+    <color name="rss_gold_dark">#F5B800</color>
+    <color name="rss_gold_soft">#FFF6CC</color>
     <color name="rss_surface">#FFFFFF</color>
-    <color name="rss_surface_soft">#F7F8FC</color>
-    <color name="rss_text">#172033</color>
-    <color name="rss_muted">#68738A</color>
-    <color name="rss_income">#178B5B</color>
-    <color name="rss_expense">#D64B4B</color>
+    <color name="rss_surface_soft">#F6F7F9</color>
+    <color name="rss_card_border">#ECEEF2</color>
+    <color name="rss_pill_bg">#F0F2F5</color>
+    <color name="rss_text">#1E1F22</color>
+    <color name="rss_muted">#8A92A0</color>
+    <color name="rss_income">#16A34A</color>
+    <color name="rss_expense">#EB5757</color>
+    <color name="rss_blue">#2F80ED</color>
+    <color name="rss_orange">#F2994A</color>
 </resources>

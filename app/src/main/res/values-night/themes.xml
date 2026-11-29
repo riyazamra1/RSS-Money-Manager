@@ -1,9 +1,31 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-  <!-- Base application theme. -->
-  <style name="Base.AppTheme" parent="Theme.Material3.DayNight.NoActionBar">
-    <!-- Customize your theme here. -->
-    <!-- <item name="colorPrimary">@color/my_light_primary</item> -->
-  </style>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Base.AppTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@color/rss_surface_soft</item>
+        <item name="android:navigationBarColor">@color/rss_surface</item>
+        <item name="colorPrimary">@color/rss_gold</item>
+        <item name="colorPrimaryContainer">@color/rss_gold_soft</item>
+        <item name="colorOnPrimary">#1E1F22</item>
+        <item name="colorSurface">@color/rss_surface</item>
+        <item name="android:windowBackground">@color/rss_surface_soft</item>
+        <item name="android:colorBackground">@color/rss_surface_soft</item>
+    </style>
 
-  <style name="AppTheme" parent="Base.AppTheme" />
+    <style name="AppTheme" parent="Base.AppTheme" />
+
+    <!-- Splash screen always uses a light background so the RSS logo is perfectly visible -->
+    <style name="FullSplashTheme" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#FAF5EA</item>
+        <item name="android:navigationBarColor">#FAF5EA</item>
+        <item name="android:windowBackground">#FAF5EA</item>
+    </style>
+
+    <style name="SplashTheme" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#FAF5EA</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_inset_logo</item>
+        <item name="postSplashScreenTheme">@style/FullSplashTheme</item>
+    </style>
 </resources>

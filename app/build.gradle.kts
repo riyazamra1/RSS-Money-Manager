@@ -23,6 +23,21 @@ val hasValidSigningProps = keystorePropsFile.exists().also { exists ->
     }
 }
 
+val envProps = Properties()
+listOf(rootProject.file(".env.example"), rootProject.file(".env")).forEach { file ->
+    if (file.exists()) {
+        FileInputStream(file).use { envProps.load(it) }
+    }
+}
+fun resolveSecret(key: String, fallback: String): String {
+    val raw = System.getenv(key)?.takeIf { it.isNotBlank() }
+        ?: envProps.getProperty(key)?.takeIf { it.isNotBlank() }
+        ?: fallback
+    return raw.trim().replace("\\", "\\\\").replace("\"", "\\\"")
+}
+val resendApiKey = resolveSecret("RESEND_API_KEY", "")
+val emailFromAddress = resolveSecret("EMAIL_FROM_ADDRESS", "RSS Money Manager <onboarding@resend.dev>")
+
 android {
     namespace = "com.riyaz.rssmoneymanager"
     compileSdk = 36
@@ -58,6 +73,9 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
+
+        buildConfigField("String", "RESEND_API_KEY", "\"$resendApiKey\"")
+        buildConfigField("String", "EMAIL_FROM_ADDRESS", "\"$emailFromAddress\"")
     }
 
     compileOptions {
@@ -80,6 +98,13 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
     }
 
     packaging {
@@ -110,10 +135,18 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.coordinatorlayout:coordinatorlayout:1.2.0")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.viewpager2:viewpager2:1.1.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("com.google.android.material:material:1.9.0")
     implementation("androidx.startup:startup-runtime:1.1.1")
     implementation("androidx.interpolator:interpolator:1.0.0")
     implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.drawerlayout:drawerlayout:1.2.0")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
     implementation("androidx.room:room-runtime:2.7.0")
     implementation("androidx.room:room-ktx:2.7.0")
     ksp("androidx.room:room-compiler:2.7.0")

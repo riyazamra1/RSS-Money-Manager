@@ -2,17 +2,29 @@ package com.riyaz.rssmoneymanager
 
 import android.app.Application
 import android.content.SharedPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.json.JSONArray
 import java.util.concurrent.Executors
 
 class RssMoneyManagerApplication : Application() {
     private val executor = Executors.newSingleThreadExecutor()
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var restoring = false
+
+    val database: AppDatabase by lazy { AppDatabase.getInstance(this) }
+    val transactionRepository: TransactionRepository by lazy {
+        TransactionRepository(database.transactionDao())
+    }
 
     override fun onCreate() {
         super.onCreate()
+        ThemeManager.applySavedAppearance(this)
 
         val prefs = getSharedPreferences("money_manager", MODE_PRIVATE)
-        val dao = AppDatabase.getInstance(this).appStateDao()
+        val dao = database.appStateDao()
 
         try {
             executor.submit {
@@ -26,8 +38,9 @@ class RssMoneyManagerApplication : Application() {
                         .putString("transactions", roomState.transactionsJson)
                         .commit()
                     restoring = false
+                    seedRoomTransactionsIfEmpty(roomState.transactionsJson)
                 } else {
-                    migratePreferencesToRoom(prefs, dao)
+                    migratePreferencesToRoom(prefs, dao, seedTransactionsIfEmpty = true)
                 }
             }.get()
         } catch (_: Exception) {
@@ -36,14 +49,15 @@ class RssMoneyManagerApplication : Application() {
 
         prefs.registerOnSharedPreferenceChangeListener { sharedPreferences, key ->
             if (!restoring && key in PERSISTED_KEYS) {
-                executor.execute { migratePreferencesToRoom(sharedPreferences, dao) }
+                executor.execute { migratePreferencesToRoom(sharedPreferences, dao, seedTransactionsIfEmpty = false) }
             }
         }
     }
 
     private fun migratePreferencesToRoom(
         prefs: SharedPreferences,
-        dao: AppStateDao
+        dao: AppStateDao,
+        seedTransactionsIfEmpty: Boolean
     ) {
         val transactions = prefs.getString("transactions", "[]") ?: "[]"
         dao.upsertState(
@@ -54,6 +68,41 @@ class RssMoneyManagerApplication : Application() {
                 transactionsJson = transactions
             )
         )
+        if (seedTransactionsIfEmpty) {
+            seedRoomTransactionsIfEmpty(transactions)
+        }
+    }
+
+    private fun seedRoomTransactionsIfEmpty(transactionsJson: String) {
+        applicationScope.launch {
+            runCatching {
+                if (transactionRepository.getCount() > 0) return@launch
+                val array = JSONArray(transactionsJson)
+                if (array.length() == 0) return@launch
+                val entities = buildList {
+                    for (i in 0 until array.length()) {
+                        val obj = array.getJSONObject(i)
+                        val totalMinor = obj.optLong("totalMinor", 0L)
+                        add(
+                            Transaction(
+                                amount = totalMinor,
+                                description = obj.optString("description", ""),
+                                category = obj.optString("category", "Other"),
+                                date = obj.optLong("timestampMillis", System.currentTimeMillis()),
+                                type = obj.optString("type", "Expense"),
+                                count = obj.optLong("count", 1L),
+                                unitMinor = obj.optLong("unitMinor", totalMinor),
+                                wallet = obj.optString("wallet", "Cash"),
+                                memo = obj.optString("memo", ""),
+                                recurring = obj.optBoolean("recurring", false),
+                                itemsJson = obj.optJSONArray("items")?.toString() ?: "[]"
+                            )
+                        )
+                    }
+                }
+                transactionRepository.insertAll(entities)
+            }
+        }
     }
 
     override fun onTerminate() {
