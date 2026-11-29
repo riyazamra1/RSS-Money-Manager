@@ -927,6 +927,46 @@
                 </LinearLayout>
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
 
+                <!-- Floating Add Transaction Button -->
+                <LinearLayout
+                    android:id="@+id/cfg_floating_add_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="14dp">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Floating button to Add Transaction"
+                            android:textColor="@color/rss_text"
+                            android:textSize="17sp" />
+                        <TextView
+                            android:id="@+id/cfg_floating_add_subtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Show floating + button on screen and hide Add button from the bottom navigation bar."
+                            android:textColor="@color/rss_muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/cfg_floating_add_switch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="Toggle floating add transaction button" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
                 <!-- Carry over -->
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -1097,6 +1137,93 @@
                 </LinearLayout>
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
 
+                <!-- Google Drive Backup Row -->
+                <LinearLayout
+                    android:id="@+id/cfg_google_drive_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="14dp">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Google Drive"
+                        android:textColor="@color/rss_text"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- SD Card / Local & .db Import Row -->
+                <LinearLayout
+                    android:id="@+id/cfg_sd_card_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="14dp">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="SD Card"
+                        android:textColor="@color/rss_text"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
+                <!-- Exports Row -->
+                <LinearLayout
+                    android:id="@+id/cfg_exports_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="18dp"
+                    android:paddingBottom="14dp">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Exports"
+                        android:textColor="@color/rss_text"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="22sp" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
+
                 <!-- Google Drive & Local Encrypted .rmm Backup / Restore -->
                 <LinearLayout
                     android:id="@+id/cfg_backup_restore_row"
@@ -1118,7 +1245,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Backup &amp; Restore (.rmm / Google Drive)"
+                            android:text="Backup &amp; Restore (.db / .rmm / .csv)"
                             android:textColor="@color/rss_text"
                             android:textSize="17sp" />
                         <TextView
@@ -1126,7 +1253,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Encrypted .rmm local import/export &amp; Google Drive sync"
+                            android:text="Encrypted .rmm, SQLite .db import &amp; Google Drive sync"
                             android:textColor="@color/rss_muted"
                             android:textSize="14sp" />
                     </LinearLayout>
@@ -1437,8 +1564,8 @@
 
                     <ImageView
                         android:id="@+id/settings_footer_brand_logo"
-                        android:layout_width="165dp"
-                        android:layout_height="40dp"
+                        android:layout_width="172dp"
+                        android:layout_height="48dp"
                         android:adjustViewBounds="true"
                         android:contentDescription="Razeen Smart Solution"
                         android:scaleType="fitCenter"
@@ -1467,18 +1594,17 @@
         <LinearLayout style="@style/RssPageContainer">
             <TextView android:id="@+id/page_back_about" style="@style/RssBackButton" android:text="‹  Settings" />
             <ImageView
-                android:layout_width="110dp"
-                android:layout_height="110dp"
+                android:layout_width="104dp"
+                android:layout_height="104dp"
                 android:layout_gravity="center_horizontal"
-                android:background="@drawable/bg_logo_circle_frame"
-                android:contentDescription="Razeen Smart Solution"
-                android:padding="8dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/app_name"
                 android:scaleType="fitCenter"
-                android:src="@drawable/img_razeen_brand_logo" />
+                android:src="@drawable/rss_logo" />
             <TextView style="@style/RssPageTitleCenter" android:text="RSS Money Manager" />
             <ImageView
                 android:layout_width="180dp"
-                android:layout_height="46dp"
+                android:layout_height="52dp"
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="10dp"
                 android:adjustViewBounds="true"

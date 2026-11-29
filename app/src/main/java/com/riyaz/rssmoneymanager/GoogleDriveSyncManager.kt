@@ -104,6 +104,17 @@ object GoogleDriveSyncManager {
         prefs(context).edit().putString(KEY_CONNECTED_EMAIL, email).apply()
     }
 
+    fun clearConnectedAccount(context: Context) {
+        prefs(context).edit().remove(KEY_CONNECTED_EMAIL).apply()
+    }
+
+    private fun localMirrorFileForCurrentUser(context: Context): java.io.File {
+        val currentEmail = BackupRestoreManager.resolveCurrentUserEmail(context)
+        val fp = BackupRestoreManager.computeUserFingerprint(currentEmail).take(16)
+        val name = if (fp.isNotBlank()) "rss_money_manager_backup_$fp.rmm" else BACKUP_FILENAME
+        return java.io.File(context.filesDir, name)
+    }
+
     fun buildGoogleSignInClient(context: Context): GoogleSignInClient {
         val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
             .requestEmail()
@@ -142,24 +153,28 @@ object GoogleDriveSyncManager {
      */
     suspend fun uploadEncryptedBackupToDrive(context: Context): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
+            val activeUserEmail = BackupRestoreManager.resolveCurrentUserEmail(context)
+            require(activeUserEmail.isNotBlank()) {
+                "Sign in to your RSS Money Manager account before creating a cloud backup."
+            }
             val encryptedBytes = BackupRestoreManager.createEncryptedRmmBytes(context)
-            // Always keep an encrypted local auto-sync mirror in app filesDir
-            val localMirror = java.io.File(context.filesDir, BACKUP_FILENAME)
+            // Keep an encrypted local auto-sync mirror strictly scoped to this user
+            val localMirror = localMirrorFileForCurrentUser(context)
             localMirror.writeBytes(encryptedBytes)
 
             val account = GoogleSignIn.getLastSignedInAccount(context)?.account
                 ?: getConnectedAccountEmail(context).takeIf { it.isNotBlank() }?.let { Account(it, "com.google") }
 
             if (account == null) {
-                recordSyncStatus(context, "Local encrypted .rmm synced (Connect Google account for cloud Drive upload)")
-                return@runCatching "Saved encrypted .rmm locally. Sign in with Google to upload to Google Drive."
+                recordSyncStatus(context, "Local encrypted .rmm synced for $activeUserEmail (Connect Google account for cloud Drive upload)")
+                return@runCatching "Saved encrypted .rmm locally for $activeUserEmail. Sign in with Google to upload to Google Drive."
             }
 
             val token = runCatching {
                 GoogleAuthUtil.getToken(context, account, OAUTH_SCOPE_STRING)
             }.getOrElse {
-                recordSyncStatus(context, "Saved locally (Google Drive sign-in unavailable or cancelled)")
-                return@runCatching "Saved encrypted .rmm locally. Google Drive sign-in was cancelled or unavailable."
+                recordSyncStatus(context, "Saved locally for $activeUserEmail (Google Drive sign-in unavailable or cancelled)")
+                return@runCatching "Saved encrypted .rmm locally for $activeUserEmail. Google Drive sign-in was cancelled or unavailable."
             }
             val existingFileId = findExistingBackupFileId(token)
             if (existingFileId != null) {
@@ -167,19 +182,24 @@ object GoogleDriveSyncManager {
             } else {
                 createDriveFile(token, encryptedBytes)
             }
-            recordSyncStatus(context, "Synced encrypted .rmm to Google Drive")
-            "Encrypted .rmm backup uploaded to Google Drive (${account.name})."
+            recordSyncStatus(context, "Synced encrypted .rmm to Google Drive ($activeUserEmail)")
+            "Encrypted .rmm backup uploaded to Google Drive (${account.name}) for $activeUserEmail."
         }.onFailure { err ->
-            recordSyncStatus(context, "Saved locally (${err.localizedMessage ?: "Offline"})")
+            recordSyncStatus(context, "Sync failed (${err.localizedMessage ?: "Offline"})")
         }
     }
 
     /**
-     * Downloads and decrypts the latest `.rmm` backup from Google Drive (or local encrypted mirror if offline).
+     * Downloads and decrypts the latest `.rmm` backup from Google Drive (or this user's local encrypted mirror if offline),
+     * strictly verifying that the backup belongs to the currently signed-in user.
      */
     suspend fun downloadAndRestoreFromDrive(context: Context): Result<BackupRestoreManager.ValidationResult> =
         withContext(Dispatchers.IO) {
             runCatching {
+                val activeUserEmail = BackupRestoreManager.resolveCurrentUserEmail(context)
+                require(activeUserEmail.isNotBlank()) {
+                    "Sign in to your RSS Money Manager account before restoring a backup."
+                }
                 val account = GoogleSignIn.getLastSignedInAccount(context)?.account
                     ?: getConnectedAccountEmail(context).takeIf { it.isNotBlank() }?.let { Account(it, "com.google") }
 
@@ -189,19 +209,19 @@ object GoogleDriveSyncManager {
                         ?: error("No encrypted .rmm backup found on your Google Drive.")
                     downloadDriveFileBytes(token, fileId)
                 } else {
-                    val localMirror = java.io.File(context.filesDir, BACKUP_FILENAME)
+                    val localMirror = localMirrorFileForCurrentUser(context)
                     if (!localMirror.exists()) {
-                        error("Connect your Google Drive account first or export an encrypted .rmm backup.")
+                        error("No backup found for $activeUserEmail. Connect Google Drive or import your own encrypted .rmm backup.")
                     }
                     localMirror.readBytes()
                 }
 
-                val validation = BackupRestoreManager.validateRmmOrJson(rawBytes, context)
+                val validation = BackupRestoreManager.validateRmmOrJson(rawBytes, context, activeUserEmail)
                 require(validation.isValid && validation.parsedJson != null) {
                     validation.message
                 }
                 BackupRestoreManager.restoreBackup(context, validation.parsedJson)
-                recordSyncStatus(context, "Restored encrypted .rmm backup")
+                recordSyncStatus(context, "Restored encrypted .rmm backup ($activeUserEmail)")
                 validation
             }
         }

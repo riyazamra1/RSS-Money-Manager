@@ -34,23 +34,28 @@ class SplashActivity : AppCompatActivity() {
         val logoCard = findViewById<View>(R.id.splash_logo_card) ?: findViewById(R.id.splash_logo_image)
         val title = findViewById<View>(R.id.splash_app_title)
 
+        val authStore = AuthAccountStore(this)
+        val isReturningRun = authStore.isSignedIn() || authStore.isOnboardingCompleted()
+        val animDuration = if (isReturningRun) 250L else 450L
+        val splashDelay = if (isReturningRun) SPLASH_RETURN_DURATION_MS else SPLASH_DURATION_MS
+
         logoCard.alpha = 0f
-        logoCard.scaleX = 0.85f
-        logoCard.scaleY = 0.85f
+        logoCard.scaleX = 0.88f
+        logoCard.scaleY = 0.88f
         logoCard.animate()
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(650L)
+            .setDuration(animDuration)
             .start()
 
         title?.apply {
             alpha = 0f
-            translationY = 14f
-            animate().alpha(1f).translationY(0f).setStartDelay(180L).setDuration(520L).start()
+            translationY = 10f
+            animate().alpha(1f).translationY(0f).setStartDelay(if (isReturningRun) 60L else 120L).setDuration(animDuration).start()
         }
 
-        handler.postDelayed(proceedRunnable, SPLASH_DURATION_MS)
+        handler.postDelayed(proceedRunnable, splashDelay)
     }
 
     private fun routeNextScreen() {
@@ -76,6 +81,7 @@ class SplashActivity : AppCompatActivity() {
     }
 
     companion object {
-        internal const val SPLASH_DURATION_MS = 2800L
+        internal const val SPLASH_DURATION_MS = 1200L
+        internal const val SPLASH_RETURN_DURATION_MS = 450L
     }
 }

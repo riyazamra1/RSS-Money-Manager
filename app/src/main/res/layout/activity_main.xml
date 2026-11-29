@@ -55,11 +55,20 @@
                             android:padding="10dp"
                             android:src="@drawable/ic_menu_drawer" />
 
+                        <ImageView
+                            android:id="@+id/home_brand_logo"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="8dp"
+                            android:contentDescription="@string/app_name"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/rss_logo" />
+
                         <LinearLayout
                             android:id="@+id/home_account_header_box"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
+                            android:layout_marginStart="8dp"
                             android:layout_weight="1"
                             android:clickable="true"
                             android:focusable="true"
@@ -76,46 +85,120 @@
                                 android:textSize="12sp"
                                 android:textStyle="bold" />
 
-                            <TextView
-                                android:id="@+id/home_period_selector"
+                            <LinearLayout
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="All time ▾"
-                                android:textColor="@color/rss_text"
-                                android:textSize="17sp"
-                                android:textStyle="bold" />
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/home_period_prev"
+                                    android:layout_width="24dp"
+                                    android:layout_height="24dp"
+                                    android:clickable="true"
+                                    android:contentDescription="Previous period"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:text="‹"
+                                    android:textColor="@color/rss_muted"
+                                    android:textSize="18sp"
+                                    android:textStyle="bold"
+                                    android:visibility="gone" />
+
+                                <TextView
+                                    android:id="@+id/home_period_selector"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="All transaction ▾"
+                                    android:textColor="@color/rss_text"
+                                    android:textSize="16sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/home_period_next"
+                                    android:layout_width="24dp"
+                                    android:layout_height="24dp"
+                                    android:clickable="true"
+                                    android:contentDescription="Next period"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:text="›"
+                                    android:textColor="@color/rss_muted"
+                                    android:textSize="18sp"
+                                    android:textStyle="bold"
+                                    android:visibility="gone" />
+                            </LinearLayout>
                         </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/home_search_button"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:clickable="true"
+                            android:contentDescription="Search transactions"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="🔍"
+                            android:textSize="16sp" />
 
                         <ImageView
                             android:id="@+id/home_visibility_toggle"
-                            android:layout_width="38dp"
-                            android:layout_height="38dp"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
                             android:clickable="true"
                             android:contentDescription="Toggle balance visibility"
                             android:focusable="true"
-                            android:padding="8dp"
+                            android:padding="7dp"
                             android:src="@drawable/ic_eye" />
 
                         <ImageView
                             android:id="@+id/home_theme_toggle"
-                            android:layout_width="38dp"
-                            android:layout_height="38dp"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
                             android:clickable="true"
                             android:contentDescription="Toggle light and dark appearance"
                             android:focusable="true"
-                            android:padding="8dp"
+                            android:padding="7dp"
                             android:src="@drawable/ic_moon" />
+
+                        <LinearLayout
+                            android:id="@+id/nav_more"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:clickable="true"
+                            android:contentDescription="Mine and tools"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:orientation="vertical">
+
+                            <ImageView
+                                android:id="@+id/nav_more_icon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:contentDescription="Mine"
+                                android:src="@drawable/ic_nav_mine" />
+
+                            <TextView
+                                android:id="@+id/nav_more_label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Mine"
+                                android:textColor="@color/rss_muted"
+                                android:textSize="9sp"
+                                android:visibility="gone" />
+                        </LinearLayout>
 
                         <ImageView
                             android:id="@+id/menu_button"
                             android:layout_width="40dp"
                             android:layout_height="40dp"
+                            android:layout_marginStart="2dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
                             android:clickable="true"
-                            android:contentDescription="Open navigation menu"
+                            android:contentDescription="Open settings"
                             android:focusable="true"
-                            android:padding="4dp"
-                            android:scaleType="fitCenter"
-                            android:src="@drawable/img_app_logo" />
+                            android:padding="6dp"
+                            android:src="@drawable/ic_settings_colorful" />
                     </LinearLayout>
 
                     <!-- View Switcher: Transaction List vs Monthly Calendar (Screenshot 5) -->
@@ -669,9 +752,29 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <View
-                            android:layout_width="48dp"
-                            android:layout_height="1dp" />
+                        <ImageView
+                            android:id="@+id/reports_slide_menu_button"
+                            android:layout_width="42dp"
+                            android:layout_height="42dp"
+                            android:background="@drawable/soft_pill"
+                            android:clickable="true"
+                            android:contentDescription="Open slide menu"
+                            android:focusable="true"
+                            android:padding="10dp"
+                            android:src="@drawable/ic_menu_drawer" />
+
+                        <TextView
+                            android:id="@+id/reports_period_prev"
+                            android:layout_width="34dp"
+                            android:layout_height="40dp"
+                            android:clickable="true"
+                            android:contentDescription="Previous period"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="‹"
+                            android:textColor="@color/rss_text"
+                            android:textSize="22sp"
+                            android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/reports_period_selector"
@@ -681,24 +784,46 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
-                            android:padding="8dp"
-                            android:text="All time ▾"
+                            android:padding="6dp"
+                            android:text="All transaction ▾"
                             android:textColor="@color/rss_text"
-                            android:textSize="18sp"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/reports_period_next"
+                            android:layout_width="34dp"
+                            android:layout_height="40dp"
+                            android:clickable="true"
+                            android:contentDescription="Next period"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="›"
+                            android:textColor="@color/rss_text"
+                            android:textSize="22sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/reports_filter_button"
-                            android:layout_width="48dp"
-                            android:layout_height="wrap_content"
+                            android:layout_width="42dp"
+                            android:layout_height="36dp"
                             android:clickable="true"
+                            android:contentDescription="Period filter"
                             android:focusable="true"
-                            android:gravity="end"
-                            android:padding="6dp"
-                            android:text="Filter"
+                            android:gravity="center"
+                            android:text="∞"
                             android:textColor="@color/rss_text"
-                            android:textSize="14sp" />
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
                     </LinearLayout>
+
+                    <!-- Statistic Balance, Overview & Structure Preview Host (Screenshot 003248) -->
+                    <LinearLayout
+                        android:id="@+id/reports_statistic_cards_container"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="vertical" />
 
                     <!-- Trend Chart Card -->
                     <LinearLayout
@@ -859,9 +984,21 @@
                         android:orientation="horizontal">
 
                         <ImageView
+                            android:id="@+id/accounts_slide_menu_button"
+                            android:layout_width="42dp"
+                            android:layout_height="42dp"
+                            android:background="@drawable/soft_pill"
+                            android:clickable="true"
+                            android:contentDescription="Open slide menu"
+                            android:focusable="true"
+                            android:padding="10dp"
+                            android:src="@drawable/ic_menu_drawer" />
+
+                        <ImageView
                             android:id="@+id/accounts_visibility_toggle"
                             android:layout_width="40dp"
                             android:layout_height="40dp"
+                            android:layout_marginStart="4dp"
                             android:clickable="true"
                             android:contentDescription="Toggle account amounts"
                             android:focusable="true"
@@ -986,12 +1123,139 @@
                             android:textSize="11sp" />
                     </LinearLayout>
 
-                    <!-- Grouped Accounts List -->
+                    <!-- Wallets View Mode Switcher: Grid (Default) | List | Icon -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="My Wallets"
+                            android:textColor="@color/rss_text"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="38dp"
+                            android:background="@drawable/surface_card"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:padding="3dp">
+
+                            <LinearLayout
+                                android:id="@+id/wallets_view_grid_btn"
+                                android:layout_width="wrap_content"
+                                android:layout_height="match_parent"
+                                android:background="@drawable/yellow_pill"
+                                android:clickable="true"
+                                android:contentDescription="Grid view"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:orientation="horizontal"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp">
+
+                                <ImageView
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:contentDescription="Grid"
+                                    android:src="@drawable/ic_view_grid" />
+
+                                <TextView
+                                    android:id="@+id/wallets_view_grid_label"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="4dp"
+                                    android:text="Grid"
+                                    android:textColor="@color/rss_navy"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/wallets_view_list_btn"
+                                android:layout_width="wrap_content"
+                                android:layout_height="match_parent"
+                                android:layout_marginStart="4dp"
+                                android:background="@drawable/soft_pill"
+                                android:clickable="true"
+                                android:contentDescription="List view"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:orientation="horizontal"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp">
+
+                                <ImageView
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:contentDescription="List"
+                                    android:src="@drawable/ic_view_list" />
+
+                                <TextView
+                                    android:id="@+id/wallets_view_list_label"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="4dp"
+                                    android:text="List"
+                                    android:textColor="@color/rss_muted"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/wallets_view_icon_btn"
+                                android:layout_width="wrap_content"
+                                android:layout_height="match_parent"
+                                android:layout_marginStart="4dp"
+                                android:background="@drawable/soft_pill"
+                                android:clickable="true"
+                                android:contentDescription="Icon view"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:orientation="horizontal"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp">
+
+                                <ImageView
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:contentDescription="Icon"
+                                    android:src="@drawable/ic_view_icons" />
+
+                                <TextView
+                                    android:id="@+id/wallets_view_icon_label"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="4dp"
+                                    android:text="Icon"
+                                    android:textColor="@color/rss_muted"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Grouped Accounts Container -->
                     <LinearLayout
                         android:id="@+id/accounts_container"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
+                        android:layout_marginTop="10dp"
+                        android:orientation="vertical" />
+
+                    <!-- Wallet Hub GOAL / DEBT / RECURRING Sections (003333 / 015304) -->
+                    <LinearLayout
+                        android:id="@+id/accounts_hub_extras_container"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
                         android:orientation="vertical" />
                 </LinearLayout>
             </ScrollView>
@@ -1012,6 +1276,40 @@
                     android:paddingTop="18dp"
                     android:paddingEnd="18dp"
                     android:paddingBottom="28dp">
+
+                    <!-- Mine Header with Slide Menu Button -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginBottom="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:id="@+id/mine_slide_menu_button"
+                            android:layout_width="42dp"
+                            android:layout_height="42dp"
+                            android:background="@drawable/soft_pill"
+                            android:clickable="true"
+                            android:contentDescription="Open slide menu"
+                            android:focusable="true"
+                            android:padding="10dp"
+                            android:src="@drawable/ic_menu_drawer" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="Mine &amp; Tools"
+                            android:textColor="@color/rss_text"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+
+                        <View
+                            android:layout_width="42dp"
+                            android:layout_height="1dp" />
+                    </LinearLayout>
 
                     <!-- App Profile Card -->
                     <LinearLayout
@@ -1399,7 +1697,7 @@
             </ScrollView>
         </FrameLayout>
 
-        <!-- Bottom Navigation Bar (4 Tabs: Transaction/Home, Statistic/Reports, Wallets/Accounts, Mine) -->
+        <!-- Bottom Navigation Bar (Transaction | Statistics | Add | Wallets | Settings) -->
         <LinearLayout
             android:id="@+id/bottom_navigation_shell"
             android:layout_width="match_parent"
@@ -1424,6 +1722,7 @@
                 android:paddingStart="6dp"
                 android:paddingEnd="6dp">
 
+                <!-- 1. Transaction -->
                 <LinearLayout
                     android:id="@+id/nav_home"
                     android:layout_width="0dp"
@@ -1452,6 +1751,7 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
+                <!-- 2. Statistics -->
                 <LinearLayout
                     android:id="@+id/nav_reports"
                     android:layout_width="0dp"
@@ -1466,7 +1766,7 @@
                         android:id="@+id/nav_reports_icon"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
-                        android:contentDescription="Statistic"
+                        android:contentDescription="Statistics"
                         android:src="@drawable/ic_nav_reports" />
 
                     <TextView
@@ -1474,17 +1774,50 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Statistic"
+                        android:text="Statistics"
                         android:textColor="@color/rss_muted"
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <!-- Center Spacer Reserved for Raised Floating Action Button -->
-                <View
+                <!-- 3. Add (Prominent centered blue circular '+' button matching 003333; hidden when Floating Add is enabled) -->
+                <LinearLayout
+                    android:id="@+id/nav_add_tab"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="0.9" />
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:contentDescription="Add transaction"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
 
+                    <FrameLayout
+                        android:id="@+id/nav_add_circle"
+                        android:layout_width="46dp"
+                        android:layout_height="46dp"
+                        android:background="@drawable/fab_yellow_circle"
+                        android:elevation="4dp">
+
+                        <ImageView
+                            android:id="@+id/nav_add_icon"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="Add"
+                            android:src="@drawable/ic_add_plus" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/nav_add_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Add"
+                        android:textColor="@color/rss_text"
+                        android:textSize="10sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <!-- 4. Wallets -->
                 <LinearLayout
                     android:id="@+id/nav_accounts"
                     android:layout_width="0dp"
@@ -1499,7 +1832,7 @@
                         android:id="@+id/nav_accounts_icon"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
-                        android:contentDescription="Wallet"
+                        android:contentDescription="Wallets"
                         android:src="@drawable/ic_nav_accounts" />
 
                     <TextView
@@ -1507,13 +1840,14 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Wallet"
+                        android:text="Wallets"
                         android:textColor="@color/rss_muted"
                         android:textSize="11sp" />
                 </LinearLayout>
 
+                <!-- 5. Settings -->
                 <LinearLayout
-                    android:id="@+id/nav_more"
+                    android:id="@+id/nav_settings"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
@@ -1523,36 +1857,38 @@
                     android:orientation="vertical">
 
                     <ImageView
-                        android:id="@+id/nav_more_icon"
+                        android:id="@+id/nav_settings_icon"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
-                        android:contentDescription="Mine"
-                        android:src="@drawable/ic_nav_mine" />
+                        android:contentDescription="Settings"
+                        android:src="@drawable/ic_settings_colorful" />
 
                     <TextView
-                        android:id="@+id/nav_more_label"
+                        android:id="@+id/nav_settings_label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Mine"
+                        android:text="Settings"
                         android:textColor="@color/rss_muted"
                         android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
-        <!-- ONLY Add Transaction Button: Single Raised Golden-Yellow Floating Action Button -->
+        <!-- Optional Floating Add Transaction Button (Shown when enabled in Settings; hides bottom bar Add) -->
         <FrameLayout
             android:id="@+id/add_transaction_fab"
             android:layout_width="58dp"
             android:layout_height="58dp"
-            android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="26dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="18dp"
+            android:layout_marginBottom="82dp"
             android:background="@drawable/fab_yellow_circle"
             android:clickable="true"
             android:contentDescription="Add transaction"
             android:elevation="14dp"
-            android:focusable="true">
+            android:focusable="true"
+            android:visibility="gone">
 
             <ImageView
                 android:id="@+id/add_transaction_fab_icon"
@@ -1591,7 +1927,7 @@
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="68dp"
                 android:layout_height="68dp"
-                app:cardBackgroundColor="#FBF5E7"
+                app:cardBackgroundColor="#FCF6E8"
                 app:cardCornerRadius="34dp"
                 app:cardElevation="2dp"
                 app:strokeColor="@color/rss_gold"
@@ -1603,6 +1939,8 @@
                     android:layout_height="match_parent"
                     android:contentDescription="@string/app_name"
                     android:scaleType="centerCrop"
+                    android:scaleX="1.28"
+                    android:scaleY="1.28"
                     android:src="@drawable/img_app_logo" />
             </com.google.android.material.card.MaterialCardView>
 
@@ -2013,8 +2351,8 @@
 
             <ImageView
                 android:id="@+id/slide_footer_brand_logo"
-                android:layout_width="165dp"
-                android:layout_height="40dp"
+                android:layout_width="160dp"
+                android:layout_height="46dp"
                 android:adjustViewBounds="true"
                 android:contentDescription="Razeen Smart Solution"
                 android:scaleType="fitCenter"
@@ -2024,7 +2362,8 @@
                 android:id="@+id/slide_footer_brand"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="5dp"
+                android:letterSpacing="0.03"
                 android:text="Razeen Smart Solution"
                 android:textColor="@color/rss_text"
                 android:textSize="13sp"

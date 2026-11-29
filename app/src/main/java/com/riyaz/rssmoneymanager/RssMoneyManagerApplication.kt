@@ -48,11 +48,13 @@ class RssMoneyManagerApplication : Application() {
             override fun onActivityDestroyed(activity: Activity) {}
         })
 
+        CategoryIconHelper.init(this)
+
         val prefs = getSharedPreferences("money_manager", MODE_PRIVATE)
         val dao = database.appStateDao()
 
-        try {
-            executor.submit {
+        executor.execute {
+            runCatching {
                 val roomState = dao.getState()
                 if (roomState != null) {
                     restoring = true
@@ -61,15 +63,13 @@ class RssMoneyManagerApplication : Application() {
                         .putLong("incomeMinor", roomState.incomeMinor)
                         .putLong("expenseMinor", roomState.expenseMinor)
                         .putString("transactions", roomState.transactionsJson)
-                        .commit()
+                        .apply()
                     restoring = false
                     seedRoomTransactionsIfEmpty(roomState.transactionsJson)
                 } else {
                     migratePreferencesToRoom(prefs, dao, seedTransactionsIfEmpty = true)
                 }
-            }.get()
-        } catch (_: Exception) {
-            // Keep existing state if Room fails
+            }
         }
 
         prefs.registerOnSharedPreferenceChangeListener { sharedPreferences, key ->

@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RSS Money Manager</string>
-
+    <string name="widget_balance_label">RSS Balance Overview</string>
+    <string name="widget_quick_add_label">RSS Quick Add Bar</string>
+    <string name="widget_monthly_label">RSS Today &amp; Monthly Pulse</string>
+    <string name="widget_wallets_label">RSS Wallets Overview</string>
 </resources>

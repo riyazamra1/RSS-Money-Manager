@@ -2,22 +2,29 @@ package com.riyaz.rssmoneymanager
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
+import android.text.InputType
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.riyaz.rssmoneymanager.databinding.ActivityAddTransactionBinding
@@ -71,6 +78,7 @@ class AddTransactionActivity : AppCompatActivity() {
     private var selectedToWallet: String = "Bank card"
     private var selectedTimestampMillis: Long = System.currentTimeMillis()
     private var isRecurring: Boolean = false
+    private var recurringSpec: RecurringSpec = RecurringSpec(frequency = "None")
     private var attachedPhotoUri: Uri? = null
     private var walletBalancesMinor: Map<String, Long> = emptyMap()
 
@@ -80,8 +88,18 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private val lineItems = mutableListOf<LineItemDraft>()
+    private var editingLineItemIndex: Int = -1
+    private var isDivideMode: Boolean = false
     private var pendingCalcOp: Char? = null
     private var pendingCalcFirst: BigDecimal? = null
+    private var isApplyingSmartAmount: Boolean = false
+    private var isAmountManuallyEdited: Boolean = false
+    private var lastAutoFilledAmountText: String? = null
+    private var isApplyingItemSmartAmount: Boolean = false
+    private var isItemPriceManuallyEdited: Boolean = false
+    private var lastAutoFilledItemPriceText: String? = null
+    private var isCategoryDropdownExpanded: Boolean = false
+    private val activeOverlays = mutableListOf<View>()
 
     private val photoPickerLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -92,22 +110,53 @@ class AddTransactionActivity : AppCompatActivity() {
             }
         }
 
+    private val categoryPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            CategoryIconHelper.reloadFromPrefs(this)
+            if (result.resultCode == RESULT_OK) {
+                val picked = result.data?.getStringExtra(CategoryManagerActivity.RESULT_CATEGORY_NAME)
+                if (!picked.isNullOrBlank()) {
+                    selectedCategory = picked
+                }
+            }
+            renderCategoryGrid()
+            updateDropdownLabels()
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applySavedAppearance(this)
         super.onCreate(savedInstanceState)
         binding = ActivityAddTransactionBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val rootContent = findViewById<android.view.ViewGroup>(android.R.id.content)
+                if (activeOverlays.isNotEmpty()) {
+                    val top = activeOverlays.removeAt(activeOverlays.lastIndex)
+                    rootContent?.removeView(top)
+                } else {
+                    finish()
+                }
+            }
+        })
+
+        CategoryIconHelper.init(this)
+
         editTransactionId = intent.getLongExtra(EXTRA_TRANSACTION_ID, 0L)
+        intent.getStringExtra(EXTRA_INITIAL_TYPE)?.takeIf { it in listOf("Income", "Expense", "Transfer") }?.let {
+            selectedType = it
+        }
         val cur = CurrencyManager.getSelectedCurrency(this)
         binding.entryCurrencyPrefix.text = cur.symbol
         binding.entryFeeSummaryText.text = "${cur.symbol} 0"
 
         selectedCategory = loadCategories().firstOrNull() ?: "Dining"
         val wallets = loadWallets()
-        selectedWallet = wallets.firstOrNull() ?: "Cash"
-        selectedFromWallet = wallets.firstOrNull() ?: "Cash"
-        selectedToWallet = wallets.getOrNull(1) ?: selectedFromWallet
+        val prefilledWallet = intent.getStringExtra("extra_wallet_name")?.trim().orEmpty()
+        selectedWallet = wallets.firstOrNull { it.equals(prefilledWallet, true) } ?: wallets.firstOrNull() ?: "Cash"
+        selectedFromWallet = selectedWallet
+        selectedToWallet = wallets.firstOrNull { !it.equals(selectedFromWallet, true) } ?: selectedFromWallet
 
         setupHeaderAndTabs()
         setupDateAndRecurring()
@@ -137,6 +186,7 @@ class AddTransactionActivity : AppCompatActivity() {
             val allTx = withContext(Dispatchers.IO) {
                 AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
             }
+            smartMemory.backfillAmountsFromTransactionsOnce(allTx)
             val map = mutableMapOf<String, Long>()
             loadWallets().forEach { map[it] = 0L }
             allTx.forEach { tx ->
@@ -173,10 +223,21 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun setupHeaderAndTabs() {
+        binding.entrySlideMenuButton.setOnClickListener {
+            GlobalSlideMenuHelper.showSlideMenu(this, activeScreenKey = "add_transaction")
+        }
         binding.entryBackButton.setOnClickListener { finish() }
         binding.entryTopSaveButton.setOnClickListener { saveTransaction() }
         binding.entrySaveButton.setOnClickListener { saveTransaction() }
+        binding.entryDuplicateButton.setOnClickListener { confirmDuplicateExisting() }
         binding.entryDeleteButton.setOnClickListener { confirmDeleteExisting() }
+        binding.entryTemplatesFab.setOnClickListener { showTemplatesSheet() }
+        binding.entryCalcOperatorButton.setOnClickListener {
+            isDivideMode = !isDivideMode
+            updateOperatorUi()
+            recalculateTotal()
+        }
+        updateOperatorUi()
 
         binding.tabIncome.setOnClickListener {
             selectedType = "Income"
@@ -194,21 +255,8 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private fun setupCategoryAndWalletDropdowns() {
         binding.entryCategoryDropdown.setOnClickListener {
-            val cats = loadCategories().toTypedArray()
-            val currentIdx = cats.indexOfFirst { it.equals(selectedCategory, true) }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Select Category")
-                .setSingleChoiceItems(cats, currentIdx) { dialog, which ->
-                    selectedCategory = cats[which]
-                    updateDropdownLabels()
-                    renderCategoryGrid()
-                    dialog.dismiss()
-                }
-                .setNeutralButton("Show Icon Grid") { _, _ ->
-                    val visible = binding.entryCategoryGrid.visibility == View.VISIBLE
-                    binding.entryCategoryGrid.visibility = if (visible) View.GONE else View.VISIBLE
-                }
-                .show()
+            isCategoryDropdownExpanded = !isCategoryDropdownExpanded
+            renderCategoryGrid()
         }
 
         binding.entryWalletDropdown.setOnClickListener {
@@ -292,20 +340,57 @@ class AddTransactionActivity : AppCompatActivity() {
             }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
         }
 
-        binding.entryRecurringChip.setOnClickListener {
-            isRecurring = !isRecurring
-            updateRecurringChip()
+        val openRecSheet = View.OnClickListener {
+            RecurringPickerBottomSheet.show(this, recurringSpec) { spec ->
+                recurringSpec = spec
+                isRecurring = spec.frequency != "None"
+                updateRecurringChip()
+            }
         }
+        binding.entryRecurringChip.setOnClickListener(openRecSheet)
+        binding.entryRecurringRuleSummary.setOnClickListener(openRecSheet)
     }
 
     private fun setupCalculationListeners() {
-        val watcher = object : TextWatcher {
+        binding.entryCountInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = recalculateTotal()
             override fun afterTextChanged(s: Editable?) = Unit
+        })
+        binding.entryAmountInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (!isApplyingSmartAmount) {
+                    val current = s?.toString()?.trim().orEmpty()
+                    if (current.isEmpty()) {
+                        isAmountManuallyEdited = false
+                        lastAutoFilledAmountText = null
+                    } else if (current != lastAutoFilledAmountText) {
+                        isAmountManuallyEdited = true
+                    }
+                }
+                recalculateTotal()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+    }
+
+    private fun formatMinorAsInput(minor: Long): String =
+        BigDecimal.valueOf(minor, 2).stripTrailingZeros().toPlainString()
+
+    private fun applyAutoFilledAmount(unitMinor: Long) {
+        if (unitMinor <= 0L) return
+        val formatted = formatMinorAsInput(unitMinor)
+        if (binding.entryAmountInput.text.toString() == formatted) {
+            lastAutoFilledAmountText = formatted
+            return
         }
-        binding.entryCountInput.addTextChangedListener(watcher)
-        binding.entryAmountInput.addTextChangedListener(watcher)
+        isApplyingSmartAmount = true
+        lastAutoFilledAmountText = formatted
+        binding.entryAmountInput.setText(formatted)
+        binding.entryAmountInput.setSelection(formatted.length)
+        isApplyingSmartAmount = false
+        recalculateTotal()
     }
 
     private fun setupSmartMemory() {
@@ -314,16 +399,47 @@ class AddTransactionActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val query = s?.toString()?.trim().orEmpty()
                 if (query.length >= 2 && selectedType != "Transfer") {
-                    val suggestion = smartMemory.suggestCategory(query)
-                    if (suggestion != null && !suggestion.equals(selectedCategory, true)) {
-                        binding.entrySmartMemoryChip.text = "💡 Smart Memory: $suggestion (tap)"
+                    val amountMatch = if (editTransactionId == 0L && lineItems.isEmpty()) {
+                        smartMemory.suggestAmountEntry(query)
+                    } else null
+                    val currentAmountText = binding.entryAmountInput.text.toString().trim()
+                    val canAutoFillAmount = !isAmountManuallyEdited ||
+                        currentAmountText.isEmpty() ||
+                        currentAmountText == lastAutoFilledAmountText
+                    var didAutoFillAmount = false
+                    if (amountMatch != null && amountMatch.lastUnitAmountMinor > 0L && canAutoFillAmount) {
+                        applyAutoFilledAmount(amountMatch.lastUnitAmountMinor)
+                        didAutoFillAmount = true
+                    }
+
+                    val match = amountMatch ?: smartMemory.suggest(query)
+                    val suggestedCategory = match?.category
+                    val categoryNeedsSwitch = suggestedCategory != null && !suggestedCategory.equals(selectedCategory, true)
+                    val rememberedAmount = match?.lastUnitAmountMinor ?: 0L
+
+                    if (categoryNeedsSwitch) {
+                        val amountHint = if (rememberedAmount > 0L) {
+                            " • ${CurrencyManager.formatMinor(this@AddTransactionActivity, rememberedAmount)}"
+                        } else ""
+                        binding.entrySmartMemoryChip.text = "💡 Smart Memory: $suggestedCategory$amountHint (tap)"
                         ThemeManager.applyAccentPill(binding.entrySmartMemoryChip)
                         binding.entrySmartMemoryChip.visibility = View.VISIBLE
                         binding.entrySmartMemoryChip.setOnClickListener {
-                            selectedCategory = suggestion
+                            selectedCategory = suggestedCategory
+                            if (rememberedAmount > 0L && binding.entryAmountInput.text.toString().trim().isEmpty()) {
+                                applyAutoFilledAmount(rememberedAmount)
+                            }
                             updateDropdownLabels()
                             renderCategoryGrid()
                             binding.entrySmartMemoryChip.visibility = View.GONE
+                        }
+                    } else if (didAutoFillAmount && rememberedAmount > 0L) {
+                        binding.entrySmartMemoryChip.text = "💡 Auto-filled ${CurrencyManager.formatMinor(this@AddTransactionActivity, rememberedAmount)} from Smart Memory (editable)"
+                        ThemeManager.applyAccentPill(binding.entrySmartMemoryChip)
+                        binding.entrySmartMemoryChip.visibility = View.VISIBLE
+                        binding.entrySmartMemoryChip.setOnClickListener {
+                            binding.entryAmountInput.requestFocus()
+                            binding.entryAmountInput.selectAll()
                         }
                     } else {
                         binding.entrySmartMemoryChip.visibility = View.GONE
@@ -337,8 +453,46 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun setupLineItemComposer() {
+        binding.itemPriceInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (!isApplyingItemSmartAmount) {
+                    val current = s?.toString()?.trim().orEmpty()
+                    if (current.isEmpty()) {
+                        isItemPriceManuallyEdited = false
+                        lastAutoFilledItemPriceText = null
+                    } else if (current != lastAutoFilledItemPriceText) {
+                        isItemPriceManuallyEdited = true
+                    }
+                }
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        binding.itemNameInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val nameQuery = s?.toString()?.trim().orEmpty()
+                if (nameQuery.length >= 2) {
+                    val suggestedMinor = smartMemory.suggestAmountMinor(nameQuery)
+                    val curPrice = binding.itemPriceInput.text.toString().trim()
+                    val canAutoFill = !isItemPriceManuallyEdited || curPrice.isEmpty() || curPrice == lastAutoFilledItemPriceText
+                    if (suggestedMinor != null && suggestedMinor > 0L && canAutoFill) {
+                        val formatted = formatMinorAsInput(suggestedMinor)
+                        isApplyingItemSmartAmount = true
+                        lastAutoFilledItemPriceText = formatted
+                        binding.itemPriceInput.setText(formatted)
+                        binding.itemPriceInput.setSelection(formatted.length)
+                        isApplyingItemSmartAmount = false
+                    }
+                }
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
         binding.entryAddItemToggle.setOnClickListener {
             val showing = binding.entryItemComposer.visibility == View.VISIBLE
+            if (showing && editingLineItemIndex != -1) {
+                clearItemComposer()
+            }
             binding.entryItemComposer.visibility = if (showing) View.GONE else View.VISIBLE
             if (!showing) {
                 binding.itemNameInput.requestFocus()
@@ -356,7 +510,13 @@ class AddTransactionActivity : AppCompatActivity() {
                 Snackbar.make(binding.root, "Enter product name and valid unit price", Snackbar.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            lineItems.add(LineItemDraft(name, qty, unitMinor))
+            val draft = LineItemDraft(name, qty, unitMinor)
+            if (editingLineItemIndex in lineItems.indices) {
+                lineItems[editingLineItemIndex] = draft
+            } else {
+                lineItems.add(draft)
+            }
+            smartMemory.learn(name, selectedCategory.ifBlank { "Other" }, unitMinor)
             clearItemComposer()
             binding.entryItemComposer.visibility = View.GONE
             syncAmountFromLineItems()
@@ -364,7 +524,25 @@ class AddTransactionActivity : AppCompatActivity() {
         }
     }
 
+    private fun startEditingLineItem(index: Int) {
+        val item = lineItems.getOrNull(index) ?: return
+        editingLineItemIndex = index
+        isItemPriceManuallyEdited = true
+        lastAutoFilledItemPriceText = null
+        binding.entryItemComposer.visibility = View.VISIBLE
+        binding.itemNameInput.setText(item.name)
+        binding.itemQtyInput.setText(item.quantity.toString())
+        binding.itemPriceInput.setText(formatMinorAsInput(item.unitMinor))
+        binding.itemConfirmButton.text = "Update Item"
+        binding.itemNameInput.setSelection(binding.itemNameInput.text.length)
+        binding.itemNameInput.requestFocus()
+    }
+
     private fun clearItemComposer() {
+        editingLineItemIndex = -1
+        isItemPriceManuallyEdited = false
+        lastAutoFilledItemPriceText = null
+        binding.itemConfirmButton.text = "Add Item"
         binding.itemNameInput.setText("")
         binding.itemQtyInput.setText("1")
         binding.itemPriceInput.setText("")
@@ -374,8 +552,11 @@ class AddTransactionActivity : AppCompatActivity() {
         if (lineItems.isEmpty()) return
         val itemsSum = lineItems.sumOf { it.lineTotalMinor }
         if (itemsSum > 0L) {
+            isDivideMode = false
+            updateOperatorUi()
+            isAmountManuallyEdited = true
             binding.entryCountInput.setText("1")
-            binding.entryAmountInput.setText(BigDecimal.valueOf(itemsSum, 2).stripTrailingZeros().toPlainString())
+            binding.entryAmountInput.setText(formatMinorAsInput(itemsSum))
             recalculateTotal()
         }
     }
@@ -388,7 +569,7 @@ class AddTransactionActivity : AppCompatActivity() {
         }
         binding.entryItemsSection.visibility = View.VISIBLE
         binding.entryItemsSection.addView(TextView(this).apply {
-            text = "Line Items (${lineItems.size})"
+            text = "Line Items (${lineItems.size}) • Tap item or pencil to edit"
             textSize = 12f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_muted))
@@ -398,10 +579,21 @@ class AddTransactionActivity : AppCompatActivity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(5), 0, dp(5))
+                setPadding(0, dp(6), 0, dp(6))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { startEditingLineItem(idx) }
             }
+            val itemBadge = CategoryIconHelper.badgeForItem(item.name)
             row.addView(TextView(this).apply {
-                text = "${item.name} • ${item.quantity} × ${CurrencyManager.formatMinor(this@AddTransactionActivity, item.unitMinor)}"
+                text = itemBadge.emoji
+                textSize = 15f
+                gravity = Gravity.CENTER
+                background = CategoryIconHelper.colorfulBadgeDrawable(itemBadge, solidVibrant = true)
+                layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(8) }
+            })
+            row.addView(TextView(this).apply {
+                text = "${item.name} • ${CurrencyManager.formatMinor(this@AddTransactionActivity, item.unitMinor)} × ${item.quantity}"
                 textSize = 13f
                 setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_text))
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -411,19 +603,52 @@ class AddTransactionActivity : AppCompatActivity() {
                 textSize = 13f
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_text))
-                setPadding(dp(8), 0, dp(10), 0)
+                setPadding(dp(6), 0, dp(8), 0)
             })
-            row.addView(TextView(this).apply {
-                text = "✕"
-                textSize = 14f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_expense))
-                setPadding(dp(6), dp(2), dp(4), dp(2))
+            row.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_action_edit)
+                contentDescription = "Edit ${item.name}"
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#E0F2FE"))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(6) }
                 isClickable = true
+                isFocusable = true
+                setOnClickListener { startEditingLineItem(idx) }
+            })
+            row.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_action_delete)
+                contentDescription = "Remove ${item.name}"
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#FEE2E2"))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+                isClickable = true
+                isFocusable = true
                 setOnClickListener {
-                    lineItems.removeAt(idx)
-                    if (lineItems.isNotEmpty()) syncAmountFromLineItems()
-                    renderLineItems()
+                    MaterialAlertDialogBuilder(this@AddTransactionActivity)
+                        .setIcon(R.drawable.ic_action_delete)
+                        .setTitle("Remove Line Item")
+                        .setMessage("Remove \"${item.name}\" (${CurrencyManager.formatMinor(this@AddTransactionActivity, item.lineTotalMinor)})?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Remove") { _, _ ->
+                            if (idx in lineItems.indices) {
+                                lineItems.removeAt(idx)
+                                if (editingLineItemIndex == idx) {
+                                    clearItemComposer()
+                                    binding.entryItemComposer.visibility = View.GONE
+                                } else if (editingLineItemIndex > idx) {
+                                    editingLineItemIndex--
+                                }
+                                if (lineItems.isNotEmpty()) syncAmountFromLineItems()
+                                renderLineItems()
+                            }
+                        }
+                        .show()
                 }
             })
             binding.entryItemsSection.addView(row)
@@ -527,6 +752,7 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private fun loadExistingTransaction(id: Long) {
         binding.entrySaveButton.text = "Update Transaction"
+        binding.entryDuplicateButton.visibility = View.VISIBLE
         binding.entryDeleteButton.visibility = View.VISIBLE
         lifecycleScope.launch {
             val tx = withContext(Dispatchers.IO) { transactionRepository.getById(id) } ?: return@launch
@@ -542,9 +768,11 @@ class AddTransactionActivity : AppCompatActivity() {
                 selectedWallet = tx.wallet.ifBlank { selectedWallet }
             }
 
+            isDivideMode = tx.type != "Transfer" && tx.count > 1L && tx.unitMinor > tx.amount
+            isAmountManuallyEdited = true
             binding.entryCountInput.setText(tx.count.coerceAtLeast(1L).toString())
             val unitValue = if (tx.unitMinor > 0L) tx.unitMinor else tx.amount
-            binding.entryAmountInput.setText(BigDecimal.valueOf(unitValue, 2).stripTrailingZeros().toPlainString())
+            binding.entryAmountInput.setText(formatMinorAsInput(unitValue))
             binding.entryDescriptionInput.setText(tx.description)
             binding.entryMemoInput.setText(tx.memo)
 
@@ -563,6 +791,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 }
             }
 
+            updateOperatorUi()
             updateDateTimeChip()
             updateRecurringChip()
             updateTypeUi()
@@ -575,57 +804,621 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private fun renderCategoryGrid() {
         binding.entryCategoryGrid.removeAllViews()
+        binding.entryCategoryCaret.text = if (isCategoryDropdownExpanded) "▴" else "▾"
+        updateDropdownLabels()
+        if (!isCategoryDropdownExpanded) {
+            binding.entryCategoryGrid.visibility = View.GONE
+            return
+        }
+        binding.entryCategoryGrid.visibility = View.VISIBLE
+
         val categories = loadCategories()
-        categories.chunked(4).forEach { rowCats ->
+        val textColor = ContextCompat.getColor(this, R.color.rss_text)
+        val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
+        val borderColor = ContextCompat.getColor(this, R.color.rss_card_border)
+
+        categories.forEachIndexed { idx, catName ->
+            val selected = catName.equals(selectedCategory, true)
+            val badge = CategoryIconHelper.badgeForCategory(catName, this)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
-            }
-            rowCats.forEach { catName ->
-                val selected = catName.equals(selectedCategory, true)
-                val badge = CategoryIconHelper.badgeForCategory(catName)
-                val cell = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener {
-                        selectedCategory = catName
-                        updateDropdownLabels()
-                        renderCategoryGrid()
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                minimumHeight = dp(48)
+                setPadding(dp(10), dp(8), dp(12), dp(8))
+                if (selected) {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(12).toFloat()
+                        setColor(badge.softBgColor)
                     }
                 }
-                val iconCircle = TextView(this).apply {
-                    text = badge.emoji
-                    textSize = 22f
-                    gravity = Gravity.CENTER
-                    layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
-                    if (selected) {
-                        background = ThemeManager.selectedCircleDrawable(this@AddTransactionActivity)
-                    } else {
-                        setBackgroundResource(R.drawable.circle_icon_bg)
-                    }
+                setOnClickListener {
+                    selectedCategory = catName
+                    isCategoryDropdownExpanded = false
+                    updateDropdownLabels()
+                    renderCategoryGrid()
                 }
-                val label = TextView(this).apply {
-                    text = catName
-                    textSize = 11f
-                    maxLines = 1
-                    gravity = Gravity.CENTER
-                    setTextColor(ContextCompat.getColor(this@AddTransactionActivity, if (selected) R.color.rss_text else R.color.rss_muted))
-                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-                    setPadding(dp(2), dp(4), dp(2), 0)
-                }
-                cell.addView(iconCircle)
-                cell.addView(label)
-                row.addView(cell)
             }
-            repeat(4 - rowCats.size) {
-                row.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+            row.addView(TextView(this).apply {
+                text = badge.emoji
+                textSize = 18f
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) }
+                background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+            })
+            row.addView(TextView(this).apply {
+                text = catName
+                textSize = 15f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(textColor)
+                setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            if (selected) {
+                row.addView(TextView(this).apply {
+                    text = "✓"
+                    textSize = 16f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(badge.accentColor)
+                })
             }
             binding.entryCategoryGrid.addView(row)
+            if (idx < categories.lastIndex) {
+                binding.entryCategoryGrid.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(-1, 1).apply {
+                        marginStart = dp(58)
+                        marginEnd = dp(10)
+                    }
+                    setBackgroundColor(borderColor)
+                })
+            }
         }
-        updateDropdownLabels()
+
+        // Bottom "🌲 Browse Tree & Subcategories" + "+ Add / Manage Category" actions inside the drop-down list
+        binding.entryCategoryGrid.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 1).apply { topMargin = dp(4); bottomMargin = dp(4) }
+            setBackgroundColor(borderColor)
+        })
+        val browseTreeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            minimumHeight = dp(48)
+            setPadding(dp(10), dp(8), dp(12), dp(8))
+            setOnClickListener {
+                isCategoryDropdownExpanded = false
+                renderCategoryGrid()
+                val intent = Intent(this@AddTransactionActivity, CategoryManagerActivity::class.java).apply {
+                    putExtra(CategoryManagerActivity.EXTRA_SELECT_MODE, true)
+                    putExtra(CategoryManagerActivity.EXTRA_SELECTED_CATEGORY, selectedCategory)
+                    putExtra(CategoryManagerActivity.EXTRA_INITIAL_TYPE, selectedType)
+                }
+                categoryPickerLauncher.launch(intent)
+            }
+        }
+        browseTreeRow.addView(TextView(this).apply {
+            text = "🌲"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#E0F2FE"))
+            }
+        })
+        browseTreeRow.addView(TextView(this).apply {
+            text = "Browse Tree & Subcategories"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(textColor)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        browseTreeRow.addView(TextView(this).apply {
+            text = "›"
+            textSize = 18f
+            setTextColor(mutedColor)
+        })
+        binding.entryCategoryGrid.addView(browseTreeRow)
+
+        val addRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            minimumHeight = dp(48)
+            setPadding(dp(10), dp(8), dp(12), dp(8))
+            setOnClickListener {
+                isCategoryDropdownExpanded = false
+                renderCategoryGrid()
+                val intent = Intent(this@AddTransactionActivity, CategoryManagerActivity::class.java).apply {
+                    putExtra(CategoryManagerActivity.EXTRA_SELECT_MODE, true)
+                    putExtra(CategoryManagerActivity.EXTRA_INITIAL_TYPE, selectedType)
+                    putExtra(CategoryManagerActivity.EXTRA_OPEN_CREATE, true)
+                }
+                categoryPickerLauncher.launch(intent)
+            }
+        }
+        addRow.addView(TextView(this).apply {
+            text = "＋"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#0EA5E9"))
+            }
+        })
+        addRow.addView(TextView(this).apply {
+            text = "Add / Manage Category"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0284C7"))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        addRow.addView(TextView(this).apply {
+            text = "›"
+            textSize = 18f
+            setTextColor(mutedColor)
+        })
+        binding.entryCategoryGrid.addView(addRow)
+    }
+
+    private fun showTemplatesSheet() {
+        val root = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        lateinit var refreshTemplatesList: () -> Unit
+
+        val handle = IconColorPickerHelper.openFullScreenOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = "Transaction Templates",
+            screenTag = "templates_fullscreen",
+            slideMenuKey = "add_transaction",
+            rightActionLabel = "+ New",
+            rightActionTag = "templates_add_button",
+            onRightAction = { showTemplateEditorDialog(null, isNew = true) { refreshTemplatesList() } }
+        )
+
+        // Quick action pills: Save Current as Template | + New Template
+        val topActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
+        }
+        val saveCurrentBtn = TextView(this).apply {
+            text = "★ Save Current Entry"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#6D28D9"))
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.parseColor("#EDE9FE"))
+                setStroke(dp(1), Color.parseColor("#C4B5FD"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) }
+        }
+        val addNewBtn = TextView(this).apply {
+            text = "+ New Template"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            ThemeManager.applyAccentPill(this)
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        topActions.addView(saveCurrentBtn)
+        topActions.addView(addNewBtn)
+        handle.content.addView(topActions)
+
+        val listHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        handle.content.addView(listHost)
+
+        refreshTemplatesList = {
+            listHost.removeAllViews()
+            val templates = TransactionTemplateManager.getAll(this)
+            if (templates.isEmpty()) {
+                listHost.addView(TextView(this).apply {
+                    text = "No templates yet.\nTap \"Save Current Entry\" or \"+ New Template\" to save reusable transactions!"
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setBackgroundResource(R.drawable.surface_card)
+                    setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_muted))
+                    setPadding(dp(18), dp(32), dp(18), dp(32))
+                })
+            } else {
+                templates.forEach { tpl ->
+                    val badgeKey = if (tpl.type == "Transfer") "Transfer" else tpl.category
+                    val fallbackBadge = CategoryIconHelper.badgeForCategory(badgeKey, this)
+                    val (emoji, accent) = IconColorPickerHelper.resolveIconAndColor(
+                        tpl.icon, tpl.color, fallbackBadge.emoji, fallbackBadge.accentColor
+                    )
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setBackgroundResource(R.drawable.surface_card)
+                        isClickable = true
+                        isFocusable = true
+                        setPadding(dp(12), dp(12), dp(10), dp(12))
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+                        setOnClickListener {
+                            applyTemplateToForm(tpl)
+                            handle.dismiss()
+                            Snackbar.make(binding.root, "Applied template \"${tpl.title}\"", Snackbar.LENGTH_SHORT).show()
+                        }
+                    }
+                    card.addView(TextView(this).apply {
+                        text = emoji
+                        textSize = 19f
+                        gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
+                        background = IconColorPickerHelper.badgeDrawable(accent)
+                    })
+                    val meta = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    }
+                    meta.addView(TextView(this).apply {
+                        text = tpl.title
+                        textSize = 15f
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_text))
+                    })
+                    val walletLabel = if (tpl.type == "Transfer" && tpl.toWallet.isNotBlank()) {
+                        "${tpl.wallet} → ${tpl.toWallet}"
+                    } else tpl.wallet
+                    meta.addView(TextView(this).apply {
+                        text = "${tpl.type} • ${tpl.category} • $walletLabel • ${CurrencyManager.formatMinor(this@AddTransactionActivity, tpl.amountMinor)}"
+                        textSize = 12f
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_muted))
+                        setPadding(0, dp(2), 0, 0)
+                    })
+                    card.addView(meta)
+
+                    card.addView(ImageView(this).apply {
+                        setImageResource(R.drawable.ic_action_edit)
+                        contentDescription = "Edit template ${tpl.title}"
+                        isClickable = true
+                        isFocusable = true
+                        setPadding(dp(8), dp(8), dp(8), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(4) }
+                        setOnClickListener {
+                            showTemplateEditorDialog(tpl, isNew = false) { refreshTemplatesList() }
+                        }
+                    })
+                    card.addView(ImageView(this).apply {
+                        setImageResource(R.drawable.ic_action_delete)
+                        contentDescription = "Delete template ${tpl.title}"
+                        isClickable = true
+                        isFocusable = true
+                        setPadding(dp(8), dp(8), dp(8), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+                        setOnClickListener {
+                            MaterialAlertDialogBuilder(this@AddTransactionActivity)
+                                .setIcon(R.drawable.ic_action_delete)
+                                .setTitle("Delete Template")
+                                .setMessage("Delete template \"${tpl.title}\"?")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Delete") { _, _ ->
+                                    TransactionTemplateManager.delete(this@AddTransactionActivity, tpl.id)
+                                    refreshTemplatesList()
+                                }
+                                .show()
+                        }
+                    })
+                    listHost.addView(card)
+                }
+            }
+        }
+
+        saveCurrentBtn.setOnClickListener {
+            val draft = buildTemplateFromCurrentForm()
+            showTemplateEditorDialog(draft, isNew = true) { refreshTemplatesList() }
+        }
+        addNewBtn.setOnClickListener {
+            showTemplateEditorDialog(null, isNew = true) { refreshTemplatesList() }
+        }
+
+        refreshTemplatesList()
+    }
+
+    private fun buildTemplateFromCurrentForm(): TransactionTemplate {
+        val desc = binding.entryDescriptionInput.text.toString().trim()
+        val unitMinor = CurrencyManager.parseMinor(binding.entryAmountInput.text.toString())
+        val qty = binding.entryCountInput.text.toString().trim().toLongOrNull()?.coerceAtLeast(1L) ?: 1L
+        val itemsArr = JSONArray()
+        lineItems.forEach { item ->
+            itemsArr.put(JSONObject().apply {
+                put("name", item.name)
+                put("quantity", item.quantity)
+                put("unitMinor", item.unitMinor)
+                put("totalMinor", item.lineTotalMinor)
+            })
+        }
+        val badge = CategoryIconHelper.badgeForCategory(selectedCategory, this)
+        return TransactionTemplate(
+            title = desc.ifBlank { selectedCategory },
+            type = selectedType,
+            amountMinor = unitMinor,
+            count = qty,
+            isDivideMode = isDivideMode,
+            category = selectedCategory,
+            wallet = if (selectedType == "Transfer") selectedFromWallet else selectedWallet,
+            toWallet = if (selectedType == "Transfer") selectedToWallet else "",
+            description = desc,
+            memo = binding.entryMemoInput.text.toString().trim(),
+            itemsJson = itemsArr.toString(),
+            icon = badge.emoji,
+            color = badge.accentColor
+        )
+    }
+
+    private fun showTemplateEditorDialog(
+        existing: TransactionTemplate?,
+        isNew: Boolean = existing == null,
+        onSaved: () -> Unit
+    ) {
+        val root = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        val types = listOf("Expense", "Income", "Transfer")
+        val categories = loadCategories()
+        val wallets = loadWallets()
+
+        var chosenType = existing?.type?.takeIf { it in types } ?: "Expense"
+        var chosenCategory = existing?.category?.takeIf { it.isNotBlank() } ?: categories.firstOrNull().orEmpty()
+        var chosenWallet = existing?.wallet?.takeIf { it.isNotBlank() } ?: wallets.firstOrNull().orEmpty()
+
+        val defaultBadge = CategoryIconHelper.badgeForCategory(chosenCategory.ifBlank { "Dining" }, this)
+        var chosenIcon = existing?.icon?.ifBlank { defaultBadge.emoji } ?: defaultBadge.emoji
+        var chosenColor = existing?.color?.takeIf { it != 0 } ?: defaultBadge.accentColor
+
+        lateinit var submitTemplate: () -> Unit
+
+        val editor = IconColorPickerHelper.openFullScreenOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = if (isNew) "New Template" else "Edit Template",
+            screenTag = "template_editor_fullscreen",
+            slideMenuKey = "add_transaction",
+            rightActionLabel = if (!isNew && existing != null) "Delete" else null,
+            rightActionTag = "template_editor_delete_button",
+            onRightAction = {
+                if (!isNew && existing != null) {
+                    TransactionTemplateManager.delete(this, existing.id)
+                    onSaved()
+                }
+                if (activeOverlays.isNotEmpty()) {
+                    val top = activeOverlays.removeAt(activeOverlays.lastIndex)
+                    root.removeView(top)
+                }
+            },
+            bottomButtonLabel = if (isNew) "Save Template" else "Update Template",
+            bottomButtonTag = "template_editor_save_button",
+            onBottomButton = { submitTemplate() },
+            elevationDp = 36f
+        )
+
+        val formCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.surface_card)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+
+        lateinit var refreshPreview: () -> Unit
+
+        formCard.addView(IconColorPickerHelper.sectionLabel(this, "Template Title"))
+        val titleInput = IconColorPickerHelper.styledEditText(
+            this, "e.g., Morning Tea, Bus Fare", existing?.title ?: ""
+        )
+        formCard.addView(titleInput)
+
+        formCard.addView(IconColorPickerHelper.sectionLabel(this, "Transaction Type"))
+        formCard.addView(
+            IconColorPickerHelper.buildOptionChips(
+                context = this,
+                options = types.map { it to it },
+                initialValue = chosenType
+            ) { selected ->
+                chosenType = selected
+                refreshPreview()
+            }
+        )
+
+        formCard.addView(IconColorPickerHelper.sectionLabel(this, "Amount"))
+        val amountInput = IconColorPickerHelper.styledEditText(
+            this,
+            "0.00",
+            existing?.amountMinor?.takeIf { it > 0L }?.let { formatMinorAsInput(it) } ?: "",
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        )
+        formCard.addView(amountInput)
+
+        formCard.addView(IconColorPickerHelper.sectionLabel(this, "Quantity (default 1)"))
+        val qtyInput = IconColorPickerHelper.styledEditText(
+            this, "1", (existing?.count ?: 1L).toString(), InputType.TYPE_CLASS_NUMBER
+        )
+        formCard.addView(qtyInput)
+
+        formCard.addView(IconColorPickerHelper.sectionLabel(this, "Category"))
+        val catPicker = TextView(this).apply {
+            text = "$chosenCategory ▾"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_text))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setBackgroundResource(R.drawable.keypad_key_bg)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) }
+            isClickable = true
+            setOnClickListener {
+                val idx = categories.indexOfFirst { it.equals(chosenCategory, true) }.coerceAtLeast(0)
+                MaterialAlertDialogBuilder(this@AddTransactionActivity)
+                    .setTitle("Category")
+                    .setSingleChoiceItems(categories.toTypedArray(), idx) { d, which ->
+                        chosenCategory = categories[which]
+                        text = "$chosenCategory ▾"
+                        refreshPreview()
+                        d.dismiss()
+                    }.show()
+            }
+        }
+        formCard.addView(catPicker)
+
+        formCard.addView(IconColorPickerHelper.sectionLabel(this, "Wallet"))
+        val walletPicker = TextView(this).apply {
+            text = "$chosenWallet ▾"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_text))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setBackgroundResource(R.drawable.keypad_key_bg)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) }
+            isClickable = true
+            setOnClickListener {
+                val idx = wallets.indexOfFirst { it.equals(chosenWallet, true) }.coerceAtLeast(0)
+                MaterialAlertDialogBuilder(this@AddTransactionActivity)
+                    .setTitle("Wallet")
+                    .setSingleChoiceItems(wallets.toTypedArray(), idx) { d, which ->
+                        chosenWallet = wallets[which]
+                        text = "$chosenWallet ▾"
+                        refreshPreview()
+                        d.dismiss()
+                    }.show()
+            }
+        }
+        formCard.addView(walletPicker)
+
+        formCard.addView(IconColorPickerHelper.sectionLabel(this, "Description"))
+        val descInput = IconColorPickerHelper.styledEditText(
+            this, "Short description", existing?.description ?: ""
+        )
+        formCard.addView(descInput)
+
+        formCard.addView(IconColorPickerHelper.sectionLabel(this, "Memo (optional)"))
+        val memoInput = IconColorPickerHelper.styledEditText(
+            this, "Optional note", existing?.memo ?: ""
+        )
+        formCard.addView(memoInput)
+
+        editor.content.addView(formCard)
+
+        val updatePreview = IconColorPickerHelper.attachLivePreviewAndPickers(
+            context = this,
+            parent = editor.content,
+            starterIcons = IconColorPickerHelper.TEMPLATE_ICONS,
+            initialIcon = chosenIcon,
+            initialColor = chosenColor,
+            initialTitle = existing?.title?.ifBlank { "New Template" } ?: "New Template",
+            initialSubtitle = "$chosenType • $chosenCategory • $chosenWallet",
+            initialRightBadge = CurrencyManager.formatMinor(this, existing?.amountMinor ?: 0L),
+            onSelectionChanged = { icon, color ->
+                chosenIcon = icon
+                chosenColor = color
+            }
+        )
+
+        refreshPreview = {
+            val t = titleInput.text.toString().trim().ifEmpty { descInput.text.toString().trim().ifEmpty { chosenCategory } }
+            val amt = CurrencyManager.parseMinor(amountInput.text.toString())
+            updatePreview(t, "$chosenType • $chosenCategory • $chosenWallet", CurrencyManager.formatMinor(this, amt))
+        }
+
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = refreshPreview()
+            override fun afterTextChanged(s: Editable?) = Unit
+        }
+        titleInput.addTextChangedListener(watcher)
+        amountInput.addTextChangedListener(watcher)
+        descInput.addTextChangedListener(watcher)
+
+        submitTemplate = {
+            val title = titleInput.text.toString().trim()
+            val amountMinor = CurrencyManager.parseMinor(amountInput.text.toString())
+            val qty = qtyInput.text.toString().trim().toLongOrNull()?.coerceAtLeast(1L) ?: 1L
+            val desc = descInput.text.toString().trim()
+            val memo = memoInput.text.toString().trim()
+            val model = TransactionTemplate(
+                id = if (isNew) java.util.UUID.randomUUID().toString() else existing!!.id,
+                title = title.ifBlank { desc.ifBlank { chosenCategory } },
+                type = chosenType,
+                amountMinor = amountMinor,
+                count = qty,
+                isDivideMode = existing?.isDivideMode ?: false,
+                category = chosenCategory,
+                wallet = chosenWallet,
+                toWallet = existing?.toWallet ?: "",
+                description = desc,
+                memo = memo,
+                itemsJson = existing?.itemsJson ?: "[]",
+                icon = chosenIcon,
+                color = chosenColor
+            )
+            if (isNew) {
+                TransactionTemplateManager.add(this, model)
+            } else {
+                TransactionTemplateManager.update(this, model)
+            }
+            onSaved()
+            editor.dismiss()
+            Snackbar.make(binding.root, "Saved template \"${model.title}\"!", Snackbar.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun applyTemplateToForm(tpl: TransactionTemplate) {
+        selectedType = tpl.type.takeIf { it in listOf("Income", "Expense", "Transfer") } ?: "Expense"
+        if (tpl.category.isNotBlank()) selectedCategory = tpl.category
+        if (selectedType == "Transfer") {
+            if (tpl.wallet.isNotBlank()) selectedFromWallet = tpl.wallet
+            if (tpl.toWallet.isNotBlank()) selectedToWallet = tpl.toWallet
+        } else if (tpl.wallet.isNotBlank()) {
+            selectedWallet = tpl.wallet
+        }
+        isDivideMode = tpl.isDivideMode
+        isAmountManuallyEdited = true
+        binding.entryCountInput.setText(tpl.count.coerceAtLeast(1L).toString())
+        binding.entryAmountInput.setText(if (tpl.amountMinor > 0L) formatMinorAsInput(tpl.amountMinor) else "")
+        binding.entryDescriptionInput.setText(tpl.description.ifBlank { tpl.title })
+        binding.entryMemoInput.setText(tpl.memo)
+
+        lineItems.clear()
+        runCatching {
+            val arr = JSONArray(tpl.itemsJson)
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                lineItems.add(
+                    LineItemDraft(
+                        name = obj.optString("name"),
+                        quantity = obj.optLong("quantity", 1L).coerceAtLeast(1L),
+                        unitMinor = obj.optLong("unitMinor", 0L)
+                    )
+                )
+            }
+        }
+        isCategoryDropdownExpanded = false
+        updateOperatorUi()
+        updateTypeUi()
+        renderCategoryGrid()
+        renderWalletChips()
+        renderLineItems()
+        recalculateTotal()
     }
 
     private fun renderWalletChips() {
@@ -656,6 +1449,7 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.tabTransfer.setBackgroundColor(if (isTransfer) Color.parseColor("#66757F") else surfaceBg)
         binding.tabTransferLabel.setTextColor(if (isTransfer) Color.WHITE else normalText)
 
+        binding.entryOperatorContainer.visibility = if (isTransfer) View.GONE else View.VISIBLE
         binding.entryCountContainer.visibility = if (isTransfer) View.GONE else View.VISIBLE
         binding.entryTotalBanner.visibility = if (isTransfer) View.GONE else View.VISIBLE
         binding.entryRecurringChip.visibility = if (isTransfer) View.GONE else View.VISIBLE
@@ -668,17 +1462,45 @@ class AddTransactionActivity : AppCompatActivity() {
         updateDropdownLabels()
     }
 
+    private fun updateOperatorUi() {
+        val bgColor = if (isDivideMode) Color.parseColor("#0EA5E9") else Color.parseColor("#6366F1")
+        binding.entryCalcOperatorButton.text = if (isDivideMode) "÷" else "×"
+        binding.entryCalcOperatorButton.setTextColor(Color.WHITE)
+        binding.entryCalcOperatorButton.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 14f * resources.displayMetrics.density
+            setColor(bgColor)
+        }
+        binding.entryCalcOperatorButton.contentDescription =
+            if (isDivideMode) "Divide mode — tap to switch to Multiply" else "Multiply mode — tap to switch to Divide"
+        binding.entryOperatorLabel.text = if (isDivideMode) "Div" else "Mul"
+        binding.entryOperatorLabel.setTextColor(bgColor)
+        binding.entryTotalLabel.text = if (isDivideMode) {
+            "Total (Amount ÷ Quantity)"
+        } else {
+            "Total (Amount × Quantity)"
+        }
+    }
+
     private fun updateDateTimeChip() {
         val formatted = SimpleDateFormat("MM/dd/yyyy    h:mm a", Locale.US).format(Date(selectedTimestampMillis))
         binding.entryDateTimeChip.text = formatted
     }
 
     private fun updateRecurringChip() {
-        binding.entryRecurringChip.text = if (isRecurring) "🔁\nRecurring ✓" else "🔁\nRecurring"
+        val activeFreq = if (isRecurring && recurringSpec.frequency == "None") "Monthly" else recurringSpec.frequency
+        if (isRecurring && recurringSpec.frequency == "None") {
+            recurringSpec = recurringSpec.copy(frequency = activeFreq)
+        }
+        binding.entryRecurringChip.text = if (isRecurring) "🔁\n${recurringSpec.frequency} ✓" else "🔁\nRecurring"
         binding.entryRecurringChip.setTextColor(
             ContextCompat.getColor(this, if (isRecurring) R.color.rss_income else R.color.rss_text)
         )
         binding.entryRecurringChip.setTypeface(null, if (isRecurring) Typeface.BOLD else Typeface.NORMAL)
+        binding.entryRecurringOptionsBox.visibility = if (isRecurring && selectedType != "Transfer") View.VISIBLE else View.GONE
+        if (isRecurring) {
+            binding.entryRecurringRuleSummary.text = "🔁 ${recurringSpec.summaryLabel()} (Tap to change)"
+        }
     }
 
     private fun applyThemeAccents() {
@@ -686,13 +1508,22 @@ class AddTransactionActivity : AppCompatActivity() {
         ThemeManager.applyAccentPill(binding.itemConfirmButton)
     }
 
+    internal fun isDivideOperatorActive(): Boolean = isDivideMode
+
     internal fun calculateCurrentTotalMinor(): Long {
         val count = binding.entryCountInput.text.toString().toLongOrNull()?.coerceAtLeast(1L) ?: 1L
         val unitMinor = CurrencyManager.parseMinor(binding.entryAmountInput.text.toString())
-        return try {
-            Math.multiplyExact(count, unitMinor)
-        } catch (_: ArithmeticException) {
-            Long.MAX_VALUE
+        if (unitMinor <= 0L) return 0L
+        return if (isDivideMode) {
+            BigDecimal.valueOf(unitMinor)
+                .divide(BigDecimal.valueOf(count), 0, RoundingMode.HALF_UP)
+                .toLong()
+        } else {
+            try {
+                Math.multiplyExact(count, unitMinor)
+            } catch (_: ArithmeticException) {
+                Long.MAX_VALUE
+            }
         }
     }
 
@@ -748,8 +1579,8 @@ class AddTransactionActivity : AppCompatActivity() {
         } else {
             val count = binding.entryCountInput.text.toString().toLongOrNull()?.coerceAtLeast(1L) ?: 1L
             val unitMinor = CurrencyManager.parseMinor(binding.entryAmountInput.text.toString())
-            val totalMinor = try { Math.multiplyExact(count, unitMinor) } catch (_: ArithmeticException) { Long.MAX_VALUE }
-            if (unitMinor <= 0L || totalMinor == Long.MAX_VALUE) {
+            val totalMinor = calculateCurrentTotalMinor()
+            if (unitMinor <= 0L || totalMinor <= 0L || totalMinor == Long.MAX_VALUE) {
                 Snackbar.make(binding.root, "Enter a valid amount", Snackbar.LENGTH_SHORT).show()
                 return
             }
@@ -778,27 +1609,117 @@ class AddTransactionActivity : AppCompatActivity() {
                 recurring = isRecurring,
                 itemsJson = itemsArray.toString()
             )
-            smartMemory.learn(description, category)
+            smartMemory.learn(description, category, if (isDivideMode) totalMinor else unitMinor)
+            lineItems.forEach { item ->
+                smartMemory.learn(item.name, category, item.unitMinor)
+            }
         }
 
+        if (editTransactionId > 0L) {
+            val formatted = CurrencyManager.formatMinor(this, entity.amount)
+            MaterialAlertDialogBuilder(this)
+                .setIcon(R.drawable.ic_action_edit)
+                .setTitle("Confirm Edit")
+                .setMessage("Save changes to \"${entity.description}\" ($formatted)?")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Update") { _, _ ->
+                    commitSaveTransaction(entity, isDuplicate = false)
+                }
+                .show()
+        } else {
+            commitSaveTransaction(entity, isDuplicate = false)
+        }
+    }
+
+    private fun commitSaveTransaction(entity: Transaction, isDuplicate: Boolean) {
         binding.entrySaveButton.isEnabled = false
         binding.entryTopSaveButton.isEnabled = false
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
-                if (editTransactionId > 0L) {
+                if (editTransactionId > 0L && !isDuplicate) {
                     transactionRepository.update(entity.copy(id = editTransactionId))
                 } else {
                     transactionRepository.insert(entity.copy(id = 0L))
                 }
+                if (entity.recurring && entity.type != "Transfer" && (editTransactionId == 0L || isDuplicate)) {
+                    val freq = if (recurringSpec.frequency == "None") "Monthly" else recurringSpec.frequency
+                    val recMgr = RecurringTransactionManager.getInstance(applicationContext)
+                    val isActiveSchedule = binding.entryFutureRecurringSwitch.isChecked
+                    recMgr.add(
+                        RecurringSchedule(
+                            description = entity.description,
+                            type = entity.type,
+                            count = entity.count,
+                            unitMinor = entity.unitMinor,
+                            totalMinor = entity.amount,
+                            category = entity.category,
+                            wallet = entity.wallet,
+                            frequency = freq,
+                            nextDueDateMillis = recMgr.calculateNextDate(entity.date, freq, recurringSpec.interval),
+                            isActive = isActiveSchedule,
+                            interval = recurringSpec.interval,
+                            weeklyDaysCsv = recurringSpec.weeklyDays.sorted().joinToString(","),
+                            monthlyMode = recurringSpec.monthlyMode,
+                            endType = recurringSpec.endType,
+                            untilMillis = recurringSpec.untilMillis,
+                            timesCount = recurringSpec.timesCount
+                        )
+                    )
+                }
+                val snapshot = WidgetDataHelper.computeLiveSnapshot(applicationContext)
+                RssMoneyWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
+                QuickAddWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
+                MonthlySummaryWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
+                WalletsWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
             }
             setResult(RESULT_OK)
             finish()
         }
     }
 
+    private fun confirmDuplicateExisting() {
+        if (editTransactionId <= 0L) return
+        val desc = binding.entryDescriptionInput.text.toString().trim().ifEmpty { selectedCategory }
+        val total = if (selectedType == "Transfer") {
+            CurrencyManager.parseMinor(binding.entryAmountInput.text.toString())
+        } else {
+            calculateCurrentTotalMinor()
+        }
+        val formatted = CurrencyManager.formatMinor(this, total)
+        MaterialAlertDialogBuilder(this)
+            .setIcon(R.drawable.ic_action_duplicate)
+            .setTitle("Duplicate Transaction")
+            .setMessage("Create a duplicate copy of \"$desc\" ($formatted) with today's date?")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Duplicate") { _, _ ->
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        val original = transactionRepository.getById(editTransactionId)
+                        if (original != null) {
+                            transactionRepository.insert(
+                                original.copy(
+                                    id = 0L,
+                                    date = System.currentTimeMillis()
+                                )
+                            )
+                            val snapshot = WidgetDataHelper.computeLiveSnapshot(applicationContext)
+                            RssMoneyWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
+                            QuickAddWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
+                            MonthlySummaryWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
+                            WalletsWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
+                        }
+                    }
+                    setResult(RESULT_OK)
+                    finish()
+                }
+            }
+            .show()
+    }
+
     private fun confirmDeleteExisting() {
         if (editTransactionId <= 0L) return
         MaterialAlertDialogBuilder(this)
+            .setIcon(R.drawable.ic_action_delete)
             .setTitle("Delete Transaction")
             .setMessage("Are you sure you want to delete this transaction?")
             .setNegativeButton("Cancel", null)
@@ -806,6 +1727,11 @@ class AddTransactionActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO) {
                         transactionRepository.deleteById(editTransactionId)
+                        val snapshot = WidgetDataHelper.computeLiveSnapshot(applicationContext)
+                        RssMoneyWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
+                        QuickAddWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
+                        MonthlySummaryWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
+                        WalletsWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
                     }
                     setResult(RESULT_OK)
                     finish()
@@ -852,5 +1778,6 @@ class AddTransactionActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_TRANSACTION_ID = "extra_transaction_id"
+        const val EXTRA_INITIAL_TYPE = "extra_initial_type"
     }
 }

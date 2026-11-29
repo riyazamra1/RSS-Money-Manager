@@ -55,14 +55,15 @@ object BackupRestoreManager {
      */
     fun resolveCurrentUserEmail(context: Context): String {
         val authStore = AuthAccountStore(context)
-        val authEmail = authStore.currentEmail().trim().lowercase(Locale.US)
-        if (authEmail.isNotBlank()) return authEmail
+        if (authStore.isSignedIn()) {
+            val authEmail = authStore.currentEmail().trim().lowercase(Locale.US)
+            if (authEmail.isNotBlank()) return authEmail
+        }
 
         val rssKitEmail = RssKitAccountClient(context).email().trim().lowercase(Locale.US)
         if (rssKitEmail.isNotBlank()) return rssKitEmail
 
-        val drivePrefs = context.getSharedPreferences("money_manager_drive_sync", Context.MODE_PRIVATE)
-        val driveEmail = drivePrefs.getString("drive_account_email", "").orEmpty().trim().lowercase(Locale.US)
+        val driveEmail = GoogleDriveSyncManager.getConnectedAccountEmail(context).trim().lowercase(Locale.US)
         if (driveEmail.isNotBlank()) return driveEmail
 
         return ""
@@ -229,34 +230,69 @@ object BackupRestoreManager {
                 return ValidationResult(false, "Integrity check failed: checksum mismatch.")
             }
 
-            val backupOwnerEmail = root.optString("ownerEmail", data.optString("ownerEmail", ""))
-                .trim().lowercase(Locale.US)
+            val rootOwnerEmail = root.optString("ownerEmail", "").trim().lowercase(Locale.US)
+            val dataOwnerEmail = data.optString("ownerEmail", "").trim().lowercase(Locale.US)
+            if (rootOwnerEmail.isNotBlank() && dataOwnerEmail.isNotBlank() && rootOwnerEmail != dataOwnerEmail) {
+                return ValidationResult(
+                    isValid = false,
+                    message = "Integrity check failed: backup owner metadata does not match."
+                )
+            }
+            val backupOwnerEmail = rootOwnerEmail.ifBlank { dataOwnerEmail }
             val backupOwnerName = root.optString("ownerDisplayName", data.optString("ownerDisplayName", "")).trim()
-            val backupFingerprint = root.optString("ownerFingerprint", data.optString("ownerFingerprint", "")).trim()
+            val rootFingerprint = root.optString("ownerFingerprint", "").trim()
+            val dataFingerprint = data.optString("ownerFingerprint", "").trim()
+            val backupFingerprint = rootFingerprint.ifBlank { dataFingerprint }
 
             val activeUserEmail = (expectedUserEmail ?: context?.let { resolveCurrentUserEmail(it) }.orEmpty())
                 .trim().lowercase(Locale.US)
+            val activeFingerprint = computeUserFingerprint(activeUserEmail)
 
             if (backupOwnerEmail.isNotBlank()) {
                 if (activeUserEmail.isBlank()) {
                     return ValidationResult(
                         isValid = false,
-                        message = "Sign in as $backupOwnerEmail before restoring this backup.",
+                        message = "Sign in as $backupOwnerEmail before restoring this backup. One user's backup cannot be restored without signing in to that same account.",
                         ownerEmail = backupOwnerEmail,
                         ownerDisplayName = backupOwnerName
                     )
                 }
-                val activeFingerprint = computeUserFingerprint(activeUserEmail)
+                val expectedOwnerFingerprint = computeUserFingerprint(backupOwnerEmail)
+                val storedFingerprintConsistent = backupFingerprint.isBlank() ||
+                    MessageDigest.isEqual(
+                        backupFingerprint.toByteArray(StandardCharsets.UTF_8),
+                        expectedOwnerFingerprint.toByteArray(StandardCharsets.UTF_8)
+                    )
                 val emailMatches = backupOwnerEmail == activeUserEmail
-                val fingerprintMatches = backupFingerprint.isBlank() || backupFingerprint == activeFingerprint
+                val fingerprintMatches = storedFingerprintConsistent &&
+                    (backupFingerprint.isBlank() || MessageDigest.isEqual(
+                        backupFingerprint.toByteArray(StandardCharsets.UTF_8),
+                        activeFingerprint.toByteArray(StandardCharsets.UTF_8)
+                    ))
                 if (!emailMatches || !fingerprintMatches) {
                     return ValidationResult(
                         isValid = false,
-                        message = "User mismatch: this backup belongs to $backupOwnerEmail, but you are signed in as $activeUserEmail.",
+                        message = "User mismatch: this backup belongs to $backupOwnerEmail, but you are signed in as $activeUserEmail. One user's backup cannot restore another user.",
                         ownerEmail = backupOwnerEmail,
                         ownerDisplayName = backupOwnerName
                     )
                 }
+            } else if (backupFingerprint.isNotBlank()) {
+                if (activeUserEmail.isBlank() || !MessageDigest.isEqual(
+                        backupFingerprint.toByteArray(StandardCharsets.UTF_8),
+                        activeFingerprint.toByteArray(StandardCharsets.UTF_8)
+                    )
+                ) {
+                    return ValidationResult(
+                        isValid = false,
+                        message = "User mismatch: this backup belongs to a different user account and cannot be restored here."
+                    )
+                }
+            } else if (activeUserEmail.isNotBlank()) {
+                return ValidationResult(
+                    isValid = false,
+                    message = "User mismatch: this backup is not linked to $activeUserEmail. One user's backup cannot restore another user."
+                )
             }
 
             val txCount = data.optJSONArray("transactions")?.length() ?: 0
@@ -286,18 +322,44 @@ object BackupRestoreManager {
      */
     fun restoreBackup(context: Context, data: JSONObject) {
         val backupOwnerEmail = data.optString("ownerEmail", "").trim().lowercase(Locale.US)
+        val backupFingerprint = data.optString("ownerFingerprint", "").trim()
         val activeUserEmail = resolveCurrentUserEmail(context)
+        val activeFingerprint = computeUserFingerprint(activeUserEmail)
+
         if (backupOwnerEmail.isNotBlank()) {
             require(activeUserEmail.isNotBlank()) {
                 "Sign in as $backupOwnerEmail to restore this user backup."
             }
-            require(backupOwnerEmail == activeUserEmail) {
-                "User mismatch: backup belongs to $backupOwnerEmail (current user: $activeUserEmail)."
+            val expectedOwnerFingerprint = computeUserFingerprint(backupOwnerEmail)
+            val fingerprintValid = backupFingerprint.isBlank() ||
+                (MessageDigest.isEqual(
+                    backupFingerprint.toByteArray(StandardCharsets.UTF_8),
+                    expectedOwnerFingerprint.toByteArray(StandardCharsets.UTF_8)
+                ) && MessageDigest.isEqual(
+                    backupFingerprint.toByteArray(StandardCharsets.UTF_8),
+                    activeFingerprint.toByteArray(StandardCharsets.UTF_8)
+                ))
+            require(backupOwnerEmail == activeUserEmail && fingerprintValid) {
+                "User mismatch: backup belongs to $backupOwnerEmail (current user: $activeUserEmail). One user's backup cannot restore another user."
             }
+        } else if (backupFingerprint.isNotBlank()) {
+            require(
+                activeUserEmail.isNotBlank() && MessageDigest.isEqual(
+                    backupFingerprint.toByteArray(StandardCharsets.UTF_8),
+                    activeFingerprint.toByteArray(StandardCharsets.UTF_8)
+                )
+            ) {
+                "User mismatch: this backup belongs to another user account."
+            }
+        } else if (activeUserEmail.isNotBlank()) {
+            throw IllegalArgumentException(
+                "User mismatch: this backup is not linked to $activeUserEmail. One user's backup cannot restore another user."
+            )
         }
 
         runCatching {
-            val emergencyFile = java.io.File(context.filesDir, "emergency_pre_restore.rmm")
+            val userSuffix = activeFingerprint.take(16).ifBlank { "guest" }
+            val emergencyFile = java.io.File(context.filesDir, "emergency_pre_restore_$userSuffix.rmm")
             emergencyFile.writeBytes(createEncryptedRmmBytes(context))
         }
 
@@ -341,6 +403,7 @@ object BackupRestoreManager {
                 .edit().putString("learned_mappings", it.toString()).apply()
         }
 
+        runCatching { WidgetDataHelper.refreshAllWidgetsAsync(context) }
         runCatching { RssMoneyWidgetProvider.updateAllWidgets(context) }
     }
 

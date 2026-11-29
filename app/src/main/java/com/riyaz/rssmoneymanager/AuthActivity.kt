@@ -1,5 +1,6 @@
 package com.riyaz.rssmoneymanager
 
+import android.Manifest
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Build
@@ -7,6 +8,10 @@ import android.os.Bundle
 import android.os.CountDownTimer
 import android.util.Patterns
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -17,20 +22,50 @@ import kotlinx.coroutines.withContext
 
 /**
  * Full-page Authentication & Real Email Verification Activity:
- * 1. Register / Sign In form with Razeen Smart Solutions brand logo and app version in footer
- * 2. Real 6-digit Email OTP verification (sent via AuthEmailService / Resend API)
- * 3. Welcome celebration + First-Time Setup (Currency, Account, Start Money, More Settings)
+ * 1. Register (with Confirm Password) / Sign In (with Forgot Password) + hide/view password with brief last-char reveal
+ * 2. Real 6-digit Email OTP verification (for Register, Sign In, and Password Reset)
+ * 3. Full-screen Forgot Password -> OTP -> Set New Password flow
+ * 4. Welcome celebration + First-Time Setup (Currency, Account, Start Money, More Settings)
  */
 class AuthActivity : AppCompatActivity() {
 
+    private enum class OtpFlowMode {
+        REGISTER,
+        LOGIN,
+        FORGOT_PASSWORD
+    }
+
     private lateinit var binding: ActivityAuthBinding
     private lateinit var authStore: AuthAccountStore
+    private lateinit var rssKitClient: RssKitAccountClient
+
+    private lateinit var passwordController: PasswordFieldController
+    private lateinit var confirmPasswordController: PasswordFieldController
+    private lateinit var resetNewPasswordController: PasswordFieldController
+    private lateinit var resetConfirmPasswordController: PasswordFieldController
 
     private var isLoginMode: Boolean = false
+    private var otpFlowMode: OtpFlowMode = OtpFlowMode.REGISTER
     private var pendingEmail: String = ""
     private var pendingName: String = ""
-    private var pendingReturningCustomer: Boolean = false
+    private var activeOtpCode: String = ""
+    private var pendingNotificationPayload: Triple<String, String, String>? = null
     private var resendTimer: CountDownTimer? = null
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val payload = pendingNotificationPayload
+        pendingNotificationPayload = null
+        if (granted && payload != null) {
+            OtpNotificationHelper.showOtpNotification(
+                context = applicationContext,
+                otpCode = payload.first,
+                recipientEmail = payload.second,
+                purposeLabel = payload.third
+            )
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applySavedAppearance(this)
@@ -39,12 +74,15 @@ class AuthActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         authStore = AuthAccountStore(this)
+        rssKitClient = RssKitAccountClient(this)
         isLoginMode = intent.getStringExtra(EXTRA_INITIAL_MODE) == MODE_LOGIN
 
         ThemeManager.applyAccentPill(binding.authSubmitButton)
         ThemeManager.applyAccentPill(binding.otpVerifyButton)
         ThemeManager.applyAccentPill(binding.celebrationPill)
         ThemeManager.applyAccentPill(binding.celebrationEnterButton)
+        ThemeManager.applyAccentPill(binding.forgotSendOtpButton)
+        ThemeManager.applyAccentPill(binding.resetSubmitButton)
 
         val versionLabel = "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
         binding.authFooterBrand.text = "Razeen Smart Solution"
@@ -54,11 +92,50 @@ class AuthActivity : AppCompatActivity() {
         binding.celebrationFooterBrand.text = "Razeen Smart Solution"
         binding.celebrationFooterVersion.text = versionLabel
 
+        setupPasswordControllers()
         setupModeSwitcher()
         setupCredentialsActions()
+        setupForgotPasswordActions()
+        setupResetPasswordActions()
         setupOtpActions()
         setupCelebrationActions()
+        setupBackNavigation()
         applyAuthModeUi()
+    }
+
+    private fun setupPasswordControllers() {
+        passwordController = PasswordFieldController(binding.authPasswordInput, binding.authPasswordToggle)
+        confirmPasswordController = PasswordFieldController(binding.authConfirmPasswordInput, binding.authConfirmPasswordToggle)
+        resetNewPasswordController = PasswordFieldController(binding.resetNewPasswordInput, binding.resetNewPasswordToggle)
+        resetConfirmPasswordController = PasswordFieldController(binding.resetConfirmPasswordInput, binding.resetConfirmPasswordToggle)
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    binding.authResetPasswordPage.visibility == View.VISIBLE -> {
+                        showForgotPasswordPage()
+                    }
+                    binding.authOtpPage.visibility == View.VISIBLE -> {
+                        resendTimer?.cancel()
+                        if (otpFlowMode == OtpFlowMode.FORGOT_PASSWORD) {
+                            showForgotPasswordPage()
+                        } else {
+                            showCredentialsPage()
+                        }
+                    }
+                    binding.authForgotPasswordPage.visibility == View.VISIBLE -> {
+                        showCredentialsPage()
+                    }
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
+                }
+            }
+        })
     }
 
     private fun setupModeSwitcher() {
@@ -76,9 +153,12 @@ class AuthActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyAuthModeUi() {
+    private fun applyAuthModeUi(clearBanner: Boolean = true) {
         val muted = ContextCompat.getColor(this, R.color.rss_muted)
-        binding.authStatusBanner.visibility = View.GONE
+        if (clearBanner) {
+            binding.authStatusBanner.visibility = View.GONE
+            binding.authRestoreOtpButton.visibility = View.GONE
+        }
 
         if (isLoginMode) {
             ThemeManager.applyAccentPill(binding.authTabLogin)
@@ -89,7 +169,10 @@ class AuthActivity : AppCompatActivity() {
 
             binding.authHeading.text = "Welcome Back"
             binding.authNameGroup.visibility = View.GONE
+            binding.authConfirmPasswordGroup.visibility = View.GONE
+            binding.authForgotPasswordButton.visibility = View.VISIBLE
             binding.authTermsCheckbox.visibility = View.GONE
+            binding.authPasswordInput.imeOptions = EditorInfo.IME_ACTION_DONE
             binding.authSubmitButton.text = "Sign In & Send OTP"
         } else {
             ThemeManager.applyAccentPill(binding.authTabRegister)
@@ -100,7 +183,10 @@ class AuthActivity : AppCompatActivity() {
 
             binding.authHeading.text = "Create Your Account"
             binding.authNameGroup.visibility = View.VISIBLE
+            binding.authConfirmPasswordGroup.visibility = View.VISIBLE
+            binding.authForgotPasswordButton.visibility = View.GONE
             binding.authTermsCheckbox.visibility = View.VISIBLE
+            binding.authPasswordInput.imeOptions = EditorInfo.IME_ACTION_NEXT
             binding.authSubmitButton.text = "Create Account & Send OTP"
         }
     }
@@ -109,12 +195,24 @@ class AuthActivity : AppCompatActivity() {
         binding.authSubmitButton.setOnClickListener {
             if (isLoginMode) handleLoginSubmit() else handleRegisterSubmit()
         }
+        binding.authRestoreOtpButton.setOnClickListener {
+            handleRestoreViaOtpAndRssCore()
+        }
+        binding.authForgotPasswordButton.setOnClickListener {
+            val typedEmail = binding.authEmailInput.text.toString().trim()
+            if (typedEmail.isNotEmpty()) {
+                binding.forgotEmailInput.setText(typedEmail)
+            }
+            binding.forgotStatusBanner.visibility = View.GONE
+            showForgotPasswordPage()
+        }
     }
 
     private fun handleRegisterSubmit() {
         val fullName = binding.authNameInput.text.toString().trim()
         val email = binding.authEmailInput.text.toString().trim()
         val password = binding.authPasswordInput.text.toString()
+        val confirmPassword = binding.authConfirmPasswordInput.text.toString()
 
         if (fullName.length < 2) {
             showCredentialsError("Please enter your full name.")
@@ -128,6 +226,14 @@ class AuthActivity : AppCompatActivity() {
             showCredentialsError("Password must be at least 6 characters.")
             return
         }
+        if (confirmPassword.isEmpty()) {
+            showCredentialsError("Please confirm your password.")
+            return
+        }
+        if (password != confirmPassword) {
+            showCredentialsError("Passwords do not match.")
+            return
+        }
         if (!binding.authTermsCheckbox.isChecked) {
             showCredentialsError("Please accept the Terms & Privacy Policy.")
             return
@@ -139,11 +245,41 @@ class AuthActivity : AppCompatActivity() {
             return
         }
 
-        val account = authStore.registerPendingAccount(fullName, email, password)
-        pendingEmail = account.email
-        pendingName = account.displayName
-        pendingReturningCustomer = false
-        sendOtpAndProceed()
+        binding.authStatusBanner.visibility = View.GONE
+        binding.authRestoreOtpButton.visibility = View.GONE
+        setCredentialsLoading(true)
+
+        lifecycleScope.launch {
+            val remoteLookup = withContext(Dispatchers.IO) {
+                rssKitClient.lookupAccount(email)
+            }
+            if (isFinishing || isDestroyed) return@launch
+
+            if (remoteLookup.registered && remoteLookup.verified) {
+                authStore.restoreOrSyncAccount(
+                    email = remoteLookup.email.ifBlank { email },
+                    displayName = remoteLookup.displayName.ifBlank { fullName },
+                    password = password,
+                    verified = true
+                )
+                setCredentialsLoading(false)
+                isLoginMode = true
+                applyAuthModeUi(clearBanner = false)
+                showCredentialsSuccess("✓ Already registered & verified on RSS Core! Tap Sign In & Send OTP.")
+                return@launch
+            }
+
+            withContext(Dispatchers.IO) {
+                rssKitClient.register(fullName, email, termsAccepted = true)
+            }
+            if (isFinishing || isDestroyed) return@launch
+
+            val account = authStore.registerPendingAccount(fullName, email, password)
+            pendingEmail = account.email
+            pendingName = account.displayName
+            otpFlowMode = OtpFlowMode.REGISTER
+            sendOtpAndProceed()
+        }
     }
 
     private fun handleLoginSubmit() {
@@ -159,28 +295,162 @@ class AuthActivity : AppCompatActivity() {
             return
         }
 
+        binding.authRestoreOtpButton.visibility = View.GONE
         val existing = authStore.findAccount(email)
-        if (existing == null) {
-            showCredentialsError("No account found for this email. Switch to Register.")
-            return
-        }
-        if (!authStore.verifyPassword(existing, password)) {
-            showCredentialsError("Incorrect password.")
+        if (existing != null) {
+            if (!authStore.verifyPassword(existing, password)) {
+                showCredentialsError("Incorrect password. Tap Forgot Password? to reset it.")
+                return
+            }
+            pendingEmail = existing.email
+            pendingName = existing.displayName
+            otpFlowMode = if (existing.verified) OtpFlowMode.LOGIN else OtpFlowMode.REGISTER
+            setCredentialsLoading(true)
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) {
+                    rssKitClient.registerOrSyncAccount(existing.displayName, existing.email, termsAccepted = true)
+                }
+                if (isFinishing || isDestroyed) return@launch
+                sendOtpAndProceed()
+            }
             return
         }
 
-        pendingEmail = existing.email
-        pendingName = existing.displayName
-        pendingReturningCustomer = existing.verified
-        sendOtpAndProceed()
+        if (password.length < 6) {
+            showCredentialsError("Password must be at least 6 characters.")
+            return
+        }
+
+        binding.authStatusBanner.visibility = View.GONE
+        setCredentialsLoading(true)
+
+        lifecycleScope.launch {
+            val remote = withContext(Dispatchers.IO) {
+                rssKitClient.lookupAccount(email)
+            }
+            if (isFinishing || isDestroyed) return@launch
+
+            if (remote.registered || remote.verified) {
+                val restored = authStore.restoreOrSyncAccount(
+                    email = remote.email.ifBlank { email },
+                    displayName = remote.displayName,
+                    password = password,
+                    verified = remote.verified
+                )
+                withContext(Dispatchers.IO) {
+                    if (rssKitClient.appKey().isNotBlank()) {
+                        rssKitClient.createSession()
+                    }
+                }
+                if (isFinishing || isDestroyed) return@launch
+                pendingEmail = restored.email
+                pendingName = restored.displayName
+                otpFlowMode = OtpFlowMode.LOGIN
+                sendOtpAndProceed(customBannerPrefix = "✓ RSS Core account found! ")
+            } else {
+                setCredentialsLoading(false)
+                val statusNotice = if (remote.networkReachable) {
+                    "Account not synced to RSS Core on this install yet. Tap below to verify your email via OTP and sign in without creating a new account."
+                } else {
+                    "Could not reach RSS Core right now. Tap below to verify your email via OTP and sign in on this device."
+                }
+                showCredentialsError(statusNotice)
+                binding.authRestoreOtpButton.visibility = View.VISIBLE
+            }
+        }
     }
 
-    private fun sendOtpAndProceed() {
-        setCredentialsLoading(true)
-        binding.authStatusBanner.visibility = View.GONE
+    private fun handleRestoreViaOtpAndRssCore() {
+        val email = binding.authEmailInput.text.toString().trim()
+        val password = binding.authPasswordInput.text.toString()
 
-        val purpose = if (pendingReturningCustomer) "login" else "register"
-        val otpCode = authStore.generateAndStoreOtp(pendingEmail, purpose)
+        if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            showCredentialsError("Please enter your registered email address.")
+            return
+        }
+        if (password.length < 6) {
+            showCredentialsError("Password must be at least 6 characters.")
+            return
+        }
+
+        binding.authStatusBanner.visibility = View.GONE
+        binding.authRestoreOtpButton.visibility = View.GONE
+        setCredentialsLoading(true)
+
+        lifecycleScope.launch {
+            val remote = withContext(Dispatchers.IO) {
+                val candidateName = authStore.deriveDisplayNameFromEmail(email)
+                rssKitClient.registerOrSyncAccount(candidateName, email, termsAccepted = true)
+            }
+            if (isFinishing || isDestroyed) return@launch
+
+            val restored = authStore.restoreOrSyncAccount(
+                email = remote.email.ifBlank { email },
+                displayName = remote.displayName,
+                password = password,
+                verified = remote.verified
+            )
+            pendingEmail = restored.email
+            pendingName = restored.displayName
+            otpFlowMode = OtpFlowMode.LOGIN
+            sendOtpAndProceed()
+        }
+    }
+
+    private fun setupForgotPasswordActions() {
+        binding.forgotBackButton.setOnClickListener {
+            showCredentialsPage()
+        }
+        binding.forgotSendOtpButton.setOnClickListener {
+            val email = binding.forgotEmailInput.text.toString().trim()
+            if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+                showForgotError("Please enter a valid email address.")
+                return@setOnClickListener
+            }
+
+            val existing = authStore.findAccount(email)
+            if (existing != null) {
+                pendingEmail = existing.email
+                pendingName = existing.displayName
+                otpFlowMode = OtpFlowMode.FORGOT_PASSWORD
+                sendForgotPasswordOtpAndProceed()
+                return@setOnClickListener
+            }
+
+            binding.forgotProgress.visibility = View.VISIBLE
+            binding.forgotSendOtpButton.isEnabled = false
+            binding.forgotSendOtpButton.alpha = 0.6f
+            binding.forgotStatusBanner.visibility = View.GONE
+
+            lifecycleScope.launch {
+                val remote = withContext(Dispatchers.IO) {
+                    rssKitClient.lookupAccount(email)
+                }
+                if (isFinishing || isDestroyed) return@launch
+
+                val restored = authStore.restoreOrSyncAccount(
+                    email = remote.email.ifBlank { email },
+                    displayName = remote.displayName,
+                    password = null,
+                    verified = remote.verified
+                )
+                pendingEmail = restored.email
+                pendingName = restored.displayName
+                otpFlowMode = OtpFlowMode.FORGOT_PASSWORD
+                sendForgotPasswordOtpAndProceed()
+            }
+        }
+    }
+
+    private fun sendForgotPasswordOtpAndProceed() {
+        binding.forgotProgress.visibility = View.VISIBLE
+        binding.forgotSendOtpButton.isEnabled = false
+        binding.forgotSendOtpButton.alpha = 0.6f
+        binding.forgotStatusBanner.visibility = View.GONE
+
+        val otpCode = authStore.generateAndStoreOtp(pendingEmail, "reset_password")
+        activeOtpCode = otpCode
+        dispatchOtpBarNotification(otpCode, pendingEmail, "Password Reset")
 
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -189,19 +459,152 @@ class AuthActivity : AppCompatActivity() {
                     recipientEmail = pendingEmail,
                     recipientName = pendingName,
                     otpCode = otpCode,
-                    purposeLabel = if (pendingReturningCustomer) "Sign In" else "Account Registration"
+                    purposeLabel = "Password Reset"
                 )
             }
-            setCredentialsLoading(false)
+            binding.forgotProgress.visibility = View.GONE
+            binding.forgotSendOtpButton.isEnabled = true
+            binding.forgotSendOtpButton.alpha = 1f
             showOtpStep(
                 bannerMessage = if (result.deliveredViaNetwork) {
-                    "✓ 6-digit OTP sent to $pendingEmail."
+                    "✓ OTP sent to $pendingEmail & notification bar."
                 } else {
-                    "✓ ${result.message}"
+                    "✓ OTP ready in notification bar & prepared for $pendingEmail."
                 },
                 isError = false
             )
         }
+    }
+
+    private fun setupResetPasswordActions() {
+        binding.resetBackButton.setOnClickListener {
+            showForgotPasswordPage()
+        }
+        binding.resetSubmitButton.setOnClickListener {
+            val newPassword = binding.resetNewPasswordInput.text.toString()
+            val confirmPassword = binding.resetConfirmPasswordInput.text.toString()
+
+            if (newPassword.length < 6) {
+                showResetError("New password must be at least 6 characters.")
+                return@setOnClickListener
+            }
+            if (confirmPassword.isEmpty()) {
+                showResetError("Please confirm your new password.")
+                return@setOnClickListener
+            }
+            if (newPassword != confirmPassword) {
+                showResetError("Passwords do not match.")
+                return@setOnClickListener
+            }
+
+            val updated = authStore.resetPassword(pendingEmail, newPassword)
+            if (updated == null) {
+                showResetError("Account not found. Please try again.")
+                return@setOnClickListener
+            }
+
+            // Clear sensitive fields and return to Sign In with success message
+            binding.resetNewPasswordInput.setText("")
+            binding.resetConfirmPasswordInput.setText("")
+            resetNewPasswordController.resetToHidden()
+            resetConfirmPasswordController.resetToHidden()
+
+            binding.authEmailInput.setText(updated.email)
+            binding.authPasswordInput.setText("")
+            binding.authConfirmPasswordInput.setText("")
+            passwordController.resetToHidden()
+            confirmPasswordController.resetToHidden()
+
+            isLoginMode = true
+            applyAuthModeUi(clearBanner = false)
+            showCredentialsSuccess("✓ Password updated! Sign in with your new password.")
+            showCredentialsPage()
+        }
+    }
+
+    private fun sendOtpAndProceed(customBannerPrefix: String = "") {
+        setCredentialsLoading(true)
+        binding.authStatusBanner.visibility = View.GONE
+        binding.authRestoreOtpButton.visibility = View.GONE
+
+        val purpose = when (otpFlowMode) {
+            OtpFlowMode.LOGIN -> "login"
+            OtpFlowMode.FORGOT_PASSWORD -> "reset_password"
+            OtpFlowMode.REGISTER -> "register"
+        }
+        val purposeLabel = when (otpFlowMode) {
+            OtpFlowMode.LOGIN -> "Sign In"
+            OtpFlowMode.FORGOT_PASSWORD -> "Password Reset"
+            OtpFlowMode.REGISTER -> "Account Registration"
+        }
+        val otpCode = authStore.generateAndStoreOtp(pendingEmail, purpose)
+        activeOtpCode = otpCode
+        dispatchOtpBarNotification(otpCode, pendingEmail, purposeLabel)
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                AuthEmailService.sendOtpEmail(
+                    context = applicationContext,
+                    recipientEmail = pendingEmail,
+                    recipientName = pendingName,
+                    otpCode = otpCode,
+                    purposeLabel = purposeLabel
+                )
+            }
+            if (isFinishing || isDestroyed) return@launch
+            setCredentialsLoading(false)
+            val coreMessage = if (result.deliveredViaNetwork) {
+                "6-digit OTP sent to $pendingEmail & notification bar."
+            } else {
+                "6-digit OTP ready in notification bar (${result.message})."
+            }
+            val fullMessage = if (customBannerPrefix.isNotBlank()) {
+                "$customBannerPrefix$coreMessage"
+            } else {
+                "✓ $coreMessage"
+            }
+            showOtpStep(bannerMessage = fullMessage, isError = false)
+        }
+    }
+
+    private fun dispatchOtpBarNotification(otpCode: String, email: String, purposeLabel: String) {
+        if (OtpNotificationHelper.hasNotificationPermission(this)) {
+            OtpNotificationHelper.showOtpNotification(
+                context = applicationContext,
+                otpCode = otpCode,
+                recipientEmail = email,
+                purposeLabel = purposeLabel
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pendingNotificationPayload = Triple(otpCode, email, purposeLabel)
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun allPages(): List<View> = listOf(
+        binding.authCredentialsPage,
+        binding.authOtpPage,
+        binding.authCelebrationPage,
+        binding.authForgotPasswordPage,
+        binding.authResetPasswordPage
+    )
+
+    private fun showCredentialsPage() {
+        transitionStep(hide = allPages() - binding.authCredentialsPage, show = binding.authCredentialsPage)
+    }
+
+    private fun showForgotPasswordPage() {
+        transitionStep(hide = allPages() - binding.authForgotPasswordPage, show = binding.authForgotPasswordPage)
+    }
+
+    private fun showResetPasswordPage() {
+        binding.resetEmailSubtitle.text = "Set a new password for $pendingEmail"
+        binding.resetNewPasswordInput.setText("")
+        binding.resetConfirmPasswordInput.setText("")
+        resetNewPasswordController.resetToHidden()
+        resetConfirmPasswordController.resetToHidden()
+        binding.resetStatusBanner.visibility = View.GONE
+        transitionStep(hide = allPages() - binding.authResetPasswordPage, show = binding.authResetPasswordPage)
     }
 
     private fun showOtpStep(bannerMessage: String, isError: Boolean) {
@@ -209,7 +612,7 @@ class AuthActivity : AppCompatActivity() {
         binding.otpCodeInput.setText("")
         showOtpBanner(bannerMessage, isError)
         transitionStep(
-            hide = listOf(binding.authCredentialsPage, binding.authCelebrationPage),
+            hide = allPages() - binding.authOtpPage,
             show = binding.authOtpPage
         )
         startResendCountdown()
@@ -218,10 +621,11 @@ class AuthActivity : AppCompatActivity() {
     private fun setupOtpActions() {
         binding.otpBackButton.setOnClickListener {
             resendTimer?.cancel()
-            transitionStep(
-                hide = listOf(binding.authOtpPage, binding.authCelebrationPage),
-                show = binding.authCredentialsPage
-            )
+            if (otpFlowMode == OtpFlowMode.FORGOT_PASSWORD) {
+                showForgotPasswordPage()
+            } else {
+                showCredentialsPage()
+            }
         }
 
         binding.otpVerifyButton.setOnClickListener {
@@ -237,8 +641,35 @@ class AuthActivity : AppCompatActivity() {
                 }
                 is AuthAccountStore.OtpVerificationResult.Success -> {
                     resendTimer?.cancel()
-                    completeVerificationAndCelebrate()
+                    if (otpFlowMode == OtpFlowMode.FORGOT_PASSWORD) {
+                        showResetPasswordPage()
+                    } else {
+                        completeVerificationAndCelebrate()
+                    }
                 }
+            }
+        }
+
+        binding.otpCopyButton.setOnClickListener {
+            val codeToCopy = activeOtpCode.ifBlank { binding.otpCodeInput.text.toString().trim() }
+            if (codeToCopy.length == 6 && OtpNotificationHelper.copyOtpToClipboard(this, codeToCopy)) {
+                binding.otpCodeInput.setText(codeToCopy)
+                binding.otpCodeInput.setSelection(codeToCopy.length)
+                Toast.makeText(this, "OTP $codeToCopy copied to clipboard", Toast.LENGTH_SHORT).show()
+                showOtpBanner("✓ OTP $codeToCopy copied to clipboard (ready to verify).", isError = false)
+            } else {
+                showOtpBanner("Request or enter a 6-digit OTP first.", isError = true)
+            }
+        }
+
+        binding.otpPasteButton.setOnClickListener {
+            val clipboardOtp = OtpNotificationHelper.readSixDigitOtpFromClipboard(this)
+            if (clipboardOtp != null) {
+                binding.otpCodeInput.setText(clipboardOtp)
+                binding.otpCodeInput.setSelection(clipboardOtp.length)
+                showOtpBanner("✓ Pasted 6-digit OTP from clipboard.", isError = false)
+            } else {
+                showOtpBanner("No 6-digit OTP found in clipboard yet.", isError = true)
             }
         }
 
@@ -250,8 +681,19 @@ class AuthActivity : AppCompatActivity() {
             }
             binding.otpProgress.visibility = View.VISIBLE
             binding.otpResendButton.isEnabled = false
-            val purpose = if (pendingReturningCustomer) "login" else "register"
+            val purpose = when (otpFlowMode) {
+                OtpFlowMode.LOGIN -> "login"
+                OtpFlowMode.FORGOT_PASSWORD -> "reset_password"
+                OtpFlowMode.REGISTER -> "register"
+            }
+            val purposeLabel = when (otpFlowMode) {
+                OtpFlowMode.LOGIN -> "Sign In"
+                OtpFlowMode.FORGOT_PASSWORD -> "Password Reset"
+                OtpFlowMode.REGISTER -> "Account Registration"
+            }
             val newCode = authStore.generateAndStoreOtp(pendingEmail, purpose)
+            activeOtpCode = newCode
+            dispatchOtpBarNotification(newCode, pendingEmail, purposeLabel)
 
             lifecycleScope.launch {
                 val result = withContext(Dispatchers.IO) {
@@ -260,25 +702,26 @@ class AuthActivity : AppCompatActivity() {
                         recipientEmail = pendingEmail,
                         recipientName = pendingName,
                         otpCode = newCode,
-                        purposeLabel = if (pendingReturningCustomer) "Sign In" else "Account Registration"
+                        purposeLabel = purposeLabel
                     )
                 }
                 binding.otpProgress.visibility = View.GONE
-                showOtpBanner("✓ ${result.message}", isError = false)
+                showOtpBanner("✓ ${result.message} • Notification updated", isError = false)
                 startResendCountdown()
             }
         }
     }
 
     private fun completeVerificationAndCelebrate() {
-        val account = if (pendingReturningCustomer) {
+        val isReturning = otpFlowMode == OtpFlowMode.LOGIN
+        val account = if (isReturning) {
             authStore.recordReturningSignIn(pendingEmail)
         } else {
             authStore.markAccountVerifiedAndSignIn(pendingEmail)
         }
         val displayName = account?.displayName?.ifBlank { pendingName } ?: pendingName
 
-        if (pendingReturningCustomer) {
+        if (isReturning) {
             binding.celebrationPill.text = "✓ WELCOME BACK"
             binding.celebrationTitle.text = "Welcome Back, $displayName!"
             binding.celebrationSubtitle.text = "Your account is verified."
@@ -291,7 +734,7 @@ class AuthActivity : AppCompatActivity() {
         }
 
         transitionStep(
-            hide = listOf(binding.authCredentialsPage, binding.authOtpPage),
+            hide = allPages() - binding.authCelebrationPage,
             show = binding.authCelebrationPage
         )
 
@@ -306,15 +749,24 @@ class AuthActivity : AppCompatActivity() {
             .start()
 
         lifecycleScope.launch {
-            val deviceLabel = "${Build.MANUFACTURER} ${Build.MODEL}"
+            val deviceLabel = AuthEmailService.resolveDeviceModelLabel()
             val result = withContext(Dispatchers.IO) {
-                if (pendingReturningCustomer) {
+                val synced = rssKitClient.registerOrSyncAccount(displayName, pendingEmail, termsAccepted = true)
+                val appKey = rssKitClient.appKey().ifBlank { synced.appKey }
+                if (appKey.isNotBlank()) {
+                    rssKitClient.createSession()
+                    com.riyaz.rsscore.RssCoreEntitlementClient(applicationContext).checkPremium(pendingEmail, appKey) { }
+                }
+                RssDynamicPricing.refresh(applicationContext)
+                if (isReturning) {
                     AuthEmailService.sendLoginSuccessAlertEmail(applicationContext, pendingEmail, displayName, deviceLabel)
                 } else {
                     AuthEmailService.sendWelcomeRegistrationEmail(applicationContext, pendingEmail, displayName)
                 }
             }
-            binding.celebrationEmailStatus.text = "✉ ${result.message}"
+            if (!isFinishing && !isDestroyed) {
+                binding.celebrationEmailStatus.text = "✉ ${result.message}"
+            }
         }
     }
 
@@ -362,12 +814,31 @@ class AuthActivity : AppCompatActivity() {
         binding.authProgress.visibility = if (loading) View.VISIBLE else View.GONE
         binding.authSubmitButton.isEnabled = !loading
         binding.authSubmitButton.alpha = if (loading) 0.6f else 1f
+        binding.authRestoreOtpButton.isEnabled = !loading
     }
 
     private fun showCredentialsError(message: String) {
         binding.authStatusBanner.text = message
         binding.authStatusBanner.setTextColor(ContextCompat.getColor(this, R.color.rss_expense))
         binding.authStatusBanner.visibility = View.VISIBLE
+    }
+
+    private fun showCredentialsSuccess(message: String) {
+        binding.authStatusBanner.text = message
+        binding.authStatusBanner.setTextColor(ContextCompat.getColor(this, R.color.rss_income))
+        binding.authStatusBanner.visibility = View.VISIBLE
+    }
+
+    private fun showForgotError(message: String) {
+        binding.forgotStatusBanner.text = message
+        binding.forgotStatusBanner.setTextColor(ContextCompat.getColor(this, R.color.rss_expense))
+        binding.forgotStatusBanner.visibility = View.VISIBLE
+    }
+
+    private fun showResetError(message: String) {
+        binding.resetStatusBanner.text = message
+        binding.resetStatusBanner.setTextColor(ContextCompat.getColor(this, R.color.rss_expense))
+        binding.resetStatusBanner.visibility = View.VISIBLE
     }
 
     private fun showOtpBanner(message: String, isError: Boolean) {
@@ -390,8 +861,28 @@ class AuthActivity : AppCompatActivity() {
             .start()
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshPasteButtonLabel()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) refreshPasteButtonLabel()
+    }
+
+    private fun refreshPasteButtonLabel() {
+        if (!::binding.isInitialized) return
+        val clipOtp = OtpNotificationHelper.readSixDigitOtpFromClipboard(this)
+        binding.otpPasteButton.text = if (clipOtp != null) "Paste $clipOtp" else "Paste OTP"
+    }
+
     override fun onDestroy() {
         resendTimer?.cancel()
+        if (::passwordController.isInitialized) passwordController.release()
+        if (::confirmPasswordController.isInitialized) confirmPasswordController.release()
+        if (::resetNewPasswordController.isInitialized) resetNewPasswordController.release()
+        if (::resetConfirmPasswordController.isInitialized) resetConfirmPasswordController.release()
         super.onDestroy()
     }
 

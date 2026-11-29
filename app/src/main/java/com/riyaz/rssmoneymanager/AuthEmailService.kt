@@ -7,6 +7,7 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Shader
+import android.os.Build
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,6 +19,8 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.abs
 
 data class EmailDispatchResult(
     val deliveredViaNetwork: Boolean,
@@ -99,17 +102,72 @@ object AuthEmailService {
         return dispatchHtmlEmail(context, recipientEmail, subject, html)
     }
 
+    fun formatLocalDateTimeWithTimeZone(
+        nowMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault(),
+        locale: Locale = Locale.getDefault()
+    ): String {
+        val formatter = SimpleDateFormat("dd MMM yyyy, hh:mm:ss a z", locale).apply {
+            this.timeZone = timeZone
+        }
+        val dateText = formatter.format(Date(nowMillis))
+        val offsetMillis = timeZone.getOffset(nowMillis)
+        val sign = if (offsetMillis >= 0) "+" else "-"
+        val absMinutes = abs(offsetMillis) / 60_000L
+        val hours = absMinutes / 60L
+        val mins = absMinutes % 60L
+        val utcOffset = String.format(Locale.US, "UTC%s%02d:%02d", sign, hours, mins)
+        val regionName = locale.displayCountry.takeIf { it.isNotBlank() }
+        val zonePart = if (regionName != null) "${timeZone.id} • $regionName" else timeZone.id
+        return "$dateText ($utcOffset • $zonePart)"
+    }
+
+    fun resolveDeviceModelLabel(): String {
+        val mfg = Build.MANUFACTURER.orEmpty().trim()
+        val model = Build.MODEL.orEmpty().trim()
+        return when {
+            mfg.isBlank() && model.isBlank() -> "Android Device"
+            mfg.isBlank() -> model
+            model.isBlank() -> mfg.replaceFirstChar { it.uppercaseChar() }
+            model.startsWith(mfg, ignoreCase = true) -> model
+            else -> "${mfg.replaceFirstChar { it.uppercaseChar() }} $model"
+        }
+    }
+
+    fun resolveOsSystemLabel(): String {
+        val release = Build.VERSION.RELEASE.orEmpty().trim()
+        val osVersion = if (release.isNotBlank()) "Android $release" else "Android"
+        return "$osVersion (SDK ${Build.VERSION.SDK_INT})"
+    }
+
+    fun buildDeviceAndTimeMetadataHtml(
+        deviceLabel: String = resolveDeviceModelLabel(),
+        osLabel: String = resolveOsSystemLabel(),
+        localTimeLabel: String = formatLocalDateTimeWithTimeZone(),
+        extraRowsHtml: String = ""
+    ): String {
+        return """
+            <div style="background:#FAF5EA;border:1px solid #E3D3AE;border-radius:14px;padding:14px 16px;margin:16px 0;">
+                <div style="font-size:13px;color:#3D3220;line-height:1.7;">
+                    $extraRowsHtml<strong>Device Model:</strong> ${escapeHtml(deviceLabel)}<br/>
+                    <strong>OS System:</strong> ${escapeHtml(osLabel)}<br/>
+                    <strong>Local Time:</strong> ${escapeHtml(localTimeLabel)}
+                </div>
+            </div>
+        """.trimIndent()
+    }
+
     fun sendWelcomeBackEmail(
         context: Context,
         recipientEmail: String,
         recipientName: String
-    ): EmailDispatchResult = sendLoginSuccessAlertEmail(context, recipientEmail, recipientName, "Android Device")
+    ): EmailDispatchResult = sendLoginSuccessAlertEmail(context, recipientEmail, recipientName, resolveDeviceModelLabel())
 
     fun sendLoginSuccessAlertEmail(
         context: Context,
         recipientEmail: String,
         recipientName: String,
-        deviceLabel: String
+        deviceLabel: String = resolveDeviceModelLabel()
     ): EmailDispatchResult {
         val subject = "RSS Money Manager — New Sign-In Confirmed"
         val html = buildLoginAlertHtml(
@@ -132,14 +190,16 @@ object AuthEmailService {
         val safeEmail = escapeHtml(senderEmail.ifBlank { "Not provided" })
         val safeTopic = escapeHtml(topic.ifBlank { "Support Request" })
         val safeBody = escapeHtml(messageBody).replace("\n", "<br/>")
-        val timestamp = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date())
+        val timestamp = formatLocalDateTimeWithTimeZone()
 
         val bodyHtml = """
             <h2 style="margin:0 0 12px 0;color:#1C160C;font-size:21px;font-weight:700;">New Contact Message</h2>
             <div style="background:#FAF5EA;border:1px solid #E3D3AE;border-radius:14px;padding:16px;margin:0 0 16px 0;">
                 <p style="margin:0 0 6px 0;color:#3D3220;font-size:13px;"><strong>From:</strong> $safeName ($safeEmail)</p>
                 <p style="margin:0 0 6px 0;color:#3D3220;font-size:13px;"><strong>Subject:</strong> $safeTopic</p>
-                <p style="margin:0;color:#3D3220;font-size:13px;"><strong>Submitted:</strong> $timestamp</p>
+                <p style="margin:0 0 6px 0;color:#3D3220;font-size:13px;"><strong>Device Model:</strong> ${escapeHtml(resolveDeviceModelLabel())}</p>
+                <p style="margin:0 0 6px 0;color:#3D3220;font-size:13px;"><strong>OS System:</strong> ${escapeHtml(resolveOsSystemLabel())}</p>
+                <p style="margin:0;color:#3D3220;font-size:13px;"><strong>Local Time:</strong> ${escapeHtml(timestamp)}</p>
             </div>
             <div style="background:#FFFFFF;border:1px solid #EADDC2;border-radius:12px;padding:16px;color:#2E2414;font-size:14px;line-height:1.6;">
                 $safeBody
@@ -169,7 +229,10 @@ object AuthEmailService {
         otpCode: String,
         purposeLabel: String
     ): String {
-        val spacedOtp = otpCode.toCharArray().joinToString(" ")
+        val cleanOtp = otpCode.trim()
+        val metaHtml = buildDeviceAndTimeMetadataHtml(
+            extraRowsHtml = "<strong>Account:</strong> ${escapeHtml(recipientEmail)}<br/><strong>Purpose:</strong> ${escapeHtml(purposeLabel)}<br/>"
+        )
         return wrapWithBrandChrome(
             title = "Email Verification Code",
             bodyContentHtml = """
@@ -177,19 +240,23 @@ object AuthEmailService {
                     Assalamu Alaikum / Hello <strong>${escapeHtml(recipientName)}</strong>,
                 </p>
                 <p style="margin:0 0 18px 0;color:#524632;font-size:14px;line-height:1.6;">
-                    Use the one-time verification code ($otpCode) below to complete your <strong>${escapeHtml(purposeLabel)}</strong> for <strong>${escapeHtml(recipientEmail)}</strong>.
+                    Use the one-time verification code (<strong style="white-space:nowrap;">${escapeHtml(cleanOtp)}</strong>) below to complete your <strong>${escapeHtml(purposeLabel)}</strong> for <strong>${escapeHtml(recipientEmail)}</strong>.
                 </p>
-                <div style="background:#FAF5EA;border:2px solid #D4A937;border-radius:16px;padding:20px 16px;text-align:center;margin:20px 0;">
-                    <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#8E6D13;font-weight:700;margin-bottom:8px;">
+                <div style="background:#FAF5EA;border:2px solid #D4A937;border-radius:16px;padding:20px 14px;text-align:center;margin:20px 0;">
+                    <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#8E6D13;font-weight:700;margin-bottom:10px;">
                         One-Time Verification Code (OTP)
                     </div>
-                    <div style="font-size:32px;font-weight:800;letter-spacing:6px;color:#1C160C;font-family:'Courier New',monospace;">
-                        $spacedOtp
+                    <div style="display:inline-block;background:#FFFFFF;border:1px dashed #D4A937;border-radius:12px;padding:10px 18px;font-size:28px;font-weight:800;letter-spacing:5px;line-height:1.2;color:#1C160C;font-family:'Courier New',Courier,monospace;white-space:nowrap;word-break:keep-all;user-select:all;-webkit-user-select:all;">${escapeHtml(cleanOtp)}</div>
+                    <div style="margin-top:12px;">
+                        <span style="display:inline-block;background:#F3E6C3;color:#6E5108;border-radius:999px;padding:5px 12px;font-size:11.5px;font-weight:700;white-space:nowrap;">
+                            Tap code above to select &amp; copy: <span style="user-select:all;-webkit-user-select:all;">${escapeHtml(cleanOtp)}</span>
+                        </span>
                     </div>
                     <div style="font-size:12px;color:#7A6E5A;margin-top:8px;">
-                        Valid for 10 minutes • Do not share this code with anyone
+                        Valid for 10 minutes &bull; Also shown in your Android notification bar for one-click copy
                     </div>
                 </div>
+                $metaHtml
             """.trimIndent()
         )
     }
@@ -201,7 +268,11 @@ object AuthEmailService {
         recipientName: String,
         recipientEmail: String
     ): String {
-        val dateStr = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date())
+        val dateStr = formatLocalDateTimeWithTimeZone()
+        val metaHtml = buildDeviceAndTimeMetadataHtml(
+            localTimeLabel = dateStr,
+            extraRowsHtml = "<strong>Account:</strong> ${escapeHtml(recipientEmail)}<br/>"
+        )
         return wrapWithBrandChrome(
             title = "Congratulations & Welcome to RSS Money Manager!",
             bodyContentHtml = """
@@ -209,8 +280,9 @@ object AuthEmailService {
                     Congratulations and welcome aboard, <strong>${escapeHtml(recipientName)}</strong>!
                 </p>
                 <p style="margin:0 0 16px 0;color:#524632;font-size:14px;line-height:1.6;">
-                    Your <strong>RSS Money Manager</strong> account (<strong>${escapeHtml(recipientEmail)}</strong>) has been verified and activated on $dateStr.
+                    Your <strong>RSS Money Manager</strong> account (<strong>${escapeHtml(recipientEmail)}</strong>) has been verified and activated on ${escapeHtml(dateStr)}.
                 </p>
+                $metaHtml
                 <div style="background:#F3FAF5;border:1px solid #9AD6B0;border-radius:14px;padding:16px;margin:16px 0;">
                     <div style="color:#1E7E45;font-weight:700;font-size:14px;margin-bottom:6px;">
                         Account Ready
@@ -226,6 +298,7 @@ object AuthEmailService {
     }
 
     fun buildWelcomeBackEmailHtml(recipientName: String, timestampLabel: String): String {
+        val metaHtml = buildDeviceAndTimeMetadataHtml(localTimeLabel = timestampLabel)
         return wrapWithBrandChrome(
             title = "Welcome Back, $recipientName!",
             bodyContentHtml = """
@@ -235,6 +308,7 @@ object AuthEmailService {
                 <p style="margin:0 0 16px 0;color:#524632;font-size:14px;line-height:1.6;">
                     Your <strong>RSS Money Manager</strong> account was signed in at ${escapeHtml(timestampLabel)}.
                 </p>
+                $metaHtml
             """.trimIndent()
         )
     }
@@ -242,9 +316,13 @@ object AuthEmailService {
     fun buildLoginAlertHtml(
         recipientName: String,
         recipientEmail: String,
-        deviceLabel: String
+        deviceLabel: String = resolveDeviceModelLabel()
     ): String {
-        val dateStr = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date())
+        val resolvedDevice = deviceLabel.takeIf { it.isNotBlank() && it != "Android Device" } ?: resolveDeviceModelLabel()
+        val metaHtml = buildDeviceAndTimeMetadataHtml(
+            deviceLabel = resolvedDevice,
+            extraRowsHtml = "<strong>Account:</strong> ${escapeHtml(recipientEmail)}<br/>"
+        )
         return wrapWithBrandChrome(
             title = "Welcome Back, $recipientName!",
             bodyContentHtml = """
@@ -254,13 +332,7 @@ object AuthEmailService {
                 <p style="margin:0 0 16px 0;color:#524632;font-size:14px;line-height:1.6;">
                     Your <strong>RSS Money Manager</strong> account was signed in successfully.
                 </p>
-                <div style="background:#FAF5EA;border:1px solid #E3D3AE;border-radius:14px;padding:14px 16px;margin:16px 0;">
-                    <div style="font-size:13px;color:#3D3220;line-height:1.7;">
-                        <strong>Account:</strong> ${escapeHtml(recipientEmail)}<br/>
-                        <strong>Device:</strong> ${escapeHtml(deviceLabel)}<br/>
-                        <strong>Time:</strong> $dateStr
-                    </div>
-                </div>
+                $metaHtml
             """.trimIndent()
         )
     }
@@ -292,7 +364,7 @@ object AuthEmailService {
                         $bodyContentHtml
                     </div>
                     <div style="background:#FAF5EA;padding:20px 24px;text-align:center;border-top:1px solid #EADDC2;">
-                        <img src="cid:$BRAND_LOGO_CONTENT_ID" alt="Razeen Smart Solution" width="170" style="display:block;margin:0 auto 10px auto;max-width:170px;height:auto;" />
+                        <img src="cid:$BRAND_LOGO_CONTENT_ID" alt="Razeen Smart Solutions" width="196" style="display:block;margin:0 auto 10px auto;max-width:196px;height:auto;" />
                         <div style="font-size:13px;font-weight:700;color:#2E2414;">
                             Razeen Smart Solution (RSS)
                         </div>
@@ -364,11 +436,11 @@ object AuthEmailService {
         return runCatching {
             val source = BitmapFactory.decodeResource(context.resources, R.drawable.img_razeen_brand_logo)
                 ?: return null
-            val targetWidth = 340
+            val targetWidth = 440
             val targetHeight = ((source.height.toFloat() / source.width.toFloat()) * targetWidth).toInt().coerceAtLeast(60)
             val scaled = Bitmap.createScaledBitmap(source, targetWidth, targetHeight, true)
             val stream = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.PNG, 95, stream)
+            scaled.compress(Bitmap.CompressFormat.PNG, 100, stream)
             Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP).also {
                 cachedBrandLogoBase64 = it
             }

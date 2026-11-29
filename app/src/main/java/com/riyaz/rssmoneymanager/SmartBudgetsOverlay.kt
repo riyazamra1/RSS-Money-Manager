@@ -1,15 +1,14 @@
 package com.riyaz.rssmoneymanager
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
-import android.widget.AutoCompleteTextView
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -26,15 +25,56 @@ import java.util.Locale
 data class BudgetRecord(
     val name: String,
     val category: String,
-    val limitMinor: Long
-)
+    val limitMinor: Long,
+    val icon: String = "",
+    val color: Int = 0,
+    val period: String = "Monthly",
+    val dayOfMonth: Int = 1
+) {
+    fun toJson(): org.json.JSONObject = org.json.JSONObject().apply {
+        put("name", name)
+        put("category", category)
+        put("limitMinor", limitMinor)
+        if (icon.isNotBlank()) put("icon", icon)
+        if (color != 0) put("color", color)
+        put("period", period)
+        put("dayOfMonth", dayOfMonth.coerceIn(1, 31))
+    }
+
+    companion object {
+        fun fromJson(obj: org.json.JSONObject): BudgetRecord = BudgetRecord(
+            name = obj.optString("name", obj.optString("category", "Budget")),
+            category = obj.optString("category", ""),
+            limitMinor = obj.optLong("limitMinor", 0L),
+            icon = obj.optString("icon", ""),
+            color = obj.optInt("color", 0),
+            period = obj.optString("period", "Monthly"),
+            dayOfMonth = obj.optInt("dayOfMonth", 1).coerceIn(1, 31)
+        )
+
+        fun fromJsonArray(raw: String): MutableList<BudgetRecord> {
+            val out = mutableListOf<BudgetRecord>()
+            runCatching {
+                val arr = org.json.JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    arr.optJSONObject(i)?.let { out.add(fromJson(it)) }
+                }
+            }
+            return out
+        }
+
+        fun toJsonArray(list: List<BudgetRecord>): org.json.JSONArray =
+            org.json.JSONArray().apply { list.forEach { put(it.toJson()) } }
+    }
+}
 
 /**
- * Full-screen Smart Budgets screen matching the uploaded "Smart Budgets" reference:
- * - Header with back chevron, centered "Budget", and add button
+ * Full-screen Smart Budgets screen with:
+ * - Slide menu + Back button + centered "Budget" + Add button
  * - Hero Overall Budget card with circular BudgetRingView, Budget/Remaining/Daily avg metrics
- * - Category budget section with "+" button and individual category ring cards
- * - Monthly Budget vs Spending vertical bar chart card with "All categories >" yellow pill
+ * - Category budget cards displaying custom colorful icon & color badge
+ * - Full-screen Add / Edit Budget screen with live preview + Color & Icon pickers
+ * - Monthly Spending bar chart
  */
 object SmartBudgetsOverlay {
 
@@ -45,12 +85,14 @@ object SmartBudgetsOverlay {
         categoryNames: List<String>,
         expenseForCategory: (String) -> Long,
         monthlyExpenses: () -> List<Pair<String, Double>>,
-        onBudgetsChanged: () -> Unit
+        onBudgetsChanged: () -> Unit,
+        activeOverlays: MutableList<View>? = null
     ) {
         val density = context.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
 
         val page = FrameLayout(context).apply {
+            tag = "smart_budgets_fullscreen"
             setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface_soft))
             elevation = 28f
             isClickable = true
@@ -66,17 +108,32 @@ object SmartBudgetsOverlay {
         val toolbar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(52))
+        }
+        if (context is Activity) {
+            toolbar.addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_menu_drawer)
+                contentDescription = "Open menu"
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+                setOnClickListener { GlobalSlideMenuHelper.showSlideMenu(context, activeScreenKey = "budgets") }
+            })
         }
         val backBtn = TextView(context).apply {
             text = "‹"
             textSize = 32f
             setTextColor(ContextCompat.getColor(context, R.color.rss_text))
             gravity = Gravity.CENTER
-            setPadding(dp(4), 0, dp(14), dp(4))
             isClickable = true
+            isFocusable = true
             contentDescription = "Back"
-            setOnClickListener { root.removeView(page) }
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            setOnClickListener {
+                activeOverlays?.remove(page)
+                root.removeView(page)
+            }
         }
         val titleView = TextView(context).apply {
             text = "Budget"
@@ -88,9 +145,11 @@ object SmartBudgetsOverlay {
         }
         val topAddBtn = ImageView(context).apply {
             setImageResource(R.drawable.ic_square_plus)
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            tag = "smart_budgets_add_button"
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             isClickable = true
+            isFocusable = true
             contentDescription = "Add budget"
         }
         toolbar.addView(backBtn)
@@ -126,9 +185,19 @@ object SmartBudgetsOverlay {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        val overallBudgetVal = TextView(context).apply { textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(ContextCompat.getColor(context, R.color.rss_text)) }
-        val overallRemainingVal = TextView(context).apply { textSize = 15f; setTextColor(ContextCompat.getColor(context, R.color.rss_text)) }
-        val overallDailyVal = TextView(context).apply { textSize = 15f; setTextColor(ContextCompat.getColor(context, R.color.rss_text)) }
+        val overallBudgetVal = TextView(context).apply {
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+        }
+        val overallRemainingVal = TextView(context).apply {
+            textSize = 15f
+            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+        }
+        val overallDailyVal = TextView(context).apply {
+            textSize = 15f
+            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+        }
 
         fun statRow(label: String, valueView: TextView): LinearLayout = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -165,9 +234,10 @@ object SmartBudgetsOverlay {
         })
         val catAddBtn = ImageView(context).apply {
             setImageResource(R.drawable.ic_square_plus)
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             isClickable = true
+            isFocusable = true
             contentDescription = "Add category budget"
         }
         catHeader.addView(catAddBtn)
@@ -176,7 +246,7 @@ object SmartBudgetsOverlay {
         val categoryBudgetList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         content.addView(categoryBudgetList)
 
-        // Monthly Bar Chart Card (Matching Smart Budgets Bottom Card)
+        // Monthly Bar Chart Card
         val chartCard = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.surface_card)
@@ -210,62 +280,231 @@ object SmartBudgetsOverlay {
 
         lateinit var refresh: () -> Unit
 
+        // Full-Screen Add / Edit Budget Editor with Live Preview + Color & Icon Pickers
         fun openBudgetEditor(existing: BudgetRecord? = null, editIndex: Int = -1) {
-            val form = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(22), dp(10), dp(22), 0)
+            var chosenCat = existing?.category?.ifBlank { "Overall" } ?: "Overall"
+            var chosenPeriod = existing?.period?.ifBlank { "Monthly" } ?: "Monthly"
+            var chosenDay = existing?.dayOfMonth?.coerceIn(1, 28) ?: 1
+            val fallbackBadge = if (chosenCat.equals("Overall", true)) {
+                CategoryBadge("📊", CategoryIconHelper.COLOR_PALETTE[6], CategoryIconHelper.softTintFromAccent(CategoryIconHelper.COLOR_PALETTE[6]))
+            } else {
+                CategoryIconHelper.badgeForCategory(chosenCat, context)
             }
-            val nameInput = EditText(context).apply {
-                hint = "Budget name"
-                setText(existing?.name ?: "")
-                setSingleLine(true)
-            }
-            val catOptions = listOf("Overall") + categoryNames
-            val catInput = AutoCompleteTextView(context).apply {
-                hint = "Category"
-                setText(existing?.category ?: "Overall", false)
-                setAdapter(ArrayAdapter(context, android.R.layout.simple_dropdown_item_1line, catOptions))
-                setOnClickListener { showDropDown() }
-            }
-            val limitInput = EditText(context).apply {
-                hint = "Monthly limit"
-                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-                setText(existing?.limitMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "")
-                setSingleLine(true)
-            }
-            form.addView(nameInput)
-            form.addView(catInput)
-            form.addView(limitInput)
+            var chosenIcon = existing?.icon?.ifBlank { fallbackBadge.emoji } ?: fallbackBadge.emoji
+            var chosenColor = existing?.color?.takeIf { it != 0 } ?: fallbackBadge.accentColor
 
-            val builder = MaterialAlertDialogBuilder(context)
-                .setTitle(if (existing == null) "Add Budget" else "Edit Budget")
-                .setView(form)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Save") { _, _ ->
-                    val chosenCat = catInput.text.toString().trim().ifEmpty { "Overall" }
-                    val chosenName = nameInput.text.toString().trim().ifEmpty { "$chosenCat Budget" }
-                    val limitMinor = CurrencyManager.parseMinor(limitInput.text.toString())
-                    if (limitMinor <= 0L) {
-                        Snackbar.make(root, "Enter a valid budget limit", Snackbar.LENGTH_SHORT).show()
-                        return@setPositiveButton
+            fun ordinalDay(d: Int): String = when {
+                d in 11..13 -> "${d}th"
+                d % 10 == 1 -> "${d}st"
+                d % 10 == 2 -> "${d}nd"
+                d % 10 == 3 -> "${d}rd"
+                else -> "${d}th"
+            }
+
+            lateinit var submitBudget: () -> Unit
+
+            val editor = IconColorPickerHelper.openFullScreenOverlay(
+                context = context,
+                root = root,
+                activeOverlays = activeOverlays,
+                title = if (existing == null || editIndex < 0) "Add Budget" else "Edit Budget",
+                screenTag = "budget_editor_fullscreen",
+                slideMenuKey = "budgets",
+                rightActionLabel = if (editIndex >= 0) "Delete" else null,
+                rightActionTag = "budget_editor_delete_button",
+                onRightAction = {
+                    if (editIndex in budgets.indices) {
+                        budgets.removeAt(editIndex)
+                        onBudgetsChanged()
+                        refresh()
                     }
-                    val record = BudgetRecord(chosenName, chosenCat, limitMinor)
-                    if (editIndex >= 0 && editIndex < budgets.size) {
+                    activeOverlays?.lastOrNull()?.let { top ->
+                        activeOverlays.remove(top)
+                        root.removeView(top)
+                    } ?: run {
+                        if (root.childCount > 0) root.removeViewAt(root.childCount - 1)
+                    }
+                },
+                bottomButtonLabel = if (editIndex >= 0) "Update Budget" else "Save Budget",
+                bottomButtonTag = "budget_editor_save_button",
+                onBottomButton = { submitBudget() },
+                elevationDp = 36f
+            )
+
+            val formCard = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.surface_card)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+            }
+
+            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Budget Name"))
+            val nameInput = IconColorPickerHelper.styledEditText(
+                context, "e.g., Monthly Food Budget", existing?.name ?: ""
+            )
+            formCard.addView(nameInput)
+
+            lateinit var refreshPreview: () -> Unit
+
+            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Category"))
+            val catOptions = listOf("Overall") + categoryNames
+            val catPicker = TextView(context).apply {
+                text = "$chosenCat ▾"
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.keypad_key_bg)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) }
+                isClickable = true
+                setOnClickListener {
+                    val idx = catOptions.indexOfFirst { it.equals(chosenCat, true) }.coerceAtLeast(0)
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle("Select Category")
+                        .setSingleChoiceItems(catOptions.toTypedArray(), idx) { d, which ->
+                            chosenCat = catOptions[which]
+                            text = "$chosenCat ▾"
+                            refreshPreview()
+                            d.dismiss()
+                        }.show()
+                }
+            }
+            formCard.addView(catPicker)
+
+            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Amount Limit"))
+            val limitInput = IconColorPickerHelper.styledEditText(
+                context,
+                "0.00",
+                existing?.limitMinor?.takeIf { it > 0L }?.let { BigDecimal.valueOf(it, 2).stripTrailingZeros().toPlainString() } ?: "",
+                InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            )
+            formCard.addView(limitInput)
+
+            // Period & Day of month side-by-side / stacked cleanly
+            val periodRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }
+            }
+            val periodCol = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) }
+            }
+            periodCol.addView(IconColorPickerHelper.sectionLabel(context, "Period"))
+            val periodOptions = arrayOf("Daily", "Weekly", "Monthly", "Quarterly", "Yearly")
+            val periodPicker = TextView(context).apply {
+                text = "$chosenPeriod ▾"
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.keypad_key_bg)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+                isClickable = true
+                setOnClickListener {
+                    val idx = periodOptions.indexOfFirst { it.equals(chosenPeriod, true) }.coerceAtLeast(0)
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle("Budget Period")
+                        .setSingleChoiceItems(periodOptions, idx) { d, which ->
+                            chosenPeriod = periodOptions[which]
+                            text = "$chosenPeriod ▾"
+                            refreshPreview()
+                            d.dismiss()
+                        }.show()
+                }
+            }
+            periodCol.addView(periodPicker)
+
+            val dayCol = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) }
+            }
+            dayCol.addView(IconColorPickerHelper.sectionLabel(context, "Day of month"))
+            val dayNumbers = (1..28).toList()
+            val dayLabels = dayNumbers.map { ordinalDay(it) }.toTypedArray()
+            val dayPicker = TextView(context).apply {
+                text = "${ordinalDay(chosenDay)} ▾"
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.keypad_key_bg)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+                isClickable = true
+                setOnClickListener {
+                    val idx = (chosenDay - 1).coerceIn(0, dayNumbers.size - 1)
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle("Start day of budget's period")
+                        .setSingleChoiceItems(dayLabels, idx) { d, which ->
+                            chosenDay = dayNumbers[which]
+                            text = "${ordinalDay(chosenDay)} ▾"
+                            refreshPreview()
+                            d.dismiss()
+                        }.show()
+                }
+            }
+            dayCol.addView(dayPicker)
+            periodRow.addView(periodCol)
+            periodRow.addView(dayCol)
+            formCard.addView(periodRow)
+            formCard.addView(TextView(context).apply {
+                text = "Start day of budget's period"
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                setPadding(dp(2), dp(4), 0, dp(2))
+            })
+
+            editor.content.addView(formCard)
+
+            val updatePreview = IconColorPickerHelper.attachLivePreviewAndPickers(
+                context = context,
+                parent = editor.content,
+                starterIcons = IconColorPickerHelper.BUDGET_ICONS,
+                initialIcon = chosenIcon,
+                initialColor = chosenColor,
+                initialTitle = existing?.name?.ifBlank { "$chosenCat Budget" } ?: "$chosenCat Budget",
+                initialSubtitle = "$chosenCat • $chosenPeriod (${ordinalDay(chosenDay)})",
+                initialRightBadge = CurrencyManager.formatMinor(context, existing?.limitMinor ?: 0L),
+                onSelectionChanged = { icon, color ->
+                    chosenIcon = icon
+                    chosenColor = color
+                }
+            )
+
+            refreshPreview = {
+                val n = nameInput.text.toString().trim().ifEmpty { "$chosenCat Budget" }
+                val lim = CurrencyManager.parseMinor(limitInput.text.toString())
+                updatePreview(n, "$chosenCat • $chosenPeriod (${ordinalDay(chosenDay)})", CurrencyManager.formatMinor(context, lim))
+            }
+
+            val watcher = object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = refreshPreview()
+                override fun afterTextChanged(s: Editable?) = Unit
+            }
+            nameInput.addTextChangedListener(watcher)
+            limitInput.addTextChangedListener(watcher)
+
+            submitBudget = {
+                val chosenName = nameInput.text.toString().trim().ifEmpty { "$chosenCat Budget" }
+                val limitMinor = CurrencyManager.parseMinor(limitInput.text.toString())
+                if (limitMinor <= 0L) {
+                    Snackbar.make(root, "Enter a valid budget limit", Snackbar.LENGTH_SHORT).show()
+                } else {
+                    val record = BudgetRecord(chosenName, chosenCat, limitMinor, chosenIcon, chosenColor, chosenPeriod, chosenDay)
+                    if (editIndex in budgets.indices) {
                         budgets[editIndex] = record
                     } else {
                         budgets.add(record)
                     }
                     onBudgetsChanged()
                     refresh()
-                }
-            if (editIndex >= 0) {
-                builder.setNeutralButton("Delete") { _, _ ->
-                    budgets.removeAt(editIndex)
-                    onBudgetsChanged()
-                    refresh()
+                    editor.dismiss()
+                    Snackbar.make(root, "Saved budget \"$chosenName\"!", Snackbar.LENGTH_SHORT).show()
                 }
             }
-            builder.show()
         }
 
         topAddBtn.setOnClickListener { openBudgetEditor() }
@@ -317,7 +556,10 @@ object SmartBudgetsOverlay {
                     val usedPct = if (budget.limitMinor > 0L) {
                         ((spent.toDouble() / budget.limitMinor.toDouble()) * 100.0).toInt()
                     } else 0
-                    val badge = CategoryIconHelper.badgeForCategory(budget.category)
+                    val defaultBadge = CategoryIconHelper.badgeForCategory(budget.category, context)
+                    val (emoji, accent) = IconColorPickerHelper.resolveIconAndColor(
+                        budget.icon, budget.color, defaultBadge.emoji, defaultBadge.accentColor
+                    )
 
                     val card = LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
@@ -331,7 +573,7 @@ object SmartBudgetsOverlay {
                         gravity = Gravity.CENTER_VERTICAL
                     }
                     rowTop.addView(TextView(context).apply {
-                        text = budget.category
+                        text = budget.name.ifBlank { budget.category }
                         textSize = 15f
                         setTypeface(typeface, Typeface.BOLD)
                         setTextColor(ContextCompat.getColor(context, R.color.rss_text))
@@ -356,10 +598,12 @@ object SmartBudgetsOverlay {
                         setProgress(usedPct.coerceIn(0, 100), "", spent > budget.limitMinor)
                     }, FrameLayout.LayoutParams(-1, -1))
                     ringBox.addView(TextView(context).apply {
-                        text = badge.emoji
-                        textSize = 20f
+                        text = emoji
+                        textSize = 18f
                         gravity = Gravity.CENTER
-                    }, FrameLayout.LayoutParams(-1, -1))
+                        background = IconColorPickerHelper.badgeDrawable(accent)
+                        layoutParams = FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER)
+                    })
 
                     val statsCol = LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
@@ -404,5 +648,6 @@ object SmartBudgetsOverlay {
         scroll.addView(content)
         page.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         root.addView(page, ViewGroup.LayoutParams(-1, -1))
+        activeOverlays?.add(page)
     }
 }

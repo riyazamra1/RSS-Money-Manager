@@ -27,13 +27,16 @@ class RssKitMenuActivity : AppCompatActivity() {
     private val securityManager by lazy { SecurityManager.getInstance(this) }
     private val appUpdateController by lazy { AppUpdateController(this) }
     private var isUpdatingSwitches = false
+    private val activeOverlays = mutableListOf<View>()
 
     private val exportRmmLauncher =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
             if (uri != null) {
+                val ownerEmail = BackupRestoreManager.resolveCurrentUserEmail(this)
                 BackupRestoreManager.writeEncryptedRmmToUri(this, uri)
                     .onSuccess { bytes ->
-                        val msg = "✓ Encrypted .rmm backup exported ($bytes bytes)."
+                        val userTag = if (ownerEmail.isNotBlank()) " for $ownerEmail" else ""
+                        val msg = "✓ Encrypted .rmm backup exported$userTag ($bytes bytes)."
                         binding.settingsStatus.text = msg
                         Snackbar.make(binding.root, msg, Snackbar.LENGTH_LONG).show()
                     }
@@ -48,53 +51,39 @@ class RssKitMenuActivity : AppCompatActivity() {
     private val importRmmLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
-                BackupRestoreManager.readBytesFromUri(this, uri)
-                    .onSuccess { bytes ->
-                        val validation = BackupRestoreManager.validateRmmOrJson(bytes, this)
-                        if (!validation.isValid || validation.parsedJson == null) {
-                            MaterialAlertDialogBuilder(this)
-                                .setTitle("Cannot Open Backup")
-                                .setMessage(validation.message)
-                                .setPositiveButton("OK", null)
-                                .show()
-                        } else {
-                            MaterialAlertDialogBuilder(this)
-                                .setTitle("Restore Encrypted .rmm Backup")
-                                .setMessage(
-                                    "${validation.message}\n\n" +
-                                        "An emergency backup will be saved automatically before restoring. Proceed?"
-                                )
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Restore Now") { _, _ ->
-                                    BackupRestoreManager.restoreBackup(this, validation.parsedJson)
-                                    val msg = "✓ Encrypted .rmm backup restored (${validation.transactionCount} transactions)."
-                                    binding.settingsStatus.text = msg
-                                    Snackbar.make(binding.root, msg, Snackbar.LENGTH_LONG).show()
-                                }
-                                .show()
-                        }
+                BackupScreensHelper.handleImportedBackupUri(
+                    activity = this,
+                    uri = uri,
+                    lifecycleScope = lifecycleScope,
+                    onRestored = {
+                        refreshAllSettingsValues()
+                        binding.settingsStatus.text = "Backup restored successfully."
                     }
-                    .onFailure { err ->
-                        Snackbar.make(binding.root, "Import error: ${err.localizedMessage}", Snackbar.LENGTH_LONG).show()
-                    }
+                )
             }
         }
 
     private val googleDriveSignInLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-            runCatching { task.result }.onSuccess { account ->
-                GoogleDriveSyncManager.recordConnectedAccount(this, account)
-                refreshAllSettingsValues()
-                lifecycleScope.launch {
-                    val syncRes = GoogleDriveSyncManager.uploadEncryptedBackupToDrive(this@RssKitMenuActivity)
+            runCatching {
+                val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+                task.result
+            }.onSuccess { account ->
+                if (account != null) {
+                    GoogleDriveSyncManager.recordConnectedAccount(this, account)
                     refreshAllSettingsValues()
-                    val msg = syncRes.getOrElse { "Connected Google Drive (${account?.email})" }
-                    binding.settingsStatus.text = msg
-                    Snackbar.make(binding.root, msg, Snackbar.LENGTH_LONG).show()
+                    lifecycleScope.launch {
+                        val syncRes = GoogleDriveSyncManager.uploadEncryptedBackupToDrive(this@RssKitMenuActivity)
+                        refreshAllSettingsValues()
+                        val msg = syncRes.getOrElse { "Connected Google Drive (${account.email})" }
+                        binding.settingsStatus.text = msg
+                        Snackbar.make(binding.root, msg, Snackbar.LENGTH_LONG).show()
+                    }
+                } else {
+                    binding.settingsStatus.text = "Google Drive sign-in cancelled. Local encrypted mirror active."
                 }
             }.onFailure {
-                binding.settingsStatus.text = "Google Drive connection was cancelled or unavailable on this emulator."
+                binding.settingsStatus.text = "Using local encrypted .rmm backup (Google Drive sign-in unavailable)."
             }
         }
 
@@ -103,6 +92,25 @@ class RssKitMenuActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityRssKitMenuBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (activeOverlays.isNotEmpty()) {
+                    val top = activeOverlays.removeAt(activeOverlays.lastIndex)
+                    (binding.root as? android.view.ViewGroup)?.removeView(top)
+                    return
+                }
+                if (binding.aboutPage.visibility == View.VISIBLE ||
+                    binding.contactPage.visibility == View.VISIBLE ||
+                    binding.privacyPage.visibility == View.VISIBLE ||
+                    binding.termsPage.visibility == View.VISIBLE
+                ) {
+                    showPage(binding.settingsPage)
+                } else {
+                    finish()
+                }
+            }
+        })
 
         val authStore = AuthAccountStore(this)
         binding.drawerProfileName.text = authStore.currentDisplayName().ifBlank { "RSS Money Manager" }
@@ -136,7 +144,9 @@ class RssKitMenuActivity : AppCompatActivity() {
     private fun setupNavigationControls() {
         binding.menuClose.setOnClickListener { finish() }
         binding.pageBackSettings.setOnClickListener { finish() }
-        binding.openMenuFromSettings.setOnClickListener { showMenu() }
+        binding.openMenuFromSettings.setOnClickListener {
+            GlobalSlideMenuHelper.showSlideMenu(this, activeScreenKey = "settings")
+        }
         binding.menuHome.setOnClickListener { openMain("transactions") }
         binding.menuTransactions.setOnClickListener { openMain("calendar") }
         binding.menuAccounts.setOnClickListener { openMain("accounts") }
@@ -291,6 +301,17 @@ class RssKitMenuActivity : AppCompatActivity() {
                 .show()
         }
 
+        binding.cfgFloatingAddSwitch.setOnCheckedChangeListener { _, checked ->
+            if (!isUpdatingSwitches) {
+                prefs.edit().putBoolean(KEY_FLOATING_ADD_BUTTON, checked).apply()
+                binding.settingsStatus.text = if (checked) {
+                    "Floating Add button enabled (bottom bar Add button hidden)."
+                } else {
+                    "Add button shown in bottom navigation bar."
+                }
+            }
+        }
+
         binding.cfgCarryOverSwitch.setOnCheckedChangeListener { _, checked ->
             if (!isUpdatingSwitches) {
                 prefs.edit().putBoolean(KEY_CARRY_OVER, checked).apply()
@@ -316,6 +337,9 @@ class RssKitMenuActivity : AppCompatActivity() {
         }
 
         binding.cfgSyncIntervalRow.setOnClickListener { showSyncIntervalDialog() }
+        binding.cfgGoogleDriveRow.setOnClickListener { openGoogleDriveScreen() }
+        binding.cfgSdCardRow.setOnClickListener { openSdCardScreen() }
+        binding.cfgExportsRow.setOnClickListener { BackupScreensHelper.showCsvExportDialog(this) }
         binding.cfgBackupRestoreRow.setOnClickListener { showBackupAndRestoreHubDialog() }
 
         binding.cfgAutoUpdateSwitch.setOnCheckedChangeListener { _, checked ->
@@ -497,50 +521,72 @@ class RssKitMenuActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun openGoogleDriveScreen() {
+        val root = binding.root as? android.view.ViewGroup ?: return
+        BackupScreensHelper.showGoogleDriveBackupScreen(
+            activity = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            lifecycleScope = lifecycleScope,
+            onSignInRequested = {
+                googleDriveSignInLauncher.launch(GoogleDriveSyncManager.getSignInIntent(this))
+            },
+            onRestored = { refreshAllSettingsValues() }
+        )
+    }
+
+    private fun openSdCardScreen() {
+        val root = binding.root as? android.view.ViewGroup ?: return
+        BackupScreensHelper.showSdCardBackupScreen(
+            activity = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            lifecycleScope = lifecycleScope,
+            onPickExternalBackupFile = { importRmmLauncher.launch(arrayOf("*/*")) },
+            onExportRmmExternal = {
+                if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("Sign In Required")
+                        .setMessage("Sign in to your account before exporting an encrypted .rmm file.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                } else {
+                    exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName())
+                }
+            },
+            onRestored = { refreshAllSettingsValues() }
+        )
+    }
+
     private fun showBackupAndRestoreHubDialog() {
         val connectedEmail = GoogleDriveSyncManager.getConnectedAccountEmail(this)
         val driveStatus = if (connectedEmail.isNotBlank()) "Connected ($connectedEmail)" else "Connect Google Account"
         val actions = arrayOf(
+            "☁️  Google Drive Backup / Restore ($driveStatus)",
+            "💾  SD Card / Local Backups (Create & Browse)",
+            "📥  Import .db (SQLite), .rmm, or .csv/.cvs Backup",
             "📤  Export Encrypted .rmm File (Local / SD / USB)",
-            "📥  Import & Restore Encrypted .rmm File",
-            "☁️  Backup Encrypted .rmm to Google Drive Now",
-            "🔄  Restore Encrypted .rmm from Google Drive",
-            "🔗  Google Drive Account: $driveStatus"
+            "📊  Exports (CSV Share / Copy)"
         )
         MaterialAlertDialogBuilder(this)
-            .setTitle("Encrypted .rmm Backup & Google Drive")
+            .setTitle("Backup, Import (.db/.rmm/.csv) & Drive")
             .setItems(actions) { _, which ->
                 when (which) {
-                    0 -> exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName())
-                    1 -> importRmmLauncher.launch(arrayOf("*/*"))
-                    2 -> {
-                        if (connectedEmail.isBlank()) {
-                            googleDriveSignInLauncher.launch(GoogleDriveSyncManager.getSignInIntent(this))
-                        } else {
-                            binding.settingsStatus.text = "Uploading encrypted .rmm backup to Google Drive..."
-                            lifecycleScope.launch {
-                                val res = GoogleDriveSyncManager.uploadEncryptedBackupToDrive(this@RssKitMenuActivity)
-                                refreshAllSettingsValues()
-                                val msg = res.fold(onSuccess = { it }, onFailure = { "Drive backup failed: ${it.localizedMessage}" })
-                                binding.settingsStatus.text = msg
-                                Snackbar.make(binding.root, msg, Snackbar.LENGTH_LONG).show()
-                            }
-                        }
-                    }
+                    0 -> openGoogleDriveScreen()
+                    1 -> openSdCardScreen()
+                    2 -> importRmmLauncher.launch(arrayOf("*/*"))
                     3 -> {
-                        binding.settingsStatus.text = "Restoring encrypted .rmm backup from Google Drive..."
-                        lifecycleScope.launch {
-                            val res = GoogleDriveSyncManager.downloadAndRestoreFromDrive(this@RssKitMenuActivity)
-                            refreshAllSettingsValues()
-                            val msg = res.fold(
-                                onSuccess = { "✓ Restored from Google Drive (${it.transactionCount} transactions)" },
-                                onFailure = { "Drive restore failed: ${it.localizedMessage}" }
-                            )
-                            binding.settingsStatus.text = msg
-                            Snackbar.make(binding.root, msg, Snackbar.LENGTH_LONG).show()
+                        if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
+                            MaterialAlertDialogBuilder(this)
+                                .setTitle("Sign In Required")
+                                .setMessage("Sign in to your account before creating an encrypted .rmm export.")
+                                .setPositiveButton("OK", null)
+                                .show()
+                        } else {
+                            exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName())
                         }
                     }
-                    4 -> googleDriveSignInLauncher.launch(GoogleDriveSyncManager.getSignInIntent(this))
+                    4 -> BackupScreensHelper.showCsvExportDialog(this)
                 }
             }
             .setNegativeButton("Close", null)
@@ -574,6 +620,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             prefs.getString(KEY_CURRENCY_FORMAT, "${cur.symbol} 1,234.56") ?: "${cur.symbol} 1,234.56"
 
         isUpdatingSwitches = true
+        binding.cfgFloatingAddSwitch.isChecked = prefs.getBoolean(KEY_FLOATING_ADD_BUTTON, false)
         binding.cfgCarryOverSwitch.isChecked = prefs.getBoolean(KEY_CARRY_OVER, false)
         binding.cfgIgnoreFutureSwitch.isChecked = prefs.getBoolean(KEY_IGNORE_FUTURE, false)
 
@@ -670,5 +717,6 @@ class RssKitMenuActivity : AppCompatActivity() {
         const val KEY_CURRENCY_FORMAT = "cfg_currency_format"
         const val KEY_CARRY_OVER = "cfg_carry_over"
         const val KEY_IGNORE_FUTURE = "cfg_ignore_future"
+        const val KEY_FLOATING_ADD_BUTTON = "cfg_floating_add_button"
     }
 }

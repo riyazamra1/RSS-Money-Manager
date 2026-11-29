@@ -5,6 +5,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".RssMoneyManagerApplication"
@@ -58,16 +59,73 @@
             android:theme="@style/AppTheme"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".CategoryManagerActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".AddWalletActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver
             android:name=".RssMoneyWidgetProvider"
             android:exported="true"
-            android:label="@string/app_name">
+            android:label="@string/widget_balance_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.riyaz.rssmoneymanager.ACTION_REFRESH_WIDGETS" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/rss_money_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".QuickAddWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_quick_add_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/rss_money_widget_info" />
+                android:resource="@xml/quick_add_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".MonthlySummaryWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_monthly_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/monthly_summary_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".WalletsWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_wallets_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/wallets_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".OtpCopyReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.riyaz.rssmoneymanager.ACTION_COPY_OTP" />
+            </intent-filter>
         </receiver>
 
     </application>

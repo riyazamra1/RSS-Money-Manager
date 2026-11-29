@@ -377,3 +377,268 @@ class BudgetBarChartView(context: Context) : View(context) {
     private fun dp(v: Float) = v * resources.displayMetrics.density
     private fun sp(v: Float) = v * resources.displayMetrics.scaledDensity
 }
+
+/**
+ * Hollow Donut Chart with center summary text ("Expense" / "-Rs ...") and optional outer
+ * radial callout leader lines matching Structure & Statistic screenshots.
+ */
+class DonutChartView(context: Context) : View(context) {
+    private var slices: List<CategoryPieChartView.Slice> = emptyList()
+    private var centerTitle: String = "Expense"
+    private var centerAmount: String = "Rs 0"
+    private var showCallouts: Boolean = false
+
+    private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val holePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val leaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(1.4f)
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val calloutTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = sp(11.5f)
+        isFakeBoldText = false
+    }
+    private val centerTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+    }
+    private val centerAmountPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = true
+    }
+    private val rect = RectF()
+
+    fun setData(
+        data: List<CategoryPieChartView.Slice>,
+        title: String,
+        amountLabel: String,
+        withCallouts: Boolean = false
+    ) {
+        slices = data.filter { it.value > 0.0 }
+        centerTitle = title
+        centerAmount = amountLabel
+        showCallouts = withCallouts
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val surfaceColor = ContextCompat.getColor(context, R.color.rss_surface)
+        val textColor = ContextCompat.getColor(context, R.color.rss_text)
+        val mutedColor = ContextCompat.getColor(context, R.color.rss_muted)
+        val borderColor = ContextCompat.getColor(context, R.color.rss_card_border)
+
+        holePaint.color = surfaceColor
+        trackPaint.color = borderColor
+
+        val cx = w / 2f
+        val cy = h / 2f
+        val margin = if (showCallouts) dp(54f) else dp(8f)
+        val outerR = ((min(w, h) / 2f) - margin).coerceAtLeast(dp(36f))
+        val innerR = outerR * 0.62f
+
+        rect.set(cx - outerR, cy - outerR, cx + outerR, cy + outerR)
+        val total = slices.sumOf { it.value }
+
+        if (total <= 0.0) {
+            canvas.drawCircle(cx, cy, outerR, trackPaint)
+            canvas.drawCircle(cx, cy, innerR, holePaint)
+        } else {
+            var startAngle = -90f
+            val placedLabelYsRight = mutableListOf<Float>()
+            val placedLabelYsLeft = mutableListOf<Float>()
+
+            slices.forEachIndexed { idx, slice ->
+                val sweep = ((slice.value / total) * 360.0).toFloat()
+                arcPaint.color = slice.color
+                canvas.drawArc(rect, startAngle, sweep, true, arcPaint)
+
+                val pct = (slice.value / total) * 100.0
+                if (showCallouts && (pct >= 1.5 || idx < 6)) {
+                    val midDeg = startAngle + sweep / 2f
+                    val midRad = Math.toRadians(midDeg.toDouble())
+                    val cosA = cos(midRad).toFloat()
+                    val sinA = sin(midRad).toFloat()
+                    val dotR = outerR + dp(4f)
+                    val dotX = cx + dotR * cosA
+                    val dotY = cy + dotR * sinA
+
+                    val elbowR = outerR + dp(16f)
+                    val elbowX = cx + elbowR * cosA
+                    var elbowY = cy + elbowR * sinA
+
+                    val isRight = cosA >= 0f
+                    val existing = if (isRight) placedLabelYsRight else placedLabelYsLeft
+                    val minGap = sp(13f)
+                    while (existing.any { kotlin.math.abs(it - elbowY) < minGap }) {
+                        elbowY += if (elbowY < cy) -minGap else minGap
+                    }
+                    existing.add(elbowY)
+
+                    val endX = if (isRight) elbowX + dp(14f) else elbowX - dp(14f)
+                    leaderPaint.color = slice.color
+                    arcPaint.color = slice.color
+                    canvas.drawCircle(dotX, dotY, dp(2.4f), arcPaint)
+                    canvas.drawLine(dotX, dotY, elbowX, elbowY, leaderPaint)
+                    canvas.drawLine(elbowX, elbowY, endX, elbowY, leaderPaint)
+
+                    calloutTextPaint.color = slice.color
+                    calloutTextPaint.textAlign = if (isRight) Paint.Align.LEFT else Paint.Align.RIGHT
+                    val textX = if (isRight) endX + dp(4f) else endX - dp(4f)
+                    val textY = elbowY + sp(4f)
+                    canvas.drawText(String.format("%.1f%%", pct), textX, textY, calloutTextPaint)
+                }
+
+                startAngle += sweep
+            }
+            canvas.drawCircle(cx, cy, innerR, holePaint)
+        }
+
+        centerTitlePaint.color = mutedColor
+        centerTitlePaint.textSize = (innerR * 0.24f).coerceIn(sp(11f), sp(14f))
+        centerAmountPaint.color = textColor
+        var amtSize = (innerR * 0.27f).coerceIn(sp(12f), sp(16f))
+        centerAmountPaint.textSize = amtSize
+        val maxTextWidth = innerR * 1.75f
+        while (centerAmountPaint.measureText(centerAmount) > maxTextWidth && amtSize > sp(9.5f)) {
+            amtSize -= sp(0.8f)
+            centerAmountPaint.textSize = amtSize
+        }
+
+        canvas.drawText(centerTitle, cx, cy - dp(4f), centerTitlePaint)
+        canvas.drawText(centerAmount, cx, cy + amtSize + dp(2f), centerAmountPaint)
+    }
+
+    private fun dp(v: Float) = v * resources.displayMetrics.density
+    private fun sp(v: Float) = v * resources.displayMetrics.scaledDensity
+}
+
+/**
+ * Compact circular goal progress ring ("0%", "70%", "93%") matching the Wallet hub GOAL list.
+ */
+class CircularPercentRingView(context: Context) : View(context) {
+    private var percent: Int = 0
+    private var ringColor: Int = Color.parseColor("#0D8BFF")
+
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+    }
+
+    fun setPercent(pct: Int, accentColor: Int = Color.parseColor("#0D8BFF")) {
+        percent = pct.coerceIn(0, 100)
+        ringColor = accentColor
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val size = min(width, height).toFloat()
+        if (size <= 0f) return
+        val stroke = dp(3.5f)
+        trackPaint.strokeWidth = stroke
+        trackPaint.color = Color.parseColor("#E5E7EB")
+        arcPaint.strokeWidth = stroke
+        arcPaint.color = ringColor
+
+        val pad = stroke / 2f + dp(2f)
+        val rect = RectF(pad, pad, width - pad, height - pad)
+        canvas.drawArc(rect, 0f, 360f, false, trackPaint)
+        if (percent > 0) {
+            canvas.drawArc(rect, -90f, (percent / 100f) * 360f, false, arcPaint)
+        }
+        textPaint.color = ringColor
+        textPaint.textSize = (size * 0.27f).coerceIn(sp(10f), sp(13f))
+        val y = height / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText("$percent%", width / 2f, y, textPaint)
+    }
+
+    private fun dp(v: Float) = v * resources.displayMetrics.density
+    private fun sp(v: Float) = v * resources.displayMetrics.scaledDensity
+}
+
+/**
+ * Clean vector empty-search illustration (analytics card + pie + bars + magnifying glass)
+ * matching Search empty state screenshot.
+ */
+class EmptySearchIllustrationView(context: Context) : View(context) {
+    private val blobPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F1F3F5") }
+    private val cardFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#1E1F22")
+        style = Paint.Style.STROKE
+        strokeWidth = dp(2f)
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val cx = w / 2f
+        val cy = h / 2f
+        val unit = min(w, h) / 140f
+
+        canvas.drawCircle(cx, cy, 56f * unit, blobPaint)
+
+        // Document / dashboard card
+        val cardRect = RectF(cx - 46f * unit, cy - 34f * unit, cx + 44f * unit, cy + 28f * unit)
+        canvas.drawRoundRect(cardRect, 8f * unit, 8f * unit, cardFillPaint)
+        canvas.drawRoundRect(cardRect, 8f * unit, 8f * unit, strokePaint)
+
+        // Pie circle inside card
+        val pieRect = RectF(cx - 38f * unit, cy - 18f * unit, cx - 2f * unit, cy + 18f * unit)
+        fillPaint.color = Color.parseColor("#FB8C00")
+        canvas.drawArc(pieRect, 90f, 180f, true, fillPaint)
+        fillPaint.color = Color.parseColor("#EF5350")
+        canvas.drawArc(pieRect, 270f, 90f, true, fillPaint)
+        fillPaint.color = Color.parseColor("#1E88E5")
+        canvas.drawArc(pieRect, 0f, 90f, true, fillPaint)
+        canvas.drawArc(pieRect, 90f, 180f, true, strokePaint)
+        canvas.drawArc(pieRect, 270f, 90f, true, strokePaint)
+        canvas.drawArc(pieRect, 0f, 90f, true, strokePaint)
+
+        // Mini bars top right
+        val barColors = listOf("#E53935", "#E53935", "#E53935", "#E53935")
+        for (i in 0 until 4) {
+            val bx = cx + (6f + i * 7.5f) * unit
+            val bh = (10f + ((i * 5) % 14)) * unit
+            val bRect = RectF(bx, cy - 6f * unit - bh, bx + 5f * unit, cy - 6f * unit)
+            fillPaint.color = Color.parseColor(barColors[i])
+            canvas.drawRect(bRect, fillPaint)
+            canvas.drawRect(bRect, strokePaint)
+        }
+
+        // Magnifying glass bottom right
+        val gx = cx + 28f * unit
+        val gy = cy + 6f * unit
+        val gr = 17f * unit
+        fillPaint.color = Color.parseColor("#FFE0B2")
+        canvas.drawCircle(gx, gy, gr, fillPaint)
+        canvas.drawCircle(gx, gy, gr, strokePaint)
+        val handlePaint = Paint(strokePaint).apply {
+            color = Color.parseColor("#009688")
+            strokeWidth = 6f * unit
+        }
+        canvas.drawLine(gx + gr * 0.72f, gy + gr * 0.72f, gx + 34f * unit, gy + 36f * unit, handlePaint)
+        canvas.drawLine(gx + gr * 0.72f, gy + gr * 0.72f, gx + 34f * unit, gy + 36f * unit, strokePaint)
+    }
+
+    private fun dp(v: Float) = v * resources.displayMetrics.density
+}
+

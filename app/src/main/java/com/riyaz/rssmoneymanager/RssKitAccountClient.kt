@@ -10,9 +10,12 @@ import java.net.URL
 import java.net.URLEncoder
 
 /** RSS KIT account adapter; RSS Core is the authoritative server behind it. */
-class RssKitAccountClient(private val context: Context) {
+class RssKitAccountClient @JvmOverloads constructor(
+    private val context: Context,
+    private val baseUrl: String = BASE_URL
+) {
     companion object {
-        private const val BASE_URL = "https://rsscore.cv"
+        const val BASE_URL = "https://rsscore.cv"
         private const val PROJECT_KEY = "rss-money-manager"
         private const val PREFS = "money_manager_account"
         private const val KEY_EMAIL = "email"
@@ -22,61 +25,239 @@ class RssKitAccountClient(private val context: Context) {
         private const val KEY_VERIFICATION_EXPIRES = "verification_expires_at"
     }
 
-    data class Result(val ok: Boolean, val message: String, val verificationPending: Boolean = false, val verified: Boolean = false)
+    data class Result(
+        val ok: Boolean,
+        val message: String,
+        val verificationPending: Boolean = false,
+        val verified: Boolean = false,
+        val registered: Boolean = false,
+        val email: String = "",
+        val displayName: String = "",
+        val appKey: String = "",
+        val customerId: String = "",
+        val networkReachable: Boolean = true
+    )
 
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
-    fun register(displayName: String, email: String, termsAccepted: Boolean): Result =
-        postJson("/api/v1/license/register", JSONObject()
-            .put("display_name", displayName.trim()).put("email", email.trim())
-            .put("project_key", PROJECT_KEY).put("device_id", deviceId())
-            .put("terms_accepted", termsAccepted)).let { response ->
-            saveAccount(response)
-            val pending = response.optBoolean("verification_required", false)
-            Result(response.optBoolean("ok", false), if (pending) "RSS KIT verification email sent. Check your email to continue." else "RSS KIT account is ready.", pending, response.optBoolean("email_verified", false))
+    fun register(displayName: String, email: String, termsAccepted: Boolean): Result = runCatching {
+        val normalizedEmail = email.trim()
+        val response = postJson(
+            "/api/v1/license/register",
+            JSONObject()
+                .put("display_name", displayName.trim())
+                .put("email", normalizedEmail)
+                .put("project_key", PROJECT_KEY)
+                .put("device_id", deviceId())
+                .put("terms_accepted", termsAccepted)
+        )
+        saveAccount(response, fallbackEmail = normalizedEmail, fallbackName = displayName.trim())
+        val pending = response.optBoolean("verification_required", false)
+        val verified = response.optBoolean("email_verified", false)
+        val ok = response.optBoolean("ok", false)
+        val registered = ok || verified || response.optBoolean("registered", false) ||
+            response.optString("app_key").isNotBlank() ||
+            response.optString("customer_id").isNotBlank()
+        Result(
+            ok = ok,
+            message = when {
+                ok && pending -> "RSS KIT verification email sent. Check your email to continue."
+                ok -> "RSS KIT account is ready."
+                else -> response.optString("error").ifBlank { "RSS KIT registration could not be completed." }
+            },
+            verificationPending = pending,
+            verified = verified,
+            registered = registered,
+            email = response.optString("email").ifBlank { normalizedEmail },
+            displayName = response.optString("display_name").ifBlank { displayName.trim() },
+            appKey = response.optString("app_key").ifBlank { appKey() },
+            customerId = response.optString("customer_id").ifBlank { customerId() },
+            networkReachable = true
+        )
+    }.getOrElse { err ->
+        Result(
+            ok = false,
+            message = err.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core service unreachable.",
+            email = email.trim(),
+            displayName = displayName.trim(),
+            networkReachable = false
+        )
+    }
+
+    /**
+     * Looks up an existing RSS Core account by email without requiring prior local preferences.
+     * Used during Sign In and Forgot Password after reinstalls or device switches.
+     */
+    fun lookupAccount(targetEmail: String): Result {
+        val cleaned = targetEmail.trim()
+        if (cleaned.isBlank()) return Result(false, "Enter your RSS KIT account email.")
+        return runCatching {
+            val encoded = URLEncoder.encode(cleaned, "UTF-8")
+            val response = getJson("/api/v1/license/verification-status?email=$encoded&project_key=$PROJECT_KEY")
+            val verified = response.optBoolean("email_verified", false)
+            val returnedAppKey = response.optString("app_key", "")
+            val returnedCustomerId = response.optString("customer_id", "")
+            val registered = response.optBoolean("registered", false) ||
+                verified ||
+                returnedAppKey.isNotBlank() ||
+                returnedCustomerId.isNotBlank()
+            val resolvedEmail = response.optString("email").ifBlank { cleaned }
+            val resolvedName = response.optString("display_name", "")
+            if (registered) {
+                saveAccount(response, fallbackEmail = resolvedEmail, fallbackName = resolvedName)
+            }
+            val pending = registered && !verified
+            val message = when {
+                verified -> "RSS KIT account verified."
+                pending -> "RSS KIT account found (email verification pending)."
+                response.has("error") && response.optString("error").isNotBlank() -> response.optString("error")
+                else -> "RSS KIT account was not found."
+            }
+            Result(
+                ok = registered,
+                message = message,
+                verificationPending = pending,
+                verified = verified,
+                registered = registered,
+                email = resolvedEmail,
+                displayName = resolvedName,
+                appKey = returnedAppKey,
+                customerId = returnedCustomerId,
+                networkReachable = !response.optBoolean("_network_error", false)
+            )
+        }.getOrElse { err ->
+            Result(
+                ok = false,
+                message = err.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core service unreachable.",
+                email = cleaned,
+                networkReachable = false
+            )
         }
+    }
+
+    /**
+     * Registers on RSS Core or retrieves an already-registered RSS Core record cleanly.
+     */
+    fun registerOrSyncAccount(displayName: String, email: String, termsAccepted: Boolean = true): Result {
+        val existingRemote = lookupAccount(email)
+        if (existingRemote.registered) {
+            if (existingRemote.appKey.isNotBlank()) {
+                createSession()
+            }
+            return existingRemote
+        }
+        val registered = register(displayName, email, termsAccepted)
+        if (registered.ok || registered.registered) {
+            return registered
+        }
+        return lookupAccount(email).let { afterLookup ->
+            if (afterLookup.registered) afterLookup else registered
+        }
+    }
 
     fun checkStatus(): Result {
         val email = prefs.getString(KEY_EMAIL, null).orEmpty()
         if (email.isBlank()) return Result(false, "Enter your RSS KIT account email.")
-        val encoded = URLEncoder.encode(email, "UTF-8")
-        val response = getJson("/api/v1/license/verification-status?email=$encoded&project_key=$PROJECT_KEY")
-        saveAccount(response)
-        val verified = response.optBoolean("email_verified", false)
-        val pending = response.optBoolean("registered", false) && !verified
-        val message = when {
-            verified -> "RSS KIT account verified."
-            pending -> "RSS KIT email verification is still pending."
-            else -> "RSS KIT account was not found."
-        }
-        return Result(response.optBoolean("registered", false), message, pending, verified)
+        return lookupAccount(email)
     }
 
-    fun resendVerification(): Result = postJson("/api/v1/license/resend-verification", JSONObject()
-        .put("display_name", prefs.getString(KEY_NAME, "").orEmpty()).put("email", prefs.getString(KEY_EMAIL, "").orEmpty())
-        .put("project_key", PROJECT_KEY).put("device_id", deviceId())).let { response ->
-        saveAccount(response); Result(response.optBoolean("ok", false), "RSS KIT verification email sent again.")
+    fun resendVerification(): Result = runCatching {
+        val email = prefs.getString(KEY_EMAIL, "").orEmpty()
+        val response = postJson(
+            "/api/v1/license/resend-verification",
+            JSONObject()
+                .put("display_name", prefs.getString(KEY_NAME, "").orEmpty())
+                .put("email", email)
+                .put("project_key", PROJECT_KEY)
+                .put("device_id", deviceId())
+        )
+        saveAccount(response, fallbackEmail = email)
+        val ok = response.optBoolean("ok", false)
+        Result(
+            ok = ok,
+            message = if (ok) "RSS KIT verification email sent again." else response.optString("error").ifBlank { "Unable to resend RSS KIT verification." },
+            email = email,
+            displayName = displayName(),
+            networkReachable = true
+        )
+    }.getOrElse { err ->
+        Result(
+            ok = false,
+            message = err.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core service unreachable.",
+            networkReachable = false
+        )
     }
 
     fun createSession(): Result {
         val email = prefs.getString(KEY_EMAIL, "").orEmpty()
         val appKey = prefs.getString(KEY_APP_KEY, "").orEmpty()
-        if (email.isBlank() || appKey.isBlank()) return Result(false, "RSS KIT account details are incomplete. Register or verify first.")
-        val response = postJson("/api/v1/license/session", JSONObject().put("email", email).put("project_key", PROJECT_KEY).put("device_id", deviceId()).put("app_key", appKey))
-        saveAccount(response)
-        val verified = response.optBoolean("email_verified", false)
-        return Result(response.optBoolean("ok", false), if (verified) "RSS KIT sign-in successful." else "Verify your RSS KIT email first.", false, verified)
+        if (email.isBlank() || appKey.isBlank()) {
+            return Result(false, "RSS KIT account details are incomplete. Register or verify first.")
+        }
+        return runCatching {
+            val response = postJson(
+                "/api/v1/license/session",
+                JSONObject()
+                    .put("email", email)
+                    .put("project_key", PROJECT_KEY)
+                    .put("device_id", deviceId())
+                    .put("app_key", appKey)
+            )
+            saveAccount(response, fallbackEmail = email)
+            val verified = response.optBoolean("email_verified", false)
+            Result(
+                ok = response.optBoolean("ok", false),
+                message = if (verified) "RSS KIT sign-in successful." else "Verify your RSS KIT email first.",
+                verificationPending = false,
+                verified = verified,
+                registered = true,
+                email = email,
+                displayName = displayName(),
+                appKey = appKey(),
+                customerId = customerId(),
+                networkReachable = true
+            )
+        }.getOrElse { err ->
+            Result(
+                ok = false,
+                message = err.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core service unreachable.",
+                email = email,
+                networkReachable = false
+            )
+        }
     }
 
-    fun email() = prefs.getString(KEY_EMAIL, "").orEmpty()
+    fun email(): String = prefs.getString(KEY_EMAIL, "").orEmpty()
 
-    private fun saveAccount(json: JSONObject) {
+    fun displayName(): String = prefs.getString(KEY_NAME, "").orEmpty()
+
+    fun appKey(): String = prefs.getString(KEY_APP_KEY, "").orEmpty()
+
+    fun customerId(): String = prefs.getString(KEY_CUSTOMER_ID, "").orEmpty()
+
+    fun clearSession() {
+        prefs.edit()
+            .remove(KEY_EMAIL)
+            .remove(KEY_NAME)
+            .remove(KEY_APP_KEY)
+            .remove(KEY_CUSTOMER_ID)
+            .remove(KEY_VERIFICATION_EXPIRES)
+            .apply()
+    }
+
+    private fun saveAccount(
+        json: JSONObject,
+        fallbackEmail: String = "",
+        fallbackName: String = ""
+    ) {
         val editor = prefs.edit()
         json.optString("app_key").takeIf { it.isNotBlank() }?.let { editor.putString(KEY_APP_KEY, it) }
         json.optString("customer_id").takeIf { it.isNotBlank() }?.let { editor.putString(KEY_CUSTOMER_ID, it) }
         json.optLong("verification_expires_at", 0L).takeIf { it > 0L }?.let { editor.putLong(KEY_VERIFICATION_EXPIRES, it) }
-        json.optString("email").takeIf { it.isNotBlank() }?.let { editor.putString(KEY_EMAIL, it) }
-        json.optString("display_name").takeIf { it.isNotBlank() }?.let { editor.putString(KEY_NAME, it) }
+        val resolvedEmail = json.optString("email").takeIf { it.isNotBlank() } ?: fallbackEmail.takeIf { it.isNotBlank() }
+        resolvedEmail?.let { editor.putString(KEY_EMAIL, it) }
+        val resolvedName = json.optString("display_name").takeIf { it.isNotBlank() } ?: fallbackName.takeIf { it.isNotBlank() }
+        resolvedName?.let { editor.putString(KEY_NAME, it) }
         editor.apply()
     }
 
@@ -89,6 +270,7 @@ class RssKitAccountClient(private val context: Context) {
         val connection = open(path, "GET")
         return readResponse(connection)
     }
+
     private fun postJson(path: String, body: JSONObject): JSONObject {
         val connection = open(path, "POST")
         connection.doOutput = true
@@ -100,7 +282,7 @@ class RssKitAccountClient(private val context: Context) {
     }
 
     private fun open(path: String, method: String): HttpURLConnection =
-        (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
+        (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 12_000
             readTimeout = 15_000
@@ -110,15 +292,20 @@ class RssKitAccountClient(private val context: Context) {
         }
 
     private fun readResponse(connection: HttpURLConnection): JSONObject {
-        connection.connect()
-        val stream = if (connection.responseCode in 200..399) {
-            connection.inputStream
-        } else {
-            connection.errorStream
+        return try {
+            connection.connect()
+            val code = connection.responseCode
+            val stream = if (code in 200..399) connection.inputStream else connection.errorStream
+            val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
+            val json = runCatching { JSONObject(text) }.getOrElse {
+                JSONObject().put("error", text.ifBlank { "RSS KIT account service unavailable" })
+            }
+            if (code !in 200..399 && !json.has("error")) {
+                json.put("error", "RSS KIT account request failed ($code)")
+            }
+            json
+        } finally {
+            runCatching { connection.disconnect() }
         }
-        val text = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
-        val json = runCatching { JSONObject(text) }.getOrElse { JSONObject().put("error", text.ifBlank { "RSS KIT account service unavailable" }) }
-        if (connection.responseCode !in 200..399 && !json.has("error")) json.put("error", "RSS KIT account request failed (" + connection.responseCode + ")")
-        connection.disconnect(); return json
     }
 }

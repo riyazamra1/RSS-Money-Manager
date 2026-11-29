@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/rss_surface"
+    android:fitsSystemWindows="true"
     android:orientation="vertical">
 
-    <!-- scrollable main content area above the fixed bottom footer -->
+    <!-- Main viewport centered horizontally and vertically above compact bottom footer -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -16,228 +18,347 @@
             android:id="@+id/auth_credentials_page"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:fillViewport="true">
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:overScrollMode="ifContentScrolls">
 
             <LinearLayout
+                android:id="@+id/auth_credentials_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_horizontal"
+                android:gravity="center"
                 android:orientation="vertical"
-                android:paddingStart="24dp"
-                android:paddingTop="22dp"
-                android:paddingEnd="24dp"
-                android:paddingBottom="16dp">
+                android:paddingStart="20dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="12dp">
 
-                <!-- Brand Logo Frame -->
-                <FrameLayout
-                    android:layout_width="80dp"
-                    android:layout_height="80dp"
-                    android:background="@drawable/bg_logo_circle_frame"
-                    android:elevation="4dp"
-                    android:padding="10dp">
-
-                    <ImageView
-                        android:id="@+id/auth_logo_image"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:adjustViewBounds="true"
-                        android:contentDescription="@string/app_name"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/img_app_logo" />
-                </FrameLayout>
-
-                <TextView
-                    android:id="@+id/auth_heading"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:gravity="center"
-                    android:text="Create Your Account"
-                    android:textColor="@color/rss_text"
-                    android:textSize="22sp"
-                    android:textStyle="bold" />
-
-                <!-- Kept for binding compatibility without verbose caption -->
-                <TextView
-                    android:id="@+id/auth_subheading"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:visibility="gone" />
-
-                <!-- Mode Switcher Pill (Register / Sign In) -->
-                <LinearLayout
+                <androidx.constraintlayout.widget.ConstraintLayout
                     android:layout_width="match_parent"
-                    android:layout_height="46dp"
-                    android:layout_marginTop="14dp"
-                    android:background="@drawable/rss_pill_background"
-                    android:orientation="horizontal"
-                    android:padding="4dp">
+                    android:layout_height="wrap_content">
 
-                    <TextView
-                        android:id="@+id/auth_tab_register"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="Register"
-                        android:textColor="@color/rss_text"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/auth_tab_login"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="Sign In"
-                        android:textColor="@color/rss_muted"
-                        android:textSize="14sp" />
-                </LinearLayout>
-
-                <!-- Form Card -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/rss_card_background"
-                    android:elevation="2dp"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <!-- Full Name -->
                     <LinearLayout
-                        android:id="@+id/auth_name_group"
-                        android:layout_width="match_parent"
+                        android:id="@+id/auth_credentials_column"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="10dp"
-                        android:orientation="vertical">
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintWidth_max="420dp">
+
+                        <!-- Original App Logo (No Circle Frame) -->
+                        <ImageView
+                            android:id="@+id/auth_logo_image"
+                            android:layout_width="68dp"
+                            android:layout_height="68dp"
+                            android:adjustViewBounds="true"
+                            android:contentDescription="@string/app_name"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/rss_logo" />
 
                         <TextView
+                            android:id="@+id/auth_heading"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="FULL NAME"
-                            android:textColor="@color/rss_muted"
-                            android:textSize="11sp"
+                            android:layout_marginTop="6dp"
+                            android:gravity="center"
+                            android:text="Create Your Account"
+                            android:textColor="@color/rss_text"
+                            android:textSize="20sp"
                             android:textStyle="bold" />
 
-                        <EditText
-                            android:id="@+id/auth_name_input"
+                        <!-- Kept for binding compatibility without verbose caption -->
+                        <TextView
+                            android:id="@+id/auth_subheading"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone" />
+
+                        <!-- Mode Switcher Pill (Register / Sign In) -->
+                        <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="48dp"
-                            android:layout_marginTop="4dp"
-                            android:background="@drawable/rss_input_background"
-                            android:hint="e.g. Mohamed Razeen"
-                            android:imeOptions="actionNext"
-                            android:importantForAutofill="yes"
-                            android:inputType="textPersonName|textCapWords"
-                            android:paddingStart="14dp"
-                            android:paddingEnd="14dp"
-                            android:textColor="@color/rss_text"
-                            android:textColorHint="@color/rss_muted"
-                            android:textSize="15sp" />
+                            android:layout_height="44dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/rss_pill_background"
+                            android:orientation="horizontal"
+                            android:padding="4dp">
+
+                            <TextView
+                                android:id="@+id/auth_tab_register"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="Register"
+                                android:textColor="@color/rss_text"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/auth_tab_login"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="Sign In"
+                                android:textColor="@color/rss_muted"
+                                android:textSize="14sp" />
+                        </LinearLayout>
+
+                        <!-- Form Card -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/rss_card_background"
+                            android:elevation="2dp"
+                            android:orientation="vertical"
+                            android:paddingStart="16dp"
+                            android:paddingTop="14dp"
+                            android:paddingEnd="16dp"
+                            android:paddingBottom="14dp">
+
+                            <!-- Full Name -->
+                            <LinearLayout
+                                android:id="@+id/auth_name_group"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="8dp"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="FULL NAME"
+                                    android:textColor="@color/rss_muted"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+
+                                <EditText
+                                    android:id="@+id/auth_name_input"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="44dp"
+                                    android:layout_marginTop="3dp"
+                                    android:background="@drawable/rss_input_background"
+                                    android:hint="e.g. Mohamed Razeen"
+                                    android:imeOptions="actionNext"
+                                    android:importantForAutofill="yes"
+                                    android:inputType="textPersonName|textCapWords"
+                                    android:paddingStart="14dp"
+                                    android:paddingEnd="14dp"
+                                    android:textColor="@color/rss_text"
+                                    android:textColorHint="@color/rss_muted"
+                                    android:textSize="14.5sp" />
+                            </LinearLayout>
+
+                            <!-- Email -->
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="EMAIL ADDRESS"
+                                android:textColor="@color/rss_muted"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <EditText
+                                android:id="@+id/auth_email_input"
+                                android:layout_width="match_parent"
+                                android:layout_height="44dp"
+                                android:layout_marginTop="3dp"
+                                android:background="@drawable/rss_input_background"
+                                android:hint="you@example.com"
+                                android:imeOptions="actionNext"
+                                android:importantForAutofill="yes"
+                                android:inputType="textEmailAddress"
+                                android:paddingStart="14dp"
+                                android:paddingEnd="14dp"
+                                android:textColor="@color/rss_text"
+                                android:textColorHint="@color/rss_muted"
+                                android:textSize="14.5sp" />
+
+                            <!-- Password with Show/Hide Toggle -->
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="PASSWORD"
+                                android:textColor="@color/rss_muted"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <FrameLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="44dp"
+                                android:layout_marginTop="3dp">
+
+                                <EditText
+                                    android:id="@+id/auth_password_input"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:background="@drawable/rss_input_background"
+                                    android:hint="At least 6 characters"
+                                    android:imeOptions="actionNext"
+                                    android:importantForAutofill="yes"
+                                    android:inputType="textPassword"
+                                    android:paddingStart="14dp"
+                                    android:paddingEnd="52dp"
+                                    android:textColor="@color/rss_text"
+                                    android:textColorHint="@color/rss_muted"
+                                    android:textSize="14.5sp" />
+
+                                <ImageView
+                                    android:id="@+id/auth_password_toggle"
+                                    android:layout_width="48dp"
+                                    android:layout_height="44dp"
+                                    android:layout_gravity="end|center_vertical"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:clickable="true"
+                                    android:contentDescription="Show password"
+                                    android:focusable="true"
+                                    android:padding="12dp"
+                                    android:src="@drawable/ic_eye" />
+                            </FrameLayout>
+
+                            <!-- Confirm Password (Registration only) with Show/Hide Toggle -->
+                            <LinearLayout
+                                android:id="@+id/auth_confirm_password_group"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="CONFIRM PASSWORD"
+                                    android:textColor="@color/rss_muted"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+
+                                <FrameLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="44dp"
+                                    android:layout_marginTop="3dp">
+
+                                    <EditText
+                                        android:id="@+id/auth_confirm_password_input"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="match_parent"
+                                        android:background="@drawable/rss_input_background"
+                                        android:hint="Re-enter your password"
+                                        android:imeOptions="actionDone"
+                                        android:importantForAutofill="no"
+                                        android:inputType="textPassword"
+                                        android:paddingStart="14dp"
+                                        android:paddingEnd="52dp"
+                                        android:textColor="@color/rss_text"
+                                        android:textColorHint="@color/rss_muted"
+                                        android:textSize="14.5sp" />
+
+                                    <ImageView
+                                        android:id="@+id/auth_confirm_password_toggle"
+                                        android:layout_width="48dp"
+                                        android:layout_height="44dp"
+                                        android:layout_gravity="end|center_vertical"
+                                        android:background="?attr/selectableItemBackgroundBorderless"
+                                        android:clickable="true"
+                                        android:contentDescription="Show confirm password"
+                                        android:focusable="true"
+                                        android:padding="12dp"
+                                        android:src="@drawable/ic_eye" />
+                                </FrameLayout>
+                            </LinearLayout>
+
+                            <!-- Forgot Password Link (Sign In only) -->
+                            <TextView
+                                android:id="@+id/auth_forgot_password_button"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="end"
+                                android:layout_marginTop="4dp"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:minHeight="48dp"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="4dp"
+                                android:text="Forgot Password?"
+                                android:textColor="@color/rss_gold"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
+
+                            <CheckBox
+                                android:id="@+id/auth_terms_checkbox"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:checked="true"
+                                android:minHeight="44dp"
+                                android:text="I accept the Terms &amp; Privacy Policy"
+                                android:textColor="@color/rss_text"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/auth_status_banner"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/rss_pill_background"
+                                android:padding="10dp"
+                                android:textColor="@color/rss_expense"
+                                android:textSize="13sp"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/auth_restore_otp_button"
+                                android:layout_width="match_parent"
+                                android:layout_height="46dp"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/rss_pill_background"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:text="Verify Email via OTP &amp; Sync RSS Core"
+                                android:textColor="@color/rss_gold"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
+
+                            <ProgressBar
+                                android:id="@+id/auth_progress"
+                                style="?android:attr/progressBarStyleSmall"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center_horizontal"
+                                android:layout_marginTop="6dp"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/auth_submit_button"
+                                android:layout_width="match_parent"
+                                android:layout_height="46dp"
+                                android:layout_marginTop="10dp"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="Create Account &amp; Send OTP"
+                                android:textColor="@color/rss_text"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
                     </LinearLayout>
-
-                    <!-- Email -->
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="EMAIL ADDRESS"
-                        android:textColor="@color/rss_muted"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <EditText
-                        android:id="@+id/auth_email_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="4dp"
-                        android:background="@drawable/rss_input_background"
-                        android:hint="you@example.com"
-                        android:imeOptions="actionNext"
-                        android:importantForAutofill="yes"
-                        android:inputType="textEmailAddress"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="14dp"
-                        android:textColor="@color/rss_text"
-                        android:textColorHint="@color/rss_muted"
-                        android:textSize="15sp" />
-
-                    <!-- Password -->
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:text="PASSWORD"
-                        android:textColor="@color/rss_muted"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <EditText
-                        android:id="@+id/auth_password_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="4dp"
-                        android:background="@drawable/rss_input_background"
-                        android:hint="At least 6 characters"
-                        android:imeOptions="actionDone"
-                        android:importantForAutofill="yes"
-                        android:inputType="textPassword"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="14dp"
-                        android:textColor="@color/rss_text"
-                        android:textColorHint="@color/rss_muted"
-                        android:textSize="15sp" />
-
-                    <CheckBox
-                        android:id="@+id/auth_terms_checkbox"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:checked="true"
-                        android:minHeight="48dp"
-                        android:text="I accept the Terms &amp; Privacy Policy"
-                        android:textColor="@color/rss_text"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/auth_status_banner"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:background="@drawable/rss_pill_background"
-                        android:padding="10dp"
-                        android:textColor="@color/rss_expense"
-                        android:textSize="13sp"
-                        android:visibility="gone" />
-
-                    <ProgressBar
-                        android:id="@+id/auth_progress"
-                        style="?android:attr/progressBarStyleSmall"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center_horizontal"
-                        android:layout_marginTop="8dp"
-                        android:visibility="gone" />
-
-                    <TextView
-                        android:id="@+id/auth_submit_button"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="12dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="Create Account &amp; Send OTP"
-                        android:textColor="@color/rss_text"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
+                </androidx.constraintlayout.widget.ConstraintLayout>
             </LinearLayout>
         </ScrollView>
 
@@ -252,136 +373,193 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_horizontal"
+                android:gravity="center"
                 android:orientation="vertical"
-                android:padding="24dp">
+                android:padding="20dp">
 
-                <TextView
-                    android:id="@+id/otp_back_button"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="start"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:minHeight="48dp"
-                    android:padding="8dp"
-                    android:text="← Back"
-                    android:textColor="@color/rss_gold"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <FrameLayout
-                    android:layout_width="76dp"
-                    android:layout_height="76dp"
-                    android:layout_marginTop="6dp"
-                    android:background="@drawable/bg_logo_circle_frame"
-                    android:elevation="4dp"
-                    android:padding="10dp">
-
-                    <ImageView
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:adjustViewBounds="true"
-                        android:contentDescription="@string/app_name"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/img_app_logo" />
-                </FrameLayout>
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="Email Verification"
-                    android:textColor="@color/rss_text"
-                    android:textSize="22sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/otp_sent_subtitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:gravity="center"
-                    android:text="Enter the 6-digit code sent to your email"
-                    android:textColor="@color/rss_muted"
-                    android:textSize="13sp" />
-
-                <LinearLayout
+                <androidx.constraintlayout.widget.ConstraintLayout
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:background="@drawable/rss_card_background"
-                    android:elevation="2dp"
-                    android:gravity="center_horizontal"
-                    android:orientation="vertical"
-                    android:padding="18dp">
+                    android:layout_height="wrap_content">
 
-                    <EditText
-                        android:id="@+id/otp_code_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="56dp"
-                        android:background="@drawable/rss_input_background"
-                        android:gravity="center"
-                        android:hint="• • • • • •"
-                        android:imeOptions="actionDone"
-                        android:importantForAutofill="yes"
-                        android:inputType="number"
-                        android:letterSpacing="0.35"
-                        android:maxLength="6"
-                        android:textColor="@color/rss_text"
-                        android:textColorHint="@color/rss_muted"
-                        android:textSize="24sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/otp_status_banner"
-                        android:layout_width="match_parent"
+                    <LinearLayout
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:gravity="center"
-                        android:textColor="@color/rss_income"
-                        android:textSize="13sp"
-                        android:visibility="gone" />
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintWidth_max="420dp">
 
-                    <ProgressBar
-                        android:id="@+id/otp_progress"
-                        style="?android:attr/progressBarStyleSmall"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:visibility="gone" />
+                        <TextView
+                            android:id="@+id/otp_back_button"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="start"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="48dp"
+                            android:padding="8dp"
+                            android:text="← Back"
+                            android:textColor="@color/rss_gold"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
 
-                    <TextView
-                        android:id="@+id/otp_verify_button"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="14dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="Verify &amp; Continue"
-                        android:textColor="@color/rss_text"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
+                        <ImageView
+                            android:layout_width="80dp"
+                            android:layout_height="80dp"
+                            android:layout_marginTop="4dp"
+                            android:adjustViewBounds="true"
+                            android:contentDescription="@string/app_name"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/rss_logo" />
 
-                    <TextView
-                        android:id="@+id/otp_resend_button"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:minHeight="48dp"
-                        android:padding="8dp"
-                        android:text="Resend OTP"
-                        android:textColor="@color/rss_gold"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center"
+                            android:text="Email Verification"
+                            android:textColor="@color/rss_text"
+                            android:textSize="22sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/otp_sent_subtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center"
+                            android:text="Enter the 6-digit code sent to your email"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="13sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:background="@drawable/rss_card_background"
+                            android:elevation="2dp"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical"
+                            android:padding="18dp">
+
+                            <EditText
+                                android:id="@+id/otp_code_input"
+                                android:layout_width="match_parent"
+                                android:layout_height="56dp"
+                                android:background="@drawable/rss_input_background"
+                                android:gravity="center"
+                                android:hint="••••••"
+                                android:imeOptions="actionDone"
+                                android:importantForAutofill="yes"
+                                android:inputType="number"
+                                android:letterSpacing="0.22"
+                                android:maxLength="6"
+                                android:maxLines="1"
+                                android:singleLine="true"
+                                android:textColor="@color/rss_text"
+                                android:textColorHint="@color/rss_muted"
+                                android:textSize="22sp"
+                                android:textStyle="bold" />
+
+                            <LinearLayout
+                                android:id="@+id/otp_quick_actions_row"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:gravity="center"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/otp_copy_button"
+                                    android:layout_width="0dp"
+                                    android:layout_height="44dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/rss_pill_background"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:maxLines="1"
+                                    android:paddingStart="10dp"
+                                    android:paddingEnd="10dp"
+                                    android:text="Copy OTP"
+                                    android:textColor="@color/rss_gold"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/otp_paste_button"
+                                    android:layout_width="0dp"
+                                    android:layout_height="44dp"
+                                    android:layout_marginStart="6dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/rss_pill_background"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:maxLines="1"
+                                    android:paddingStart="10dp"
+                                    android:paddingEnd="10dp"
+                                    android:text="Paste OTP"
+                                    android:textColor="@color/rss_text"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/otp_status_banner"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:gravity="center"
+                                android:textColor="@color/rss_income"
+                                android:textSize="13sp"
+                                android:visibility="gone" />
+
+                            <ProgressBar
+                                android:id="@+id/otp_progress"
+                                style="?android:attr/progressBarStyleSmall"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/otp_verify_button"
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="14dp"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="Verify &amp; Continue"
+                                android:textColor="@color/rss_text"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/otp_resend_button"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:minHeight="48dp"
+                                android:padding="8dp"
+                                android:text="Resend OTP"
+                                android:textColor="@color/rss_gold"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </androidx.constraintlayout.widget.ConstraintLayout>
 
                 <!-- Hidden compatibility bindings -->
                 <TextView android:id="@+id/otp_footer_brand" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
@@ -402,81 +580,90 @@
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:padding="26dp">
+                android:padding="24dp">
 
-                <FrameLayout
-                    android:id="@+id/celebration_badge_container"
-                    android:layout_width="86dp"
-                    android:layout_height="86dp"
-                    android:background="@drawable/bg_logo_circle_frame"
-                    android:elevation="6dp"
-                    android:padding="10dp">
-
-                    <ImageView
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:adjustViewBounds="true"
-                        android:contentDescription="@string/app_name"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/img_app_logo" />
-                </FrameLayout>
-
-                <TextView
-                    android:id="@+id/celebration_pill"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:paddingStart="14dp"
-                    android:paddingTop="5dp"
-                    android:paddingEnd="14dp"
-                    android:paddingBottom="5dp"
-                    android:text="✓ EMAIL VERIFIED"
-                    android:textColor="@color/rss_text"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/celebration_title"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:gravity="center"
-                    android:text="Welcome!"
-                    android:textColor="@color/rss_text"
-                    android:textSize="22sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/celebration_subtitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:gravity="center"
-                    android:text="Your account is verified."
-                    android:textColor="@color/rss_muted"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:id="@+id/celebration_email_status"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:gravity="center"
-                    android:textColor="@color/rss_muted"
-                    android:textSize="12sp" />
-
-                <TextView
-                    android:id="@+id/celebration_enter_button"
+                <androidx.constraintlayout.widget.ConstraintLayout
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="20dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:text="Continue →"
-                    android:textColor="@color/rss_text"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintWidth_max="420dp">
+
+                        <ImageView
+                            android:id="@+id/celebration_badge_container"
+                            android:layout_width="90dp"
+                            android:layout_height="90dp"
+                            android:adjustViewBounds="true"
+                            android:contentDescription="@string/app_name"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/rss_logo" />
+
+                        <TextView
+                            android:id="@+id/celebration_pill"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:paddingStart="14dp"
+                            android:paddingTop="5dp"
+                            android:paddingEnd="14dp"
+                            android:paddingBottom="5dp"
+                            android:text="✓ EMAIL VERIFIED"
+                            android:textColor="@color/rss_text"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/celebration_title"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:gravity="center"
+                            android:text="Welcome!"
+                            android:textColor="@color/rss_text"
+                            android:textSize="22sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/celebration_subtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:gravity="center"
+                            android:text="Your account is verified."
+                            android:textColor="@color/rss_muted"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/celebration_email_status"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/celebration_enter_button"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="20dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Continue →"
+                            android:textColor="@color/rss_text"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </androidx.constraintlayout.widget.ConstraintLayout>
 
                 <!-- Hidden compatibility bindings -->
                 <TextView android:id="@+id/celebration_footer_brand" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
@@ -484,9 +671,350 @@
             </LinearLayout>
         </ScrollView>
 
+        <!-- STEP 4: FORGOT PASSWORD (REQUEST OTP) FULL-SCREEN PAGE -->
+        <ScrollView
+            android:id="@+id/auth_forgot_password_page"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintWidth_max="420dp">
+
+                        <TextView
+                            android:id="@+id/forgot_back_button"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="start"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="48dp"
+                            android:padding="8dp"
+                            android:text="← Back to Sign In"
+                            android:textColor="@color/rss_gold"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:layout_width="80dp"
+                            android:layout_height="80dp"
+                            android:layout_marginTop="4dp"
+                            android:adjustViewBounds="true"
+                            android:contentDescription="@string/app_name"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/rss_logo" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center"
+                            android:text="Forgot Password"
+                            android:textColor="@color/rss_text"
+                            android:textSize="22sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center"
+                            android:text="Enter your registered email to receive a 6-digit reset OTP"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="13sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:background="@drawable/rss_card_background"
+                            android:elevation="2dp"
+                            android:orientation="vertical"
+                            android:padding="18dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="REGISTERED EMAIL"
+                                android:textColor="@color/rss_muted"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <EditText
+                                android:id="@+id/forgot_email_input"
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="4dp"
+                                android:background="@drawable/rss_input_background"
+                                android:hint="you@example.com"
+                                android:imeOptions="actionDone"
+                                android:importantForAutofill="yes"
+                                android:inputType="textEmailAddress"
+                                android:paddingStart="14dp"
+                                android:paddingEnd="14dp"
+                                android:textColor="@color/rss_text"
+                                android:textColorHint="@color/rss_muted"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/forgot_status_banner"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="@drawable/rss_pill_background"
+                                android:padding="10dp"
+                                android:textColor="@color/rss_expense"
+                                android:textSize="13sp"
+                                android:visibility="gone" />
+
+                            <ProgressBar
+                                android:id="@+id/forgot_progress"
+                                style="?android:attr/progressBarStyleSmall"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center_horizontal"
+                                android:layout_marginTop="8dp"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/forgot_send_otp_button"
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="14dp"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="Send Reset OTP"
+                                android:textColor="@color/rss_text"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </androidx.constraintlayout.widget.ConstraintLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- STEP 5: RESET PASSWORD (SET NEW PASSWORD) FULL-SCREEN PAGE -->
+        <ScrollView
+            android:id="@+id/auth_reset_password_page"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintWidth_max="420dp">
+
+                        <TextView
+                            android:id="@+id/reset_back_button"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="start"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="48dp"
+                            android:padding="8dp"
+                            android:text="← Back"
+                            android:textColor="@color/rss_gold"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:layout_width="80dp"
+                            android:layout_height="80dp"
+                            android:layout_marginTop="4dp"
+                            android:adjustViewBounds="true"
+                            android:contentDescription="@string/app_name"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/rss_logo" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center"
+                            android:text="Set New Password"
+                            android:textColor="@color/rss_text"
+                            android:textSize="22sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/reset_email_subtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center"
+                            android:text="Create a new password for your account"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="13sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:background="@drawable/rss_card_background"
+                            android:elevation="2dp"
+                            android:orientation="vertical"
+                            android:padding="18dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="NEW PASSWORD"
+                                android:textColor="@color/rss_muted"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <FrameLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="4dp">
+
+                                <EditText
+                                    android:id="@+id/reset_new_password_input"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:background="@drawable/rss_input_background"
+                                    android:hint="At least 6 characters"
+                                    android:imeOptions="actionNext"
+                                    android:importantForAutofill="no"
+                                    android:inputType="textPassword"
+                                    android:paddingStart="14dp"
+                                    android:paddingEnd="52dp"
+                                    android:textColor="@color/rss_text"
+                                    android:textColorHint="@color/rss_muted"
+                                    android:textSize="15sp" />
+
+                                <ImageView
+                                    android:id="@+id/reset_new_password_toggle"
+                                    android:layout_width="48dp"
+                                    android:layout_height="48dp"
+                                    android:layout_gravity="end|center_vertical"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:clickable="true"
+                                    android:contentDescription="Show new password"
+                                    android:focusable="true"
+                                    android:padding="13dp"
+                                    android:src="@drawable/ic_eye" />
+                            </FrameLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="CONFIRM NEW PASSWORD"
+                                android:textColor="@color/rss_muted"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <FrameLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="4dp">
+
+                                <EditText
+                                    android:id="@+id/reset_confirm_password_input"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:background="@drawable/rss_input_background"
+                                    android:hint="Re-enter new password"
+                                    android:imeOptions="actionDone"
+                                    android:importantForAutofill="no"
+                                    android:inputType="textPassword"
+                                    android:paddingStart="14dp"
+                                    android:paddingEnd="52dp"
+                                    android:textColor="@color/rss_text"
+                                    android:textColorHint="@color/rss_muted"
+                                    android:textSize="15sp" />
+
+                                <ImageView
+                                    android:id="@+id/reset_confirm_password_toggle"
+                                    android:layout_width="48dp"
+                                    android:layout_height="48dp"
+                                    android:layout_gravity="end|center_vertical"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:clickable="true"
+                                    android:contentDescription="Show confirm new password"
+                                    android:focusable="true"
+                                    android:padding="13dp"
+                                    android:src="@drawable/ic_eye" />
+                            </FrameLayout>
+
+                            <TextView
+                                android:id="@+id/reset_status_banner"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="@drawable/rss_pill_background"
+                                android:padding="10dp"
+                                android:textColor="@color/rss_expense"
+                                android:textSize="13sp"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/reset_submit_button"
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="14dp"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="Update Password"
+                                android:textColor="@color/rss_text"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </androidx.constraintlayout.widget.ConstraintLayout>
+            </LinearLayout>
+        </ScrollView>
+
     </FrameLayout>
 
-    <!-- FIXED NON-FLOATING BOTTOM BRAND & VERSION BAR (ALWAYS ANCHORED AT SCREEN BOTTOM) -->
+    <!-- COMPACT CENTERED BOTTOM BRAND & VERSION FOOTER -->
     <LinearLayout
         android:id="@+id/auth_footer_container"
         android:layout_width="match_parent"
@@ -495,20 +1023,20 @@
         android:gravity="center"
         android:orientation="vertical"
         android:paddingStart="16dp"
-        android:paddingTop="8dp"
+        android:paddingTop="4dp"
         android:paddingEnd="16dp"
-        android:paddingBottom="12dp">
+        android:paddingBottom="8dp">
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginBottom="8dp"
+            android:layout_marginBottom="4dp"
             android:background="@color/rss_card_border" />
 
         <ImageView
             android:id="@+id/auth_footer_brand_logo"
-            android:layout_width="165dp"
-            android:layout_height="40dp"
+            android:layout_width="148dp"
+            android:layout_height="34dp"
             android:adjustViewBounds="true"
             android:contentDescription="Razeen Smart Solution"
             android:scaleType="fitCenter"
@@ -518,23 +1046,23 @@
             android:id="@+id/auth_footer_brand"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
+            android:layout_marginTop="2dp"
             android:gravity="center"
             android:letterSpacing="0.06"
             android:text="Razeen Smart Solution"
             android:textColor="@color/rss_text"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/auth_footer_version"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="1dp"
             android:gravity="center"
             android:text="Version 1.0 (Build 1)"
             android:textColor="@color/rss_muted"
-            android:textSize="11sp" />
+            android:textSize="10.5sp" />
     </LinearLayout>
 
 </LinearLayout>

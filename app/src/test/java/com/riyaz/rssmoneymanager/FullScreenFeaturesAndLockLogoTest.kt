@@ -1,0 +1,215 @@
+package com.riyaz.rssmoneymanager
+
+import android.content.Context
+import android.graphics.Color
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.shadows.ShadowLooper
+
+@RunWith(RobolectricTestRunner::class)
+class FullScreenFeaturesAndLockLogoTest {
+
+    private lateinit var appContext: Context
+
+    @Before
+    fun setUp() {
+        appContext = RuntimeEnvironment.getApplication()
+        appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit().clear().apply()
+        appContext.getSharedPreferences("money_manager_debts", Context.MODE_PRIVATE).edit().clear().apply()
+        appContext.getSharedPreferences("money_manager_recurring", Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
+    @Test
+    fun debtRecurringAndTemplatePersistIconAndColor() {
+        val customColor = Color.parseColor("#EC4899")
+
+        val debtManager = DebtManager(appContext)
+        debtManager.addDebt(
+            Debt(
+                personName = "Razeen",
+                type = "Lent",
+                initialMinor = 50000L,
+                remainingMinor = 50000L,
+                icon = "🚗",
+                color = customColor
+            )
+        )
+        val reloadedDebts = DebtManager(appContext).getAllDebts()
+        assertEquals(1, reloadedDebts.size)
+        assertEquals("🚗", reloadedDebts.first().icon)
+        assertEquals(customColor, reloadedDebts.first().color)
+
+        val recManager = RecurringTransactionManager(appContext)
+        recManager.add(
+            RecurringSchedule(
+                description = "Fiber Internet",
+                type = "Expense",
+                unitMinor = 450000L,
+                totalMinor = 450000L,
+                category = "Bills",
+                wallet = "Bank card",
+                frequency = "Monthly",
+                nextDueDateMillis = System.currentTimeMillis(),
+                icon = "📶",
+                color = customColor
+            )
+        )
+        val reloadedSchedules = RecurringTransactionManager(appContext).getAll()
+        assertEquals(1, reloadedSchedules.size)
+        assertEquals("📶", reloadedSchedules.first().icon)
+        assertEquals(customColor, reloadedSchedules.first().color)
+
+        TransactionTemplateManager.add(
+            appContext,
+            TransactionTemplate(
+                title = "Morning Coffee",
+                amountMinor = 25000L,
+                icon = "☕",
+                color = customColor
+            )
+        )
+        val reloadedTemplates = TransactionTemplateManager.getAll(appContext)
+        assertEquals(1, reloadedTemplates.size)
+        assertEquals("☕", reloadedTemplates.first().icon)
+        assertEquals(customColor, reloadedTemplates.first().color)
+    }
+
+    @Test
+    fun pinAndBiometricLockScreenDisplaysAppLogoAndAcceptsPin() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val root = activity.findViewById<ViewGroup>(android.R.id.content)
+
+        var capturedPin = ""
+        val overlay = PinLockOverlay.show(
+            context = activity,
+            root = root,
+            titleText = "Enter Password",
+            subtitleText = "Unlock with PIN or Biometric",
+            cancellable = true,
+            allowBiometric = true,
+            onBiometricAuthenticated = {}
+        ) { pin, dismiss, _ ->
+            capturedPin = pin
+            dismiss()
+        }
+
+        val logo = overlay.findViewWithTag<View>(PinLockOverlay.TAG_APP_LOGO)
+        assertNotNull("PIN & Biometric lock screen must show app logo", logo)
+        assertTrue(logo is ImageView)
+        assertEquals(View.VISIBLE, logo.visibility)
+
+        val bioBadge = overlay.findViewWithTag<View>(PinLockOverlay.TAG_BIOMETRIC_BADGE)
+        assertNotNull("Biometric badge must be present on lock screen", bioBadge)
+        assertEquals(View.VISIBLE, bioBadge.visibility)
+
+        // Tap 1-2-3-4 on numeric keypad
+        listOf("1", "2", "3", "4").forEach { digit ->
+            val key = findTextViewByText(overlay, digit)
+            assertNotNull("Keypad key $digit should exist", key)
+            key!!.performClick()
+        }
+        assertEquals("1234", capturedPin)
+    }
+
+    @Test
+    fun goalsDebtRecurringAndBudgetsOpenFullScreenWithIconAndColorPickers() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val root = activity.findViewById<ViewGroup>(android.R.id.content)
+        ShadowLooper.idleMainLooper()
+
+        // 1. Savings Goals -> Full-screen list -> Full-screen Set Goal editor with icon & color pickers
+        activity.findViewById<View>(R.id.savings_goals_button).performClick()
+        ShadowLooper.idleMainLooper()
+        val goalsScreen = root.findViewWithTag<View>("savings_goals_fullscreen")
+        assertNotNull("Savings Goals must open full-screen", goalsScreen)
+        goalsScreen.findViewWithTag<View>("savings_goals_add_button").performClick()
+        ShadowLooper.idleMainLooper()
+        val goalEditor = root.findViewWithTag<View>("goal_editor_fullscreen")
+        assertNotNull("Set Goal editor must open full-screen", goalEditor)
+        assertNotNull(goalEditor.findViewWithTag<View>("icon_color_picker_color_section"))
+        assertNotNull(goalEditor.findViewWithTag<View>("icon_color_picker_icon_section"))
+        goalEditor.findViewWithTag<View>("goal_editor_fullscreen_back_button").performClick()
+        goalsScreen.findViewWithTag<View>("savings_goals_fullscreen_back_button").performClick()
+
+        // 2. Debt Tracking -> Full-screen list -> Full-screen Add Debt editor with icon & color pickers
+        activity.findViewById<View>(R.id.debt_tracking_button).performClick()
+        ShadowLooper.idleMainLooper()
+        val debtScreen = root.findViewWithTag<View>("debt_tracking_fullscreen")
+        assertNotNull("Debt Tracking must open full-screen", debtScreen)
+        debtScreen.findViewWithTag<View>("debt_tracking_add_button").performClick()
+        ShadowLooper.idleMainLooper()
+        val debtEditor = root.findViewWithTag<View>("debt_editor_fullscreen")
+        assertNotNull("Add Debt editor must open full-screen", debtEditor)
+        assertNotNull(debtEditor.findViewWithTag<View>("icon_color_picker_color_section"))
+        assertNotNull(debtEditor.findViewWithTag<View>("icon_color_picker_icon_section"))
+        debtEditor.findViewWithTag<View>("debt_editor_fullscreen_back_button").performClick()
+        debtScreen.findViewWithTag<View>("debt_tracking_fullscreen_back_button").performClick()
+
+        // 3. Recurring Schedules -> Full-screen list -> Full-screen Add Recurring editor with icon & color pickers
+        activity.findViewById<View>(R.id.recurring_button).performClick()
+        ShadowLooper.idleMainLooper()
+        val recScreen = root.findViewWithTag<View>("recurring_schedules_fullscreen")
+        assertNotNull("Recurring Schedules must open full-screen", recScreen)
+        recScreen.findViewWithTag<View>("recurring_schedules_add_button").performClick()
+        ShadowLooper.idleMainLooper()
+        val recEditor = root.findViewWithTag<View>("recurring_editor_fullscreen")
+        assertNotNull("Add Recurring editor must open full-screen", recEditor)
+        assertNotNull(recEditor.findViewWithTag<View>("icon_color_picker_color_section"))
+        assertNotNull(recEditor.findViewWithTag<View>("icon_color_picker_icon_section"))
+        recEditor.findViewWithTag<View>("recurring_editor_fullscreen_back_button").performClick()
+        recScreen.findViewWithTag<View>("recurring_schedules_fullscreen_back_button").performClick()
+
+        // 4. Smart Budgets -> Full-screen list -> Full-screen Add Budget editor with icon & color pickers
+        activity.findViewById<View>(R.id.budgets_button).performClick()
+        ShadowLooper.idleMainLooper()
+        val budgetsScreen = root.findViewWithTag<View>("smart_budgets_fullscreen")
+        assertNotNull("Smart Budgets must open full-screen", budgetsScreen)
+        budgetsScreen.findViewWithTag<View>("smart_budgets_add_button").performClick()
+        ShadowLooper.idleMainLooper()
+        val budgetEditor = root.findViewWithTag<View>("budget_editor_fullscreen")
+        assertNotNull("Add Budget editor must open full-screen", budgetEditor)
+        assertNotNull(budgetEditor.findViewWithTag<View>("icon_color_picker_color_section"))
+        assertNotNull(budgetEditor.findViewWithTag<View>("icon_color_picker_icon_section"))
+    }
+
+    @Test
+    fun templatesScreenAndEditorOpenFullScreenWithIconAndColorPickers() {
+        val activity = Robolectric.buildActivity(AddTransactionActivity::class.java).setup().get()
+        val root = activity.findViewById<ViewGroup>(android.R.id.content)
+        ShadowLooper.idleMainLooper()
+
+        activity.findViewById<View>(R.id.entry_templates_fab).performClick()
+        ShadowLooper.idleMainLooper()
+        val templatesScreen = root.findViewWithTag<View>("templates_fullscreen")
+        assertNotNull("Templates screen must open full-screen", templatesScreen)
+
+        templatesScreen.findViewWithTag<View>("templates_add_button").performClick()
+        ShadowLooper.idleMainLooper()
+        val templateEditor = root.findViewWithTag<View>("template_editor_fullscreen")
+        assertNotNull("Template editor must open full-screen", templateEditor)
+        assertNotNull(templateEditor.findViewWithTag<View>("icon_color_picker_color_section"))
+        assertNotNull(templateEditor.findViewWithTag<View>("icon_color_picker_icon_section"))
+    }
+
+    private fun findTextViewByText(root: View, target: String): TextView? {
+        if (root is TextView && root.text?.toString() == target) return root
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val found = findTextViewByText(root.getChildAt(i), target)
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+}

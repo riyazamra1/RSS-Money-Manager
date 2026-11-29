@@ -124,6 +124,39 @@ class BackupIntegrityTest {
         val invalidWhenSignedOut = BackupRestoreManager.validateRmmOrJson(userABackupBytes, context)
         assertFalse(invalidWhenSignedOut.isValid)
         assertTrue(invalidWhenSignedOut.message.contains("usera@rssapps.net"))
+
+        // Direct restoreBackup() call by User B using User A's decrypted payload must also throw User mismatch
+        val decryptedUserA = BackupRestoreManager.decryptRmmBytes(userABackupBytes).getOrThrow()
+        val userAData = JSONObject(decryptedUserA).getJSONObject("data")
+        authStore.markAccountVerifiedAndSignIn("userb@rssapps.net")
+        var directRestoreBlocked = false
+        try {
+            BackupRestoreManager.restoreBackup(context, userAData)
+        } catch (e: IllegalArgumentException) {
+            directRestoreBlocked = e.message.orEmpty().contains("User mismatch")
+        }
+        assertTrue("Direct restoreBackup must reject User A data when signed in as User B", directRestoreBlocked)
+
+        // Unowned/guest backup must NOT restore into signed-in User B
+        authStore.signOut()
+        val guestBackupBytes = BackupRestoreManager.createEncryptedRmmBytes(context)
+        authStore.markAccountVerifiedAndSignIn("userb@rssapps.net")
+        val unownedForUserB = BackupRestoreManager.validateRmmOrJson(guestBackupBytes, context)
+        assertFalse(unownedForUserB.isValid)
+        assertTrue(unownedForUserB.message.contains("User mismatch"))
+
+        // Google Drive local mirror must be strictly scoped per user (User A mirror cannot be restored by User B)
+        authStore.markAccountVerifiedAndSignIn("usera@rssapps.net")
+        kotlinx.coroutines.runBlocking {
+            GoogleDriveSyncManager.uploadEncryptedBackupToDrive(context)
+        }
+        authStore.signOut()
+        authStore.markAccountVerifiedAndSignIn("userb@rssapps.net")
+        val driveRestoreForUserB = kotlinx.coroutines.runBlocking {
+            GoogleDriveSyncManager.downloadAndRestoreFromDrive(context)
+        }
+        assertTrue("User B must not be able to restore User A's local mirror", driveRestoreForUserB.isFailure)
+        authStore.signOut()
     }
 
     @Test

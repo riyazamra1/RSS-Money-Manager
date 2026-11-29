@@ -7,11 +7,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
- * RSS Money Manager Home Screen Widget.
- * Displays Net Balance, Total Income, Total Expense, and a quick "+ Add" button
- * that launches the full-page AddTransactionActivity.
+ * Widget 1: RSS Balance Overview Widget (4x2).
+ * Always calculates real live Net Balance, Total Income, and Total Expense directly from Room DB + Wallets.
  */
 class RssMoneyWidgetProvider : AppWidgetProvider() {
 
@@ -20,64 +22,112 @@ class RssMoneyWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        for (appWidgetId in appWidgetIds) {
-            updateAppWidget(context, appWidgetManager, appWidgetId)
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val snapshot = WidgetDataHelper.computeLiveSnapshot(context)
+                for (appWidgetId in appWidgetIds) {
+                    updateAppWidgetWithSnapshot(context, appWidgetManager, appWidgetId, snapshot)
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_REFRESH_WIDGETS) {
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val snapshot = WidgetDataHelper.computeLiveSnapshot(context)
+                    updateWithSnapshot(context, snapshot)
+                    QuickAddWidgetProvider.updateWithSnapshot(context, snapshot)
+                    MonthlySummaryWidgetProvider.updateWithSnapshot(context, snapshot)
+                    WalletsWidgetProvider.updateWithSnapshot(context, snapshot)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
         }
     }
 
     companion object {
+        const val ACTION_REFRESH_WIDGETS = "com.riyaz.rssmoneymanager.ACTION_REFRESH_WIDGETS"
+
         fun updateAllWidgets(context: Context) {
+            WidgetDataHelper.refreshAllWidgetsAsync(context)
+        }
+
+        fun updateWithSnapshot(context: Context, snapshot: WidgetDataHelper.WidgetSnapshot) {
             runCatching {
                 val appContext = context.applicationContext
                 val manager = AppWidgetManager.getInstance(appContext)
-                val component = ComponentName(appContext, RssMoneyWidgetProvider::class.java)
-                val ids = manager.getAppWidgetIds(component)
+                val ids = manager.getAppWidgetIds(ComponentName(appContext, RssMoneyWidgetProvider::class.java))
                 if (ids != null && ids.isNotEmpty()) {
                     for (id in ids) {
-                        updateAppWidget(appContext, manager, id)
+                        updateAppWidgetWithSnapshot(appContext, manager, id, snapshot)
                     }
                 }
             }
         }
 
-        fun updateAppWidget(
+        fun updateAppWidgetWithSnapshot(
             context: Context,
             appWidgetManager: AppWidgetManager,
-            appWidgetId: Int
+            appWidgetId: Int,
+            snapshot: WidgetDataHelper.WidgetSnapshot
         ) {
-            val prefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-            val balanceMinor = prefs.getLong("balanceMinor", 0L)
-            val incomeMinor = prefs.getLong("incomeMinor", 0L)
-            val expenseMinor = prefs.getLong("expenseMinor", 0L)
             val currency = CurrencyManager.getSelectedCurrency(context)
-
             val views = RemoteViews(context.packageName, R.layout.widget_rss_money)
             views.setTextViewText(R.id.widget_currency_badge, "${currency.code} (${currency.symbol})")
-            views.setTextViewText(R.id.widget_balance_value, CurrencyManager.formatMinor(balanceMinor, currency))
-            views.setTextViewText(R.id.widget_income_value, CurrencyManager.formatMinor(incomeMinor, currency))
-            views.setTextViewText(R.id.widget_expense_value, CurrencyManager.formatMinor(expenseMinor, currency))
+            views.setTextViewText(R.id.widget_balance_value, CurrencyManager.formatMinor(snapshot.netBalanceMinor, currency))
+            views.setTextViewText(R.id.widget_income_value, CurrencyManager.formatMinor(snapshot.totalIncomeMinor, currency))
+            views.setTextViewText(R.id.widget_expense_value, CurrencyManager.formatMinor(snapshot.totalExpenseMinor, currency))
 
-            val openMainIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
             val openMainPending = PendingIntent.getActivity(
                 context,
                 1001,
-                openMainIntent,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_root_container, openMainPending)
 
-            val addTxIntent = Intent(context, AddTransactionActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
             val addTxPending = PendingIntent.getActivity(
                 context,
                 1002,
-                addTxIntent,
+                Intent(context, AddTransactionActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(AddTransactionActivity.EXTRA_INITIAL_TYPE, "Expense")
+                },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_add_button, addTxPending)
+
+            val addIncomePending = PendingIntent.getActivity(
+                context,
+                1003,
+                Intent(context, AddTransactionActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(AddTransactionActivity.EXTRA_INITIAL_TYPE, "Income")
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_income_box, addIncomePending)
+            views.setOnClickPendingIntent(R.id.widget_expense_box, addTxPending)
+
+            val refreshPending = PendingIntent.getBroadcast(
+                context,
+                1004,
+                Intent(context, RssMoneyWidgetProvider::class.java).apply {
+                    action = ACTION_REFRESH_WIDGETS
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_refresh_button, refreshPending)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

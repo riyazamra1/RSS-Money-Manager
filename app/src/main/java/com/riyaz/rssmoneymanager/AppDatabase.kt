@@ -19,6 +19,8 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         @Volatile
         private var INSTANCE: AppDatabase? = null
+        @Volatile
+        private var INSTANCE_APP_CONTEXT: Context? = null
 
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -43,17 +45,32 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        fun getInstance(context: Context): AppDatabase =
-            INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "rss_money_manager.db"
-                )
-                    .addMigrations(MIGRATION_1_2)
-                    .fallbackToDestructiveMigration(dropAllTables = false)
-                    .build()
-                    .also { INSTANCE = it }
+        fun getInstance(context: Context): AppDatabase {
+            val appCtx = context.applicationContext
+            val current = INSTANCE
+            if (current != null && INSTANCE_APP_CONTEXT === appCtx && current.isOpen) {
+                return current
             }
+            return synchronized(this) {
+                val existing = INSTANCE
+                if (existing != null && INSTANCE_APP_CONTEXT === appCtx && existing.isOpen) {
+                    existing
+                } else {
+                    runCatching { existing?.close() }
+                    Room.databaseBuilder(
+                        appCtx,
+                        AppDatabase::class.java,
+                        "rss_money_manager.db"
+                    )
+                        .addMigrations(MIGRATION_1_2)
+                        .fallbackToDestructiveMigration(dropAllTables = false)
+                        .build()
+                        .also {
+                            INSTANCE = it
+                            INSTANCE_APP_CONTEXT = appCtx
+                        }
+                }
+            }
+        }
     }
 }

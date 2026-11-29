@@ -14,7 +14,9 @@ data class Debt(
     var dueDate: String = "",
     var notes: String = "",
     var isSettled: Boolean = false,
-    val timestampMillis: Long = System.currentTimeMillis()
+    val timestampMillis: Long = System.currentTimeMillis(),
+    var icon: String = "",
+    var color: Int = 0
 )
 
 class DebtManager(private val context: Context) {
@@ -88,7 +90,9 @@ class DebtManager(private val context: Context) {
                         dueDate = obj.optString("dueDate", ""),
                         notes = obj.optString("notes", ""),
                         isSettled = obj.optBoolean("isSettled", false),
-                        timestampMillis = obj.optLong("timestampMillis", System.currentTimeMillis())
+                        timestampMillis = obj.optLong("timestampMillis", System.currentTimeMillis()),
+                        icon = obj.optString("icon", ""),
+                        color = obj.optInt("color", 0)
                     )
                 )
             }
@@ -110,6 +114,8 @@ class DebtManager(private val context: Context) {
                 put("notes", debt.notes)
                 put("isSettled", debt.isSettled)
                 put("timestampMillis", debt.timestampMillis)
+                if (debt.icon.isNotBlank()) put("icon", debt.icon)
+                if (debt.color != 0) put("color", debt.color)
             })
         }
         prefs.edit().putString(KEY_DEBTS, array.toString()).apply()

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#FAF5EA"
@@ -12,33 +13,36 @@
         android:layout_gravity="center"
         android:gravity="center"
         android:orientation="vertical"
-        android:paddingBottom="36dp">
+        android:paddingBottom="54dp">
 
-        <!-- Balanced Logo Card on Light Surface -->
-        <FrameLayout
+        <!-- Generous Circular Frame behind Splash App Logo -->
+        <com.google.android.material.card.MaterialCardView
             android:id="@+id/splash_logo_card"
-            android:layout_width="150dp"
-            android:layout_height="150dp"
-            android:background="@drawable/bg_logo_circle_frame"
-            android:elevation="6dp"
-            android:padding="12dp">
+            android:layout_width="192dp"
+            android:layout_height="192dp"
+            app:cardBackgroundColor="#FCF6E8"
+            app:cardCornerRadius="96dp"
+            app:cardElevation="8dp"
+            app:strokeColor="#D4A937"
+            app:strokeWidth="3dp">
 
             <ImageView
                 android:id="@+id/splash_logo_image"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:adjustViewBounds="true"
-                android:contentDescription="Razeen Smart Solution"
-                android:scaleType="fitCenter"
-                android:src="@drawable/img_razeen_brand_logo" />
-        </FrameLayout>
+                android:contentDescription="@string/app_name"
+                android:scaleType="centerCrop"
+                android:scaleX="1.18"
+                android:scaleY="1.18"
+                android:src="@drawable/img_app_logo" />
+        </com.google.android.material.card.MaterialCardView>
 
         <!-- App Title -->
         <TextView
             android:id="@+id/splash_app_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="22dp"
             android:gravity="center"
             android:letterSpacing="0.02"
             android:text="@string/app_name"
@@ -52,13 +56,13 @@
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="140dp"
             android:layout_height="4dp"
-            android:layout_marginTop="22dp"
+            android:layout_marginTop="20dp"
             android:indeterminate="true"
             android:indeterminateTint="#B88714" />
 
     </LinearLayout>
 
-    <!-- Bottom Brand Footer with Razeen Smart Solutions Logo -->
+    <!-- Bottom Brand Footer with Razeen Smart Solution Logo -->
     <LinearLayout
         android:id="@+id/splash_footer"
         android:layout_width="match_parent"
@@ -66,22 +70,33 @@
         android:layout_gravity="bottom"
         android:gravity="center"
         android:orientation="vertical"
-        android:paddingBottom="12dp">
+        android:paddingBottom="10dp">
 
         <ImageView
             android:id="@+id/splash_footer_brand_logo"
-            android:layout_width="180dp"
-            android:layout_height="46dp"
+            android:layout_width="176dp"
+            android:layout_height="52dp"
             android:adjustViewBounds="true"
             android:contentDescription="Razeen Smart Solution"
             android:scaleType="fitCenter"
             android:src="@drawable/img_razeen_brand_logo" />
 
         <TextView
+            android:id="@+id/splash_footer_brand_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:letterSpacing="0.04"
+            android:text="Razeen Smart Solution"
+            android:textColor="#1C160C"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/splash_footer_version"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
+            android:layout_marginTop="2dp"
             android:text="Version 1.0 (Build 1)"
             android:textColor="#7A6E5A"
             android:textSize="11sp" />

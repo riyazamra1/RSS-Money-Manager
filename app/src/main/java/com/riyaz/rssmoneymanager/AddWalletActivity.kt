@@ -1,0 +1,496 @@
+package com.riyaz.rssmoneymanager
+
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
+import com.riyaz.rssmoneymanager.databinding.ActivityAddWalletBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.math.BigDecimal
+
+/**
+ * Full-screen Add / Edit Wallet Activity with:
+ * - Live colorful wallet preview card
+ * - Wallet Name, Account Type chips, and exact Opening Balance
+ * - Full Icon Picker (wallet icons + expandable all-icons catalog)
+ * - Vibrant Color Palette Picker
+ * - Global Slide Menu access from the top bar
+ */
+class AddWalletActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityAddWalletBinding
+    private val prefs by lazy { getSharedPreferences("money_manager", MODE_PRIVATE) }
+
+    private val accountTypes = listOf("Cash", "Bank", "Card", "Savings", "Credit", "Investment", "Other")
+
+    private var editingOriginalName: String? = null
+    private var selectedType: String = "Bank"
+    private var selectedIcon: String = "🏦"
+    private var selectedColor: Int = Color.parseColor("#03A9F4")
+    private var selectedCurrencyCode: String = ""
+    private var isExcludedWallet: Boolean = false
+    private var userManuallyPickedIcon: Boolean = false
+    private var userManuallyPickedColor: Boolean = false
+    private var showAllIcons: Boolean = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.applySavedAppearance(this)
+        super.onCreate(savedInstanceState)
+        binding = ActivityAddWalletBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        CategoryIconHelper.init(this)
+
+        val defaultCurrency = CurrencyManager.getSelectedCurrency(this)
+        selectedCurrencyCode = defaultCurrency.code
+
+        editingOriginalName = intent.getStringExtra(EXTRA_WALLET_NAME)?.takeIf { it.isNotBlank() }
+        if (editingOriginalName != null) {
+            binding.walletPageTitle.text = "Edit Wallet"
+            binding.walletBottomSaveButton.text = "Update Wallet"
+            binding.walletDeleteButton.visibility = View.VISIBLE
+            loadExistingWallet(editingOriginalName!!)
+        } else {
+            val defaultBadge = CategoryIconHelper.badgeForWallet("Bank")
+            selectedIcon = defaultBadge.emoji
+            selectedColor = defaultBadge.accentColor
+        }
+
+        val activeCur = CurrencyManager.findByCode(selectedCurrencyCode) ?: defaultCurrency
+        binding.walletCurrencyPrefix.text = activeCur.symbol
+        binding.walletCurrencyValue.text = "${activeCur.code} - ${activeCur.symbol}"
+        binding.walletExcludeSwitch.isChecked = isExcludedWallet
+
+        ThemeManager.applyAccentPill(binding.walletTopSaveButton)
+        ThemeManager.applyAccentPill(binding.walletBottomSaveButton)
+
+        setupControls()
+        renderTypeChips()
+        renderColorPalette()
+        renderIconGrid()
+        updateLivePreview()
+    }
+
+    private fun loadExistingWallet(targetName: String) {
+        val raw = prefs.getString("wallets", null) ?: return
+        runCatching {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                if (obj.optString("name").equals(targetName, ignoreCase = true)) {
+                    binding.walletNameInput.setText(obj.optString("name"))
+                    selectedType = obj.optString("type", "Bank").ifBlank { "Bank" }
+                    isExcludedWallet = obj.optBoolean("excluded", false)
+                    val cur = obj.optString("currencyCode", "")
+                    if (cur.isNotBlank()) selectedCurrencyCode = cur
+                    val openingMinor = obj.optLong("openingMinor", 0L)
+                    if (openingMinor != 0L) {
+                        binding.walletOpeningInput.setText(BigDecimal.valueOf(openingMinor, 2).toPlainString())
+                    }
+                    val savedIcon = obj.optString("icon", "")
+                    val savedColor = obj.optInt("color", 0)
+                    val resolved = CategoryIconHelper.badgeForWallet(
+                        obj.optString("name").ifBlank { selectedType },
+                        savedIcon,
+                        savedColor
+                    )
+                    selectedIcon = resolved.emoji
+                    selectedColor = resolved.accentColor
+                    userManuallyPickedIcon = savedIcon.isNotBlank()
+                    userManuallyPickedColor = savedColor != 0
+                    break
+                }
+            }
+        }
+    }
+
+    private fun setupControls() {
+        binding.walletSlideMenuButton.setOnClickListener {
+            GlobalSlideMenuHelper.showSlideMenu(this, activeScreenKey = "add_wallet")
+        }
+        binding.walletBackButton.setOnClickListener { finish() }
+        binding.walletTopSaveButton.setOnClickListener { saveWallet() }
+        binding.walletBottomSaveButton.setOnClickListener { saveWallet() }
+        binding.walletDeleteButton.setOnClickListener { confirmDeleteWallet() }
+
+        binding.walletMoreIconsToggle.setOnClickListener {
+            showAllIcons = !showAllIcons
+            binding.walletMoreIconsToggle.text = if (showAllIcons) "Wallet Icons ▴" else "More Icons ▾"
+            renderIconGrid()
+        }
+
+        binding.walletCurrencySelectorRow.setOnClickListener {
+            val all = CurrencyManager.SUPPORTED_CURRENCIES
+            val labels = all.map { "${it.code} (${it.symbol}) — ${it.name}" }.toTypedArray()
+            val curIdx = all.indexOfFirst { it.code.equals(selectedCurrencyCode, true) }.coerceAtLeast(0)
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Wallet Currency")
+                .setSingleChoiceItems(labels, curIdx) { d, which ->
+                    val picked = all[which]
+                    selectedCurrencyCode = picked.code
+                    binding.walletCurrencyPrefix.text = picked.symbol
+                    binding.walletCurrencyValue.text = "${picked.code} - ${picked.symbol}"
+                    updateLivePreview()
+                    d.dismiss()
+                }
+                .show()
+        }
+
+        binding.walletExcludeSwitch.setOnCheckedChangeListener { _, checked ->
+            isExcludedWallet = checked
+            updateLivePreview()
+        }
+
+        binding.walletNameInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val text = s?.toString()?.trim().orEmpty()
+                if (text.isNotEmpty() && (!userManuallyPickedIcon || !userManuallyPickedColor)) {
+                    val suggested = CategoryIconHelper.badgeForWallet(text)
+                    if (!userManuallyPickedIcon) selectedIcon = suggested.emoji
+                    if (!userManuallyPickedColor) selectedColor = suggested.accentColor
+                    renderColorPalette()
+                    renderIconGrid()
+                }
+                updateLivePreview()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+
+        binding.walletOpeningInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                updateLivePreview()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+    }
+
+    private fun renderTypeChips() {
+        binding.walletTypeChipsContainer.removeAllViews()
+        val mutedText = ContextCompat.getColor(this, R.color.rss_muted)
+        val navyText = ContextCompat.getColor(this, R.color.rss_navy)
+
+        accountTypes.forEach { type ->
+            val selected = type.equals(selectedType, ignoreCase = true)
+            val chip = TextView(this).apply {
+                text = type
+                textSize = 13f
+                setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(16), dp(9), dp(16), dp(9))
+                layoutParams = LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(8) }
+                if (selected) {
+                    setBackgroundResource(R.drawable.yellow_pill)
+                    setTextColor(navyText)
+                    ThemeManager.applyAccentPill(this)
+                } else {
+                    setBackgroundResource(R.drawable.soft_pill)
+                    setTextColor(mutedText)
+                }
+                setOnClickListener {
+                    selectedType = type
+                    if (!userManuallyPickedIcon || !userManuallyPickedColor) {
+                        val badge = CategoryIconHelper.badgeForWallet(type)
+                        if (!userManuallyPickedIcon) selectedIcon = badge.emoji
+                        if (!userManuallyPickedColor) selectedColor = badge.accentColor
+                        renderColorPalette()
+                        renderIconGrid()
+                    }
+                    renderTypeChips()
+                    updateLivePreview()
+                }
+            }
+            binding.walletTypeChipsContainer.addView(chip)
+        }
+    }
+
+    private fun renderColorPalette() {
+        binding.walletColorPaletteContainer.removeAllViews()
+        val strokeColor = ContextCompat.getColor(this, R.color.rss_text)
+        CategoryIconHelper.COLOR_PALETTE.chunked(8).forEach { rowColors ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+            }
+            rowColors.forEach { colorInt ->
+                val isSelected = colorInt == selectedColor
+                val swatchHolder = LinearLayout(this).apply {
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                }
+                val swatch = TextView(this).apply {
+                    text = if (isSelected) "✓" else ""
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "Select wallet color"
+                    layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(colorInt)
+                        if (isSelected) {
+                            setStroke(dp(3), strokeColor)
+                        }
+                    }
+                    setOnClickListener {
+                        selectedColor = colorInt
+                        userManuallyPickedColor = true
+                        renderColorPalette()
+                        renderIconGrid()
+                        updateLivePreview()
+                    }
+                }
+                swatchHolder.addView(swatch)
+                row.addView(swatchHolder)
+            }
+            repeat(8 - rowColors.size) {
+                row.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+            }
+            binding.walletColorPaletteContainer.addView(row)
+        }
+    }
+
+    private fun renderIconGrid() {
+        binding.walletIconGridContainer.removeAllViews()
+        val icons = if (showAllIcons) {
+            (CategoryIconHelper.WALLET_ICONS + CategoryIconHelper.AVAILABLE_EMOJIS).distinct()
+        } else {
+            CategoryIconHelper.WALLET_ICONS
+        }
+        val strokeColor = ContextCompat.getColor(this, R.color.rss_text)
+        val softSurface = ContextCompat.getColor(this, R.color.rss_surface_soft)
+
+        icons.chunked(6).forEach { rowIcons ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+            }
+            rowIcons.forEach { emoji ->
+                val isSelected = emoji == selectedIcon
+                val cell = LinearLayout(this).apply {
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                }
+                val iconView = TextView(this).apply {
+                    text = emoji
+                    textSize = 22f
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "Select icon $emoji"
+                    layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        if (isSelected) {
+                            setColor(selectedColor)
+                            setStroke(dp(3), strokeColor)
+                        } else {
+                            setColor(softSurface)
+                        }
+                    }
+                    setOnClickListener {
+                        selectedIcon = emoji
+                        userManuallyPickedIcon = true
+                        renderIconGrid()
+                        updateLivePreview()
+                    }
+                }
+                cell.addView(iconView)
+                row.addView(cell)
+            }
+            repeat(6 - rowIcons.size) {
+                row.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+            }
+            binding.walletIconGridContainer.addView(row)
+        }
+    }
+
+    private fun updateLivePreview() {
+        val rawName = binding.walletNameInput.text?.toString()?.trim().orEmpty()
+        binding.walletPreviewName.text = rawName.ifBlank { "New Wallet" }
+        val exclNote = if (isExcludedWallet) " • Excluded" else ""
+        binding.walletPreviewType.text = "$selectedType Account$exclNote"
+        binding.walletPreviewIcon.text = selectedIcon
+        binding.walletPreviewIcon.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(selectedColor)
+        }
+        val openingMinor = parseSignedMinor(binding.walletOpeningInput.text?.toString().orEmpty())
+        val activeCur = CurrencyManager.findByCode(selectedCurrencyCode)
+        binding.walletPreviewBalance.text = if (activeCur != null) {
+            CurrencyManager.formatMinorWithCurrency(this, openingMinor, activeCur)
+        } else {
+            CurrencyManager.formatMinor(this, openingMinor)
+        }
+    }
+
+    private fun parseSignedMinor(raw: String): Long {
+        val clean = raw.trim().replace(",", "")
+        if (clean.isEmpty() || clean == "-" || clean == ".") return 0L
+        return runCatching {
+            BigDecimal(clean).movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
+        }.getOrDefault(0L)
+    }
+
+    private fun saveWallet() {
+        val newName = binding.walletNameInput.text?.toString()?.trim().orEmpty()
+        if (newName.isEmpty()) {
+            Snackbar.make(binding.root, "Please enter a wallet name", Snackbar.LENGTH_SHORT).show()
+            return
+        }
+        val openingMinor = parseSignedMinor(binding.walletOpeningInput.text?.toString().orEmpty())
+
+        val arr = loadWalletsArray()
+        var existingIdx = -1
+        for (i in 0 until arr.length()) {
+            val obj = arr.getJSONObject(i)
+            val wName = obj.optString("name")
+            if (editingOriginalName != null && wName.equals(editingOriginalName, ignoreCase = true)) {
+                existingIdx = i
+            } else if (wName.equals(newName, ignoreCase = true)) {
+                Snackbar.make(binding.root, "A wallet with that name already exists", Snackbar.LENGTH_SHORT).show()
+                return
+            }
+        }
+
+        val entry = JSONObject().apply {
+            put("name", newName)
+            put("type", selectedType)
+            put("openingMinor", openingMinor)
+            put("icon", selectedIcon)
+            put("color", selectedColor)
+            put("excluded", isExcludedWallet)
+            if (selectedCurrencyCode.isNotBlank()) put("currencyCode", selectedCurrencyCode)
+        }
+
+        if (existingIdx >= 0) {
+            arr.put(existingIdx, entry)
+            val oldName = editingOriginalName!!
+            if (!oldName.equals(newName, ignoreCase = false)) {
+                renameWalletReferences(oldName, newName)
+            }
+        } else {
+            arr.put(entry)
+        }
+
+        prefs.edit().putString("wallets", arr.toString()).apply()
+        WidgetDataHelper.refreshAllWidgetsAsync(this)
+
+        setResult(RESULT_OK, Intent().putExtra(RESULT_WALLET_NAME, newName))
+        finish()
+    }
+
+    private fun confirmDeleteWallet() {
+        val targetName = editingOriginalName ?: return
+        MaterialAlertDialogBuilder(this)
+            .setIcon(R.drawable.ic_action_delete)
+            .setTitle("Delete Wallet")
+            .setMessage("Delete \"$targetName\"? Existing transaction history will be preserved.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                val arr = loadWalletsArray()
+                val kept = JSONArray()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    if (!obj.optString("name").equals(targetName, ignoreCase = true)) {
+                        kept.put(obj)
+                    }
+                }
+                if (kept.length() == 0) {
+                    kept.put(JSONObject().apply {
+                        put("name", "Cash")
+                        put("type", "Cash")
+                        put("openingMinor", 0L)
+                        put("icon", "💵")
+                        put("color", Color.parseColor("#FF5722"))
+                    })
+                }
+                renameWalletReferences(targetName, "Deleted wallet")
+                prefs.edit().putString("wallets", kept.toString()).apply()
+                WidgetDataHelper.refreshAllWidgetsAsync(this)
+                setResult(RESULT_OK)
+                finish()
+            }
+            .show()
+    }
+
+    private fun renameWalletReferences(oldName: String, newName: String) {
+        // Update SharedPreferences mirror transactions
+        val rawTx = prefs.getString("transactions", null)
+        if (!rawTx.isNullOrBlank()) {
+            runCatching {
+                val arr = JSONArray(rawTx)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val w = obj.optString("wallet")
+                    val type = obj.optString("type")
+                    if (type == "Transfer") {
+                        obj.put("wallet", w.replace("$oldName → ", "$newName → ").replace(" → $oldName", " → $newName"))
+                    } else if (w.equals(oldName, ignoreCase = true)) {
+                        obj.put("wallet", newName)
+                    }
+                }
+                prefs.edit().putString("transactions", arr.toString()).apply()
+            }
+        }
+        // Update Room database transactions
+        lifecycleScope.launch(Dispatchers.IO) {
+            val dao = AppDatabase.getInstance(applicationContext).transactionDao()
+            val all = dao.getAllTransactionsSnapshot()
+            all.forEach { tx ->
+                val updatedWallet = if (tx.type == "Transfer") {
+                    tx.wallet.replace("$oldName → ", "$newName → ").replace(" → $oldName", " → $newName")
+                } else if (tx.wallet.equals(oldName, ignoreCase = true)) {
+                    newName
+                } else {
+                    tx.wallet
+                }
+                if (updatedWallet != tx.wallet) {
+                    dao.updateTransaction(tx.copy(wallet = updatedWallet))
+                }
+            }
+        }
+    }
+
+    private fun loadWalletsArray(): JSONArray {
+        val raw = prefs.getString("wallets", null)
+        if (!raw.isNullOrBlank()) {
+            runCatching { return JSONArray(raw) }
+        }
+        return JSONArray().apply {
+            put(JSONObject().apply { put("name", "Cash"); put("type", "Cash"); put("openingMinor", 0L) })
+            put(JSONObject().apply { put("name", "Bank card"); put("type", "Bank"); put("openingMinor", 0L) })
+            put(JSONObject().apply { put("name", "Savings"); put("type", "Savings"); put("openingMinor", 0L) })
+            put(JSONObject().apply { put("name", "Credit card"); put("type", "Card"); put("openingMinor", 0L) })
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        const val EXTRA_WALLET_NAME = "extra_wallet_name"
+        const val RESULT_WALLET_NAME = "result_wallet_name"
+    }
+}

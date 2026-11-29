@@ -70,6 +70,72 @@ class AuthAndFullPageEntryTest {
     }
 
     @Test
+    fun rssCoreLookupAndRestoreAllowsSignInAfterReinstallWithoutReRegistering() {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress(0), 0)
+        server.createContext("/api/v1/license/verification-status") { exchange ->
+            val rawQuery = exchange.requestURI.rawQuery.orEmpty()
+            val query = exchange.requestURI.query.orEmpty()
+            val body = if (rawQuery.contains("riyazzamra%40gmail.com") || query.contains("riyazzamra@gmail.com")) {
+                """
+                {
+                  "registered": true,
+                  "email_verified": true,
+                  "email": "riyazzamra@gmail.com",
+                  "display_name": "Riyaz Razeen",
+                  "app_key": "rss_app_key_123",
+                  "customer_id": "cust_001"
+                }
+                """.trimIndent()
+            } else {
+                """{"registered":false,"email_verified":false}"""
+            }
+            val bytes = body.toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/api/v1/license/session") { exchange ->
+            val body = """{"ok":true,"email_verified":true,"app_key":"rss_app_key_123"}"""
+            val bytes = body.toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}"
+            val client = RssKitAccountClient(context, baseUrl)
+
+            // Fresh install: no local accounts stored yet
+            val store = AuthAccountStore(context)
+            org.junit.Assert.assertNull(store.findAccount("riyazzamra@gmail.com"))
+
+            // Query RSS Core by email
+            val remote = client.lookupAccount("riyazzamra@gmail.com")
+            assertTrue(remote.registered)
+            assertTrue(remote.verified)
+            assertEquals("Riyaz Razeen", remote.displayName)
+            assertEquals("rss_app_key_123", client.appKey())
+
+            // Restore locally with entered password without forcing Register
+            val restored = store.restoreOrSyncAccount(
+                email = remote.email,
+                displayName = remote.displayName,
+                password = "secretPassword1",
+                verified = remote.verified
+            )
+            assertEquals("Riyaz Razeen", restored.displayName)
+            assertTrue(restored.verified)
+            assertTrue(store.verifyPassword(restored, "secretPassword1"))
+
+            // RSS Core session succeeds
+            val session = client.createSession()
+            assertTrue(session.ok)
+            assertTrue(session.verified)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun brandedEmailsContainAppLogoAndRssFooterBranding() {
         val otpHtml = AuthEmailService.buildOtpEmailHtml("Riyaz", "482910", isReturningLogin = false)
         assertTrue(otpHtml.contains("cid:rss-app-logo"))
@@ -176,6 +242,10 @@ class AuthAndFullPageEntryTest {
         assertEquals("Razeen Smart Solution", brandFooter.text.toString())
         assertTrue(versionFooter.text.toString().contains("Version"))
 
+        val container = activity.findViewById<android.widget.LinearLayout>(R.id.auth_credentials_container)
+        assertNotNull(container)
+        assertEquals(android.view.Gravity.CENTER, container.gravity)
+
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.auth_name_group).visibility)
         activity.findViewById<View>(R.id.auth_tab_login).performClick()
         assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_name_group).visibility)
@@ -185,6 +255,64 @@ class AuthAndFullPageEntryTest {
 
         activity.findViewById<View>(R.id.auth_tab_register).performClick()
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.auth_name_group).visibility)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.auth_confirm_password_group).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_forgot_password_button).visibility)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun registrationConfirmPasswordVisibilityToggleAndForgotPasswordWork() {
+        val store = AuthAccountStore(context)
+        store.registerPendingAccount("Riyaz", "riyaz@example.com", "oldPass123")
+        store.markAccountVerifiedAndSignIn("riyaz@example.com")
+        store.signOut()
+
+        val controller = Robolectric.buildActivity(AuthActivity::class.java).setup()
+        val activity = controller.get()
+
+        // 1. Confirm password mismatch blocks registration
+        activity.findViewById<EditText>(R.id.auth_name_input).setText("New User")
+        activity.findViewById<EditText>(R.id.auth_email_input).setText("new@example.com")
+        val passInput = activity.findViewById<EditText>(R.id.auth_password_input)
+        val confirmInput = activity.findViewById<EditText>(R.id.auth_confirm_password_input)
+        passInput.setText("secret123")
+        confirmInput.setText("secret999")
+        activity.findViewById<View>(R.id.auth_submit_button).performClick()
+        val banner = activity.findViewById<TextView>(R.id.auth_status_banner)
+        assertEquals(View.VISIBLE, banner.visibility)
+        assertTrue(banner.text.toString().contains("do not match", ignoreCase = true))
+
+        // 2. Password hide mode briefly shows last typed letter, then masks after timeout or next letter
+        passInput.setText("")
+        passInput.append("a")
+        val transformedAfterA = passInput.transformationMethod.getTransformation(passInput.text, passInput).toString()
+        assertEquals("a", transformedAfterA)
+
+        passInput.append("b")
+        val transformedAfterB = passInput.transformationMethod.getTransformation(passInput.text, passInput).toString()
+        assertEquals("${PasswordFieldController.MASK_CHAR}b", transformedAfterB)
+
+        ShadowLooper.idleMainLooper(PasswordFieldController.REVEAL_DURATION_MS + 100L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val transformedAfterDelay = passInput.transformationMethod.getTransformation(passInput.text, passInput).toString()
+        assertEquals("${PasswordFieldController.MASK_CHAR}${PasswordFieldController.MASK_CHAR}", transformedAfterDelay)
+
+        // Toggle eye icon to show password in full
+        activity.findViewById<View>(R.id.auth_password_toggle).performClick()
+        val transformedVisible = passInput.transformationMethod.getTransformation(passInput.text, passInput).toString()
+        assertEquals("ab", transformedVisible)
+
+        // 3. Switch to Sign In -> Forgot Password opens full-screen forgot page
+        activity.findViewById<View>(R.id.auth_tab_login).performClick()
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.auth_forgot_password_button).visibility)
+        activity.findViewById<View>(R.id.auth_forgot_password_button).performClick()
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.auth_forgot_password_page).visibility)
+
+        // Verify password reset updates stored credentials
+        val resetAccount = store.resetPassword("riyaz@example.com", "newPass456")
+        assertNotNull(resetAccount)
+        assertFalse(store.verifyPassword(resetAccount!!, "oldPass123"))
+        assertTrue(store.verifyPassword(resetAccount, "newPass456"))
+
         controller.pause().stop().destroy()
     }
 
@@ -218,4 +346,65 @@ class AuthAndFullPageEntryTest {
         controller.pause().stop().destroy()
         Unit
     }
+
+    @Test
+    fun loginPageShowsOriginalLogoWithoutCircleFrame() {
+        val controller = Robolectric.buildActivity(AuthActivity::class.java).setup()
+        val activity = controller.get()
+
+        val logoView = activity.findViewById<ImageView>(R.id.auth_logo_image)
+        assertNotNull(logoView)
+        // Logo is no longer wrapped in a circular background FrameLayout
+        org.junit.Assert.assertNull(logoView.background)
+        val footerLogo = activity.findViewById<ImageView>(R.id.auth_footer_brand_logo)
+        assertNotNull(footerLogo)
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun addTransactionSupportsMultiplyAndDivideToggleAndEditableLineItems() {
+        val controller = Robolectric.buildActivity(AddTransactionActivity::class.java).setup()
+        val activity = controller.get()
+
+        val amountInput = activity.findViewById<EditText>(R.id.entry_amount_input)
+        val countInput = activity.findViewById<EditText>(R.id.entry_count_input)
+        val opButton = activity.findViewById<TextView>(R.id.entry_calc_operator_button)
+
+        // Default is Multiply (×): 500 * 4 = 2000.00 -> 200000 minor units
+        assertEquals("×", opButton.text.toString())
+        amountInput.setText("500")
+        countInput.setText("4")
+        assertEquals(200000L, activity.calculateCurrentTotalMinor())
+
+        // Toggle to Divide (÷): 500 / 4 = 125.00 -> 12500 minor units
+        opButton.performClick()
+        assertEquals("÷", opButton.text.toString())
+        assertEquals(12500L, activity.calculateCurrentTotalMinor())
+
+        // Add a line item and then edit it in place
+        activity.findViewById<View>(R.id.entry_add_item_toggle).performClick()
+        activity.findViewById<EditText>(R.id.item_name_input).setText("Soap")
+        activity.findViewById<EditText>(R.id.item_price_input).setText("120")
+        activity.findViewById<EditText>(R.id.item_qty_input).setText("2")
+        activity.findViewById<View>(R.id.item_confirm_button).performClick()
+        // 2 * 120.00 = 240.00 -> 24000 minor units
+        assertEquals(24000L, activity.calculateCurrentTotalMinor())
+
+        // Tap the first rendered line item row (index 1, after header at index 0) to edit it
+        val container = activity.findViewById<android.widget.LinearLayout>(R.id.entry_items_section)
+        assertEquals(2, container.childCount)
+        container.getChildAt(1).performClick()
+
+        activity.findViewById<EditText>(R.id.item_name_input).setText("Bath Soap")
+        activity.findViewById<EditText>(R.id.item_price_input).setText("150")
+        activity.findViewById<EditText>(R.id.item_qty_input).setText("3")
+        activity.findViewById<View>(R.id.item_confirm_button).performClick()
+        // Updated to 3 * 150.00 = 450.00 -> 45000 minor units and still 1 item (+ header = 2 children)
+        assertEquals(2, container.childCount)
+        assertEquals(45000L, activity.calculateCurrentTotalMinor())
+
+        controller.pause().stop().destroy()
+    }
 }
+

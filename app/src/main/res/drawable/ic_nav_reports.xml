@@ -4,17 +4,22 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Soft lavender chart card -->
     <path
-        android:fillColor="#00000000"
+        android:fillColor="#EEF2FF"
         android:pathData="M4,5C4,4.45 4.45,4 5,4H19C19.55,4 20,4.45 20,5V19C20,19.55 19.55,20 19,20H5C4.45,20 4,19.55 4,19V5Z"
-        android:strokeColor="#1E1F22"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="1.8" />
+        android:strokeColor="#6366F1"
+        android:strokeWidth="1.4" />
+    <!-- Bar 1: Emerald -->
     <path
-        android:fillColor="#00000000"
-        android:pathData="M8,16V12M12,16V8M16,16V10"
-        android:strokeColor="#1E1F22"
-        android:strokeLineCap="round"
-        android:strokeWidth="2" />
+        android:fillColor="#10B981"
+        android:pathData="M7,12H9.4V17.5H7V12Z" />
+    <!-- Bar 2: Vibrant Violet -->
+    <path
+        android:fillColor="#8B5CF6"
+        android:pathData="M10.8,7.5H13.2V17.5H10.8V7.5Z" />
+    <!-- Bar 3: Warm Amber -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M14.6,10H17V17.5H14.6V10Z" />
 </vector>

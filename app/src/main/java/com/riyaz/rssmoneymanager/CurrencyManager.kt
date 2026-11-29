@@ -71,6 +71,10 @@ object CurrencyManager {
         CurrencyInfo("COP", "COP$", "Colombian Peso")
     )
 
+    fun findByCode(code: String?): CurrencyInfo? =
+        if (code.isNullOrBlank()) null
+        else SUPPORTED_CURRENCIES.find { it.code.equals(code.trim(), ignoreCase = true) }
+
     fun getSelectedCurrency(context: Context): CurrencyInfo {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         val code = prefs.getString(KEY_CURRENCY_CODE, "LKR") ?: "LKR"
@@ -156,7 +160,10 @@ object CurrencyManager {
 
         var totalOpeningMinor = 0L
         for (i in 0 until newWalletsArray.length()) {
-            totalOpeningMinor += newWalletsArray.optJSONObject(i)?.optLong("openingMinor", 0L) ?: 0L
+            val w = newWalletsArray.optJSONObject(i)
+            if (w != null && !w.optBoolean("excluded", false)) {
+                totalOpeningMinor += w.optLong("openingMinor", 0L)
+            }
         }
 
         val incomeMinor = prefs.getLong("incomeMinor", 0L)
@@ -181,6 +188,10 @@ object CurrencyManager {
 
         GoogleDriveSyncManager.setAutoSyncEnabled(context, autoSyncEnabled)
         RssMoneyWidgetProvider.updateAllWidgets(context)
+    }
+
+    fun formatMinorWithCurrency(context: Context, minor: Long, currency: CurrencyInfo): String {
+        return formatMinorWithSymbol(minor, currency.symbol)
     }
 
     fun formatMinor(minor: Long, currency: CurrencyInfo): String {

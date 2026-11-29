@@ -15,10 +15,24 @@ data class RecurringSchedule(
     var totalMinor: Long,
     var category: String,
     var wallet: String,
-    var frequency: String, // "Daily", "Weekly", "Monthly"
+    var frequency: String, // "Daily", "Weekly", "Monthly", "Yearly"
     var nextDueDateMillis: Long,
-    var isActive: Boolean = true
-)
+    var isActive: Boolean = true,
+    var icon: String = "",
+    var color: Int = 0,
+    var interval: Int = 1,
+    var weeklyDaysCsv: String = "",
+    var monthlyMode: String = RecurringSpec.MONTHLY_SAME_DAY,
+    var endType: String = RecurringSpec.END_FOREVER,
+    var untilMillis: Long = 0L,
+    var timesCount: Int = 12
+) {
+    fun weeklyDaysSet(): Set<Int> = weeklyDaysCsv
+        .split(",")
+        .mapNotNull { it.trim().toIntOrNull() }
+        .filter { it in Calendar.SUNDAY..Calendar.SATURDAY }
+        .toSet()
+}
 
 class RecurringTransactionManager(private val context: Context) {
     private val prefs by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
@@ -59,13 +73,15 @@ class RecurringTransactionManager(private val context: Context) {
         save()
     }
 
-    fun calculateNextDate(fromMillis: Long, frequency: String): Long {
+    fun calculateNextDate(fromMillis: Long, frequency: String, interval: Int = 1): Long {
+        val step = interval.coerceAtLeast(1)
         val cal = Calendar.getInstance().apply { timeInMillis = fromMillis }
         when (frequency) {
-            "Daily" -> cal.add(Calendar.DAY_OF_YEAR, 1)
-            "Weekly" -> cal.add(Calendar.WEEK_OF_YEAR, 1)
-            "Monthly" -> cal.add(Calendar.MONTH, 1)
-            else -> cal.add(Calendar.MONTH, 1)
+            "Daily" -> cal.add(Calendar.DAY_OF_YEAR, step)
+            "Weekly" -> cal.add(Calendar.WEEK_OF_YEAR, step)
+            "Monthly" -> cal.add(Calendar.MONTH, step)
+            "Yearly" -> cal.add(Calendar.YEAR, step)
+            else -> cal.add(Calendar.MONTH, step)
         }
         return cal.timeInMillis
     }
@@ -89,7 +105,15 @@ class RecurringTransactionManager(private val context: Context) {
                         wallet = obj.optString("wallet", "Cash"),
                         frequency = obj.optString("frequency", "Monthly"),
                         nextDueDateMillis = obj.optLong("nextDueDateMillis", System.currentTimeMillis()),
-                        isActive = obj.optBoolean("isActive", true)
+                        isActive = obj.optBoolean("isActive", true),
+                        icon = obj.optString("icon", ""),
+                        color = obj.optInt("color", 0),
+                        interval = obj.optInt("interval", 1).coerceAtLeast(1),
+                        weeklyDaysCsv = obj.optString("weeklyDaysCsv", ""),
+                        monthlyMode = obj.optString("monthlyMode", RecurringSpec.MONTHLY_SAME_DAY),
+                        endType = obj.optString("endType", RecurringSpec.END_FOREVER),
+                        untilMillis = obj.optLong("untilMillis", 0L),
+                        timesCount = obj.optInt("timesCount", 12).coerceAtLeast(1)
                     )
                 )
             }
@@ -113,6 +137,14 @@ class RecurringTransactionManager(private val context: Context) {
                 put("frequency", s.frequency)
                 put("nextDueDateMillis", s.nextDueDateMillis)
                 put("isActive", s.isActive)
+                if (s.icon.isNotBlank()) put("icon", s.icon)
+                if (s.color != 0) put("color", s.color)
+                put("interval", s.interval.coerceAtLeast(1))
+                if (s.weeklyDaysCsv.isNotBlank()) put("weeklyDaysCsv", s.weeklyDaysCsv)
+                put("monthlyMode", s.monthlyMode)
+                put("endType", s.endType)
+                if (s.untilMillis > 0L) put("untilMillis", s.untilMillis)
+                put("timesCount", s.timesCount.coerceAtLeast(1))
             })
         }
         prefs.edit().putString(KEY_SCHEDULES, array.toString()).apply()

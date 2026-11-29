@@ -16,11 +16,17 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 
 /**
- * Clean full-screen PIN Lock & Biometric Fingerprint overlay matching the "Secure and Private" screen:
- * "Enter Password" title, 4 circular status dots, centered blue circular fingerprint/lock badge
- * (tapping triggers BiometricPrompt when enabled), and a clean 3x4 numeric keypad with backspace.
+ * Full-screen PIN Lock & Biometric Fingerprint overlay:
+ * - Original crisp RSS Money Manager app logo (no circular crop) + brand label at the top
+ * - Lock title ("Enter Password" / "Set 4-Digit PIN") & status text
+ * - 4 circular PIN status dots
+ * - Centered blue circular Biometric Fingerprint / Lock badge
+ * - Clean 3x4 numeric keypad with biometric key and backspace
  */
 object PinLockOverlay {
+
+    const val TAG_APP_LOGO = "pin_lock_app_logo"
+    const val TAG_BIOMETRIC_BADGE = "pin_lock_biometric_badge"
 
     fun show(
         context: Context,
@@ -38,6 +44,7 @@ object PinLockOverlay {
         val entered = StringBuilder()
 
         val overlay = FrameLayout(context).apply {
+            tag = "pin_lock_overlay_root"
             setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
             elevation = 40f
             isClickable = true
@@ -47,7 +54,7 @@ object PinLockOverlay {
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(28), dp(42), dp(28), dp(28))
+            setPadding(dp(24), dp(26), dp(24), dp(22))
         }
 
         if (cancellable) {
@@ -60,20 +67,47 @@ object PinLockOverlay {
                 text = "✕"
                 textSize = 22f
                 setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
-                setPadding(dp(12), dp(4), dp(4), dp(8))
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
                 isClickable = true
+                isFocusable = true
+                contentDescription = "Close lock screen"
                 setOnClickListener { root.removeView(overlay) }
             }
             closeRow.addView(closeBtn)
             container.addView(closeRow)
         } else {
-            container.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(28)) })
+            container.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(16)) })
         }
+
+        // Original crisp App Logo (no circular crop, exact aspect ratio preserved)
+        val appLogo = ImageView(context).apply {
+            tag = TAG_APP_LOGO
+            setImageResource(R.drawable.rss_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            contentDescription = context.getString(R.string.app_name)
+            layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply {
+                bottomMargin = dp(8)
+            }
+        }
+        container.addView(appLogo)
+
+        // Brand name under app logo
+        val brandTitle = TextView(context).apply {
+            text = context.getString(R.string.app_name)
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_blue))
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(10) }
+        }
+        container.addView(brandTitle)
 
         val titleView = TextView(context).apply {
             text = titleText
-            textSize = 22f
-            setTypeface(typeface, Typeface.NORMAL)
+            textSize = 21f
+            setTypeface(typeface, Typeface.BOLD)
             setTextColor(ContextCompat.getColor(context, R.color.rss_text))
             gravity = Gravity.CENTER
         }
@@ -84,7 +118,7 @@ object PinLockOverlay {
             textSize = 13f
             setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(22))
+            setPadding(0, dp(6), 0, dp(18))
         }
         container.addView(statusView)
 
@@ -92,7 +126,7 @@ object PinLockOverlay {
         val dotsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(44) }
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(28) }
         }
         val dotViews = List(4) { idx ->
             View(context).apply {
@@ -150,20 +184,22 @@ object PinLockOverlay {
             }
         }
 
-        // Centered blue circular fingerprint/lock badge
+        // Centered blue circular fingerprint/biometric badge
         val badge = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply { bottomMargin = dp(12) }
+            tag = TAG_BIOMETRIC_BADGE
+            layoutParams = LinearLayout.LayoutParams(dp(58), dp(58)).apply { bottomMargin = dp(8) }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(ContextCompat.getColor(context, R.color.rss_blue))
             }
             isClickable = true
             isFocusable = true
+            contentDescription = "Unlock with biometric fingerprint"
             setOnClickListener { triggerBiometricPrompt() }
             addView(ImageView(context).apply {
                 setImageResource(R.drawable.ic_fingerprint_white)
-                layoutParams = FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER)
-                contentDescription = "Unlock with biometric fingerprint"
+                layoutParams = FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER)
+                contentDescription = "Biometric fingerprint icon"
             })
         }
         container.addView(badge)
@@ -174,7 +210,7 @@ object PinLockOverlay {
             setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
             gravity = Gravity.CENTER
             visibility = if (allowBiometric) View.VISIBLE else View.GONE
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(28) }
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(16) }
         }
         container.addView(bioHint)
 
@@ -197,7 +233,7 @@ object PinLockOverlay {
         rows.forEach { rowKeys ->
             val rowLayout = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(-1, dp(64))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(60))
             }
             rowKeys.forEach { key ->
                 val keyView = TextView(context).apply {

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- img_app_logo has ~17% cream padding around its circular emblem, so 96dp scales the emblem to 64dp inside the 66dp adaptive safe zone -->
     <item
-        android:width="66dp"
-        android:height="66dp"
+        android:width="96dp"
+        android:height="96dp"
         android:drawable="@drawable/img_app_logo"
         android:gravity="center" />
 </layer-list>

@@ -9,7 +9,8 @@ data class SmartMemoryEntry(
     val sampleDescription: String,
     var category: String,
     var usageCount: Int,
-    var lastUsedMillis: Long
+    var lastUsedMillis: Long,
+    var lastUnitAmountMinor: Long = 0L
 )
 
 class SmartMemoryManager(private val context: Context) {
@@ -21,44 +22,99 @@ class SmartMemoryManager(private val context: Context) {
     }
 
     @Synchronized
-    fun learn(description: String, category: String) {
+    fun learn(description: String, category: String, unitAmountMinor: Long = 0L) {
         val norm = normalize(description)
         val cleanCat = category.trim()
-        if (norm.isBlank() || cleanCat.isBlank() || cleanCat.equals("Uncategorized", ignoreCase = true)) {
+        val hasValidCategory = cleanCat.isNotBlank() && !cleanCat.equals("Uncategorized", ignoreCase = true)
+        if (norm.isBlank() || (!hasValidCategory && unitAmountMinor <= 0L)) {
             return
         }
 
+        val resolvedCategory = if (hasValidCategory) cleanCat else "Other"
         val existing = memory[norm]
         val now = System.currentTimeMillis()
         if (existing != null) {
-            if (existing.category.equals(cleanCat, ignoreCase = true)) {
+            if (hasValidCategory) {
+                if (existing.category.equals(resolvedCategory, ignoreCase = true)) {
+                    existing.usageCount++
+                    existing.lastUsedMillis = now
+                } else {
+                    // User corrected category — shift to new category with priority
+                    existing.category = resolvedCategory
+                    existing.usageCount = (existing.usageCount / 2).coerceAtLeast(1) + 1
+                    existing.lastUsedMillis = now
+                }
+            } else {
                 existing.usageCount++
                 existing.lastUsedMillis = now
-            } else {
-                // User corrected category — shift to new category with priority
-                existing.category = cleanCat
-                existing.usageCount = (existing.usageCount / 2).coerceAtLeast(1) + 1
-                existing.lastUsedMillis = now
+            }
+            if (unitAmountMinor > 0L) {
+                existing.lastUnitAmountMinor = unitAmountMinor
             }
         } else {
             memory[norm] = SmartMemoryEntry(
                 normalizedKey = norm,
                 sampleDescription = description.trim(),
-                category = cleanCat,
+                category = resolvedCategory,
                 usageCount = 1,
-                lastUsedMillis = now
+                lastUsedMillis = now,
+                lastUnitAmountMinor = unitAmountMinor.coerceAtLeast(0L)
             )
         }
         saveMemory()
     }
 
+    /**
+     * One-time backfill of remembered unit amounts from historical Room transactions so items
+     * entered before Smart Memory amount learning was enabled also auto-fill smoothly.
+     */
     @Synchronized
-    fun suggestCategory(description: String): String? {
+    fun backfillAmountsFromTransactionsOnce(transactions: List<Transaction>) {
+        if (prefs.getBoolean(KEY_AMOUNTS_BACKFILLED, false)) return
+        if (transactions.isEmpty()) return
+
+        var changed = false
+        transactions
+            .filter { it.type != "Transfer" }
+            .sortedBy { it.date }
+            .forEach { tx ->
+                val norm = normalize(tx.description)
+                val unitMinor = if (tx.unitMinor > 0L) tx.unitMinor else tx.amount
+                if (norm.isNotBlank() && unitMinor > 0L) {
+                    val existing = memory[norm]
+                    if (existing != null) {
+                        if (existing.lastUnitAmountMinor <= 0L) {
+                            existing.lastUnitAmountMinor = unitMinor
+                            changed = true
+                        }
+                    } else {
+                        val cat = tx.category.trim().ifBlank { "Other" }
+                        memory[norm] = SmartMemoryEntry(
+                            normalizedKey = norm,
+                            sampleDescription = tx.description.trim(),
+                            category = cat,
+                            usageCount = 1,
+                            lastUsedMillis = tx.date,
+                            lastUnitAmountMinor = unitMinor
+                        )
+                        changed = true
+                    }
+                }
+            }
+
+        if (changed) {
+            saveMemory()
+        }
+        prefs.edit().putBoolean(KEY_AMOUNTS_BACKFILLED, true).apply()
+    }
+
+    @Synchronized
+    fun suggest(description: String): SmartMemoryEntry? {
         val norm = normalize(description)
         if (norm.isBlank()) return null
 
         // 1. Direct exact match
-        memory[norm]?.let { return it.category }
+        memory[norm]?.let { return it }
 
         // 2. Prefix or substring matching
         val candidates = memory.values.filter {
@@ -68,7 +124,7 @@ class SmartMemoryManager(private val context: Context) {
             return candidates.maxWithOrNull(
                 compareBy<SmartMemoryEntry> { it.usageCount }
                     .thenBy { it.lastUsedMillis }
-            )?.category
+            )
         }
 
         // 3. Word-level token match
@@ -77,12 +133,50 @@ class SmartMemoryManager(private val context: Context) {
             val tokenMatch = memory.values.filter { it.normalizedKey.contains(token) }
                 .maxWithOrNull(compareBy<SmartMemoryEntry> { it.usageCount })
             if (tokenMatch != null) {
-                return tokenMatch.category
+                return tokenMatch
             }
         }
 
         return null
     }
+
+    @Synchronized
+    fun suggestCategory(description: String): String? = suggest(description)?.category
+
+    /**
+     * High-precision match for auto-filling unit amount so partial short typing (1-2 chars)
+     * never misfires, while exact matches, emoji/case variants, or 3+ char prefixes fill cleanly.
+     */
+    @Synchronized
+    fun suggestAmountEntry(description: String): SmartMemoryEntry? {
+        val norm = normalize(description)
+        if (norm.isBlank()) return null
+
+        // 1. Direct exact match (e.g. "cigarette" == "Cigarette 🚬")
+        memory[norm]?.takeIf { it.lastUnitAmountMinor > 0L }?.let { return it }
+
+        if (norm.length < 3) return null
+
+        // 2. High-confidence prefix match or full-key containment (e.g. "cigar" -> "cigarette")
+        val prefixCandidates = memory.values.filter { entry ->
+            entry.lastUnitAmountMinor > 0L && (
+                entry.normalizedKey.startsWith(norm) ||
+                    norm.startsWith(entry.normalizedKey)
+                )
+        }
+        if (prefixCandidates.isNotEmpty()) {
+            return prefixCandidates.maxWithOrNull(
+                compareBy<SmartMemoryEntry> { it.usageCount }
+                    .thenBy { it.lastUsedMillis }
+            )
+        }
+
+        return null
+    }
+
+    @Synchronized
+    fun suggestAmountMinor(description: String): Long? =
+        suggestAmountEntry(description)?.lastUnitAmountMinor?.takeIf { it > 0L }
 
     @Synchronized
     fun getAll(): List<SmartMemoryEntry> {
@@ -125,7 +219,8 @@ class SmartMemoryManager(private val context: Context) {
                 val cat = obj.getString("cat")
                 val count = obj.optInt("count", 1)
                 val time = obj.optLong("time", System.currentTimeMillis())
-                memory[key] = SmartMemoryEntry(key, sample, cat, count, time)
+                val unitMinor = obj.optLong("unitMinor", 0L)
+                memory[key] = SmartMemoryEntry(key, sample, cat, count, time, unitMinor)
             }
         } catch (_: Exception) {
             memory.clear()
@@ -141,6 +236,7 @@ class SmartMemoryManager(private val context: Context) {
                 put("cat", entry.category)
                 put("count", entry.usageCount)
                 put("time", entry.lastUsedMillis)
+                put("unitMinor", entry.lastUnitAmountMinor)
             })
         }
         prefs.edit().putString(KEY_MAPPINGS, array.toString()).apply()
@@ -149,13 +245,30 @@ class SmartMemoryManager(private val context: Context) {
     companion object {
         private const val PREFS_NAME = "money_manager_smart_memory"
         private const val KEY_MAPPINGS = "learned_mappings"
+        private const val KEY_AMOUNTS_BACKFILLED = "amounts_backfilled_v1"
 
         @Volatile
         private var INSTANCE: SmartMemoryManager? = null
+        @Volatile
+        private var INSTANCE_APP_CONTEXT: Context? = null
 
-        fun getInstance(context: Context): SmartMemoryManager =
-            INSTANCE ?: synchronized(this) {
-                INSTANCE ?: SmartMemoryManager(context.applicationContext).also { INSTANCE = it }
+        fun getInstance(context: Context): SmartMemoryManager {
+            val appCtx = context.applicationContext
+            val current = INSTANCE
+            if (current != null && INSTANCE_APP_CONTEXT === appCtx) {
+                return current
             }
+            return synchronized(this) {
+                val existing = INSTANCE
+                if (existing != null && INSTANCE_APP_CONTEXT === appCtx) {
+                    existing
+                } else {
+                    SmartMemoryManager(appCtx).also {
+                        INSTANCE = it
+                        INSTANCE_APP_CONTEXT = appCtx
+                    }
+                }
+            }
+        }
     }
 }

@@ -18,7 +18,8 @@ data class RegisteredAccount(
 )
 
 class AuthAccountStore(context: Context) {
-    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val secureRandom = SecureRandom()
 
     fun isOnboardingCompleted(): Boolean =
@@ -43,6 +44,8 @@ class AuthAccountStore(context: Context) {
             .remove(KEY_CURRENT_EMAIL)
             .remove(KEY_CURRENT_NAME)
             .apply()
+        runCatching { RssKitAccountClient(appContext).clearSession() }
+        runCatching { GoogleDriveSyncManager.clearConnectedAccount(appContext) }
     }
 
     fun findAccount(email: String): RegisteredAccount? {
@@ -71,6 +74,20 @@ class AuthAccountStore(context: Context) {
     fun verifyPassword(account: RegisteredAccount, password: String): Boolean {
         val candidate = sha256("${account.salt}:$password")
         return MessageDigest.isEqual(candidate.toByteArray(), account.passwordHash.toByteArray())
+    }
+
+    fun resetPassword(email: String, newPassword: String): RegisteredAccount? {
+        val existing = findAccount(email) ?: return null
+        val newSalt = generateSalt()
+        val newHash = sha256("$newSalt:$newPassword")
+        val updated = existing.copy(
+            passwordHash = newHash,
+            salt = newSalt,
+            verified = true
+        )
+        upsertAccount(updated)
+        clearPendingOtp()
+        return updated
     }
 
     fun markAccountVerifiedAndSignIn(email: String): RegisteredAccount? {
@@ -102,6 +119,54 @@ class AuthAccountStore(context: Context) {
             .apply()
         clearPendingOtp()
         return updated
+    }
+
+    /**
+     * Restores or syncs an existing RSS Core / email-verified account into local device storage
+     * after app reinstall, clear data, or switching phones so users never have to re-register.
+     */
+    fun restoreOrSyncAccount(
+        email: String,
+        displayName: String = "",
+        password: String? = null,
+        verified: Boolean = true
+    ): RegisteredAccount {
+        val normalized = normalizeEmail(email)
+        val existing = findAccount(normalized)
+        val resolvedName = displayName.trim()
+            .ifBlank { existing?.displayName.orEmpty().trim() }
+            .ifBlank { deriveDisplayNameFromEmail(normalized) }
+        val now = System.currentTimeMillis()
+        val salt = if (!password.isNullOrBlank() || existing == null) generateSalt() else existing.salt
+        val hash = when {
+            !password.isNullOrBlank() -> sha256("$salt:$password")
+            existing != null -> existing.passwordHash
+            else -> sha256("$salt:${generateSalt()}")
+        }
+        val restored = RegisteredAccount(
+            email = normalized,
+            displayName = resolvedName,
+            passwordHash = hash,
+            salt = salt,
+            verified = verified || (existing?.verified == true),
+            createdAtMillis = existing?.createdAtMillis ?: now,
+            lastLoginAtMillis = existing?.lastLoginAtMillis ?: now
+        )
+        upsertAccount(restored)
+        return restored
+    }
+
+    fun deriveDisplayNameFromEmail(email: String): String {
+        val localPart = normalizeEmail(email).substringBefore("@")
+        val tokens = localPart.split('.', '_', '-', '+')
+            .map { token -> token.trim() }
+            .filter { it.isNotBlank() }
+        if (tokens.isEmpty()) return "RSS User"
+        return tokens.joinToString(" ") { token ->
+            token.replaceFirstChar { ch ->
+                if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString()
+            }
+        }
     }
 
     fun generateAndStoreOtp(email: String, purpose: String): String {

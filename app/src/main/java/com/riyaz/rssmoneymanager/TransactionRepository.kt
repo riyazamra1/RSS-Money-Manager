@@ -33,4 +33,7 @@ class TransactionRepository(private val transactionDao: TransactionDao) {
 
     suspend fun getCount(): Int =
         transactionDao.getTransactionCount()
+
+    suspend fun getAllSnapshot(): List<Transaction> =
+        transactionDao.getAllTransactionsSnapshot()
 }

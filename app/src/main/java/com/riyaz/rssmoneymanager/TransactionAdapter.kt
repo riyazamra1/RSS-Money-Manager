@@ -1,6 +1,6 @@
 package com.riyaz.rssmoneymanager
 
-import android.graphics.drawable.GradientDrawable
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -17,7 +17,8 @@ import java.util.Locale
 class TransactionAdapter(
     private val formatAmount: (Long) -> String,
     private val isAmountHidden: () -> Boolean,
-    private val onTransactionClick: (Transaction) -> Unit
+    private val onTransactionClick: (Transaction) -> Unit,
+    private val onTransactionLongClick: (Transaction) -> Unit = onTransactionClick
 ) : ListAdapter<Transaction, TransactionAdapter.TransactionViewHolder>(TransactionDiffCallback) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TransactionViewHolder {
@@ -43,29 +44,34 @@ class TransactionAdapter(
         private val binding: ItemTransactionBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        private val dateFormat = SimpleDateFormat("dd MMM", Locale.getDefault())
+        private val dateFormat = SimpleDateFormat("dd MMM • hh:mm a", Locale.getDefault())
 
         fun bind(transaction: Transaction) {
             val context = binding.root.context
             val badgeKey = if (transaction.type == "Transfer") "Transfer" else transaction.category
-            val badge = CategoryIconHelper.badgeForCategory(badgeKey)
+            val badge = CategoryIconHelper.badgeForCategory(badgeKey, context)
 
             binding.transactionIconBadge.text = badge.emoji
-            binding.transactionIconBadge.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(badge.softBgColor)
-            }
+            binding.transactionIconBadge.background =
+                CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
 
             binding.transactionDescription.text = transaction.description.ifBlank { transaction.category }
 
+            val walletBadge = CategoryIconHelper.badgeForWallet(transaction.wallet)
             val subtitle = buildString {
                 if (transaction.type == "Transfer") {
-                    append(transaction.wallet)
+                    append("⇄ ${transaction.wallet}")
                 } else {
-                    append("${transaction.category} • ${transaction.wallet}")
+                    append("${transaction.category} • ${walletBadge.emoji} ${transaction.wallet}")
                 }
-                if (transaction.count > 1L) append(" • ${transaction.count}×")
-                if (transaction.recurring) append(" • ↻")
+                if (transaction.count > 1L) {
+                    if (transaction.unitMinor > transaction.amount) {
+                        append(" • ÷${transaction.count}")
+                    } else {
+                        append(" • ${transaction.count}×")
+                    }
+                }
+                if (transaction.recurring) append(" • 🔁")
             }
             binding.transactionSubtitle.text = subtitle
 
@@ -84,7 +90,7 @@ class TransactionAdapter(
             }
             val amountColorRes = when (transaction.type) {
                 "Income" -> R.color.rss_income
-                "Expense" -> R.color.rss_text
+                "Expense" -> R.color.rss_expense
                 else -> R.color.rss_blue
             }
             binding.transactionAmount.setTextColor(ContextCompat.getColor(context, amountColorRes))
@@ -99,6 +105,11 @@ class TransactionAdapter(
             binding.root.contentDescription =
                 "${binding.transactionDescription.text}, $subtitle, ${binding.transactionAmount.text}, ${binding.transactionDate.text}"
             binding.root.setOnClickListener { onTransactionClick(transaction) }
+            binding.root.setOnLongClickListener { view ->
+                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                onTransactionLongClick(transaction)
+                true
+            }
         }
 
         private fun buildExtraDetails(transaction: Transaction): String? {
@@ -110,9 +121,12 @@ class TransactionAdapter(
                         val obj = arr.getJSONObject(i)
                         val name = obj.optString("name").trim()
                         val qty = obj.optLong("quantity", 1L)
-                        if (name.isNotEmpty()) add("$name (${qty}×)")
+                        if (name.isNotEmpty()) {
+                            val itemIcon = CategoryIconHelper.badgeForItem(name).emoji
+                            add("$itemIcon $name (${qty}×)")
+                        }
                     }
-                }.takeIf { it.isNotEmpty() }?.joinToString(", ")?.let { "Items: $it" }
+                }.takeIf { it.isNotEmpty() }?.joinToString(", ")
             }.getOrNull()
 
             return itemsSummary ?: transaction.memo.trim().takeIf { it.isNotEmpty() }

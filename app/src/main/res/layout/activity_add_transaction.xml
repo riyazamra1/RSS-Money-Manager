@@ -17,10 +17,22 @@
         android:paddingStart="12dp"
         android:paddingEnd="16dp">
 
+        <ImageView
+            android:id="@+id/entry_slide_menu_button"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/soft_pill"
+            android:clickable="true"
+            android:contentDescription="Open slide menu"
+            android:focusable="true"
+            android:padding="9dp"
+            android:src="@drawable/ic_menu_drawer" />
+
         <TextView
             android:id="@+id/entry_back_button"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="4dp"
             android:clickable="true"
             android:contentDescription="Back"
             android:focusable="true"
@@ -40,20 +52,30 @@
             android:textSize="20sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/entry_delete_button"
-            android:layout_width="wrap_content"
-            android:layout_height="38dp"
-            android:layout_marginEnd="8dp"
+        <ImageView
+            android:id="@+id/entry_duplicate_button"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/circle_icon_bg"
             android:clickable="true"
+            android:contentDescription="Duplicate transaction"
             android:focusable="true"
-            android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:text="DELETE"
-            android:textColor="@color/rss_expense"
-            android:textSize="13sp"
-            android:textStyle="bold"
+            android:padding="9dp"
+            android:src="@drawable/ic_action_duplicate"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/entry_delete_button"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/circle_icon_bg"
+            android:clickable="true"
+            android:contentDescription="Delete transaction"
+            android:focusable="true"
+            android:padding="9dp"
+            android:src="@drawable/ic_action_delete"
             android:visibility="gone" />
 
         <TextView
@@ -247,51 +269,68 @@
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <!-- 2. Count (default 1) & 3. Amount (Rs 0) & 4. Total (Count x Amount) -->
+                <!-- Optional Recurring Summary & Future Recurring Transaction Switch (015016, hidden when None) -->
+                <LinearLayout
+                    android:id="@+id/entry_recurring_options_box"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/surface_card"
+                    android:orientation="vertical"
+                    android:paddingStart="14dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="10dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/entry_recurring_rule_summary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:text="🔁 Monthly • Forever (Tap to change)"
+                        android:textColor="@color/rss_blue"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Future recurring transaction"
+                            android:textColor="@color/rss_text"
+                            android:textSize="13.5sp" />
+
+                        <androidx.appcompat.widget.SwitchCompat
+                            android:id="@+id/entry_future_recurring_switch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checked="true"
+                            android:contentDescription="Future recurring transaction" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 2. Amount — Operator (× or ÷) — Quantity & Total -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="18dp"
+                    android:gravity="bottom"
                     android:orientation="horizontal">
 
-                    <LinearLayout
-                        android:id="@+id/entry_count_container"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="10dp"
-                        android:layout_weight="0.65"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Count"
-                            android:textColor="@color/rss_text"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <EditText
-                            android:id="@+id/entry_count_input"
-                            android:layout_width="match_parent"
-                            android:layout_height="52dp"
-                            android:layout_marginTop="8dp"
-                            android:background="@drawable/keypad_key_bg"
-                            android:gravity="center_vertical"
-                            android:hint="1"
-                            android:inputType="number"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
-                            android:singleLine="true"
-                            android:text="1"
-                            android:textColor="@color/rss_text"
-                            android:textColorHint="@color/rss_muted"
-                            android:textSize="16sp" />
-                    </LinearLayout>
-
+                    <!-- Amount (Left) -->
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1.55"
+                        android:layout_weight="1.5"
                         android:orientation="vertical">
 
                         <TextView
@@ -310,8 +349,8 @@
                             android:background="@drawable/keypad_key_bg"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="14dp">
+                            android:paddingStart="14dp"
+                            android:paddingEnd="12dp">
 
                             <TextView
                                 android:id="@+id/entry_currency_prefix"
@@ -344,9 +383,78 @@
                                 android:textSize="14sp" />
                         </LinearLayout>
                     </LinearLayout>
+
+                    <!-- Operator Toggle (× Multiply / ÷ Divide) — default Multiply -->
+                    <LinearLayout
+                        android:id="@+id/entry_operator_container"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginEnd="8dp"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/entry_operator_label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Mul"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/entry_calc_operator_button"
+                            android:layout_width="48dp"
+                            android:layout_height="52dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/yellow_pill"
+                            android:clickable="true"
+                            android:contentDescription="Toggle multiply or divide"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="×"
+                            android:textColor="@color/rss_navy"
+                            android:textSize="22sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- Quantity (Right) -->
+                    <LinearLayout
+                        android:id="@+id/entry_count_container"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="0.72"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Quantity"
+                            android:textColor="@color/rss_text"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <EditText
+                            android:id="@+id/entry_count_input"
+                            android:layout_width="match_parent"
+                            android:layout_height="52dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/keypad_key_bg"
+                            android:gravity="center"
+                            android:hint="1"
+                            android:inputType="number"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:singleLine="true"
+                            android:text="1"
+                            android:textColor="@color/rss_text"
+                            android:textColorHint="@color/rss_muted"
+                            android:textSize="16sp" />
+                    </LinearLayout>
                 </LinearLayout>
 
-                <!-- 4. Total — Read-only Calculated Field (Count × Amount) -->
+                <!-- 4. Total — Read-only Calculated Field (Amount × / ÷ Quantity) -->
                 <LinearLayout
                     android:id="@+id/entry_total_banner"
                     android:layout_width="match_parent"
@@ -359,10 +467,11 @@
                     android:paddingEnd="16dp">
 
                     <TextView
+                        android:id="@+id/entry_total_label"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Total (Count × Amount)"
+                        android:text="Total (Amount × Quantity)"
                         android:textColor="@color/rss_muted"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -464,10 +573,24 @@
                         android:orientation="horizontal">
 
                         <EditText
-                            android:id="@+id/item_qty_input"
+                            android:id="@+id/item_price_input"
                             android:layout_width="0dp"
                             android:layout_height="44dp"
                             android:layout_marginEnd="8dp"
+                            android:layout_weight="1.4"
+                            android:background="@drawable/keypad_key_bg"
+                            android:hint="Unit price"
+                            android:inputType="numberDecimal"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:singleLine="true"
+                            android:textColor="@color/rss_text"
+                            android:textSize="14sp" />
+
+                        <EditText
+                            android:id="@+id/item_qty_input"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
                             android:layout_weight="0.8"
                             android:background="@drawable/keypad_key_bg"
                             android:hint="Qty"
@@ -476,20 +599,6 @@
                             android:paddingEnd="12dp"
                             android:singleLine="true"
                             android:text="1"
-                            android:textColor="@color/rss_text"
-                            android:textSize="14sp" />
-
-                        <EditText
-                            android:id="@+id/item_price_input"
-                            android:layout_width="0dp"
-                            android:layout_height="44dp"
-                            android:layout_weight="1.4"
-                            android:background="@drawable/keypad_key_bg"
-                            android:hint="Unit price"
-                            android:inputType="numberDecimal"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="12dp"
-                            android:singleLine="true"
                             android:textColor="@color/rss_text"
                             android:textSize="14sp" />
                     </LinearLayout>
@@ -580,6 +689,7 @@
                             android:textSize="16sp" />
 
                         <TextView
+                            android:id="@+id/entry_category_caret"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="▾"
@@ -591,8 +701,10 @@
                         android:id="@+id/entry_category_grid"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/surface_card"
                         android:orientation="vertical"
+                        android:padding="6dp"
                         android:visibility="gone" />
                 </LinearLayout>
 
@@ -887,6 +999,31 @@
                     android:visibility="gone" />
             </LinearLayout>
         </ScrollView>
+
+        <!-- Floating Templates Icon Button (Add / Edit / Delete / Apply Saved Templates) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/entry_templates_fab"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="22dp"
+            android:layout_marginBottom="84dp"
+            android:clickable="true"
+            android:contentDescription="Transaction templates"
+            android:focusable="true"
+            app:cardBackgroundColor="#7C3AED"
+            app:cardCornerRadius="26dp"
+            app:cardElevation="6dp"
+            app:strokeColor="#DDD6FE"
+            app:strokeWidth="1.5dp">
+
+            <ImageView
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_gravity="center"
+                android:contentDescription="Transaction templates"
+                android:src="@drawable/ic_action_template" />
+        </com.google.android.material.card.MaterialCardView>
 
         <!-- Bottom-Right Blue Floating Calculator Button (Matches Screenshot 3 & 4) -->
         <com.google.android.material.card.MaterialCardView

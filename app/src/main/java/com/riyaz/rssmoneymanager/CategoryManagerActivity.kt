@@ -1,0 +1,1026 @@
+package com.riyaz.rssmoneymanager
+
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.text.Editable
+import android.text.TextUtils
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.snackbar.Snackbar
+import com.riyaz.rssmoneymanager.databinding.ActivityCategoryManagerBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+
+/**
+ * Full-screen Category Manager & Category Selector Activity.
+ * - Default view is Colorful Grid Icon View (with optional List toggle)
+ * - Full-screen Create / Edit Category page with live auto-selected colorful icon & color as you type
+ * - Full-screen categorized "Pick Icon" library
+ */
+class CategoryManagerActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityCategoryManagerBinding
+    private val prefs by lazy { getSharedPreferences("money_manager", MODE_PRIVATE) }
+
+    private val defaultCategories = listOf(
+        "Dining", "Beverages", "Transport", "House Expenses",
+        "Bills", "Shopping", "Groceries", "Health",
+        "Sports", "Digital", "Salary", "Other"
+    )
+
+    private val categories = mutableListOf<String>()
+    private var selectMode: Boolean = false
+    private var selectedCategoryName: String = ""
+    private var viewMode: String = "GRID" // "GRID", "TREE", "LIST"
+    private var activeTypeTab: String = "ALL" // "INCOME", "EXPENSE", "ALL"
+    private var searchQuery: String = ""
+
+    // Editor state
+    private var editingOriginalName: String? = null
+    private var editorEmoji: String = "🏷️"
+    private var editorColor: Int = CategoryIconHelper.COLOR_PALETTE.first()
+    private var editorType: String = "Expense"
+    private var editorParent: String = ""
+    private var userManuallyPickedIcon: Boolean = false
+    private var userManuallyPickedColor: Boolean = false
+    private var autoDetectOnlineEnabled: Boolean = true
+    private var editorOnlineSearchJob: Job? = null
+    private var pickerOnlineSearchJob: Job? = null
+    private var pickerOnlineResults: List<OnlineIconSearchHelper.OnlineIconResult> = emptyList()
+    private var pickerQuery: String = ""
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.applySavedAppearance(this)
+        super.onCreate(savedInstanceState)
+        binding = ActivityCategoryManagerBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        CategoryIconHelper.init(this)
+
+        selectMode = intent.getBooleanExtra(EXTRA_SELECT_MODE, false)
+        selectedCategoryName = intent.getStringExtra(EXTRA_SELECTED_CATEGORY).orEmpty()
+        val requestedType = intent.getStringExtra(EXTRA_INITIAL_TYPE).orEmpty()
+        val openCreateDirectly = intent.getBooleanExtra(EXTRA_OPEN_CREATE, false)
+
+        if (selectMode) {
+            viewMode = "TREE"
+            activeTypeTab = when {
+                requestedType.equals("Income", true) -> "INCOME"
+                requestedType.equals("Expense", true) -> "EXPENSE"
+                else -> "EXPENSE"
+            }
+        }
+
+        binding.catPageTitle.text = if (selectMode) "Select Category" else "Categories"
+        ThemeManager.applyAccentPill(binding.catAddTopButton)
+        ThemeManager.applyAccentPill(binding.editorPickIconButton)
+
+        loadCategories()
+        setupBackHandling()
+        setupMainPageActions()
+        setupEditorActions()
+        setupIconPickerActions()
+        updateTypeTabStyles()
+        updateViewToggleLabel()
+        renderCategories()
+
+        if (openCreateDirectly) {
+            openEditor(existingCategoryName = null)
+        }
+    }
+
+    private fun setupBackHandling() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    binding.categoryIconPickerPage.visibility == View.VISIBLE -> {
+                        binding.categoryIconPickerPage.visibility = View.GONE
+                        binding.categoryEditorPage.visibility = View.VISIBLE
+                    }
+                    binding.categoryEditorPage.visibility == View.VISIBLE -> {
+                        binding.categoryEditorPage.visibility = View.GONE
+                        binding.categoryMainPage.visibility = View.VISIBLE
+                    }
+                    else -> finish()
+                }
+            }
+        })
+    }
+
+    private fun updateViewToggleLabel() {
+        binding.catViewModeToggle.text = when (viewMode) {
+            "TREE" -> "🌲 Tree"
+            "LIST" -> "☰ List"
+            else -> "⊞ Grid"
+        }
+    }
+
+    private fun updateTypeTabStyles() {
+        val activeColor = ContextCompat.getColor(this, if (activeTypeTab == "INCOME") R.color.rss_income else if (activeTypeTab == "EXPENSE") R.color.rss_expense else R.color.rss_blue)
+        val muted = ContextCompat.getColor(this, R.color.rss_muted)
+        binding.catTabIncome.setTextColor(if (activeTypeTab == "INCOME") ContextCompat.getColor(this, R.color.rss_income) else muted)
+        binding.catTabIncome.setBackgroundColor(if (activeTypeTab == "INCOME") Color.argb(24, 16, 185, 129) else Color.TRANSPARENT)
+        binding.catTabExpense.setTextColor(if (activeTypeTab == "EXPENSE") activeColor else muted)
+        binding.catTabExpense.setBackgroundColor(if (activeTypeTab == "EXPENSE") Color.argb(24, 239, 68, 68) else Color.TRANSPARENT)
+        binding.catTabAll.setTextColor(if (activeTypeTab == "ALL") ContextCompat.getColor(this, R.color.rss_text) else muted)
+        binding.catTabAll.setBackgroundColor(if (activeTypeTab == "ALL") ContextCompat.getColor(this, R.color.rss_surface_soft) else Color.TRANSPARENT)
+    }
+
+    private fun setupMainPageActions() {
+        binding.catSlideMenuButton.setOnClickListener {
+            GlobalSlideMenuHelper.showSlideMenu(this, activeScreenKey = "categories")
+        }
+        binding.catBackButton.setOnClickListener { finish() }
+        binding.catAddTopButton.setOnClickListener { openEditor(existingCategoryName = null) }
+        binding.catViewModeToggle.setOnClickListener {
+            viewMode = when (viewMode) {
+                "GRID" -> "TREE"
+                "TREE" -> "LIST"
+                else -> "GRID"
+            }
+            updateViewToggleLabel()
+            renderCategories()
+        }
+        binding.catTabIncome.setOnClickListener {
+            activeTypeTab = "INCOME"
+            updateTypeTabStyles()
+            renderCategories()
+        }
+        binding.catTabExpense.setOnClickListener {
+            activeTypeTab = "EXPENSE"
+            updateTypeTabStyles()
+            renderCategories()
+        }
+        binding.catTabAll.setOnClickListener {
+            activeTypeTab = "ALL"
+            updateTypeTabStyles()
+            renderCategories()
+        }
+        binding.catSearchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                searchQuery = s?.toString()?.trim().orEmpty()
+                renderCategories()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+    }
+
+    private fun setupEditorActions() {
+        binding.editorBackButton.setOnClickListener {
+            binding.categoryEditorPage.visibility = View.GONE
+            binding.categoryMainPage.visibility = View.VISIBLE
+        }
+        binding.editorSaveButton.setOnClickListener { saveEditorCategory() }
+        binding.editorPickIconButton.setOnClickListener {
+            binding.categoryEditorPage.visibility = View.GONE
+            binding.categoryIconPickerPage.visibility = View.VISIBLE
+            renderCategorizedIconPicker()
+        }
+        binding.editorLiveIconPreview.setOnClickListener {
+            binding.categoryEditorPage.visibility = View.GONE
+            binding.categoryIconPickerPage.visibility = View.VISIBLE
+            renderCategorizedIconPicker()
+        }
+        binding.editorDeleteButton.setOnClickListener {
+            val target = editingOriginalName ?: return@setOnClickListener
+            categories.removeAll { it.equals(target, true) }
+            if (categories.isEmpty()) categories.add("Other")
+            CategoryIconHelper.deleteCustomStyle(this, target)
+            persistCategories()
+            binding.categoryEditorPage.visibility = View.GONE
+            binding.categoryMainPage.visibility = View.VISIBLE
+            renderCategories()
+            Snackbar.make(binding.root, "Deleted '$target'", Snackbar.LENGTH_SHORT).show()
+        }
+        binding.editorTypeSelector.setOnClickListener {
+            val opts = arrayOf("Expense", "Income")
+            val idx = opts.indexOfFirst { it.equals(editorType, true) }.coerceAtLeast(0)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("Category Type")
+                .setSingleChoiceItems(opts, idx) { d, which ->
+                    editorType = opts[which]
+                    binding.editorTypeSelector.text = "$editorType ▾"
+                    d.dismiss()
+                }.show()
+        }
+        binding.editorParentSelector.setOnClickListener {
+            val topLevel = categories.filter {
+                !it.equals(editingOriginalName, true) && CategoryIconHelper.getParentCategory(this, it).isBlank()
+            }
+            val opts = (listOf("None (Top level)") + topLevel).toTypedArray()
+            val curIdx = if (editorParent.isBlank()) 0 else opts.indexOfFirst { it.equals(editorParent, true) }.coerceAtLeast(0)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("Parent Category")
+                .setSingleChoiceItems(opts, curIdx) { d, which ->
+                    editorParent = if (which == 0) "" else opts[which]
+                    binding.editorParentSelector.text = if (editorParent.isBlank()) "None (Top level) ▾" else "$editorParent ▾"
+                    d.dismiss()
+                }.show()
+        }
+        autoDetectOnlineEnabled = prefs.getBoolean(KEY_AUTO_DETECT_ONLINE, true)
+        binding.editorAutoDetectSwitch.isChecked = autoDetectOnlineEnabled
+        binding.editorAutoDetectSwitch.setOnCheckedChangeListener { _, isChecked ->
+            autoDetectOnlineEnabled = isChecked
+            prefs.edit().putBoolean(KEY_AUTO_DETECT_ONLINE, isChecked).apply()
+            val typed = binding.editorNameInput.text.toString().trim()
+            if (isChecked && typed.length >= 2) {
+                userManuallyPickedIcon = false
+                triggerOnlineAutoDetect(typed, immediate = true)
+            } else if (!isChecked) {
+                editorOnlineSearchJob?.cancel()
+                binding.editorOnlineStatusText.text = "Manual icon selection mode"
+            }
+        }
+        binding.editorSearchOnlineButton.setOnClickListener {
+            val typed = binding.editorNameInput.text.toString().trim()
+            if (typed.length < 2) {
+                Snackbar.make(binding.root, "Type a category name first (e.g. Soap, Shoes, Veg)", Snackbar.LENGTH_SHORT).show()
+            } else {
+                userManuallyPickedIcon = false
+                triggerOnlineAutoDetect(typed, immediate = true)
+            }
+        }
+        binding.editorNameInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val typed = s?.toString()?.trim().orEmpty()
+                binding.editorLiveNamePreview.text = typed.ifEmpty { "Category Preview" }
+                if (typed.isNotEmpty()) {
+                    val autoBadge = CategoryIconHelper.suggestBadgeForName(typed)
+                    if (!userManuallyPickedIcon && autoDetectOnlineEnabled) {
+                        editorEmoji = autoBadge.emoji
+                    }
+                    if (!userManuallyPickedColor) {
+                        editorColor = autoBadge.accentColor
+                    }
+                    binding.editorAutoMatchStatus.text = if (!userManuallyPickedIcon && autoDetectOnlineEnabled) {
+                        "✨ Auto-matched colorful icon for \"$typed\""
+                    } else {
+                        "✓ Custom icon & color selected"
+                    }
+                    updateEditorPreview()
+                    renderColorPalette()
+                    renderQuickIcons()
+                    if (autoDetectOnlineEnabled && typed.length >= 2) {
+                        triggerOnlineAutoDetect(typed, immediate = false)
+                    } else {
+                        editorOnlineSearchJob?.cancel()
+                        binding.editorOnlineIconsContainer.visibility = View.GONE
+                    }
+                } else {
+                    editorOnlineSearchJob?.cancel()
+                    binding.editorOnlineIconsContainer.visibility = View.GONE
+                    binding.editorOnlineStatusText.text = "✨ Instant local + online icon matches"
+                }
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+    }
+
+    private fun triggerOnlineAutoDetect(query: String, immediate: Boolean) {
+        editorOnlineSearchJob?.cancel()
+        val localMatches = CategoryIconHelper.searchLocalIcons(query, limit = 8)
+        if (localMatches.isNotEmpty()) {
+            renderEditorOnlineSuggestions(localMatches, "✨ Matching icons for \"$query\"")
+        } else {
+            binding.editorOnlineStatusText.text = "🌐 Searching online icons for \"$query\"..."
+        }
+        editorOnlineSearchJob = lifecycleScope.launch {
+            if (!immediate) delay(420L)
+            binding.editorOnlineStatusText.text = "🌐 Searching online icons for \"$query\"..."
+            val online = OnlineIconSearchHelper.searchIconsOnline(query, limit = 12)
+            val combined = linkedSetOf<String>()
+            val localBadge = CategoryIconHelper.suggestBadgeForName(query)
+            if (!CategoryIconHelper.isGenericFallbackBadge(localBadge)) {
+                combined.add(localBadge.emoji)
+            }
+            online.forEach { combined.add(it.emoji) }
+            localMatches.forEach { combined.add(it) }
+
+            if (online.isNotEmpty()) {
+                // If local had only generic tag fallback, auto-select top online result!
+                if (!userManuallyPickedIcon && CategoryIconHelper.isGenericFallbackBadge(localBadge)) {
+                    editorEmoji = online.first().emoji
+                    binding.editorAutoMatchStatus.text = "🌐 Auto-detected online icon for \"$query\""
+                    updateEditorPreview()
+                    renderQuickIcons()
+                }
+                renderEditorOnlineSuggestions(
+                    combined.take(12),
+                    "🌐 Found ${online.size} online icon(s) for \"$query\" — tap to pick"
+                )
+            } else if (combined.isNotEmpty()) {
+                renderEditorOnlineSuggestions(
+                    combined.take(12),
+                    "✨ Showing colorful built-in matches for \"$query\""
+                )
+            } else {
+                binding.editorOnlineIconsContainer.visibility = View.GONE
+                binding.editorOnlineStatusText.text = "No online matches yet — tap Pick Icon to browse all"
+            }
+        }
+    }
+
+    private fun renderEditorOnlineSuggestions(emojis: List<String>, statusText: String) {
+        binding.editorOnlineStatusText.text = statusText
+        binding.editorOnlineIconsContainer.removeAllViews()
+        if (emojis.isEmpty()) {
+            binding.editorOnlineIconsContainer.visibility = View.GONE
+            return
+        }
+        binding.editorOnlineIconsContainer.visibility = View.VISIBLE
+        emojis.chunked(6).forEach { rowEmojis ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
+            }
+            rowEmojis.forEach { emoji ->
+                val isSelected = emoji == editorEmoji
+                val cell = TextView(this).apply {
+                    text = emoji
+                    textSize = 22f
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                        setMargins(dp(3), dp(2), dp(3), dp(2))
+                    }
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        if (isSelected) {
+                            setColor(editorColor)
+                        } else {
+                            setColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_surface_soft))
+                        }
+                    }
+                    setOnClickListener {
+                        editorEmoji = emoji
+                        userManuallyPickedIcon = true
+                        binding.editorAutoMatchStatus.text = "✓ Selected icon $emoji"
+                        updateEditorPreview()
+                        renderQuickIcons()
+                        renderEditorOnlineSuggestions(emojis, statusText)
+                    }
+                }
+                row.addView(cell)
+            }
+            repeat(6 - rowEmojis.size) {
+                row.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+            }
+            binding.editorOnlineIconsContainer.addView(row)
+        }
+    }
+
+    private fun setupIconPickerActions() {
+        val closePicker = View.OnClickListener {
+            binding.categoryIconPickerPage.visibility = View.GONE
+            binding.categoryEditorPage.visibility = View.VISIBLE
+            updateEditorPreview()
+            renderQuickIcons()
+        }
+        binding.iconPickerBackButton.setOnClickListener(closePicker)
+        binding.iconPickerDoneButton.setOnClickListener(closePicker)
+
+        binding.iconPickerSearchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                pickerQuery = s?.toString()?.trim().orEmpty()
+                pickerOnlineResults = emptyList()
+                renderCategorizedIconPicker()
+                if (pickerQuery.length >= 2 && autoDetectOnlineEnabled) {
+                    runPickerOnlineSearch(pickerQuery, immediate = false)
+                } else {
+                    pickerOnlineSearchJob?.cancel()
+                }
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        binding.iconPickerOnlineButton.setOnClickListener {
+            val q = binding.iconPickerSearchInput.text.toString().trim()
+                .ifEmpty { binding.editorNameInput.text.toString().trim() }
+            if (q.length < 2) {
+                Snackbar.make(binding.root, "Enter a keyword to search icons online", Snackbar.LENGTH_SHORT).show()
+            } else {
+                pickerQuery = q
+                if (binding.iconPickerSearchInput.text.toString().trim().isEmpty()) {
+                    binding.iconPickerSearchInput.setText(q)
+                }
+                runPickerOnlineSearch(q, immediate = true)
+            }
+        }
+    }
+
+    private fun runPickerOnlineSearch(query: String, immediate: Boolean) {
+        pickerOnlineSearchJob?.cancel()
+        pickerOnlineSearchJob = lifecycleScope.launch {
+            if (!immediate) delay(400L)
+            val online = OnlineIconSearchHelper.searchIconsOnline(query, limit = 16)
+            pickerOnlineResults = online
+            renderCategorizedIconPicker()
+        }
+    }
+
+    private fun openEditor(existingCategoryName: String?) {
+        editingOriginalName = existingCategoryName
+        editorOnlineSearchJob?.cancel()
+        binding.editorOnlineIconsContainer.visibility = View.GONE
+        binding.editorOnlineStatusText.text = "✨ Instant local + online icon matches"
+        if (existingCategoryName != null) {
+            val badge = CategoryIconHelper.badgeForCategory(existingCategoryName, this)
+            editorEmoji = badge.emoji
+            editorColor = badge.accentColor
+            editorType = CategoryIconHelper.getCategoryType(this, existingCategoryName)
+            editorParent = CategoryIconHelper.getParentCategory(this, existingCategoryName)
+            userManuallyPickedIcon = true
+            userManuallyPickedColor = true
+            binding.editorPageTitle.text = "Edit Category"
+            binding.editorNameInput.setText(existingCategoryName)
+            binding.editorLiveNamePreview.text = existingCategoryName
+            binding.editorAutoMatchStatus.text = "Tap icon, color, or Find Online to customize"
+            binding.editorDeleteButton.visibility = View.VISIBLE
+        } else {
+            editorEmoji = "🏷️"
+            editorColor = CategoryIconHelper.COLOR_PALETTE.first()
+            editorType = if (activeTypeTab == "INCOME") "Income" else "Expense"
+            editorParent = ""
+            userManuallyPickedIcon = false
+            userManuallyPickedColor = false
+            binding.editorPageTitle.text = "New Category"
+            binding.editorNameInput.setText("")
+            binding.editorLiveNamePreview.text = "Category Preview"
+            binding.editorAutoMatchStatus.text = "✨ Auto-detects colorful icon locally & online"
+            binding.editorDeleteButton.visibility = View.GONE
+        }
+
+        binding.editorTypeSelector.text = "$editorType ▾"
+        binding.editorParentSelector.text = if (editorParent.isBlank()) "None (Top level) ▾" else "$editorParent ▾"
+
+        updateEditorPreview()
+        renderColorPalette()
+        renderQuickIcons()
+
+        binding.categoryMainPage.visibility = View.GONE
+        binding.categoryIconPickerPage.visibility = View.GONE
+        binding.categoryEditorPage.visibility = View.VISIBLE
+        binding.editorNameInput.requestFocus()
+    }
+
+    private fun updateEditorPreview() {
+        binding.editorLiveIconPreview.text = editorEmoji
+        binding.editorLiveIconPreview.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(editorColor)
+        }
+    }
+
+    private fun renderColorPalette() {
+        binding.editorColorPaletteContainer.removeAllViews()
+        CategoryIconHelper.COLOR_PALETTE.chunked(8).forEach { rowColors ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+            }
+            rowColors.forEach { colorInt ->
+                val isSelected = colorInt == editorColor
+                val swatch = TextView(this).apply {
+                    text = if (isSelected) "✓" else ""
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                        setMargins(dp(4), dp(2), dp(4), dp(2))
+                    }
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(colorInt)
+                        if (isSelected) {
+                            setStroke(dp(3), ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
+                        }
+                    }
+                    setOnClickListener {
+                        editorColor = colorInt
+                        userManuallyPickedColor = true
+                        updateEditorPreview()
+                        renderColorPalette()
+                        renderQuickIcons()
+                    }
+                }
+                row.addView(swatch)
+            }
+            binding.editorColorPaletteContainer.addView(row)
+        }
+    }
+
+    private fun renderQuickIcons() {
+        binding.editorQuickIconsContainer.removeAllViews()
+        val quickEmojis = listOf(
+            "🥦", "🍗", "🥤", "🧼", "✏️", "🚬",
+            "👟", "👜", "🍽️", "🏠", "🚌", "⛽",
+            "🛒", "💰", "💳", "🩺", "🎓", "📱"
+        )
+        quickEmojis.chunked(6).forEach { rowEmojis ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+            }
+            rowEmojis.forEach { emoji ->
+                val isSelected = emoji == editorEmoji
+                val cell = TextView(this).apply {
+                    text = emoji
+                    textSize = 22f
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                        setMargins(dp(3), dp(2), dp(3), dp(2))
+                    }
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        if (isSelected) {
+                            setColor(editorColor)
+                        } else {
+                            setColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_surface_soft))
+                        }
+                    }
+                    setOnClickListener {
+                        editorEmoji = emoji
+                        userManuallyPickedIcon = true
+                        updateEditorPreview()
+                        renderQuickIcons()
+                    }
+                }
+                row.addView(cell)
+            }
+            binding.editorQuickIconsContainer.addView(row)
+        }
+    }
+
+    private fun renderCategorizedIconPicker() {
+        binding.iconPickerSectionsContainer.removeAllViews()
+
+        val sectionsToShow = mutableListOf<IconSection>()
+        if (pickerQuery.isNotBlank()) {
+            val matchedEmojis = linkedSetOf<String>()
+            CategoryIconHelper.searchLocalIcons(pickerQuery, limit = 16).forEach { matchedEmojis.add(it) }
+            pickerOnlineResults.forEach { matchedEmojis.add(it.emoji) }
+            if (matchedEmojis.isNotEmpty()) {
+                val heading = if (pickerOnlineResults.isNotEmpty()) {
+                    "🌐 Online & Smart Matches for \"$pickerQuery\""
+                } else {
+                    "✨ Smart Matches for \"$pickerQuery\""
+                }
+                sectionsToShow.add(IconSection(heading, matchedEmojis.toList()))
+            }
+            CategoryIconHelper.ICON_SECTIONS
+                .filter { it.title.contains(pickerQuery, ignoreCase = true) }
+                .forEach { sectionsToShow.add(it) }
+        }
+        if (sectionsToShow.isEmpty()) {
+            sectionsToShow.addAll(CategoryIconHelper.ICON_SECTIONS)
+        }
+
+        sectionsToShow.forEach { section ->
+            binding.iconPickerSectionsContainer.addView(TextView(this).apply {
+                text = section.title
+                textSize = 16f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER_HORIZONTAL
+                setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
+                setPadding(0, dp(10), 0, dp(12))
+            })
+
+            section.emojis.chunked(4).forEach { rowEmojis ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+                }
+                rowEmojis.forEach { emoji ->
+                    val selected = emoji == editorEmoji
+                    val holder = LinearLayout(this).apply {
+                        gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    }
+                    val iconBtn = TextView(this).apply {
+                        text = emoji
+                        textSize = 26f
+                        gravity = Gravity.CENTER
+                        isClickable = true
+                        isFocusable = true
+                        layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            if (selected) {
+                                setColor(editorColor)
+                            } else {
+                                setColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_surface_soft))
+                            }
+                        }
+                        setOnClickListener {
+                            editorEmoji = emoji
+                            userManuallyPickedIcon = true
+                            renderCategorizedIconPicker()
+                        }
+                    }
+                    holder.addView(iconBtn)
+                    row.addView(holder)
+                }
+                repeat(4 - rowEmojis.size) {
+                    row.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+                }
+                binding.iconPickerSectionsContainer.addView(row)
+            }
+        }
+    }
+
+    private fun saveEditorCategory() {
+        val newName = binding.editorNameInput.text.toString().trim()
+        if (newName.isEmpty()) {
+            Snackbar.make(binding.root, "Please enter a category name", Snackbar.LENGTH_SHORT).show()
+            return
+        }
+        val original = editingOriginalName
+        if (original == null) {
+            if (categories.any { it.equals(newName, true) }) {
+                Snackbar.make(binding.root, "Category '$newName' already exists", Snackbar.LENGTH_SHORT).show()
+                return
+            }
+            categories.add(newName)
+            CategoryIconHelper.saveCustomStyle(this, newName, editorEmoji, editorColor)
+            CategoryIconHelper.setCategoryType(this, newName, editorType)
+            CategoryIconHelper.setParentCategory(this, newName, editorParent)
+            persistCategories()
+            if (selectMode) {
+                returnSelectedCategory(newName)
+                return
+            }
+            Snackbar.make(binding.root, "Created $editorEmoji $newName", Snackbar.LENGTH_SHORT).show()
+        } else {
+            if (categories.any { it.equals(newName, true) && !it.equals(original, true) }) {
+                Snackbar.make(binding.root, "Category '$newName' already exists", Snackbar.LENGTH_SHORT).show()
+                return
+            }
+            val idx = categories.indexOfFirst { it.equals(original, true) }
+            if (idx >= 0) categories[idx] = newName
+            if (!original.equals(newName, true)) {
+                CategoryIconHelper.renameCustomStyle(this, original, newName)
+                renameCategoryInDatabase(original, newName)
+            }
+            CategoryIconHelper.saveCustomStyle(this, newName, editorEmoji, editorColor)
+            CategoryIconHelper.setCategoryType(this, newName, editorType)
+            CategoryIconHelper.setParentCategory(this, newName, editorParent)
+            persistCategories()
+            Snackbar.make(binding.root, "Updated $editorEmoji $newName", Snackbar.LENGTH_SHORT).show()
+        }
+
+        binding.categoryEditorPage.visibility = View.GONE
+        binding.categoryMainPage.visibility = View.VISIBLE
+        renderCategories()
+    }
+
+    private fun renameCategoryInDatabase(oldName: String, newName: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val dao = AppDatabase.getInstance(applicationContext).transactionDao()
+            val all = dao.getAllTransactionsSnapshot()
+            all.filter { it.category.equals(oldName, true) }.forEach { tx ->
+                dao.updateTransaction(tx.copy(category = newName))
+            }
+        }
+    }
+
+    private fun renderCategories() {
+        binding.catItemsContainer.removeAllViews()
+        val typeFiltered = when (activeTypeTab) {
+            "INCOME" -> categories.filter { CategoryIconHelper.getCategoryType(this, it).equals("Income", true) }
+            "EXPENSE" -> categories.filter { !CategoryIconHelper.getCategoryType(this, it).equals("Income", true) }
+            else -> categories.toList()
+        }
+        val filtered = if (searchQuery.isBlank()) {
+            typeFiltered
+        } else {
+            typeFiltered.filter { it.contains(searchQuery, ignoreCase = true) }
+        }
+
+        if (filtered.isEmpty()) {
+            binding.catItemsContainer.addView(TextView(this).apply {
+                text = "No matching categories found. Tap + New to create one."
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_muted))
+                setPadding(dp(16), dp(40), dp(16), dp(24))
+            })
+            return
+        }
+
+        when (viewMode) {
+            "TREE" -> renderHierarchicalTree(filtered)
+            "LIST" -> renderFlatList(filtered)
+            else -> renderColorfulGrid(filtered)
+        }
+    }
+
+    private fun renderHierarchicalTree(filtered: List<String>) {
+        // Parent groups + child items connected via dashed L/T tree connector lines (matching 003503)
+        val childrenByParent = linkedMapOf<String, MutableList<String>>()
+        val topLevel = mutableListOf<String>()
+
+        filtered.forEach { cat ->
+            val parent = CategoryIconHelper.getParentCategory(this, cat)
+            if (parent.isNotBlank() && filtered.any { it.equals(parent, true) }) {
+                val canonicalParent = filtered.first { it.equals(parent, true) }
+                childrenByParent.getOrPut(canonicalParent) { mutableListOf() }.add(cat)
+            } else {
+                topLevel.add(cat)
+            }
+        }
+
+        topLevel.forEach { parentCat ->
+            val children = childrenByParent[parentCat].orEmpty()
+            binding.catItemsContainer.addView(buildTreeRow(parentCat, isSubCategory = false, isLastChild = false))
+            children.forEachIndexed { idx, childCat ->
+                binding.catItemsContainer.addView(
+                    buildTreeRow(childCat, isSubCategory = true, isLastChild = idx == children.lastIndex)
+                )
+            }
+            binding.catItemsContainer.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, 1).apply { topMargin = dp(4); bottomMargin = dp(4) }
+                setBackgroundColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_card_border))
+            })
+        }
+    }
+
+    private fun buildTreeRow(catName: String, isSubCategory: Boolean, isLastChild: Boolean): View {
+        val badge = CategoryIconHelper.badgeForCategory(catName, this)
+        val isSelected = selectMode && catName.equals(selectedCategoryName, true)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(if (isSubCategory) 8 else 6), dp(6), dp(8), dp(6))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(58))
+            setOnClickListener {
+                if (selectMode) returnSelectedCategory(catName)
+                else openEditor(existingCategoryName = catName)
+            }
+        }
+
+        if (isSubCategory) {
+            row.addView(TreeBranchConnectorView(this, isLastChild).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(36), -1)
+            })
+        }
+
+        val badgeSize = if (isSubCategory) dp(36) else dp(44)
+        val iconCircle = TextView(this).apply {
+            text = badge.emoji
+            textSize = if (isSubCategory) 17f else 21f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(badgeSize, badgeSize).apply { marginEnd = dp(12) }
+            background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+        }
+        val nameCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        nameCol.addView(TextView(this).apply {
+            text = catName
+            textSize = if (isSubCategory) 14f else 15.5f
+            setTypeface(null, if (isSubCategory) Typeface.NORMAL else Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
+        })
+
+        val trailing = TextView(this).apply {
+            text = if (selectMode) (if (isSelected) "●" else "○") else "✎"
+            textSize = if (selectMode) 20f else 15f
+            gravity = Gravity.CENTER
+            setTextColor(if (isSelected) Color.parseColor("#0D8BFF") else ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_muted))
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            setOnClickListener {
+                if (selectMode) returnSelectedCategory(catName)
+                else openEditor(existingCategoryName = catName)
+            }
+        }
+
+        row.addView(iconCircle)
+        row.addView(nameCol)
+        row.addView(trailing)
+        return row
+    }
+
+    private fun renderFlatList(filtered: List<String>) {
+        filtered.forEach { catName ->
+            val badge = CategoryIconHelper.badgeForCategory(catName, this)
+            val isSelected = selectMode && catName.equals(selectedCategoryName, true)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.surface_card)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+                setOnClickListener {
+                    if (selectMode) returnSelectedCategory(catName)
+                    else openEditor(existingCategoryName = catName)
+                }
+            }
+            val iconCircle = TextView(this).apply {
+                text = badge.emoji
+                textSize = 22f
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(14) }
+                background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+            }
+            val nameCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            nameCol.addView(TextView(this).apply {
+                text = catName
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
+            })
+            val p = CategoryIconHelper.getParentCategory(this, catName)
+            if (p.isNotBlank()) {
+                nameCol.addView(TextView(this).apply {
+                    text = "Subcategory of $p"
+                    textSize = 11.5f
+                    setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_muted))
+                })
+            }
+            val trailingBtn = TextView(this).apply {
+                text = if (selectMode) (if (isSelected) "●" else "○") else "Edit ›"
+                textSize = if (selectMode) 20f else 13f
+                setTextColor(if (isSelected) badge.accentColor else ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_muted))
+                setPadding(dp(10), dp(6), dp(4), dp(6))
+                setOnClickListener {
+                    if (selectMode) returnSelectedCategory(catName)
+                    else openEditor(existingCategoryName = catName)
+                }
+            }
+            row.addView(iconCircle)
+            row.addView(nameCol)
+            row.addView(trailingBtn)
+            binding.catItemsContainer.addView(row)
+        }
+    }
+
+    private fun renderColorfulGrid(filtered: List<String>) {
+        filtered.chunked(3).forEach { rowItems ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+            }
+            rowItems.forEach { catName ->
+                val badge = CategoryIconHelper.badgeForCategory(catName, this)
+                val isSelected = selectMode && catName.equals(selectedCategoryName, true)
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(14), dp(8), dp(12))
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        setMargins(dp(4), dp(2), dp(4), dp(2))
+                    }
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(16).toFloat()
+                        setColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_surface))
+                        setStroke(
+                            dp(if (isSelected) 2 else 1),
+                            if (isSelected) badge.accentColor
+                            else ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_card_border)
+                        )
+                    }
+                    setOnClickListener {
+                        if (selectMode) returnSelectedCategory(catName)
+                        else openEditor(existingCategoryName = catName)
+                    }
+                    setOnLongClickListener {
+                        openEditor(existingCategoryName = catName)
+                        true
+                    }
+                }
+                val iconCircle = TextView(this).apply {
+                    text = badge.emoji
+                    textSize = 25f
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+                    background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+                }
+                val label = TextView(this).apply {
+                    text = if (isSelected) "✓ $catName" else catName
+                    textSize = 12.5f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    setTypeface(null, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
+                    setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+                }
+                card.addView(iconCircle)
+                card.addView(label)
+                row.addView(card)
+            }
+            repeat(3 - rowItems.size) {
+                row.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply { setMargins(dp(4), 0, dp(4), 0) }
+                })
+            }
+            binding.catItemsContainer.addView(row)
+        }
+    }
+
+    /** Custom dashed L / T branch connector line for nested subcategories (003503). */
+    private class TreeBranchConnectorView(
+        context: android.content.Context,
+        private val isLastChild: Boolean
+    ) : View(context) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#CBD5E1")
+            strokeWidth = 3f
+            style = android.graphics.Paint.Style.STROKE
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 6f), 0f)
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val cx = width * 0.45f
+            val cy = height * 0.5f
+            val bottom = if (isLastChild) cy else height.toFloat()
+            val vPath = android.graphics.Path().apply {
+                moveTo(cx, 0f)
+                lineTo(cx, bottom)
+            }
+            canvas.drawPath(vPath, paint)
+            val hPath = android.graphics.Path().apply {
+                moveTo(cx, cy)
+                lineTo(width.toFloat(), cy)
+            }
+            canvas.drawPath(hPath, paint)
+        }
+    }
+
+    private fun returnSelectedCategory(name: String) {
+        setResult(RESULT_OK, Intent().putExtra(RESULT_CATEGORY_NAME, name))
+        finish()
+    }
+
+    private fun loadCategories() {
+        categories.clear()
+        val raw = prefs.getString("categories", prefs.getString("categories_json", null))
+        if (!raw.isNullOrBlank()) {
+            runCatching {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val c = arr.optString(i).trim()
+                    if (c.isNotEmpty() && !categories.any { it.equals(c, true) }) {
+                        categories.add(c)
+                    }
+                }
+            }
+        }
+        if (categories.isEmpty()) {
+            categories.addAll(defaultCategories)
+        }
+    }
+
+    private fun persistCategories() {
+        val json = JSONArray(categories).toString()
+        prefs.edit()
+            .putString("categories", json)
+            .putString("categories_json", json)
+            .apply()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        const val EXTRA_SELECT_MODE = "extra_select_mode"
+        const val EXTRA_SELECTED_CATEGORY = "extra_selected_category"
+        const val EXTRA_INITIAL_TYPE = "extra_initial_type"
+        const val EXTRA_OPEN_CREATE = "extra_open_create"
+        const val RESULT_CATEGORY_NAME = "result_category_name"
+        private const val KEY_AUTO_DETECT_ONLINE = "category_auto_detect_online_icons"
+    }
+}

@@ -15,8 +15,8 @@
 
         <ImageView
             android:id="@+id/widget_logo"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
             android:background="@drawable/bg_logo_circle_frame"
             android:contentDescription="@string/app_name"
             android:padding="3dp"
@@ -26,7 +26,7 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -35,7 +35,7 @@
                 android:layout_height="wrap_content"
                 android:text="RSS Money Manager"
                 android:textColor="@color/rss_gold_soft"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -44,17 +44,28 @@
                 android:layout_height="wrap_content"
                 android:text="LKR (Rs)"
                 android:textColor="#CCFFFFFF"
-                android:textSize="11sp" />
+                android:textSize="10sp" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/widget_refresh_button"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_marginEnd="6dp"
+            android:gravity="center"
+            android:text="↻"
+            android:textColor="#CCFFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_add_button"
             android:layout_width="wrap_content"
-            android:layout_height="32dp"
+            android:layout_height="30dp"
             android:background="@drawable/rss_primary_button"
             android:gravity="center"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
             android:text="+ Add"
             android:textColor="#FFFFFF"
             android:textSize="12sp"
@@ -64,7 +75,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:text="NET BALANCE"
         android:textColor="#B3FFFFFF"
         android:textSize="10sp"
@@ -83,10 +94,11 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:orientation="horizontal">
 
         <LinearLayout
+            android:id="@+id/widget_income_box"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -95,7 +107,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="INCOME"
+                android:text="💰 INCOME"
                 android:textColor="#99FFFFFF"
                 android:textSize="10sp"
                 android:textStyle="bold" />
@@ -112,6 +124,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/widget_expense_box"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -120,7 +133,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="EXPENSE"
+                android:text="💸 EXPENSE"
                 android:textColor="#99FFFFFF"
                 android:textSize="10sp"
                 android:textStyle="bold" />
