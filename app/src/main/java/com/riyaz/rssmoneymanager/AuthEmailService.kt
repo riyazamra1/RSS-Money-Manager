@@ -32,12 +32,9 @@ data class EmailDispatchResult(
 }
 
 /**
- * Branded HTML email sender for RSS Money Manager by Razeen Smart Solution.
- * Uses inline Content-ID (`cid:rss-app-logo` and `cid:razeen-brand-logo`) PNG attachments
- * so the circular gold-ringed RSS logo renders in the header and the uploaded
- * Razeen Smart Solutions brand logo renders in the email footer across Gmail, Outlook,
- * Apple Mail, and Yahoo Mail.
- * Also supports sending user Contact Form submissions to support@rssapps.net.
+ * Branded HTML template and preview renderer for RSS Money Manager.
+ * Production account-email delivery is owned exclusively by RSS Core; this Android
+ * class must not send OTPs or call Resend.
  */
 object AuthEmailService {
 
