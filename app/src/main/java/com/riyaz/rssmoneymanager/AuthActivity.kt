@@ -420,7 +420,7 @@ class AuthActivity : AppCompatActivity() {
             binding.resetSubmitButton.isEnabled = false
             lifecycleScope.launch {
                 val coreResult = withContext(Dispatchers.IO) {
-                    rssKitClient.resetPassword(pendingEmail, pendingResetToken, newPassword)
+                    rssKitClient.resetPassword(pendingEmail, pendingResetToken)
                 }
                 if (isFinishing || isDestroyed) return@launch
                 binding.resetSubmitButton.isEnabled = true
