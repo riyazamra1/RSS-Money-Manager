@@ -1,9 +1,7 @@
 package com.riyaz.rssmoneymanager
 
-import android.Manifest
 import android.content.Intent
 import android.graphics.Typeface
-import android.os.Build
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.util.Patterns
@@ -11,7 +9,6 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -48,24 +45,7 @@ class AuthActivity : AppCompatActivity() {
     private var otpFlowMode: OtpFlowMode = OtpFlowMode.REGISTER
     private var pendingEmail: String = ""
     private var pendingName: String = ""
-    private var activeOtpCode: String = ""
-    private var pendingNotificationPayload: Triple<String, String, String>? = null
     private var resendTimer: CountDownTimer? = null
-
-    private val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        val payload = pendingNotificationPayload
-        pendingNotificationPayload = null
-        if (granted && payload != null) {
-            OtpNotificationHelper.showOtpNotification(
-                context = applicationContext,
-                otpCode = payload.first,
-                recipientEmail = payload.second,
-                purposeLabel = payload.third
-            )
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applySavedAppearance(this)
@@ -402,7 +382,6 @@ class AuthActivity : AppCompatActivity() {
             binding.forgotSendOtpButton.isEnabled = true
             binding.forgotSendOtpButton.alpha = 1f
             if (result.ok) {
-                activeOtpCode = ""
                 showOtpStep("A verification code was sent by RSS Core to $pendingEmail.", isError = false)
             } else {
                 showForgotError(result.message)
@@ -475,7 +454,6 @@ class AuthActivity : AppCompatActivity() {
                 showCredentialsError(result.message)
                 return@launch
             }
-            activeOtpCode = ""
             val prefix = if (customBannerPrefix.isBlank()) "" else customBannerPrefix
             showOtpStep(prefix + "A 6-digit verification code was sent by RSS Core to $pendingEmail.", isError = false)
         }
