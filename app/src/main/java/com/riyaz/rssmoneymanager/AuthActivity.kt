@@ -430,7 +430,7 @@ class AuthActivity : AppCompatActivity() {
                 }
                 val updated = authStore.resetPassword(pendingEmail, newPassword)
                 if (updated == null) {
-                    showResetError("RSS Core password was updated, but the local account could not be updated. Please sign in again.")
+                    showResetError("RSS Core verified the reset, but the local account could not be updated. Please request a new code.")
                     return@launch
                 }
                 pendingResetToken = ""
