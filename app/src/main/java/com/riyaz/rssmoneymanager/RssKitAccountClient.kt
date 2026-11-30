@@ -75,6 +75,9 @@ class RssKitAccountClient @JvmOverloads constructor(
                 .put("email", email.trim())
                 .put("display_name", displayName.trim())
                 .put("purpose", purpose)
+                .put("device_model", AuthEmailService.resolveDeviceModelLabel())
+                .put("os_system", AuthEmailService.resolveOsSystemLabel())
+                .put("local_time", AuthEmailService.formatLocalDateTimeWithTimeZone())
         )
         OtpResult(
             ok = response.optBoolean("ok", false),
