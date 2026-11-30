@@ -301,10 +301,6 @@ class AuthActivity : AppCompatActivity() {
             otpFlowMode = if (existing.verified) OtpFlowMode.LOGIN else OtpFlowMode.REGISTER
             setCredentialsLoading(true)
             lifecycleScope.launch {
-                withContext(Dispatchers.IO) {
-                    rssKitClient.registerOrSyncAccount(existing.displayName, existing.email, termsAccepted = true)
-                }
-                if (isFinishing || isDestroyed) return@launch
                 sendOtpAndProceed()
             }
             return
@@ -331,12 +327,6 @@ class AuthActivity : AppCompatActivity() {
                     password = password,
                     verified = remote.verified
                 )
-                withContext(Dispatchers.IO) {
-                    if (rssKitClient.appKey().isNotBlank()) {
-                        rssKitClient.createSession()
-                    }
-                }
-                if (isFinishing || isDestroyed) return@launch
                 pendingEmail = restored.email
                 pendingName = restored.displayName
                 otpFlowMode = OtpFlowMode.LOGIN
