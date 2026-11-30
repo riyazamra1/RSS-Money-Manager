@@ -642,13 +642,9 @@ class AuthActivity : AppCompatActivity() {
 
     private fun completeVerificationAndCelebrate() {
         val isReturning = otpFlowMode == OtpFlowMode.LOGIN
-        val account = if (isReturning) {
-            authStore.recordReturningSignIn(pendingEmail)
-        } else {
-            authStore.markAccountVerifiedAndSignIn(pendingEmail)
-        }
+        val account = if (isReturning) authStore.recordReturningSignIn(pendingEmail)
+            else authStore.markAccountVerifiedAndSignIn(pendingEmail)
         val displayName = account?.displayName?.ifBlank { pendingName } ?: pendingName
-
         if (isReturning) {
             binding.celebrationPill.text = "✓ WELCOME BACK"
             binding.celebrationTitle.text = "Welcome Back, $displayName!"
@@ -660,25 +656,13 @@ class AuthActivity : AppCompatActivity() {
             binding.celebrationSubtitle.text = "Next: Set your Currency, Primary Account & Start Money."
             binding.celebrationEnterButton.text = "Configure Currency & Start Money →"
         }
-
-        transitionStep(
-            hide = allPages() - binding.authCelebrationPage,
-            show = binding.authCelebrationPage
-        )
-
+        transitionStep(hide = allPages() - binding.authCelebrationPage, show = binding.authCelebrationPage)
         binding.celebrationBadgeContainer.scaleX = 0.85f
         binding.celebrationBadgeContainer.scaleY = 0.85f
         binding.celebrationBadgeContainer.alpha = 0f
-        binding.celebrationBadgeContainer.animate()
-            .scaleX(1f)
-            .scaleY(1f)
-            .alpha(1f)
-            .setDuration(140L)
-            .start()
-
+        binding.celebrationBadgeContainer.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(140L).start()
         lifecycleScope.launch {
-            val deviceLabel = AuthEmailService.resolveDeviceModelLabel()
-            val (emailResult, syncResult) = withContext(Dispatchers.IO) {
+            val syncResult = withContext(Dispatchers.IO) {
                 val synced = rssKitClient.registerOrSyncAccount(displayName, pendingEmail, termsAccepted = true)
                 val appKey = rssKitClient.appKey().ifBlank { synced.appKey }
                 if (appKey.isNotBlank()) {
@@ -686,24 +670,18 @@ class AuthActivity : AppCompatActivity() {
                     com.riyaz.rsscore.RssCoreEntitlementClient(applicationContext).checkPremium(pendingEmail, appKey) { }
                 }
                 RssDynamicPricing.refresh(applicationContext)
-                val cloudSync = RssCoreSyncManager.syncWithRssCore(
-                    context = applicationContext,
-                    preferRemoteOnEmpty = true
-                )
-                val emailRes = if (isReturning) {
-                    AuthEmailService.sendLoginSuccessAlertEmail(applicationContext, pendingEmail, displayName, deviceLabel)
-                } else {
-                    AuthEmailService.sendWelcomeRegistrationEmail(applicationContext, pendingEmail, displayName)
-                }
-                emailRes to cloudSync
+                RssCoreSyncManager.syncWithRssCore(context = applicationContext, preferRemoteOnEmpty = true)
             }
             if (!isFinishing && !isDestroyed) {
                 if (syncResult.ok && syncResult.dataChangedLocally) {
-                    binding.celebrationSubtitle.text = "✓ Synced ${syncResult.accountCount} account${if (syncResult.accountCount == 1) "" else "s"} (${syncResult.transactionCount} transactions) from RSS Core."
+                    binding.celebrationSubtitle.text = "Your RSS Core account is synced."
                     binding.celebrationEnterButton.text = "Open Synced Dashboard →"
                 }
-                val syncTag = if (syncResult.ok) " • ☁️ RSS Core synced" else ""
-                binding.celebrationEmailStatus.text = "✉ ${emailResult.message}$syncTag"
+                binding.celebrationEmailStatus.text = if (syncResult.ok) {
+                    "✓ RSS Core verified your email and synced your account."
+                } else {
+                    "✓ RSS Core verified your email. Cloud sync will retry when online."
+                }
             }
         }
     }
@@ -733,7 +711,7 @@ class AuthActivity : AppCompatActivity() {
 
     private fun startResendCountdown() {
         resendTimer?.cancel()
-        val seconds = authStore.secondsUntilResendAllowed().coerceAtLeast(30)
+        val seconds = 45
         binding.otpResendButton.isEnabled = false
         resendTimer = object : CountDownTimer(seconds * 1000L, 1000L) {
             override fun onTick(millisUntilFinished: Long) {
