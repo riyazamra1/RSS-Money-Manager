@@ -84,6 +84,61 @@ class RssKitAccountClient @JvmOverloads constructor(
         )
     }
 
+    data class OtpResult(
+        val ok: Boolean,
+        val message: String,
+        val expiresInSeconds: Int = 0,
+        val retryAfterSeconds: Int = 0,
+        val email: String = "",
+        val displayName: String = "",
+        val appKey: String = "",
+        val customerId: String = ""
+    )
+
+    /** Request an OTP generated, stored, delivered and rate-limited exclusively by RSS Core. */
+    fun requestOtp(email: String, displayName: String, purpose: String): OtpResult = runCatching {
+        val response = postJson(
+            "/api/v1/money-manager/otp/send",
+            JSONObject()
+                .put("email", email.trim())
+                .put("display_name", displayName.trim())
+                .put("purpose", purpose)
+        )
+        OtpResult(
+            ok = response.optBoolean("ok", false),
+            message = response.optString("error").ifBlank { "A verification code was sent to your email." },
+            expiresInSeconds = response.optInt("expiresInSeconds", 0),
+            retryAfterSeconds = response.optInt("retryAfterSeconds", 0),
+            email = response.optString("email", email.trim())
+        )
+    }.getOrElse { error ->
+        OtpResult(false, error.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core is unavailable.")
+    }
+
+    /** Verify the challenge on RSS Core; the app never stores or compares an OTP. */
+    fun verifyOtp(email: String, otp: String, purpose: String): OtpResult = runCatching {
+        val response = postJson(
+            "/api/v1/money-manager/otp/verify",
+            JSONObject()
+                .put("email", email.trim())
+                .put("otp", otp.trim())
+                .put("purpose", purpose)
+        )
+        if (response.optBoolean("ok", false)) {
+            saveAccount(response, fallbackEmail = email.trim(), fallbackName = response.optString("display_name"))
+        }
+        OtpResult(
+            ok = response.optBoolean("ok", false),
+            message = response.optString("error").ifBlank { "Email verification successful." },
+            email = response.optString("email", email.trim()),
+            displayName = response.optString("display_name"),
+            appKey = response.optString("app_key"),
+            customerId = response.optString("customer_id")
+        )
+    }.getOrElse { error ->
+        OtpResult(false, error.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core is unavailable.")
+    }
+
     /**
      * Looks up an existing RSS Core account by email without requiring prior local preferences.
      * Used during Sign In and Forgot Password after reinstalls or device switches.
