@@ -1,0 +1,56 @@
+# RSS Money Manager — Server-Authoritative Email OTP
+
+Status: Required architecture. RSS Core is the only authority for OTP generation, storage, delivery, expiry, attempt limits, and verification.
+
+## Required user flow
+
+1. User enters their email address and submits registration.
+2. RSS Money Manager Android app calls RSS Core:
+   `POST /api/v1/money-manager/otp/send`
+3. RSS Core validates the project and email, generates a cryptographically secure six-digit OTP, and stores only a salted PBKDF2 hash in D1.
+4. RSS Core sends the OTP through Resend using the verified sender:
+   `Razeen Secure Solution - Verification <verify@rssapps.net>`
+5. The app displays the OTP-entry screen only after RSS Core confirms successful email submission.
+6. User enters the six-digit OTP.
+7. Android app calls:
+   `POST /api/v1/money-manager/otp/verify`
+8. RSS Core checks the email, purpose, hash, expiry, and attempt limit; consumes the OTP once; and only then marks registration verified and provisions the RSS Core licence.
+9. The app creates its RSS Core session and opens the existing onboarding/dashboard flow.
+
+## Security rules
+
+- RSS Core generates, stores, expires, rate-limits, sends, and verifies every OTP.
+- Android must never generate, persist, compare, or reveal an OTP.
+- Resend API keys and sender credentials must exist only as Cloudflare Worker secrets in RSS Core.
+- No direct Resend HTTP calls from the Android app.
+- No manual Gmail/email-app send path, local OTP fallback, fake success message, or offline verification.
+- OTP purpose is bound to the challenge: `register`, `login`, or `reset_password`.
+- OTP lifetime: 10 minutes.
+- Resend cooldown: 45 seconds.
+- Maximum send rate: 5 messages per email per hour.
+- Maximum verification attempts: 5 per challenge.
+- OTP records store salted PBKDF2 hashes, not plaintext codes.
+- Successful verification consumes the OTP.
+- Registration must not mark the customer verified or provision an active licence until successful server verification.
+- If RSS Core or Resend is unavailable, the app must show an error and must not proceed.
+- Email visual design remains the existing RSS Money Manager gold/black branded template from `AuthEmailService.buildOtpEmailHtml`; only the delivery responsibility moves to RSS Core. The notification-bar promise was removed because the app no longer receives the OTP.
+
+## Production sender
+
+- From: `Razeen Secure Solution - Verification <verify@rssapps.net>`
+- Reply-to: `support@rssapps.net`
+- Resend API key: existing RSS Core Cloudflare Worker secret `RESEND_API_KEY`; never configure it in Google AI Studio or Android build secrets.
+
+## Acceptance tests
+
+- [ ] Registration request reaches RSS Core, not Resend directly.
+- [ ] RSS Core sends from `verify@rssapps.net`.
+- [ ] Correct code verifies on RSS Core and wrong code is rejected.
+- [ ] Expired code is rejected.
+- [ ] Sixth incorrect attempt is blocked.
+- [ ] Resend cooldown and hourly send limit are enforced server-side.
+- [ ] OTP cannot be reused after successful verification.
+- [ ] No customer is marked verified before server verification.
+- [ ] APK contains no Resend API key or sender secret.
+- [ ] No local OTP generator/verifier or manual email-app action remains.
+- [ ] Real-device inbox delivery test passes.
