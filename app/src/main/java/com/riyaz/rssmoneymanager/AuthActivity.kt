@@ -384,7 +384,7 @@ class AuthActivity : AppCompatActivity() {
             binding.forgotSendOtpButton.isEnabled = true
             binding.forgotSendOtpButton.alpha = 1f
             if (result.ok) {
-                showOtpStep("A verification code was sent by RSS Core to $pendingEmail.", isError = false)
+                showOtpStep("If an RSS Money Manager account exists for $pendingEmail, RSS Core will send a verification code.", isError = false)
             } else {
                 showForgotError(result.message)
             }
@@ -475,7 +475,12 @@ class AuthActivity : AppCompatActivity() {
                 return@launch
             }
             val prefix = if (customBannerPrefix.isBlank()) "" else customBannerPrefix
-            showOtpStep(prefix + "A 6-digit verification code was sent by RSS Core to $pendingEmail.", isError = false)
+            val deliveryMessage = if (purpose == "register") {
+                "A 6-digit verification code was sent by RSS Core to $pendingEmail."
+            } else {
+                "If an RSS Money Manager account exists for $pendingEmail, RSS Core will send a verification code."
+            }
+            showOtpStep(prefix + deliveryMessage, isError = false)
         }
     }
 
@@ -586,7 +591,12 @@ class AuthActivity : AppCompatActivity() {
                 binding.otpResendButton.isEnabled = true
                 if (result.ok) {
                     binding.otpCodeInput.setText("")
-                    showOtpBanner("A new verification code was sent by RSS Core.", isError = false)
+                    val deliveryMessage = if (purpose == "register") {
+                        "A new verification code was sent by RSS Core."
+                    } else {
+                        "If the account exists, RSS Core will send a new verification code."
+                    }
+                    showOtpBanner(deliveryMessage, isError = false)
                     startResendCountdown()
                 } else {
                     showOtpBanner(result.message, isError = true)
