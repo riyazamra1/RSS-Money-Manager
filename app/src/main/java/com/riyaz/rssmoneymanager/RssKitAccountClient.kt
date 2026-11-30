@@ -114,6 +114,24 @@ class RssKitAccountClient @JvmOverloads constructor(
         OtpResult(false, error.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core is unavailable.")
     }
 
+    /** Submit a support message through RSS Core; Android never calls Resend directly. */
+    fun sendSupportMessage(name: String, email: String, subject: String, message: String): Result = runCatching {
+        val response = postJson(
+            "/api/v1/money-manager/support",
+            JSONObject()
+                .put("name", name.trim())
+                .put("email", email.trim())
+                .put("subject", subject.trim())
+                .put("message", message.trim())
+        )
+        Result(
+            ok = response.optBoolean("ok", false),
+            message = response.optString("error").ifBlank { response.optString("message", "Support message delivery failed.") }
+        )
+    }.getOrElse { error ->
+        Result(false, error.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core support service is unavailable.", networkReachable = false)
+    }
+
     /**
      * Looks up an existing RSS Core account by email without requiring prior local preferences.
      * Used during Sign In and Forgot Password after reinstalls or device switches.
