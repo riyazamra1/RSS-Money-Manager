@@ -45,6 +45,7 @@ class AuthActivity : AppCompatActivity() {
     private var otpFlowMode: OtpFlowMode = OtpFlowMode.REGISTER
     private var pendingEmail: String = ""
     private var pendingName: String = ""
+    private var pendingResetToken: String = ""
     private var resendTimer: CountDownTimer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -397,8 +398,8 @@ class AuthActivity : AppCompatActivity() {
             val newPassword = binding.resetNewPasswordInput.text.toString()
             val confirmPassword = binding.resetConfirmPasswordInput.text.toString()
 
-            if (newPassword.length < 6) {
-                showResetError("New password must be at least 6 characters.")
+            if (newPassword.length < 8) {
+                showResetError("New password must be at least 8 characters.")
                 return@setOnClickListener
             }
             if (confirmPassword.isEmpty()) {
@@ -410,28 +411,45 @@ class AuthActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            val updated = authStore.resetPassword(pendingEmail, newPassword)
-            if (updated == null) {
-                showResetError("Account not found. Please try again.")
+            if (pendingResetToken.isBlank()) {
+                showResetError("Password reset authorization is missing. Request a new code.")
                 return@setOnClickListener
             }
+            binding.resetSubmitButton.isEnabled = false
+            lifecycleScope.launch {
+                val coreResult = withContext(Dispatchers.IO) {
+                    rssKitClient.resetPassword(pendingEmail, pendingResetToken, newPassword)
+                }
+                if (isFinishing || isDestroyed) return@launch
+                binding.resetSubmitButton.isEnabled = true
+                if (!coreResult.ok) {
+                    showResetError(coreResult.message)
+                    return@launch
+                }
+                val updated = authStore.resetPassword(pendingEmail, newPassword)
+                if (updated == null) {
+                    showResetError("RSS Core password was updated, but the local account could not be updated. Please sign in again.")
+                    return@launch
+                }
+                pendingResetToken = ""
 
-            // Clear sensitive fields and return to Sign In with success message
-            binding.resetNewPasswordInput.setText("")
-            binding.resetConfirmPasswordInput.setText("")
-            resetNewPasswordController.resetToHidden()
-            resetConfirmPasswordController.resetToHidden()
+                // Clear sensitive fields and return to Sign In with success message
+                binding.resetNewPasswordInput.setText("")
+                binding.resetConfirmPasswordInput.setText("")
+                resetNewPasswordController.resetToHidden()
+                resetConfirmPasswordController.resetToHidden()
 
-            binding.authEmailInput.setText(updated.email)
-            binding.authPasswordInput.setText("")
-            binding.authConfirmPasswordInput.setText("")
-            passwordController.resetToHidden()
-            confirmPasswordController.resetToHidden()
+                binding.authEmailInput.setText(updated.email)
+                binding.authPasswordInput.setText("")
+                binding.authConfirmPasswordInput.setText("")
+                passwordController.resetToHidden()
+                confirmPasswordController.resetToHidden()
 
-            isLoginMode = true
-            applyAuthModeUi(clearBanner = false)
-            showCredentialsSuccess("✓ Password updated! Sign in with your new password.")
-            showCredentialsPage()
+                isLoginMode = true
+                applyAuthModeUi(clearBanner = false)
+                showCredentialsSuccess("✓ Password updated! Sign in with your new password.")
+                showCredentialsPage()
+            }
         }
     }
 
@@ -529,7 +547,14 @@ class AuthActivity : AppCompatActivity() {
                     return@launch
                 }
                 resendTimer?.cancel()
-                if (otpFlowMode == OtpFlowMode.FORGOT_PASSWORD) showResetPasswordPage() else completeVerificationAndCelebrate()
+                if (otpFlowMode == OtpFlowMode.FORGOT_PASSWORD) {
+                    pendingResetToken = verification.resetToken
+                    if (pendingResetToken.isBlank()) {
+                        showOtpBanner("RSS Core did not return password reset authorization. Request a new code.", isError = true)
+                        return@launch
+                    }
+                    showResetPasswordPage()
+                } else completeVerificationAndCelebrate()
             }
         }
         binding.otpPasteButton.setOnClickListener {
