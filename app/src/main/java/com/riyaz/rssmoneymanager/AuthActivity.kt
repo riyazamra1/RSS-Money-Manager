@@ -98,6 +98,7 @@ class AuthActivity : AppCompatActivity() {
         setupForgotPasswordActions()
         setupResetPasswordActions()
         setupOtpActions()
+        binding.authRestoreOtpButton.visibility = View.GONE
         setupCelebrationActions()
         setupBackNavigation()
         applyAuthModeUi()
@@ -194,9 +195,6 @@ class AuthActivity : AppCompatActivity() {
     private fun setupCredentialsActions() {
         binding.authSubmitButton.setOnClickListener {
             if (isLoginMode) handleLoginSubmit() else handleRegisterSubmit()
-        }
-        binding.authRestoreOtpButton.setOnClickListener {
-            handleRestoreViaOtpAndRssCore()
         }
         binding.authForgotPasswordButton.setOnClickListener {
             val typedEmail = binding.authEmailInput.text.toString().trim()
@@ -346,50 +344,12 @@ class AuthActivity : AppCompatActivity() {
             } else {
                 setCredentialsLoading(false)
                 val statusNotice = if (remote.networkReachable) {
-                    "Account not synced to RSS Core on this install yet. Tap below to verify your email via OTP and sign in without creating a new account."
+                    "No verified RSS Core account was found. Please register first."
                 } else {
-                    "Could not reach RSS Core right now. Tap below to verify your email via OTP and sign in on this device."
+                    "Could not reach RSS Core. Please check your connection and try again."
                 }
                 showCredentialsError(statusNotice)
-                binding.authRestoreOtpButton.visibility = View.VISIBLE
             }
-        }
-    }
-
-    private fun handleRestoreViaOtpAndRssCore() {
-        val email = binding.authEmailInput.text.toString().trim()
-        val password = binding.authPasswordInput.text.toString()
-
-        if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            showCredentialsError("Please enter your registered email address.")
-            return
-        }
-        if (password.length < 6) {
-            showCredentialsError("Password must be at least 6 characters.")
-            return
-        }
-
-        binding.authStatusBanner.visibility = View.GONE
-        binding.authRestoreOtpButton.visibility = View.GONE
-        setCredentialsLoading(true)
-
-        lifecycleScope.launch {
-            val remote = withContext(Dispatchers.IO) {
-                val candidateName = authStore.deriveDisplayNameFromEmail(email)
-                rssKitClient.registerOrSyncAccount(candidateName, email, termsAccepted = true)
-            }
-            if (isFinishing || isDestroyed) return@launch
-
-            val restored = authStore.restoreOrSyncAccount(
-                email = remote.email.ifBlank { email },
-                displayName = remote.displayName,
-                password = password,
-                verified = remote.verified
-            )
-            pendingEmail = restored.email
-            pendingName = restored.displayName
-            otpFlowMode = OtpFlowMode.LOGIN
-            sendOtpAndProceed()
         }
     }
 
