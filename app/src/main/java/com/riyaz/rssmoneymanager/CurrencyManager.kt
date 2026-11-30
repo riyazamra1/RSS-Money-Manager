@@ -81,9 +81,13 @@ object CurrencyManager {
         return SUPPORTED_CURRENCIES.find { it.code == code } ?: SUPPORTED_CURRENCIES.first()
     }
 
-    fun setSelectedCurrency(context: Context, code: String) {
+    fun setSelectedCurrency(context: Context, code: String, notifySync: Boolean = true) {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val previous = prefs.getString(KEY_CURRENCY_CODE, "LKR") ?: "LKR"
         prefs.edit().putString(KEY_CURRENCY_CODE, code).apply()
+        if (notifySync && !previous.equals(code, ignoreCase = true)) {
+            RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
+        }
     }
 
     fun isFirstTimeWorkspaceSetupCompleted(context: Context): Boolean {
@@ -188,6 +192,7 @@ object CurrencyManager {
 
         GoogleDriveSyncManager.setAutoSyncEnabled(context, autoSyncEnabled)
         RssMoneyWidgetProvider.updateAllWidgets(context)
+        RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
     }
 
     fun formatMinorWithCurrency(context: Context, minor: Long, currency: CurrencyInfo): String {

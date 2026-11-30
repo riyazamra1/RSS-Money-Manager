@@ -673,6 +673,24 @@ class AuthActivity : AppCompatActivity() {
             }
         }
 
+        binding.otpEmailAppButton.setOnClickListener {
+            val codeToEmail = activeOtpCode.ifBlank { binding.otpCodeInput.text.toString().trim() }
+            if (codeToEmail.length == 6) {
+                val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
+                    data = android.net.Uri.parse("mailto:$pendingEmail")
+                    putExtra(Intent.EXTRA_SUBJECT, "RSS Money Manager Verification Code ($codeToEmail)")
+                    putExtra(Intent.EXTRA_TEXT, "Assalamu Alaikum / Hello,\n\nYour 6-digit verification code for RSS Money Manager ($pendingEmail) is: $codeToEmail\n\nValid for 10 minutes.\n\nRazeen Smart Solution\nwww.rssapps.net")
+                }
+                runCatching {
+                    startActivity(Intent.createChooser(emailIntent, "Send OTP via Email App"))
+                }.onFailure {
+                    Toast.makeText(this, "No email app found on device", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                showOtpBanner("Request or enter a 6-digit OTP first.", isError = true)
+            }
+        }
+
         binding.otpResendButton.setOnClickListener {
             val waitSeconds = authStore.secondsUntilResendAllowed()
             if (waitSeconds > 0) {
@@ -750,7 +768,7 @@ class AuthActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             val deviceLabel = AuthEmailService.resolveDeviceModelLabel()
-            val result = withContext(Dispatchers.IO) {
+            val (emailResult, syncResult) = withContext(Dispatchers.IO) {
                 val synced = rssKitClient.registerOrSyncAccount(displayName, pendingEmail, termsAccepted = true)
                 val appKey = rssKitClient.appKey().ifBlank { synced.appKey }
                 if (appKey.isNotBlank()) {
@@ -758,14 +776,24 @@ class AuthActivity : AppCompatActivity() {
                     com.riyaz.rsscore.RssCoreEntitlementClient(applicationContext).checkPremium(pendingEmail, appKey) { }
                 }
                 RssDynamicPricing.refresh(applicationContext)
-                if (isReturning) {
+                val cloudSync = RssCoreSyncManager.syncWithRssCore(
+                    context = applicationContext,
+                    preferRemoteOnEmpty = true
+                )
+                val emailRes = if (isReturning) {
                     AuthEmailService.sendLoginSuccessAlertEmail(applicationContext, pendingEmail, displayName, deviceLabel)
                 } else {
                     AuthEmailService.sendWelcomeRegistrationEmail(applicationContext, pendingEmail, displayName)
                 }
+                emailRes to cloudSync
             }
             if (!isFinishing && !isDestroyed) {
-                binding.celebrationEmailStatus.text = "✉ ${result.message}"
+                if (syncResult.ok && syncResult.dataChangedLocally) {
+                    binding.celebrationSubtitle.text = "✓ Synced ${syncResult.accountCount} account${if (syncResult.accountCount == 1) "" else "s"} (${syncResult.transactionCount} transactions) from RSS Core."
+                    binding.celebrationEnterButton.text = "Open Synced Dashboard →"
+                }
+                val syncTag = if (syncResult.ok) " • ☁️ RSS Core synced" else ""
+                binding.celebrationEmailStatus.text = "✉ ${emailResult.message}$syncTag"
             }
         }
     }

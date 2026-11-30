@@ -395,8 +395,9 @@ class AddWalletActivity : AppCompatActivity() {
             arr.put(entry)
         }
 
-        prefs.edit().putString("wallets", arr.toString()).apply()
+        prefs.edit().putString("wallets", arr.toString()).putString("wallets_json", arr.toString()).apply()
         WidgetDataHelper.refreshAllWidgetsAsync(this)
+        RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
 
         setResult(RESULT_OK, Intent().putExtra(RESULT_WALLET_NAME, newName))
         finish()
@@ -428,8 +429,9 @@ class AddWalletActivity : AppCompatActivity() {
                     })
                 }
                 renameWalletReferences(targetName, "Deleted wallet")
-                prefs.edit().putString("wallets", kept.toString()).apply()
+                prefs.edit().putString("wallets", kept.toString()).putString("wallets_json", kept.toString()).apply()
                 WidgetDataHelper.refreshAllWidgetsAsync(this)
+                RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
                 setResult(RESULT_OK)
                 finish()
             }

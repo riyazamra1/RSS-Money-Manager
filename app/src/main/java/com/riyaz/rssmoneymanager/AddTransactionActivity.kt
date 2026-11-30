@@ -2104,6 +2104,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 QuickAddWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
                 MonthlySummaryWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
                 WalletsWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
+                RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
             }
             setResult(RESULT_OK)
             finish()
@@ -2140,6 +2141,7 @@ class AddTransactionActivity : AppCompatActivity() {
                             QuickAddWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
                             MonthlySummaryWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
                             WalletsWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
+                            RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
                         }
                     }
                     setResult(RESULT_OK)
@@ -2165,6 +2167,7 @@ class AddTransactionActivity : AppCompatActivity() {
                         QuickAddWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
                         MonthlySummaryWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
                         WalletsWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
+                        RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
                     }
                     setResult(RESULT_OK)
                     finish()

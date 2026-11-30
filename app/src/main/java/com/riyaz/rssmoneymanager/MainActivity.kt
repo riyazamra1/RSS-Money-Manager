@@ -199,8 +199,10 @@ class MainActivity : AppCompatActivity() {
         // Background update check on app start (auto-installs if Auto-Update is ON; prompts if OFF)
         appUpdateController.checkForUpdates(this, manualCheck = false)
 
-        // Schedule or cancel periodic Google Drive / encrypted .rmm auto-sync
+        // Schedule or cancel periodic RSS Core & Google Drive auto-sync
+        RssCoreSyncManager.scheduleOrCancelPeriodicAutoSync(this)
         GoogleDriveSyncManager.scheduleOrCancelAutoSync(this)
+        observeRssCoreSyncEvents()
 
         setupCharts()
         setupTransactionsRecyclerView()
@@ -309,14 +311,82 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val security = SecurityManager.getInstance(this)
+        if (security.isPinEnabled()) {
+            window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
         appUpdateController.resumePendingUpdateIfAny(this)
         checkPinProtection()
         CategoryIconHelper.reloadFromPrefs(this)
+        AccountBookManager.ensureDefaultAccount(this)
         loadPersistedState(forceReloadTransactionsFromPrefs = false)
         applyActiveColorTheme()
         refreshAllScreens()
         transactionAdapter.refreshFormatting()
         reloadTransactionsFromRoomImmediately()
+        startForegroundAutoSyncLoop()
+    }
+
+    private var foregroundAutoSyncJob: kotlinx.coroutines.Job? = null
+
+    private fun observeRssCoreSyncEvents() {
+        lifecycleScope.launch {
+            RssCoreSyncManager.syncEvents.collect { result ->
+                if (!isFinishing && !isDestroyed && result.ok && result.dataChangedLocally) {
+                    applySyncedDataToUi(result.message)
+                }
+            }
+        }
+    }
+
+    private fun applySyncedDataToUi(statusMessage: String) {
+        CategoryIconHelper.reloadFromPrefs(this)
+        runCatching { DebtManager.getInstance(this).reloadFromPrefs() }
+        runCatching { RecurringTransactionManager.getInstance(this).reloadFromPrefs() }
+        runCatching { SmartMemoryManager.getInstance(this).reloadFromPrefs() }
+        loadPersistedState(forceReloadTransactionsFromPrefs = true)
+        reloadTransactionsFromRoomImmediately()
+        refreshAllScreens()
+        updateSlideDrawerHeaderAndFooter()
+        Snackbar.make(binding.root, "☁️ $statusMessage", Snackbar.LENGTH_SHORT).show()
+    }
+
+    private fun startForegroundAutoSyncLoop() {
+        foregroundAutoSyncJob?.cancel()
+        if (!RssCoreSyncManager.isAutoSyncEnabled(this)) return
+        if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) return
+        if (RssCoreSyncManager.baseUrlOverrideForTests == null &&
+            android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+        ) return
+
+        foregroundAutoSyncJob = lifecycleScope.launch {
+            if (RssCoreSyncManager.shouldTriggerResumeSync(this@MainActivity)) {
+                RssCoreSyncManager.syncWithRssCore(applicationContext, preferRemoteOnEmpty = true)
+            }
+            while (true) {
+                kotlinx.coroutines.delay(RssCoreSyncManager.FOREGROUND_POLL_INTERVAL_MS)
+                if (!RssCoreSyncManager.isAutoSyncEnabled(this@MainActivity)) break
+                RssCoreSyncManager.syncWithRssCore(applicationContext, preferRemoteOnEmpty = true)
+            }
+        }
+    }
+
+    override fun onPause() {
+        foregroundAutoSyncJob?.cancel()
+        foregroundAutoSyncJob = null
+        super.onPause()
+    }
+
+    private fun openAccountManagerSheet() {
+        AccountBooksUiHelper.showAccountManagerSheet(this) {
+            CategoryIconHelper.reloadFromPrefs(this)
+            loadPersistedState(forceReloadTransactionsFromPrefs = true)
+            reloadTransactionsFromRoomImmediately()
+            refreshAllScreens()
+            updateSlideDrawerHeaderAndFooter()
+        }
     }
 
     override fun onStop() {
@@ -377,7 +447,7 @@ class MainActivity : AppCompatActivity() {
         }
         binding.slideEditProfileButton.setOnClickListener {
             binding.mainDrawerLayout.closeDrawer(GravityCompat.START)
-            startActivity(Intent(this, RssKitMenuActivity::class.java))
+            openAccountManagerSheet()
         }
         binding.slideNavTransactions.setOnClickListener {
             binding.mainDrawerLayout.closeDrawer(GravityCompat.START)
@@ -429,9 +499,15 @@ class MainActivity : AppCompatActivity() {
         val displayName = authStore.currentDisplayName().ifBlank { "RSS Money Manager" }
         val email = authStore.currentEmail().ifBlank { "support@rssapps.net" }
 
+        val activeBook = AccountBookManager.getActiveAccount(this)
+        val totalAccounts = AccountBookManager.getAllAccounts(this).size
         binding.slideUserName.text = displayName
-        binding.slideUserEmail.text = email
-        binding.homeAccountHeaderName.text = displayName
+        binding.slideUserEmail.text = "$email • ${activeBook.icon} ${activeBook.name}"
+        binding.homeAccountHeaderName.text = if (totalAccounts > 1) {
+            "${activeBook.icon} ${activeBook.name} ($totalAccounts) ▾"
+        } else {
+            "${activeBook.icon} ${activeBook.name} ▾"
+        }
 
         binding.slideBadgeTransactions.text = recentTransactions.size.toString()
         binding.slideBadgeCategories.text = categoryNames().size.toString()
@@ -446,7 +522,10 @@ class MainActivity : AppCompatActivity() {
             formatAmount = ::formatMinor,
             isAmountHidden = { false },
             onTransactionClick = { transaction ->
-                showTransactionActionSheet(transaction)
+                val intent = Intent(this, AddTransactionActivity::class.java).apply {
+                    putExtra(AddTransactionActivity.EXTRA_TRANSACTION_ID, transaction.id)
+                }
+                startActivity(intent)
             },
             onTransactionLongClick = { transaction ->
                 showTransactionActionSheet(transaction)
@@ -893,7 +972,8 @@ class MainActivity : AppCompatActivity() {
         binding.homePeriodSelector.setOnClickListener { showPeriodPicker() }
         binding.homePeriodPrev.setOnClickListener { stepPeriod(-1) }
         binding.homePeriodNext.setOnClickListener { stepPeriod(+1) }
-        binding.homeAccountHeaderBox.setOnClickListener { showPeriodPicker() }
+        binding.homeAccountHeaderName.setOnClickListener { openAccountManagerSheet() }
+        binding.homeAccountHeaderBox.setOnClickListener { openAccountManagerSheet() }
         binding.homeBudgetsChip.setOnClickListener { showBudgetManager() }
         binding.homeCategoriesButton.setOnClickListener { showCategoryManager() }
         binding.homeAccountsButton.setOnClickListener { selectTab(2) }
@@ -1267,14 +1347,23 @@ class MainActivity : AppCompatActivity() {
     private fun confirmSignOut() {
         MaterialAlertDialogBuilder(this)
             .setTitle("Sign Out")
-            .setMessage("Sign out of your account? Your local transactions remain safely saved on this device.")
+            .setMessage("Sign out of your account? Any pending changes will sync to RSS Core and remain safely saved.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Sign Out") { _, _ ->
-                AuthAccountStore(this).signOut()
-                startActivity(Intent(this, AuthActivity::class.java).apply {
-                    putExtra(AuthActivity.EXTRA_INITIAL_MODE, AuthActivity.MODE_LOGIN)
-                })
-                finish()
+                lifecycleScope.launch {
+                    if (RssCoreSyncManager.isAutoSyncEnabled(this@MainActivity) &&
+                        RssCoreSyncManager.hasPendingLocalChanges(this@MainActivity)
+                    ) {
+                        runCatching {
+                            RssCoreSyncManager.syncWithRssCore(applicationContext, preferRemoteOnEmpty = false)
+                        }
+                    }
+                    AuthAccountStore(this@MainActivity).signOut()
+                    startActivity(Intent(this@MainActivity, AuthActivity::class.java).apply {
+                        putExtra(AuthActivity.EXTRA_INITIAL_MODE, AuthActivity.MODE_LOGIN)
+                    })
+                    finish()
+                }
             }
             .show()
     }
@@ -1587,11 +1676,13 @@ class MainActivity : AppCompatActivity() {
                 allowBiometric = security.isBiometricEnabled(),
                 onBiometricAuthenticated = {
                     isSessionUnlocked = true
+                    security.clearMinimized()
                     security.clearBackgroundTimestamp()
                 }
             ) { pin, dismiss, showError ->
                 if (security.verifyPin(pin)) {
                     isSessionUnlocked = true
+                    security.clearMinimized()
                     security.clearBackgroundTimestamp()
                     dismiss()
                 } else {
@@ -2942,6 +3033,7 @@ class MainActivity : AppCompatActivity() {
             }.toString())
             .apply()
         WidgetDataHelper.refreshAllWidgetsAsync(this)
+        RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
     }
 
     private fun syncTransactionsToDatabase() {

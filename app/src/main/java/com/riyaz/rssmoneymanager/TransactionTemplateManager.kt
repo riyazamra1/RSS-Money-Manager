@@ -154,5 +154,6 @@ object TransactionTemplateManager {
             .edit()
             .putString(KEY_TEMPLATES_JSON, arr.toString())
             .apply()
+        RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
     }
 }

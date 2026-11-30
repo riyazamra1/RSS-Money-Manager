@@ -43,6 +43,11 @@ class RecurringTransactionManager(private val context: Context) {
     }
 
     @Synchronized
+    fun reloadFromPrefs() {
+        load()
+    }
+
+    @Synchronized
     fun getAll(): List<RecurringSchedule> = schedules.toList()
 
     @Synchronized
@@ -148,6 +153,7 @@ class RecurringTransactionManager(private val context: Context) {
             })
         }
         prefs.edit().putString(KEY_SCHEDULES, array.toString()).apply()
+        RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
     }
 
     companion object {

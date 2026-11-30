@@ -123,6 +123,19 @@ object BackupRestoreManager {
         val smPrefs = context.getSharedPreferences("money_manager_smart_memory", Context.MODE_PRIVATE)
         data.put("smartMemory", JSONArray(smPrefs.getString("learned_mappings", "[]")))
 
+        val templatesRaw = mainPrefs.getString("transaction_templates_json", "[]") ?: "[]"
+        data.put("transactionTemplates", runCatching { JSONArray(templatesRaw) }.getOrDefault(JSONArray()))
+
+        val catStylePrefs = context.getSharedPreferences("rss_category_styles", Context.MODE_PRIVATE)
+        data.put("categoryStyles", runCatching { JSONObject(catStylePrefs.getString("custom_styles_json", "{}") ?: "{}") }.getOrDefault(JSONObject()))
+        data.put("categoryParents", runCatching { JSONObject(catStylePrefs.getString("category_parents_json", "{}") ?: "{}") }.getOrDefault(JSONObject()))
+        data.put("categoryTypes", runCatching { JSONObject(catStylePrefs.getString("category_types_json", "{}") ?: "{}") }.getOrDefault(JSONObject()))
+
+        val allAccountsBundle = AccountBookManager.exportAllAccountsBundleJson(context)
+        data.put("activeAccountId", allAccountsBundle.optString("activeAccountId", AccountBookManager.DEFAULT_ACCOUNT_ID))
+        data.put("accountBooks", allAccountsBundle.optJSONArray("accountBooks") ?: JSONArray())
+        data.put("accountSnapshots", allAccountsBundle.optJSONObject("accountSnapshots") ?: JSONObject())
+
         val dataString = data.toString()
         val checksum = computeSha256(dataString)
 
@@ -363,9 +376,16 @@ object BackupRestoreManager {
             emergencyFile.writeBytes(createEncryptedRmmBytes(context))
         }
 
+        if (data.has("accountBooks") && data.has("accountSnapshots") &&
+            (data.optJSONArray("accountBooks")?.length() ?: 0) > 0
+        ) {
+            AccountBookManager.importAllAccountsBundleJson(context, data)
+            return
+        }
+
         val currencyCode = data.optString("currencyCode", "").trim()
         if (currencyCode.isNotBlank()) {
-            CurrencyManager.setSelectedCurrency(context, currencyCode)
+            CurrencyManager.setSelectedCurrency(context, currencyCode, notifySync = false)
         }
 
         val mainPrefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit()
@@ -383,6 +403,7 @@ object BackupRestoreManager {
         }
         data.optJSONArray("budgets")?.let { mainPrefs.putString("budgets", it.toString()) }
         data.optJSONArray("savingsGoals")?.let { mainPrefs.putString("savingsGoals", it.toString()) }
+        data.optJSONArray("transactionTemplates")?.let { mainPrefs.putString("transaction_templates_json", it.toString()) }
         mainPrefs.putLong("balanceMinor", data.optLong("balanceMinor", 0L))
         mainPrefs.putLong("incomeMinor", data.optLong("incomeMinor", 0L))
         mainPrefs.putLong("expenseMinor", data.optLong("expenseMinor", 0L))
@@ -403,6 +424,19 @@ object BackupRestoreManager {
                 .edit().putString("learned_mappings", it.toString()).apply()
         }
 
+        if (data.has("categoryStyles") || data.has("categoryParents") || data.has("categoryTypes")) {
+            val styleEdit = context.getSharedPreferences("rss_category_styles", Context.MODE_PRIVATE).edit()
+            data.optJSONObject("categoryStyles")?.let { styleEdit.putString("custom_styles_json", it.toString()) }
+            data.optJSONObject("categoryParents")?.let { styleEdit.putString("category_parents_json", it.toString()) }
+            data.optJSONObject("categoryTypes")?.let { styleEdit.putString("category_types_json", it.toString()) }
+            styleEdit.apply()
+            CategoryIconHelper.reloadFromPrefs(context)
+        }
+
+        AccountBookManager.saveActiveAccountSnapshot(context)
+        runCatching { DebtManager.getInstance(context.applicationContext).reloadFromPrefs() }
+        runCatching { RecurringTransactionManager.getInstance(context.applicationContext).reloadFromPrefs() }
+        runCatching { SmartMemoryManager.getInstance(context.applicationContext).reloadFromPrefs() }
         runCatching { WidgetDataHelper.refreshAllWidgetsAsync(context) }
         runCatching { RssMoneyWidgetProvider.updateAllWidgets(context) }
     }

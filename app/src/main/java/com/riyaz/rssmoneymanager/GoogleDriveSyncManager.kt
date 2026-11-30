@@ -321,10 +321,15 @@ object GoogleDriveSyncManager {
         params: WorkerParameters
     ) : CoroutineWorker(appContext, params) {
         override suspend fun doWork(): Result {
-            if (!isAutoSyncEnabled(applicationContext)) return Result.success()
+            val rssCoreResult = runCatching {
+                RssCoreSyncManager.syncWithRssCore(applicationContext, preferRemoteOnEmpty = true)
+            }.getOrNull()
+            if (!isAutoSyncEnabled(applicationContext)) {
+                return if (rssCoreResult == null || rssCoreResult.ok) Result.success() else Result.retry()
+            }
             return uploadEncryptedBackupToDrive(applicationContext).fold(
                 onSuccess = { Result.success() },
-                onFailure = { Result.retry() }
+                onFailure = { if (rssCoreResult?.ok == true) Result.success() else Result.retry() }
             )
         }
     }

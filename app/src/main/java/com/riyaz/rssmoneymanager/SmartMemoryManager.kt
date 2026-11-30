@@ -22,6 +22,11 @@ class SmartMemoryManager(private val context: Context) {
     }
 
     @Synchronized
+    fun reloadFromPrefs() {
+        loadMemory()
+    }
+
+    @Synchronized
     fun learn(description: String, category: String, unitAmountMinor: Long = 0L) {
         val norm = normalize(description)
         val cleanCat = category.trim()
@@ -240,6 +245,7 @@ class SmartMemoryManager(private val context: Context) {
             })
         }
         prefs.edit().putString(KEY_MAPPINGS, array.toString()).apply()
+        RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
     }
 
     companion object {

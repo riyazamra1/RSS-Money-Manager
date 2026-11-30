@@ -1180,6 +1180,7 @@ class CategoryManagerActivity : AppCompatActivity() {
 
     private fun persistCategories() {
         CategoryIconHelper.saveOrderedCategories(this, categories)
+        RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

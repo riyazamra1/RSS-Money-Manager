@@ -258,7 +258,13 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun setupManagementSection() {
-        binding.mgmtAccountRow.setOnClickListener { openMain("accounts") }
+        binding.mgmtAccountRow.setOnClickListener {
+            AccountBooksUiHelper.showAccountManagerSheet(this) {
+                refreshAllSettingsValues()
+                val active = AccountBookManager.getActiveAccount(this)
+                binding.settingsStatus.text = "Active account: ${active.icon} ${active.name} • ${RssCoreSyncManager.getLastSyncSummary(this)}"
+            }
+        }
         binding.mgmtWalletRow.setOnClickListener { openMain("accounts") }
         binding.settingCurrencySelector.setOnClickListener { showCurrencyDialog() }
         binding.mgmtCategoryRow.setOnClickListener { openMain("categories") }
@@ -424,10 +430,17 @@ class RssKitMenuActivity : AppCompatActivity() {
     private fun setupBackupAutoSyncAndUpdatesSection() {
         binding.cfgAutoSyncSwitch.setOnCheckedChangeListener { _, checked ->
             if (!isUpdatingSwitches) {
+                RssCoreSyncManager.setAutoSyncEnabled(this, checked)
                 GoogleDriveSyncManager.setAutoSyncEnabled(this, checked)
                 refreshAllSettingsValues()
                 if (checked) {
-                    showSyncIntervalDialog()
+                    binding.settingsStatus.text = "RSS Core Auto-Sync enabled — your data syncs automatically across devices."
+                    lifecycleScope.launch {
+                        RssCoreSyncManager.syncWithRssCore(applicationContext, preferRemoteOnEmpty = true)
+                        if (!isFinishing && !isDestroyed) refreshAllSettingsValues()
+                    }
+                } else {
+                    binding.settingsStatus.text = "Auto-Sync turned off."
                 }
             }
         }
@@ -720,13 +733,17 @@ class RssKitMenuActivity : AppCompatActivity() {
         binding.cfgCarryOverSwitch.isChecked = prefs.getBoolean(KEY_CARRY_OVER, false)
         binding.cfgIgnoreFutureSwitch.isChecked = prefs.getBoolean(KEY_IGNORE_FUTURE, false)
 
-        val autoSyncOn = GoogleDriveSyncManager.isAutoSyncEnabled(this)
+        val rssAutoSyncOn = RssCoreSyncManager.isAutoSyncEnabled(this)
+        val driveAutoSyncOn = GoogleDriveSyncManager.isAutoSyncEnabled(this)
+        val autoSyncOn = rssAutoSyncOn || driveAutoSyncOn
         binding.cfgAutoSyncSwitch.isChecked = autoSyncOn
         binding.cfgSyncIntervalValue.text = GoogleDriveSyncManager.getSyncIntervalLabel(this)
-        binding.cfgAutoSyncSubtitle.text = if (autoSyncOn) {
+        binding.cfgAutoSyncSubtitle.text = if (rssAutoSyncOn) {
+            "ON • Instant RSS Core multi-device auto-sync • ${RssCoreSyncManager.getLastSyncSummary(this)}"
+        } else if (driveAutoSyncOn) {
             "Active (${GoogleDriveSyncManager.getSyncIntervalLabel(this)}) • ${GoogleDriveSyncManager.getLastSyncSummary(this)}"
         } else {
-            "Off • Turn on to automatically sync encrypted .rmm backups on your chosen interval."
+            "Off • Turn on to automatically sync all accounts & transactions across devices via RSS Core."
         }
 
         val autoUpdateOn = appUpdateController.isAutoUpdateEnabled()

@@ -151,6 +151,19 @@ object GlobalSlideMenuHelper {
             itemsContainer.addView(row)
         }
 
+        val activeBook = AccountBookManager.getActiveAccount(activity)
+        val totalAccounts = AccountBookManager.getAllAccounts(activity).size
+        val accountLabel = if (totalAccounts > 1) {
+            "Accounts: ${activeBook.name} ($totalAccounts)"
+        } else {
+            "Accounts & Sync (${activeBook.name})"
+        }
+        addItem("account_books", activeBook.icon, accountLabel, activeBook.colorHex) {
+            dialog.dismiss()
+            AccountBooksUiHelper.showAccountManagerSheet(activity) {
+                navigateMain("transactions")
+            }
+        }
         addItem("transactions", "🧾", "Transactions", "#3B82F6") { navigateMain("transactions") }
         addItem("calendar", "📅", "Monthly Calendar", "#0EA5E9") { navigateMain("calendar") }
         addItem("add_transaction", "➕", "Add Transaction", "#10B981") {

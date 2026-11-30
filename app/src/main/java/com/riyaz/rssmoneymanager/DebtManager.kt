@@ -28,6 +28,11 @@ class DebtManager(private val context: Context) {
     }
 
     @Synchronized
+    fun reloadFromPrefs() {
+        load()
+    }
+
+    @Synchronized
     fun getAllDebts(): List<Debt> = debts.toList()
 
     @Synchronized
@@ -119,6 +124,7 @@ class DebtManager(private val context: Context) {
             })
         }
         prefs.edit().putString(KEY_DEBTS, array.toString()).apply()
+        RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
     }
 
     companion object {

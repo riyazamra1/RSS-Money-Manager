@@ -25,14 +25,18 @@ class RssMoneyManagerApplication : Application() {
         super.onCreate()
         ThemeManager.applySavedAppearance(this)
 
-        // Track true background state to prevent false lock screens when changing theme or opening internal screens
+        // Track true foreground/background state for security lock and always-on RSS Core auto-sync
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var activityReferences = 0
             private var isActivityChangingConfigurations = false
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
             override fun onActivityStarted(activity: Activity) {
+                val enteringForeground = activityReferences == 0 && !isActivityChangingConfigurations
                 activityReferences++
+                if (enteringForeground) {
+                    RssCoreSyncManager.triggerForegroundSyncAsync(applicationContext)
+                }
             }
             override fun onActivityResumed(activity: Activity) {}
             override fun onActivityPaused(activity: Activity) {}
@@ -40,8 +44,9 @@ class RssMoneyManagerApplication : Application() {
                 isActivityChangingConfigurations = activity.isChangingConfigurations
                 activityReferences--
                 if (activityReferences == 0 && !isActivityChangingConfigurations) {
-                    // App genuinely moved to background (another app or home screen)
-                    SecurityManager.getInstance(activity).recordBackgroundTimestamp()
+                    // App genuinely moved to background (minimized / recent apps / home screen)
+                    SecurityManager.getInstance(activity).markMinimized()
+                    RssCoreSyncManager.flushPendingSyncAsync(applicationContext)
                 }
             }
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
@@ -49,6 +54,8 @@ class RssMoneyManagerApplication : Application() {
         })
 
         CategoryIconHelper.init(this)
+        RssCoreSyncManager.scheduleOrCancelPeriodicAutoSync(this)
+        RssCoreSyncManager.registerNetworkAutoSyncCallback(this)
 
         val prefs = getSharedPreferences("money_manager", MODE_PRIVATE)
         val dao = database.appStateDao()

@@ -78,12 +78,29 @@ class SecurityManager(private val context: Context) {
         prefs.edit().remove(KEY_LAST_BACKGROUND_AT).apply()
     }
 
+    fun markMinimized() {
+        if (isPinEnabled()) {
+            prefs.edit()
+                .putBoolean(KEY_MINIMIZED_LOCKED, true)
+                .putLong(KEY_LAST_BACKGROUND_AT, System.currentTimeMillis())
+                .apply()
+        }
+    }
+
+    fun clearMinimized() {
+        prefs.edit()
+            .remove(KEY_MINIMIZED_LOCKED)
+            .remove(KEY_LAST_BACKGROUND_AT)
+            .apply()
+    }
+
     fun shouldRequireUnlockOnResume(
         isSessionCurrentlyUnlocked: Boolean,
         nowMillis: Long = System.currentTimeMillis()
     ): Boolean {
         if (!isPinEnabled()) return false
         if (!isSessionCurrentlyUnlocked) return true
+        if (prefs.getBoolean(KEY_MINIMIZED_LOCKED, false)) return true
         val lastBg = prefs.getLong(KEY_LAST_BACKGROUND_AT, 0L)
         if (lastBg <= 0L) return false
         val interval = getLockIntervalMillis()
@@ -110,6 +127,7 @@ class SecurityManager(private val context: Context) {
         private const val KEY_BIOMETRIC_ENABLED = "biometric_enabled"
         private const val KEY_LOCK_INTERVAL_MILLIS = "lock_interval_millis"
         private const val KEY_LAST_BACKGROUND_AT = "last_background_at"
+        private const val KEY_MINIMIZED_LOCKED = "min_locked_on_minimize"
 
         const val LOCK_INTERVAL_IMMEDIATELY = 0L
         const val LOCK_INTERVAL_30_SECONDS = 30_000L
