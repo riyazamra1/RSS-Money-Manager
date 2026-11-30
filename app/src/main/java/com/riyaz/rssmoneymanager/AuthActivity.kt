@@ -280,9 +280,20 @@ class AuthActivity : AppCompatActivity() {
             }
             pendingEmail = existing.email
             pendingName = existing.displayName
-            otpFlowMode = if (existing.verified) OtpFlowMode.LOGIN else OtpFlowMode.REGISTER
             setCredentialsLoading(true)
             lifecycleScope.launch {
+                val remote = withContext(Dispatchers.IO) {
+                    rssKitClient.lookupAccount(email)
+                }
+                if (isFinishing || isDestroyed) return@launch
+                if (!remote.networkReachable) {
+                    setCredentialsLoading(false)
+                    showCredentialsError("Could not reach RSS Core. Check your connection and try again.")
+                    return@launch
+                }
+                // Older offline-created local accounts may not exist in RSS Core yet.
+                // Use registration OTP to provision them; use login OTP only for a verified Core account.
+                otpFlowMode = if (remote.registered && remote.verified) OtpFlowMode.LOGIN else OtpFlowMode.REGISTER
                 sendOtpAndProceed()
             }
             return
