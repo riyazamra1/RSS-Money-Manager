@@ -117,13 +117,12 @@ class RssKitAccountClient @JvmOverloads constructor(
     }
 
     /** Change the shared RSS Core password using the one-time reset authorization returned by OTP verification. */
-    fun resetPassword(email: String, resetToken: String, newPassword: String): Result = runCatching {
+    fun resetPassword(email: String, resetToken: String): Result = runCatching {
         val response = postJson(
             "/api/v1/customer-auth/reset-password",
             JSONObject()
                 .put("email", email.trim())
                 .put("reset_token", resetToken)
-                .put("new_password", newPassword)
                 .put("project_key", PROJECT_KEY)
         )
         Result(
