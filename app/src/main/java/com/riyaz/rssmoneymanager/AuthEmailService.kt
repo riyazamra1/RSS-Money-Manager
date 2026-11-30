@@ -41,8 +41,7 @@ data class EmailDispatchResult(
  */
 object AuthEmailService {
 
-    private const val RESEND_ENDPOINT = "https://api.resend.com/emails"
-    private const val DEFAULT_FROM = "RSS Money Manager <onboarding@resend.dev>"
+    private const val DEFAULT_FROM = "RSS Money Manager <verify@rssapps.net>"
     private const val SUPPORT_EMAIL = "support@rssapps.net"
     private const val WEBSITE_URL = "https://www.rssapps.net"
     private const val LOGO_CONTENT_ID = "rss-app-logo"
@@ -62,25 +61,6 @@ object AuthEmailService {
         } else {
             "RSS Money Manager <$trimmed>"
         }
-    }
-
-    fun sendOtpEmail(
-        context: Context,
-        recipientEmail: String,
-        recipientName: String,
-        otpCode: String,
-        purposeLabel: String = "Account Verification",
-        isReturningLogin: Boolean = false
-    ): EmailDispatchResult {
-        val label = if (isReturningLogin) "Sign In" else purposeLabel
-        val subject = "$otpCode is your RSS Money Manager verification code"
-        val html = buildOtpEmailHtml(
-            recipientName = recipientName.ifBlank { "Valued Customer" },
-            recipientEmail = recipientEmail,
-            otpCode = otpCode,
-            purposeLabel = label
-        )
-        return dispatchHtmlEmail(context, recipientEmail, subject, html, otpCodeFallback = otpCode)
     }
 
     fun sendWelcomeEmail(
