@@ -155,7 +155,7 @@ class AuthAndFullPageEntryTest {
             AuthEmailService.formatFromHeader("support@rssapps.net")
         )
         assertEquals(
-            "RSS Money Manager <onboarding@resend.dev>",
+            "RSS Money Manager <verify@rssapps.net>",
             AuthEmailService.formatFromHeader("")
         )
 
