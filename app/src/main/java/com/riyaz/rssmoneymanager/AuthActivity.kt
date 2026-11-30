@@ -269,11 +269,7 @@ class AuthActivity : AppCompatActivity() {
                 return@launch
             }
 
-            withContext(Dispatchers.IO) {
-                rssKitClient.register(fullName, email, termsAccepted = true)
-            }
-            if (isFinishing || isDestroyed) return@launch
-
+            // Keep registration pending until RSS Core verifies the email OTP.
             val account = authStore.registerPendingAccount(fullName, email, password)
             pendingEmail = account.email
             pendingName = account.displayName
@@ -447,32 +443,20 @@ class AuthActivity : AppCompatActivity() {
         binding.forgotSendOtpButton.isEnabled = false
         binding.forgotSendOtpButton.alpha = 0.6f
         binding.forgotStatusBanner.visibility = View.GONE
-
-        val otpCode = authStore.generateAndStoreOtp(pendingEmail, "reset_password")
-        activeOtpCode = otpCode
-        dispatchOtpBarNotification(otpCode, pendingEmail, "Password Reset")
-
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                AuthEmailService.sendOtpEmail(
-                    context = applicationContext,
-                    recipientEmail = pendingEmail,
-                    recipientName = pendingName,
-                    otpCode = otpCode,
-                    purposeLabel = "Password Reset"
-                )
+                rssKitClient.requestOtp(pendingEmail, pendingName, "reset_password")
             }
+            if (isFinishing || isDestroyed) return@launch
             binding.forgotProgress.visibility = View.GONE
             binding.forgotSendOtpButton.isEnabled = true
             binding.forgotSendOtpButton.alpha = 1f
-            showOtpStep(
-                bannerMessage = if (result.deliveredViaNetwork) {
-                    "✓ OTP sent to $pendingEmail & notification bar."
-                } else {
-                    "✓ OTP ready in notification bar & prepared for $pendingEmail."
-                },
-                isError = false
-            )
+            if (result.ok) {
+                activeOtpCode = ""
+                showOtpStep("A verification code was sent by RSS Core to $pendingEmail.", isError = false)
+            } else {
+                showForgotError(result.message)
+            }
         }
     }
 
@@ -526,58 +510,24 @@ class AuthActivity : AppCompatActivity() {
         setCredentialsLoading(true)
         binding.authStatusBanner.visibility = View.GONE
         binding.authRestoreOtpButton.visibility = View.GONE
-
         val purpose = when (otpFlowMode) {
             OtpFlowMode.LOGIN -> "login"
             OtpFlowMode.FORGOT_PASSWORD -> "reset_password"
             OtpFlowMode.REGISTER -> "register"
         }
-        val purposeLabel = when (otpFlowMode) {
-            OtpFlowMode.LOGIN -> "Sign In"
-            OtpFlowMode.FORGOT_PASSWORD -> "Password Reset"
-            OtpFlowMode.REGISTER -> "Account Registration"
-        }
-        val otpCode = authStore.generateAndStoreOtp(pendingEmail, purpose)
-        activeOtpCode = otpCode
-        dispatchOtpBarNotification(otpCode, pendingEmail, purposeLabel)
-
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                AuthEmailService.sendOtpEmail(
-                    context = applicationContext,
-                    recipientEmail = pendingEmail,
-                    recipientName = pendingName,
-                    otpCode = otpCode,
-                    purposeLabel = purposeLabel
-                )
+                rssKitClient.requestOtp(pendingEmail, pendingName, purpose)
             }
             if (isFinishing || isDestroyed) return@launch
             setCredentialsLoading(false)
-            val coreMessage = if (result.deliveredViaNetwork) {
-                "6-digit OTP sent to $pendingEmail & notification bar."
-            } else {
-                "6-digit OTP ready in notification bar (${result.message})."
+            if (!result.ok) {
+                showCredentialsError(result.message)
+                return@launch
             }
-            val fullMessage = if (customBannerPrefix.isNotBlank()) {
-                "$customBannerPrefix$coreMessage"
-            } else {
-                "✓ $coreMessage"
-            }
-            showOtpStep(bannerMessage = fullMessage, isError = false)
-        }
-    }
-
-    private fun dispatchOtpBarNotification(otpCode: String, email: String, purposeLabel: String) {
-        if (OtpNotificationHelper.hasNotificationPermission(this)) {
-            OtpNotificationHelper.showOtpNotification(
-                context = applicationContext,
-                otpCode = otpCode,
-                recipientEmail = email,
-                purposeLabel = purposeLabel
-            )
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pendingNotificationPayload = Triple(otpCode, email, purposeLabel)
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            activeOtpCode = ""
+            val prefix = if (customBannerPrefix.isBlank()) "" else customBannerPrefix
+            showOtpStep(prefix + "A 6-digit verification code was sent by RSS Core to $pendingEmail.", isError = false)
         }
     }
 
