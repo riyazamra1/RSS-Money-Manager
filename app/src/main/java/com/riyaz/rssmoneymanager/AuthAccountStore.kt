@@ -86,7 +86,6 @@ class AuthAccountStore(context: Context) {
             verified = true
         )
         upsertAccount(updated)
-        clearPendingOtp()
         return updated
     }
 
@@ -103,7 +102,6 @@ class AuthAccountStore(context: Context) {
             .putString(KEY_CURRENT_EMAIL, updated.email)
             .putString(KEY_CURRENT_NAME, updated.displayName)
             .apply()
-        clearPendingOtp()
         return updated
     }
 
@@ -117,7 +115,6 @@ class AuthAccountStore(context: Context) {
             .putString(KEY_CURRENT_EMAIL, updated.email)
             .putString(KEY_CURRENT_NAME, updated.displayName)
             .apply()
-        clearPendingOtp()
         return updated
     }
 
@@ -167,79 +164,6 @@ class AuthAccountStore(context: Context) {
                 if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString()
             }
         }
-    }
-
-    fun generateAndStoreOtp(email: String, purpose: String): String {
-        val code = String.format(Locale.US, "%06d", secureRandom.nextInt(1_000_000))
-        val salt = generateSalt()
-        val hash = sha256("$salt:$code")
-        val now = System.currentTimeMillis()
-        prefs.edit()
-            .putString(KEY_OTP_EMAIL, normalizeEmail(email))
-            .putString(KEY_OTP_PURPOSE, purpose)
-            .putString(KEY_OTP_SALT, salt)
-            .putString(KEY_OTP_HASH, hash)
-            .putLong(KEY_OTP_EXPIRES_AT, now + OTP_TTL_MILLIS)
-            .putLong(KEY_OTP_SENT_AT, now)
-            .putInt(KEY_OTP_ATTEMPTS, 0)
-            .apply()
-        return code
-    }
-
-    fun secondsUntilResendAllowed(): Int {
-        val sentAt = prefs.getLong(KEY_OTP_SENT_AT, 0L)
-        if (sentAt <= 0L) return 0
-        val elapsed = System.currentTimeMillis() - sentAt
-        val remaining = RESEND_COOLDOWN_MILLIS - elapsed
-        return if (remaining > 0L) ((remaining + 999L) / 1000L).toInt() else 0
-    }
-
-    sealed class OtpVerificationResult {
-        data object Success : OtpVerificationResult()
-        data class Failure(val reason: String) : OtpVerificationResult()
-    }
-
-    fun verifyOtp(email: String, enteredCode: String): OtpVerificationResult {
-        val normalized = normalizeEmail(email)
-        val storedEmail = prefs.getString(KEY_OTP_EMAIL, "").orEmpty()
-        val storedHash = prefs.getString(KEY_OTP_HASH, "").orEmpty()
-        val storedSalt = prefs.getString(KEY_OTP_SALT, "").orEmpty()
-        val expiresAt = prefs.getLong(KEY_OTP_EXPIRES_AT, 0L)
-        val attempts = prefs.getInt(KEY_OTP_ATTEMPTS, 0)
-
-        if (storedEmail != normalized || storedHash.isBlank()) {
-            return OtpVerificationResult.Failure("No active OTP found. Request a new code.")
-        }
-        if (System.currentTimeMillis() > expiresAt) {
-            clearPendingOtp()
-            return OtpVerificationResult.Failure("This OTP code has expired. Tap Resend OTP for a new code.")
-        }
-        if (attempts >= MAX_OTP_ATTEMPTS) {
-            clearPendingOtp()
-            return OtpVerificationResult.Failure("Too many incorrect attempts. Please request a new OTP.")
-        }
-
-        val cleaned = enteredCode.trim()
-        val candidateHash = sha256("$storedSalt:$cleaned")
-        return if (MessageDigest.isEqual(candidateHash.toByteArray(), storedHash.toByteArray())) {
-            OtpVerificationResult.Success
-        } else {
-            val nextAttempts = attempts + 1
-            prefs.edit().putInt(KEY_OTP_ATTEMPTS, nextAttempts).apply()
-            val left = (MAX_OTP_ATTEMPTS - nextAttempts).coerceAtLeast(0)
-            OtpVerificationResult.Failure("Invalid OTP code. $left attempt${if (left == 1) "" else "s"} remaining.")
-        }
-    }
-
-    fun clearPendingOtp() {
-        prefs.edit()
-            .remove(KEY_OTP_EMAIL)
-            .remove(KEY_OTP_PURPOSE)
-            .remove(KEY_OTP_SALT)
-            .remove(KEY_OTP_HASH)
-            .remove(KEY_OTP_EXPIRES_AT)
-            .remove(KEY_OTP_ATTEMPTS)
-            .apply()
     }
 
     private fun upsertAccount(account: RegisteredAccount) {
@@ -304,16 +228,5 @@ class AuthAccountStore(context: Context) {
         private const val KEY_CURRENT_EMAIL = "current_email"
         private const val KEY_CURRENT_NAME = "current_name"
 
-        private const val KEY_OTP_EMAIL = "otp_email"
-        private const val KEY_OTP_PURPOSE = "otp_purpose"
-        private const val KEY_OTP_SALT = "otp_salt"
-        private const val KEY_OTP_HASH = "otp_hash"
-        private const val KEY_OTP_EXPIRES_AT = "otp_expires_at"
-        private const val KEY_OTP_SENT_AT = "otp_sent_at"
-        private const val KEY_OTP_ATTEMPTS = "otp_attempts"
-
-        private const val OTP_TTL_MILLIS = 10 * 60 * 1000L
-        private const val RESEND_COOLDOWN_MILLIS = 30 * 1000L
-        private const val MAX_OTP_ATTEMPTS = 5
     }
 }
