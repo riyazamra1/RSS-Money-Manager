@@ -45,16 +45,7 @@ class AuthAndFullPageEntryTest {
         assertTrue(store.verifyPassword(account, "secret123"))
         assertFalse(store.verifyPassword(account, "wrongpass"))
 
-        val otp = store.generateAndStoreOtp("riyaz@example.com", "register")
-        assertEquals(6, otp.length)
-        assertTrue(otp.all { it.isDigit() })
-
-        val badResult = store.verifyOtp("riyaz@example.com", "000000")
-        assertTrue(badResult is AuthAccountStore.OtpVerificationResult.Failure)
-
-        val okResult = store.verifyOtp("riyaz@example.com", otp)
-        assertTrue(okResult is AuthAccountStore.OtpVerificationResult.Success)
-
+        // OTP is generated and verified by RSS Core, never by the Android account store.
         val verified = store.markAccountVerifiedAndSignIn("riyaz@example.com")
         assertNotNull(verified)
         assertTrue(verified!!.verified)
