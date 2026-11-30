@@ -142,16 +142,6 @@
                             android:textSize="16sp" />
 
                         <ImageView
-                            android:id="@+id/home_visibility_toggle"
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            android:clickable="true"
-                            android:contentDescription="Toggle balance visibility"
-                            android:focusable="true"
-                            android:padding="7dp"
-                            android:src="@drawable/ic_eye" />
-
-                        <ImageView
                             android:id="@+id/home_theme_toggle"
                             android:layout_width="36dp"
                             android:layout_height="36dp"
@@ -198,7 +188,8 @@
                             android:contentDescription="Open settings"
                             android:focusable="true"
                             android:padding="6dp"
-                            android:src="@drawable/ic_settings_colorful" />
+                            android:src="@drawable/ic_settings_colorful"
+                            android:visibility="gone" />
                     </LinearLayout>
 
                     <!-- View Switcher: Transaction List vs Monthly Calendar (Screenshot 5) -->
@@ -430,12 +421,31 @@
                         android:background="@drawable/surface_card"
                         android:orientation="vertical">
 
-                        <TextView
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Net Balance"
-                            android:textColor="@color/rss_muted"
-                            android:textSize="13sp" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Net Balance"
+                                android:textColor="@color/rss_muted"
+                                android:textSize="13sp" />
+
+                            <ImageView
+                                android:id="@+id/home_visibility_toggle"
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:clickable="true"
+                                android:contentDescription="Toggle balance visibility"
+                                android:focusable="true"
+                                android:padding="7dp"
+                                android:src="@drawable/ic_eye" />
+                        </LinearLayout>
 
                         <TextView
                             android:id="@+id/balance_text"
@@ -602,7 +612,7 @@
                         </LinearLayout>
                     </HorizontalScrollView>
 
-                    <!-- Search Bar -->
+                    <!-- Search Bar (hidden: search lives in top bar only) -->
                     <EditText
                         android:id="@+id/transactions_search_input"
                         android:layout_width="match_parent"
@@ -620,7 +630,8 @@
                         android:paddingBottom="0dp"
                         android:textColor="@color/rss_text"
                         android:textColorHint="@color/rss_muted"
-                        android:textSize="14sp" />
+                        android:textSize="14sp"
+                        android:visibility="gone" />
 
                     <!-- Type Filter Chips -->
                     <LinearLayout

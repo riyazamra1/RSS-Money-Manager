@@ -446,10 +446,17 @@ class AddWalletActivity : AppCompatActivity() {
                     val obj = arr.getJSONObject(i)
                     val w = obj.optString("wallet")
                     val type = obj.optString("type")
+                    val rawSplits = obj.optString("walletSplitsJson", "")
                     if (type == "Transfer") {
                         obj.put("wallet", w.replace("$oldName → ", "$newName → ").replace(" → $oldName", " → $newName"))
-                    } else if (w.equals(oldName, ignoreCase = true)) {
-                        obj.put("wallet", newName)
+                    } else {
+                        val updatedSplits = WalletSplitHelper.renameWalletInSplitsJson(rawSplits, oldName, newName)
+                        if (updatedSplits != rawSplits) {
+                            obj.put("walletSplitsJson", updatedSplits)
+                            obj.put("wallet", WalletSplitHelper.displayWalletLabel(WalletSplitHelper.parseExplicitSplits(updatedSplits), w))
+                        } else if (w.equals(oldName, ignoreCase = true)) {
+                            obj.put("wallet", newName)
+                        }
                     }
                 }
                 prefs.edit().putString("transactions", arr.toString()).apply()
@@ -460,15 +467,21 @@ class AddWalletActivity : AppCompatActivity() {
             val dao = AppDatabase.getInstance(applicationContext).transactionDao()
             val all = dao.getAllTransactionsSnapshot()
             all.forEach { tx ->
-                val updatedWallet = if (tx.type == "Transfer") {
-                    tx.wallet.replace("$oldName → ", "$newName → ").replace(" → $oldName", " → $newName")
-                } else if (tx.wallet.equals(oldName, ignoreCase = true)) {
-                    newName
+                var updatedWallet = tx.wallet
+                var updatedSplits = tx.walletSplitsJson
+                if (tx.type == "Transfer") {
+                    updatedWallet = tx.wallet.replace("$oldName → ", "$newName → ").replace(" → $oldName", " → $newName")
                 } else {
-                    tx.wallet
+                    val renamedSplits = WalletSplitHelper.renameWalletInSplitsJson(tx.walletSplitsJson, oldName, newName)
+                    if (renamedSplits != tx.walletSplitsJson) {
+                        updatedSplits = renamedSplits
+                        updatedWallet = WalletSplitHelper.displayWalletLabel(WalletSplitHelper.parseExplicitSplits(renamedSplits), tx.wallet)
+                    } else if (tx.wallet.equals(oldName, ignoreCase = true)) {
+                        updatedWallet = newName
+                    }
                 }
-                if (updatedWallet != tx.wallet) {
-                    dao.updateTransaction(tx.copy(wallet = updatedWallet))
+                if (updatedWallet != tx.wallet || updatedSplits != tx.walletSplitsJson) {
+                    dao.updateTransaction(tx.copy(wallet = updatedWallet, walletSplitsJson = updatedSplits))
                 }
             }
         }

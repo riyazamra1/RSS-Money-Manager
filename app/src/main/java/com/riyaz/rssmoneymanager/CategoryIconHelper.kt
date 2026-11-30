@@ -686,4 +686,89 @@ object CategoryIconHelper {
         val color = Color.parseColor(hexColor)
         return CategoryBadge(emoji, color, softTintFromAccent(color))
     }
+
+    val DEFAULT_CATEGORIES: List<String> = listOf(
+        "Dining", "Beverages", "Transport", "House Expenses",
+        "Bills", "Shopping", "Groceries", "Health",
+        "Sports", "Digital", "Salary", "Other"
+    )
+
+    fun isDefaultCategory(categoryName: String): Boolean {
+        val trimmed = categoryName.trim()
+        return trimmed.isNotEmpty() && DEFAULT_CATEGORIES.any { it.equals(trimmed, ignoreCase = true) }
+    }
+
+    fun loadOrderedCategories(context: Context): List<String> {
+        val prefs = context.applicationContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+        val raw = prefs.getString("categories", prefs.getString("categories_json", null))
+        val parsed = mutableListOf<String>()
+        if (!raw.isNullOrBlank()) {
+            runCatching {
+                val arr = org.json.JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val c = arr.optString(i).trim()
+                    if (c.isNotEmpty() && !parsed.any { it.equals(c, ignoreCase = true) }) {
+                        parsed.add(c)
+                    }
+                }
+            }
+        }
+        return if (parsed.isNotEmpty()) parsed else DEFAULT_CATEGORIES.toList()
+    }
+
+    fun saveOrderedCategories(context: Context, categories: List<String>) {
+        val cleaned = categories.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+        val json = org.json.JSONArray(cleaned).toString()
+        context.applicationContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+            .edit()
+            .putString("categories", json)
+            .putString("categories_json", json)
+            .apply()
+    }
+
+    fun formatCategoryWithParent(context: Context, categoryName: String): String {
+        val clean = categoryName.trim()
+        if (clean.isEmpty()) return ""
+        val parent = getParentCategory(context, clean)
+        return if (parent.isNotBlank()) "$parent › $clean" else clean
+    }
+
+    /**
+     * Resolves the best matching Expense category (and subcategory) for a transfer fee
+     * charged on [fromWallet].
+     * Example: if wallet is "Commercial Bank" and category "Bank › Commercial Bank" exists,
+     * returns "Commercial Bank" (preserving its "Bank" parent subcategory).
+     */
+    fun resolveTransferFeeCategory(
+        context: Context,
+        fromWallet: String,
+        orderedCategories: List<String> = loadOrderedCategories(context)
+    ): String {
+        init(context)
+        val cleanWallet = fromWallet.trim()
+        if (cleanWallet.isNotEmpty()) {
+            // 1. Exact category match for source wallet name (e.g., "Commercial Bank")
+            orderedCategories.firstOrNull { it.equals(cleanWallet, ignoreCase = true) }?.let { return it }
+            // Check parent-mapped children even if temporarily unlisted
+            parentCategories.keys.firstOrNull { it.equals(cleanWallet, ignoreCase = true) }?.let { return cleanWallet }
+
+            // 2. Partial match prioritizing categories that have a parent (subcategories)
+            orderedCategories.firstOrNull { cat ->
+                getParentCategory(context, cat).isNotBlank() &&
+                    (cat.contains(cleanWallet, ignoreCase = true) || cleanWallet.contains(cat, ignoreCase = true))
+            }?.let { return it }
+
+            orderedCategories.firstOrNull { cat ->
+                cat.contains(cleanWallet, ignoreCase = true) ||
+                    (cleanWallet.length >= 4 && cleanWallet.contains(cat, ignoreCase = true))
+            }?.let { return it }
+        }
+
+        // 3. Existing Transfer Fee / Bank Fee category if present
+        orderedCategories.firstOrNull {
+            it.equals("Transfer Fee", ignoreCase = true) || it.equals("Bank Fee", ignoreCase = true)
+        }?.let { return it }
+
+        return "Transfer Fee"
+    }
 }

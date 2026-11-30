@@ -58,11 +58,18 @@ class TransactionAdapter(
             binding.transactionDescription.text = transaction.description.ifBlank { transaction.category }
 
             val walletBadge = CategoryIconHelper.badgeForWallet(transaction.wallet)
+            val categoryDisplay = CategoryIconHelper.formatCategoryWithParent(context, transaction.category)
+            val explicitSplits = WalletSplitHelper.parseExplicitSplits(transaction.walletSplitsJson)
+            val walletDisplay = if (explicitSplits.size > 1) {
+                explicitSplits.joinToString(" + ") { it.wallet }
+            } else {
+                transaction.wallet
+            }
             val subtitle = buildString {
                 if (transaction.type == "Transfer") {
                     append("⇄ ${transaction.wallet}")
                 } else {
-                    append("${transaction.category} • ${walletBadge.emoji} ${transaction.wallet}")
+                    append("$categoryDisplay • ${walletBadge.emoji} $walletDisplay")
                 }
                 if (transaction.count > 1L) {
                     if (transaction.unitMinor > transaction.amount) {
@@ -75,7 +82,7 @@ class TransactionAdapter(
             }
             binding.transactionSubtitle.text = subtitle
 
-            val extraLine = buildExtraDetails(transaction)
+            val extraLine = buildExtraDetails(context, transaction, explicitSplits)
             if (extraLine != null) {
                 binding.transactionItemsSummary.text = extraLine
                 binding.transactionItemsSummary.visibility = View.VISIBLE
@@ -94,11 +101,8 @@ class TransactionAdapter(
                 else -> R.color.rss_blue
             }
             binding.transactionAmount.setTextColor(ContextCompat.getColor(context, amountColorRes))
-            binding.transactionAmount.text = if (isAmountHidden()) {
-                "••••"
-            } else {
-                "$sign${formatAmount(transaction.amount)}"
-            }
+            // Keep individual transaction amounts visible even when balance visibility is hidden
+            binding.transactionAmount.text = "$sign${formatAmount(transaction.amount)}"
 
             binding.transactionDate.text = dateFormat.format(Date(transaction.date))
 
@@ -112,7 +116,20 @@ class TransactionAdapter(
             }
         }
 
-        private fun buildExtraDetails(transaction: Transaction): String? {
+        private fun buildExtraDetails(
+            context: android.content.Context,
+            transaction: Transaction,
+            explicitSplits: List<WalletSplit>
+        ): String? {
+            val splitLine = if (explicitSplits.size > 1) {
+                "Split: " + WalletSplitHelper.detailedWalletSummary(
+                    context = context,
+                    walletSplitsJson = transaction.walletSplitsJson,
+                    fallbackWallet = transaction.wallet,
+                    maskAmounts = false
+                )
+            } else null
+
             val itemsSummary = runCatching {
                 val arr = JSONArray(transaction.itemsJson)
                 if (arr.length() == 0) return@runCatching null
@@ -129,7 +146,8 @@ class TransactionAdapter(
                 }.takeIf { it.isNotEmpty() }?.joinToString(", ")
             }.getOrNull()
 
-            return itemsSummary ?: transaction.memo.trim().takeIf { it.isNotEmpty() }
+            val notePart = itemsSummary ?: transaction.memo.trim().takeIf { it.isNotEmpty() }
+            return listOfNotNull(splitLine, notePart).takeIf { it.isNotEmpty() }?.joinToString(" • ")
         }
     }
 

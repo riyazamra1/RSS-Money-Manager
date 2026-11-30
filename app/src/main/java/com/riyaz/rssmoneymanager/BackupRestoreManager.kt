@@ -492,6 +492,9 @@ object BackupRestoreManager {
                 put("recurring", tx.recurring)
                 put("timestampMillis", tx.date)
                 put("items", runCatching { JSONArray(tx.itemsJson) }.getOrDefault(JSONArray()))
+                if (tx.walletSplitsJson.isNotBlank()) {
+                    put("walletSplitsJson", tx.walletSplitsJson)
+                }
             })
         }
         arr
@@ -507,6 +510,9 @@ object BackupRestoreManager {
                     val itemsArr = obj.optJSONArray("items") ?: JSONArray()
                     val totalMinor = obj.optLong("totalMinor", obj.optLong("amount", 0L))
                     val unitMinor = obj.optLong("unitMinor", totalMinor)
+                    val rawSplitsJson = obj.optString("walletSplitsJson", "").ifBlank {
+                        obj.optJSONArray("walletSplits")?.toString().orEmpty()
+                    }
                     dao.insertTransaction(
                         Transaction(
                             id = 0L,
@@ -520,7 +526,8 @@ object BackupRestoreManager {
                             wallet = obj.optString("wallet", "Cash"),
                             memo = obj.optString("memo", ""),
                             recurring = obj.optBoolean("recurring", false),
-                            itemsJson = itemsArr.toString()
+                            itemsJson = itemsArr.toString(),
+                            walletSplitsJson = rawSplitsJson
                         )
                     )
                 }

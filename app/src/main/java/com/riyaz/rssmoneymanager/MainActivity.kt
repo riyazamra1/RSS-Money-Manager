@@ -444,7 +444,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupTransactionsRecyclerView() {
         transactionAdapter = TransactionAdapter(
             formatAmount = ::formatMinor,
-            isAmountHidden = { hideAmounts },
+            isAmountHidden = { false },
             onTransactionClick = { transaction ->
                 showTransactionActionSheet(transaction)
             },
@@ -474,7 +474,7 @@ class MainActivity : AppCompatActivity() {
     private fun showTransactionActionSheet(transaction: Transaction) {
         val sheet = BottomSheetDialog(this)
         val label = transaction.description.ifBlank { transaction.category.ifBlank { transaction.type } }
-        val amountLabel = if (hideAmounts) "••••" else formatMinor(transaction.amount)
+        val amountLabel = formatMinor(transaction.amount)
         val badgeKey = if (transaction.type == "Transfer") "Transfer" else transaction.category
         val badge = CategoryIconHelper.badgeForCategory(badgeKey, this)
 
@@ -521,8 +521,10 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
         })
         val dateStr = SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault()).format(Date(transaction.date))
+        val catLabel = CategoryIconHelper.formatCategoryWithParent(this, transaction.category)
+        val walletLabel = WalletSplitHelper.detailedWalletSummary(this, transaction.walletSplitsJson, transaction.wallet, maskAmounts = false)
         headerMeta.addView(TextView(this).apply {
-            text = "${transaction.category} • ${transaction.wallet} • $dateStr"
+            text = "$catLabel • $walletLabel • $dateStr"
             textSize = 12f
             setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
             setPadding(0, dp(2), 0, 0)
@@ -534,7 +536,7 @@ class MainActivity : AppCompatActivity() {
                 "Expense" -> "-"
                 else -> ""
             }
-            text = if (hideAmounts) "••••" else "$sign$amountLabel"
+            text = "$sign$amountLabel"
             textSize = 17f
             setTypeface(null, Typeface.BOLD)
             val colorRes = when (transaction.type) {
@@ -679,7 +681,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmEditTransaction(transaction: Transaction) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = if (hideAmounts) "••••" else formatMinor(transaction.amount)
+        val amountLabel = formatMinor(transaction.amount)
         MaterialAlertDialogBuilder(this)
             .setIcon(R.drawable.ic_action_edit)
             .setTitle("Edit Transaction")
@@ -695,7 +697,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmDuplicateTransaction(transaction: Transaction) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = if (hideAmounts) "••••" else formatMinor(transaction.amount)
+        val amountLabel = formatMinor(transaction.amount)
         MaterialAlertDialogBuilder(this)
             .setIcon(R.drawable.ic_action_duplicate)
             .setTitle("Duplicate Transaction")
@@ -724,7 +726,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmDeleteTransactionDirect(transaction: Transaction) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = if (hideAmounts) "••••" else formatMinor(transaction.amount)
+        val amountLabel = formatMinor(transaction.amount)
         MaterialAlertDialogBuilder(this)
             .setIcon(R.drawable.ic_action_delete)
             .setTitle("Delete Transaction")
@@ -738,7 +740,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmSwipeDeleteTransaction(transaction: Transaction, adapterPosition: Int) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = if (hideAmounts) "••••" else formatMinor(transaction.amount)
+        val amountLabel = formatMinor(transaction.amount)
         MaterialAlertDialogBuilder(this)
             .setIcon(R.drawable.ic_action_delete)
             .setTitle("Delete Transaction")
@@ -1011,12 +1013,12 @@ class MainActivity : AppCompatActivity() {
         val monthExpenseMinor = monthTx.filter { it.type == "Expense" }.sumOf { it.totalMinor }
         val monthNetMinor = monthIncomeMinor - monthExpenseMinor
 
-        binding.calendarMonthIncome.text = displayMinor(monthIncomeMinor)
-        binding.calendarMonthExpense.text = displayMinor(monthExpenseMinor)
-        binding.calendarMonthTotal.text = if (monthNetMinor < 0L && !hideAmounts) {
+        binding.calendarMonthIncome.text = formatMinor(monthIncomeMinor)
+        binding.calendarMonthExpense.text = formatMinor(monthExpenseMinor)
+        binding.calendarMonthTotal.text = if (monthNetMinor < 0L) {
             "-${formatMinor(-monthNetMinor)}"
         } else {
-            displayMinor(monthNetMinor)
+            formatMinor(monthNetMinor)
         }
 
         val firstDaySetting = prefs.getString("cfg_first_day_week", "Monday") ?: "Monday"
@@ -1147,7 +1149,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (dayInc > 0L || dayExp > 0L) {
                     cell.addView(TextView(this).apply {
-                        text = if (dayNet < 0L && !hideAmounts) "-${compactMinorLabel(-dayNet)}" else compactMinorLabel(dayNet)
+                        text = if (dayNet < 0L) "-${compactMinorLabel(-dayNet)}" else compactMinorLabel(dayNet)
                         textSize = 8.5f
                         maxLines = 1
                         gravity = Gravity.END
@@ -1173,7 +1175,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun compactMinorLabel(minor: Long): String {
-        if (hideAmounts) return "•••"
         return BigDecimal.valueOf(minor, 2).stripTrailingZeros().toPlainString()
     }
 
@@ -1440,6 +1441,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun toggleAmountVisibility() {
         hideAmounts = !hideAmounts
+        val iconRes = if (hideAmounts) R.drawable.ic_eye_off else R.drawable.ic_eye
+        binding.homeVisibilityToggle.setImageResource(iconRes)
+        binding.accountsVisibilityToggle.setImageResource(iconRes)
         renderDashboard()
         renderMonthlyCalendar()
         renderAccounts()
@@ -1508,7 +1512,8 @@ class MainActivity : AppCompatActivity() {
                     unitMinor = snap.totalMinor,
                     wallet = snap.wallet,
                     memo = snap.memo,
-                    recurring = snap.recurring
+                    recurring = snap.recurring,
+                    walletSplitsJson = snap.walletSplitsJson
                 )
                 showTransactionActionSheet(match)
             }
@@ -1620,8 +1625,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.balanceText.text = displayMinor(netBalance)
-        binding.incomeText.text = displayMinor(periodIncome)
-        binding.expenseText.text = displayMinor(periodExpense)
+        binding.incomeText.text = formatMinor(periodIncome)
+        binding.expenseText.text = formatMinor(periodExpense)
     }
 
     private fun renderTransactions() {
@@ -1650,6 +1655,7 @@ class MainActivity : AppCompatActivity() {
                 t.description.lowercase().contains(query) ||
                 t.category.lowercase().contains(query) ||
                 t.wallet.lowercase().contains(query) ||
+                t.walletSplitsJson.lowercase().contains(query) ||
                 t.memo.lowercase().contains(query) ||
                 t.itemsJson.lowercase().contains(query)
             matchesPeriod && matchesType && matchesQuery
@@ -2800,8 +2806,17 @@ class MainActivity : AppCompatActivity() {
                     val oldName = existing.name
                     existing.name = newName; existing.type = newType; existing.openingMinor = newOpening
                     recentTransactions.forEach { tx ->
-                        if (tx.type == "Transfer") tx.wallet = tx.wallet.replace("$oldName → ", "$newName → ").replace(" → $oldName", " → $newName")
-                        else if (tx.wallet.equals(oldName, true)) tx.wallet = newName
+                        if (tx.type == "Transfer") {
+                            tx.wallet = tx.wallet.replace("$oldName → ", "$newName → ").replace(" → $oldName", " → $newName")
+                        } else {
+                            val updatedSplits = WalletSplitHelper.renameWalletInSplitsJson(tx.walletSplitsJson, oldName, newName)
+                            if (updatedSplits != tx.walletSplitsJson) {
+                                tx.walletSplitsJson = updatedSplits
+                                tx.wallet = WalletSplitHelper.displayWalletLabel(WalletSplitHelper.parseExplicitSplits(updatedSplits), tx.wallet)
+                            } else if (tx.wallet.equals(oldName, true)) {
+                                tx.wallet = newName
+                            }
+                        }
                     }
                     syncTransactionsToDatabase()
                 }
@@ -2820,8 +2835,17 @@ class MainActivity : AppCompatActivity() {
                 val name = wallet.name
                 wallets.remove(wallet)
                 recentTransactions.forEach { tx ->
-                    if (tx.type == "Transfer") tx.wallet = tx.wallet.replace(name, "Deleted wallet")
-                    else if (tx.wallet.equals(name, true)) tx.wallet = "Deleted wallet"
+                    if (tx.type == "Transfer") {
+                        tx.wallet = tx.wallet.replace(name, "Deleted wallet")
+                    } else {
+                        val updatedSplits = WalletSplitHelper.renameWalletInSplitsJson(tx.walletSplitsJson, name, "Deleted wallet")
+                        if (updatedSplits != tx.walletSplitsJson) {
+                            tx.walletSplitsJson = updatedSplits
+                            tx.wallet = WalletSplitHelper.displayWalletLabel(WalletSplitHelper.parseExplicitSplits(updatedSplits), tx.wallet)
+                        } else if (tx.wallet.equals(name, true)) {
+                            tx.wallet = "Deleted wallet"
+                        }
+                    }
                 }
                 if (wallets.isEmpty()) wallets.add(Wallet("Cash", "Cash", 0L))
                 syncTransactionsToDatabase()
@@ -2848,17 +2872,13 @@ class MainActivity : AppCompatActivity() {
         var balance = wallet.openingMinor
         recentTransactions.forEach { tx ->
             if (ignoreFuture && tx.timestampMillis > nowMs) return@forEach
-            when (tx.type) {
-                "Income" -> if (tx.wallet.equals(wallet.name, true)) balance += tx.totalMinor
-                "Expense" -> if (tx.wallet.equals(wallet.name, true)) balance -= tx.totalMinor
-                "Transfer" -> {
-                    val parts = tx.wallet.split(" → ")
-                    if (parts.size == 2) {
-                        if (parts[0].equals(wallet.name, true)) balance -= tx.totalMinor
-                        if (parts[1].equals(wallet.name, true)) balance += tx.totalMinor
-                    }
-                }
-            }
+            balance += WalletSplitHelper.signedDeltaForWallet(
+                type = tx.type,
+                targetWallet = wallet.name,
+                totalMinor = tx.totalMinor,
+                walletField = tx.wallet,
+                walletSplitsJson = tx.walletSplitsJson
+            )
         }
         return balance
     }
@@ -2886,6 +2906,7 @@ class MainActivity : AppCompatActivity() {
                 put("memo", t.memo)
                 put("recurring", t.recurring)
                 put("timestampMillis", t.timestampMillis)
+                if (t.walletSplitsJson.isNotBlank()) put("walletSplitsJson", t.walletSplitsJson)
                 val items = JSONArray()
                 t.items.forEach { item ->
                     items.put(JSONObject().apply {
@@ -2944,12 +2965,7 @@ class MainActivity : AppCompatActivity() {
         expenseMinor = prefs.getLong("expenseMinor", 0L)
 
         categories.clear()
-        prefs.getString("categories", null)?.takeIf { it.isNotBlank() }?.let { raw ->
-            try {
-                val a = JSONArray(raw)
-                for (i in 0 until a.length()) categories.add(a.optString(i))
-            } catch (_: Exception) { categories.clear() }
-        }
+        categories.addAll(CategoryIconHelper.loadOrderedCategories(this))
         if (categories.isEmpty()) categories.addAll(defaultCategories)
 
         wallets.clear()
@@ -3001,7 +3017,8 @@ class MainActivity : AppCompatActivity() {
                                 memo = obj.optString("memo"),
                                 items = items,
                                 recurring = obj.optBoolean("recurring", false),
-                                timestampMillis = obj.optLong("timestampMillis", System.currentTimeMillis())
+                                timestampMillis = obj.optLong("timestampMillis", System.currentTimeMillis()),
+                                walletSplitsJson = obj.optString("walletSplitsJson", "")
                             )
                         )
                     }
@@ -3089,7 +3106,8 @@ class MainActivity : AppCompatActivity() {
             memo = memo,
             items = parsedItems,
             recurring = recurring,
-            timestampMillis = date
+            timestampMillis = date,
+            walletSplitsJson = walletSplitsJson
         )
     }
 
@@ -3115,7 +3133,8 @@ class MainActivity : AppCompatActivity() {
             wallet = wallet,
             memo = memo,
             recurring = recurring,
-            itemsJson = itemsArray.toString()
+            itemsJson = itemsArray.toString(),
+            walletSplitsJson = walletSplitsJson
         )
     }
 
@@ -3128,7 +3147,8 @@ class MainActivity : AppCompatActivity() {
         wallet = wallet,
         memo = memo,
         recurring = recurring,
-        timestampMillis = timestampMillis
+        timestampMillis = timestampMillis,
+        walletSplitsJson = walletSplitsJson
     )
 
     private data class UiTransaction(
@@ -3143,7 +3163,8 @@ class MainActivity : AppCompatActivity() {
         val memo: String,
         val items: List<TransactionItem>,
         val recurring: Boolean,
-        val timestampMillis: Long = System.currentTimeMillis()
+        val timestampMillis: Long = System.currentTimeMillis(),
+        var walletSplitsJson: String = ""
     )
 
     private data class Wallet(

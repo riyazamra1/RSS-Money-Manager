@@ -44,9 +44,11 @@ class CategoryManagerActivity : AppCompatActivity() {
     private val categories = mutableListOf<String>()
     private var selectMode: Boolean = false
     private var selectedCategoryName: String = ""
-    private var viewMode: String = "GRID" // "GRID", "TREE", "LIST"
+    private var viewMode: String = "GRID" // "GRID" (default), "TREE", "LIST"
     private var activeTypeTab: String = "ALL" // "INCOME", "EXPENSE", "ALL"
     private var searchQuery: String = ""
+    private var isReorderMode: Boolean = false
+    private var isEditorLocked: Boolean = false
 
     // Editor state
     private var editingOriginalName: String? = null
@@ -75,8 +77,8 @@ class CategoryManagerActivity : AppCompatActivity() {
         val requestedType = intent.getStringExtra(EXTRA_INITIAL_TYPE).orEmpty()
         val openCreateDirectly = intent.getBooleanExtra(EXTRA_OPEN_CREATE, false)
 
+        viewMode = "GRID"
         if (selectMode) {
-            viewMode = "TREE"
             activeTypeTab = when {
                 requestedType.equals("Income", true) -> "INCOME"
                 requestedType.equals("Expense", true) -> "EXPENSE"
@@ -154,6 +156,16 @@ class CategoryManagerActivity : AppCompatActivity() {
             updateViewToggleLabel()
             renderCategories()
         }
+        binding.catReorderToggle.visibility = if (selectMode) View.GONE else View.VISIBLE
+        binding.catReorderToggle.setOnClickListener {
+            isReorderMode = !isReorderMode
+            if (isReorderMode && viewMode == "TREE") {
+                viewMode = "GRID"
+                updateViewToggleLabel()
+            }
+            updateReorderUi()
+            renderCategories()
+        }
         binding.catTabIncome.setOnClickListener {
             activeTypeTab = "INCOME"
             updateTypeTabStyles()
@@ -177,6 +189,19 @@ class CategoryManagerActivity : AppCompatActivity() {
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
+        updateReorderUi()
+    }
+
+    private fun updateReorderUi() {
+        binding.catReorderBanner.visibility = if (isReorderMode) View.VISIBLE else View.GONE
+        if (isReorderMode) {
+            ThemeManager.applyAccentPill(binding.catReorderToggle)
+            binding.catReorderToggle.text = "✓ Done"
+        } else {
+            binding.catReorderToggle.setBackgroundResource(R.drawable.soft_pill)
+            binding.catReorderToggle.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
+            binding.catReorderToggle.text = "⇅ Order"
+        }
     }
 
     private fun setupEditorActions() {
@@ -186,19 +211,25 @@ class CategoryManagerActivity : AppCompatActivity() {
         }
         binding.editorSaveButton.setOnClickListener { saveEditorCategory() }
         binding.editorPickIconButton.setOnClickListener {
+            if (isEditorLocked) return@setOnClickListener
             binding.categoryEditorPage.visibility = View.GONE
             binding.categoryIconPickerPage.visibility = View.VISIBLE
             renderCategorizedIconPicker()
         }
         binding.editorLiveIconPreview.setOnClickListener {
+            if (isEditorLocked) return@setOnClickListener
             binding.categoryEditorPage.visibility = View.GONE
             binding.categoryIconPickerPage.visibility = View.VISIBLE
             renderCategorizedIconPicker()
         }
         binding.editorDeleteButton.setOnClickListener {
             val target = editingOriginalName ?: return@setOnClickListener
+            if (CategoryIconHelper.isDefaultCategory(target)) {
+                Snackbar.make(binding.root, "Default categories cannot be deleted", Snackbar.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             categories.removeAll { it.equals(target, true) }
-            if (categories.isEmpty()) categories.add("Other")
+            if (categories.isEmpty()) categories.addAll(defaultCategories)
             CategoryIconHelper.deleteCustomStyle(this, target)
             persistCategories()
             binding.categoryEditorPage.visibility = View.GONE
@@ -207,6 +238,7 @@ class CategoryManagerActivity : AppCompatActivity() {
             Snackbar.make(binding.root, "Deleted '$target'", Snackbar.LENGTH_SHORT).show()
         }
         binding.editorTypeSelector.setOnClickListener {
+            if (isEditorLocked) return@setOnClickListener
             val opts = arrayOf("Expense", "Income")
             val idx = opts.indexOfFirst { it.equals(editorType, true) }.coerceAtLeast(0)
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
@@ -218,6 +250,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                 }.show()
         }
         binding.editorParentSelector.setOnClickListener {
+            if (isEditorLocked) return@setOnClickListener
             val topLevel = categories.filter {
                 !it.equals(editingOriginalName, true) && CategoryIconHelper.getParentCategory(this, it).isBlank()
             }
@@ -436,6 +469,7 @@ class CategoryManagerActivity : AppCompatActivity() {
 
     private fun openEditor(existingCategoryName: String?) {
         editingOriginalName = existingCategoryName
+        isEditorLocked = existingCategoryName != null && CategoryIconHelper.isDefaultCategory(existingCategoryName)
         editorOnlineSearchJob?.cancel()
         binding.editorOnlineIconsContainer.visibility = View.GONE
         binding.editorOnlineStatusText.text = "✨ Instant local + online icon matches"
@@ -447,12 +481,19 @@ class CategoryManagerActivity : AppCompatActivity() {
             editorParent = CategoryIconHelper.getParentCategory(this, existingCategoryName)
             userManuallyPickedIcon = true
             userManuallyPickedColor = true
-            binding.editorPageTitle.text = "Edit Category"
+            binding.editorPageTitle.text = if (isEditorLocked) "Default Category" else "Edit Category"
             binding.editorNameInput.setText(existingCategoryName)
             binding.editorLiveNamePreview.text = existingCategoryName
-            binding.editorAutoMatchStatus.text = "Tap icon, color, or Find Online to customize"
-            binding.editorDeleteButton.visibility = View.VISIBLE
+            binding.editorAutoMatchStatus.text = if (isEditorLocked) {
+                "🔒 Built-in default category cannot be edited or deleted"
+            } else {
+                "Tap icon, color, or Find Online to customize"
+            }
+            binding.editorDeleteButton.visibility = if (isEditorLocked) View.GONE else View.VISIBLE
+            binding.editorSaveButton.visibility = if (isEditorLocked) View.GONE else View.VISIBLE
+            binding.editorDefaultLockedBanner.visibility = if (isEditorLocked) View.VISIBLE else View.GONE
         } else {
+            isEditorLocked = false
             editorEmoji = "🏷️"
             editorColor = CategoryIconHelper.COLOR_PALETTE.first()
             editorType = if (activeTypeTab == "INCOME") "Income" else "Expense"
@@ -464,7 +505,19 @@ class CategoryManagerActivity : AppCompatActivity() {
             binding.editorLiveNamePreview.text = "Category Preview"
             binding.editorAutoMatchStatus.text = "✨ Auto-detects colorful icon locally & online"
             binding.editorDeleteButton.visibility = View.GONE
+            binding.editorSaveButton.visibility = View.VISIBLE
+            binding.editorDefaultLockedBanner.visibility = View.GONE
         }
+
+        val editable = !isEditorLocked
+        binding.editorNameInput.isEnabled = editable
+        binding.editorTypeSelector.isEnabled = editable
+        binding.editorParentSelector.isEnabled = editable
+        binding.editorAutoDetectSwitch.isEnabled = editable
+        binding.editorSearchOnlineButton.isEnabled = editable
+        binding.editorPickIconButton.isEnabled = editable
+        binding.editorPickIconButton.alpha = if (editable) 1f else 0.45f
+        binding.editorLiveIconPreview.isEnabled = editable
 
         binding.editorTypeSelector.text = "$editorType ▾"
         binding.editorParentSelector.text = if (editorParent.isBlank()) "None (Top level) ▾" else "$editorParent ▾"
@@ -476,7 +529,7 @@ class CategoryManagerActivity : AppCompatActivity() {
         binding.categoryMainPage.visibility = View.GONE
         binding.categoryIconPickerPage.visibility = View.GONE
         binding.categoryEditorPage.visibility = View.VISIBLE
-        binding.editorNameInput.requestFocus()
+        if (editable) binding.editorNameInput.requestFocus()
     }
 
     private fun updateEditorPreview() {
@@ -516,6 +569,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                         }
                     }
                     setOnClickListener {
+                        if (isEditorLocked) return@setOnClickListener
                         editorColor = colorInt
                         userManuallyPickedColor = true
                         updateEditorPreview()
@@ -561,6 +615,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                         }
                     }
                     setOnClickListener {
+                        if (isEditorLocked) return@setOnClickListener
                         editorEmoji = emoji
                         userManuallyPickedIcon = true
                         updateEditorPreview()
@@ -652,12 +707,16 @@ class CategoryManagerActivity : AppCompatActivity() {
     }
 
     private fun saveEditorCategory() {
+        val original = editingOriginalName
+        if (original != null && CategoryIconHelper.isDefaultCategory(original)) {
+            Snackbar.make(binding.root, "Default categories cannot be edited or deleted", Snackbar.LENGTH_SHORT).show()
+            return
+        }
         val newName = binding.editorNameInput.text.toString().trim()
         if (newName.isEmpty()) {
             Snackbar.make(binding.root, "Please enter a category name", Snackbar.LENGTH_SHORT).show()
             return
         }
-        val original = editingOriginalName
         if (original == null) {
             if (categories.any { it.equals(newName, true) }) {
                 Snackbar.make(binding.root, "Category '$newName' already exists", Snackbar.LENGTH_SHORT).show()
@@ -808,8 +867,13 @@ class CategoryManagerActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
         })
 
+        val isDefault = CategoryIconHelper.isDefaultCategory(catName)
         val trailing = TextView(this).apply {
-            text = if (selectMode) (if (isSelected) "●" else "○") else "✎"
+            text = when {
+                selectMode -> if (isSelected) "●" else "○"
+                isDefault -> "🔒"
+                else -> "✎"
+            }
             textSize = if (selectMode) 20f else 15f
             gravity = Gravity.CENTER
             setTextColor(if (isSelected) Color.parseColor("#0D8BFF") else ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_muted))
@@ -826,10 +890,28 @@ class CategoryManagerActivity : AppCompatActivity() {
         return row
     }
 
+    private fun moveCategoryInVisibleOrder(filtered: List<String>, catName: String, delta: Int) {
+        val visibleIdx = filtered.indexOfFirst { it.equals(catName, true) }
+        val targetVisibleIdx = visibleIdx + delta
+        if (visibleIdx < 0 || targetVisibleIdx !in filtered.indices) return
+
+        val neighborName = filtered[targetVisibleIdx]
+        val masterIdxA = categories.indexOfFirst { it.equals(catName, true) }
+        val masterIdxB = categories.indexOfFirst { it.equals(neighborName, true) }
+        if (masterIdxA < 0 || masterIdxB < 0) return
+
+        val tmp = categories[masterIdxA]
+        categories[masterIdxA] = categories[masterIdxB]
+        categories[masterIdxB] = tmp
+        persistCategories()
+        renderCategories()
+    }
+
     private fun renderFlatList(filtered: List<String>) {
-        filtered.forEach { catName ->
+        filtered.forEachIndexed { idx, catName ->
             val badge = CategoryIconHelper.badgeForCategory(catName, this)
             val isSelected = selectMode && catName.equals(selectedCategoryName, true)
+            val isDefault = CategoryIconHelper.isDefaultCategory(catName)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -839,6 +921,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                 isFocusable = true
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
                 setOnClickListener {
+                    if (isReorderMode) return@setOnClickListener
                     if (selectMode) returnSelectedCategory(catName)
                     else openEditor(existingCategoryName = catName)
                 }
@@ -868,36 +951,78 @@ class CategoryManagerActivity : AppCompatActivity() {
                     setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_muted))
                 })
             }
-            val trailingBtn = TextView(this).apply {
-                text = if (selectMode) (if (isSelected) "●" else "○") else "Edit ›"
-                textSize = if (selectMode) 20f else 13f
-                setTextColor(if (isSelected) badge.accentColor else ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_muted))
-                setPadding(dp(10), dp(6), dp(4), dp(6))
-                setOnClickListener {
-                    if (selectMode) returnSelectedCategory(catName)
-                    else openEditor(existingCategoryName = catName)
-                }
-            }
             row.addView(iconCircle)
             row.addView(nameCol)
-            row.addView(trailingBtn)
+
+            if (isReorderMode) {
+                val upBtn = TextView(this).apply {
+                    text = "↑"
+                    textSize = 16f
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    isEnabled = idx > 0
+                    alpha = if (idx > 0) 1f else 0.3f
+                    setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
+                    setBackgroundResource(R.drawable.soft_pill)
+                    layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(6) }
+                    contentDescription = "Move $catName up"
+                    setOnClickListener { moveCategoryInVisibleOrder(filtered, catName, -1) }
+                }
+                val downBtn = TextView(this).apply {
+                    text = "↓"
+                    textSize = 16f
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    isEnabled = idx < filtered.lastIndex
+                    alpha = if (idx < filtered.lastIndex) 1f else 0.3f
+                    setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
+                    setBackgroundResource(R.drawable.soft_pill)
+                    layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                    contentDescription = "Move $catName down"
+                    setOnClickListener { moveCategoryInVisibleOrder(filtered, catName, +1) }
+                }
+                row.addView(upBtn)
+                row.addView(downBtn)
+            } else {
+                val trailingBtn = TextView(this).apply {
+                    text = when {
+                        selectMode -> if (isSelected) "●" else "○"
+                        isDefault -> "Default 🔒"
+                        else -> "Edit ✎"
+                    }
+                    textSize = if (selectMode) 20f else 12.5f
+                    setTextColor(
+                        if (isSelected) badge.accentColor
+                        else if (!selectMode && !isDefault) ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_blue)
+                        else ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_muted)
+                    )
+                    setPadding(dp(10), dp(6), dp(4), dp(6))
+                    setOnClickListener {
+                        if (selectMode) returnSelectedCategory(catName)
+                        else openEditor(existingCategoryName = catName)
+                    }
+                }
+                row.addView(trailingBtn)
+            }
             binding.catItemsContainer.addView(row)
         }
     }
 
     private fun renderColorfulGrid(filtered: List<String>) {
-        filtered.chunked(3).forEach { rowItems ->
+        filtered.chunked(3).forEachIndexed { rowIdx, rowItems ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
             }
-            rowItems.forEach { catName ->
+            rowItems.forEachIndexed { colIdx, catName ->
+                val globalIdx = rowIdx * 3 + colIdx
                 val badge = CategoryIconHelper.badgeForCategory(catName, this)
                 val isSelected = selectMode && catName.equals(selectedCategoryName, true)
+                val isDefault = CategoryIconHelper.isDefaultCategory(catName)
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    setPadding(dp(8), dp(14), dp(8), dp(12))
+                    setPadding(dp(8), dp(12), dp(8), dp(10))
                     isClickable = true
                     isFocusable = true
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
@@ -913,11 +1038,12 @@ class CategoryManagerActivity : AppCompatActivity() {
                         )
                     }
                     setOnClickListener {
+                        if (isReorderMode) return@setOnClickListener
                         if (selectMode) returnSelectedCategory(catName)
                         else openEditor(existingCategoryName = catName)
                     }
                     setOnLongClickListener {
-                        openEditor(existingCategoryName = catName)
+                        if (!isReorderMode) openEditor(existingCategoryName = catName)
                         true
                     }
                 }
@@ -928,6 +1054,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
                     background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
                 }
+                val parentLabel = CategoryIconHelper.getParentCategory(this, catName)
                 val label = TextView(this).apply {
                     text = if (isSelected) "✓ $catName" else catName
                     textSize = 12.5f
@@ -940,6 +1067,63 @@ class CategoryManagerActivity : AppCompatActivity() {
                 }
                 card.addView(iconCircle)
                 card.addView(label)
+
+                if (parentLabel.isNotBlank() && !isReorderMode) {
+                    card.addView(TextView(this).apply {
+                        text = parentLabel
+                        textSize = 10f
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER
+                        setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_muted))
+                    })
+                } else if (!selectMode && !isReorderMode) {
+                    card.addView(TextView(this).apply {
+                        text = if (isDefault) "Default" else "✎ Custom"
+                        textSize = 10f
+                        gravity = Gravity.CENTER
+                        setTextColor(
+                            if (isDefault) ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_muted)
+                            else ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_blue)
+                        )
+                    })
+                }
+
+                if (isReorderMode) {
+                    val moveRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
+                    }
+                    val leftBtn = TextView(this).apply {
+                        text = "◀"
+                        textSize = 13f
+                        gravity = Gravity.CENTER
+                        isEnabled = globalIdx > 0
+                        alpha = if (globalIdx > 0) 1f else 0.3f
+                        setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
+                        setBackgroundResource(R.drawable.soft_pill)
+                        layoutParams = LinearLayout.LayoutParams(dp(34), dp(28)).apply { marginEnd = dp(6) }
+                        contentDescription = "Move $catName earlier"
+                        setOnClickListener { moveCategoryInVisibleOrder(filtered, catName, -1) }
+                    }
+                    val rightBtn = TextView(this).apply {
+                        text = "▶"
+                        textSize = 13f
+                        gravity = Gravity.CENTER
+                        isEnabled = globalIdx < filtered.lastIndex
+                        alpha = if (globalIdx < filtered.lastIndex) 1f else 0.3f
+                        setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
+                        setBackgroundResource(R.drawable.soft_pill)
+                        layoutParams = LinearLayout.LayoutParams(dp(34), dp(28))
+                        contentDescription = "Move $catName later"
+                        setOnClickListener { moveCategoryInVisibleOrder(filtered, catName, +1) }
+                    }
+                    moveRow.addView(leftBtn)
+                    moveRow.addView(rightBtn)
+                    card.addView(moveRow)
+                }
+
                 row.addView(card)
             }
             repeat(3 - rowItems.size) {
@@ -988,29 +1172,14 @@ class CategoryManagerActivity : AppCompatActivity() {
 
     private fun loadCategories() {
         categories.clear()
-        val raw = prefs.getString("categories", prefs.getString("categories_json", null))
-        if (!raw.isNullOrBlank()) {
-            runCatching {
-                val arr = JSONArray(raw)
-                for (i in 0 until arr.length()) {
-                    val c = arr.optString(i).trim()
-                    if (c.isNotEmpty() && !categories.any { it.equals(c, true) }) {
-                        categories.add(c)
-                    }
-                }
-            }
-        }
+        categories.addAll(CategoryIconHelper.loadOrderedCategories(this))
         if (categories.isEmpty()) {
             categories.addAll(defaultCategories)
         }
     }
 
     private fun persistCategories() {
-        val json = JSONArray(categories).toString()
-        prefs.edit()
-            .putString("categories", json)
-            .putString("categories_json", json)
-            .apply()
+        CategoryIconHelper.saveOrderedCategories(this, categories)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

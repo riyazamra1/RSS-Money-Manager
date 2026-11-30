@@ -182,20 +182,16 @@
                 android:textSize="21sp"
                 android:textStyle="bold" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/open_menu_from_settings"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:background="@drawable/soft_pill"
                 android:clickable="true"
+                android:contentDescription="Open slide menu"
                 android:focusable="true"
-                android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:text="Menu"
-                android:textColor="@color/rss_text"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:padding="9dp"
+                android:src="@drawable/ic_menu_drawer" />
         </LinearLayout>
 
         <View
@@ -203,10 +199,15 @@
             android:layout_height="1dp"
             android:background="@color/rss_card_border" />
 
-        <ScrollView
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_weight="1">
+
+        <ScrollView
+            android:id="@+id/settings_scroll_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
             android:fillViewport="true">
 
             <LinearLayout
@@ -969,6 +970,7 @@
 
                 <!-- Carry over -->
                 <LinearLayout
+                    android:id="@+id/cfg_carry_over_row"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
@@ -1007,6 +1009,7 @@
 
                 <!-- Ignore future balance -->
                 <LinearLayout
+                    android:id="@+id/cfg_ignore_future_row"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
@@ -1058,6 +1061,7 @@
 
                 <!-- Auto Sync Toggle -->
                 <LinearLayout
+                    android:id="@+id/cfg_auto_sync_row"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
@@ -1268,6 +1272,7 @@
 
                 <!-- Auto Update Toggle -->
                 <LinearLayout
+                    android:id="@+id/cfg_auto_update_row"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
@@ -1527,19 +1532,26 @@
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
 
                 <!-- Clear Local Data -->
-                <TextView
+                <LinearLayout
                     android:id="@+id/clear_local_data"
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
+                    android:layout_height="58dp"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
+                    android:orientation="horizontal"
                     android:paddingStart="18dp"
-                    android:paddingEnd="18dp"
-                    android:text="Clear local Money Manager data"
-                    android:textColor="@color/rss_expense"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:paddingEnd="18dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Clear local Money Manager data"
+                        android:textColor="@color/rss_expense"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/settings_status"
@@ -1582,6 +1594,199 @@
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>
+
+        <!-- Optional Floating Add Transaction Button (Shown when enabled in Settings) -->
+        <FrameLayout
+            android:id="@+id/add_transaction_fab"
+            android:layout_width="58dp"
+            android:layout_height="58dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="18dp"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/fab_yellow_circle"
+            android:clickable="true"
+            android:contentDescription="Add transaction"
+            android:elevation="14dp"
+            android:focusable="true"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/add_transaction_fab_icon"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_gravity="center"
+                android:contentDescription="Add transaction"
+                android:src="@drawable/ic_add_plus" />
+        </FrameLayout>
+        </FrameLayout>
+
+        <!-- Persistent 5-Tab Bottom Navigation Bar (Transaction | Statistics | Add | Wallets | Settings) -->
+        <LinearLayout
+            android:id="@+id/bottom_navigation_shell"
+            android:layout_width="match_parent"
+            android:layout_height="66dp"
+            android:background="@color/rss_surface"
+            android:elevation="8dp"
+            android:orientation="vertical">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/rss_card_border" />
+
+            <LinearLayout
+                android:id="@+id/bottom_navigation"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
+
+                <!-- 1. Transaction -->
+                <LinearLayout
+                    android:id="@+id/nav_home"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/nav_home_icon"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="Transaction"
+                        android:src="@drawable/ic_nav_home" />
+
+                    <TextView
+                        android:id="@+id/nav_home_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Transaction"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <!-- 2. Statistics -->
+                <LinearLayout
+                    android:id="@+id/nav_reports"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/nav_reports_icon"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="Statistics"
+                        android:src="@drawable/ic_nav_reports" />
+
+                    <TextView
+                        android:id="@+id/nav_reports_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Statistics"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <!-- 3. Add -->
+                <LinearLayout
+                    android:id="@+id/nav_add_tab"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:contentDescription="Add transaction"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <FrameLayout
+                        android:id="@+id/nav_add_circle"
+                        android:layout_width="46dp"
+                        android:layout_height="46dp"
+                        android:background="@drawable/fab_yellow_circle"
+                        android:elevation="4dp">
+
+                        <ImageView
+                            android:id="@+id/nav_add_icon"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="Add"
+                            android:src="@drawable/ic_add_plus" />
+                    </FrameLayout>
+                </LinearLayout>
+
+                <!-- 4. Wallets -->
+                <LinearLayout
+                    android:id="@+id/nav_accounts"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/nav_accounts_icon"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="Wallets"
+                        android:src="@drawable/ic_nav_accounts" />
+
+                    <TextView
+                        android:id="@+id/nav_accounts_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Wallets"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <!-- 5. Settings (Active) -->
+                <LinearLayout
+                    android:id="@+id/nav_settings"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/nav_settings_icon"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="Settings"
+                        android:src="@drawable/ic_settings_colorful" />
+
+                    <TextView
+                        android:id="@+id/nav_settings_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Settings"
+                        android:textColor="@color/rss_text"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 
     <!-- ABOUT PAGE -->

@@ -85,21 +85,17 @@ object WidgetDataHelper {
             )
         }
 
-        // Calculate exact individual wallet balances
+        // Calculate exact individual wallet balances (supporting split-wallet transactions)
         val walletBalances = walletDefs.map { w ->
             var bal = w.openingMinor
             eligibleTransactions.forEach { tx ->
-                when (tx.type) {
-                    "Income" -> if (tx.wallet.equals(w.name, true)) bal += tx.amount
-                    "Expense" -> if (tx.wallet.equals(w.name, true)) bal -= tx.amount
-                    "Transfer" -> {
-                        val parts = tx.wallet.split("→").map { it.trim() }
-                        if (parts.size == 2) {
-                            if (parts[0].equals(w.name, true)) bal -= tx.amount
-                            if (parts[1].equals(w.name, true)) bal += tx.amount
-                        }
-                    }
-                }
+                bal += WalletSplitHelper.signedDeltaForWallet(
+                    type = tx.type,
+                    targetWallet = w.name,
+                    totalMinor = tx.amount,
+                    walletField = tx.wallet,
+                    walletSplitsJson = tx.walletSplitsJson
+                )
             }
             WalletLiveBalance(w.name, w.type, bal)
         }

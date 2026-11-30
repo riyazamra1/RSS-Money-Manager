@@ -2,8 +2,13 @@ package com.riyaz.rssmoneymanager
 
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -125,6 +130,8 @@ class RssKitMenuActivity : AppCompatActivity() {
         binding.contactEmailInput.setText(authStore.currentEmail())
 
         setupNavigationControls()
+        setupBottomNavigationBar()
+        attachSettingsRowIcons()
         setupManagementSection()
         setupConfigurationSection()
         setupBackupAutoSyncAndUpdatesSection()
@@ -160,6 +167,94 @@ class RssKitMenuActivity : AppCompatActivity() {
         binding.pageBackContact.setOnClickListener { showPage(binding.settingsPage) }
         binding.pageBackPrivacy.setOnClickListener { showPage(binding.settingsPage) }
         binding.pageBackTerms.setOnClickListener { showPage(binding.settingsPage) }
+    }
+
+    private fun setupBottomNavigationBar() {
+        binding.navHome.setOnClickListener { openMain("transactions") }
+        binding.navReports.setOnClickListener { openMain("reports") }
+        val openAddTx = View.OnClickListener {
+            startActivity(Intent(this, AddTransactionActivity::class.java))
+        }
+        binding.navAddTab.setOnClickListener(openAddTx)
+        binding.addTransactionFab.setOnClickListener(openAddTx)
+        binding.navAccounts.setOnClickListener { openMain("accounts") }
+        binding.navSettings.setOnClickListener {
+            showPage(binding.settingsPage)
+            binding.settingsScrollView.smoothScrollTo(0, 0)
+        }
+        updateFloatingAddButtonUi()
+    }
+
+    private fun updateFloatingAddButtonUi() {
+        val floatingAddOn = prefs.getBoolean(KEY_FLOATING_ADD_BUTTON, false)
+        binding.navAddTab.visibility = if (floatingAddOn) View.GONE else View.VISIBLE
+        binding.addTransactionFab.visibility = if (floatingAddOn) View.VISIBLE else View.GONE
+    }
+
+    private fun attachSettingsRowIcons() {
+        val density = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density).toInt()
+
+        val iconSpecs: List<Triple<LinearLayout, String, String>> = listOf(
+            // MANAGEMENT
+            Triple(binding.mgmtAccountRow, "👤", "#0EA5E9"),
+            Triple(binding.mgmtWalletRow, "👛", "#8B5CF6"),
+            Triple(binding.settingCurrencySelector, "💱", "#10B981"),
+            Triple(binding.mgmtCategoryRow, "🏷️", "#F59E0B"),
+            Triple(binding.mgmtBudgetRow, "📊", "#06B6D4"),
+            Triple(binding.mgmtGoalRow, "🎯", "#6366F1"),
+            Triple(binding.mgmtDebtRow, "🤝", "#EF4444"),
+            Triple(binding.mgmtRecurringRow, "🔄", "#14B8A6"),
+            // CONFIGURATION
+            Triple(binding.cfgFirstDayWeekRow, "📅", "#3B82F6"),
+            Triple(binding.cfgFirstDayMonthRow, "🗓️", "#0EA5E9"),
+            Triple(binding.cfgStartupScreenRow, "🚀", "#8B5CF6"),
+            Triple(binding.cfgLanguageRow, "🌐", "#10B981"),
+            Triple(binding.cfgPasswordRow, "🔐", "#F59E0B"),
+            Triple(binding.cfgSmartReminderRow, "🔔", "#EC4899"),
+            Triple(binding.settingColorThemeSelector, "🎨", "#7C3AED"),
+            Triple(binding.cfgIncomeExpenseColorsRow, "💹", "#16A34A"),
+            Triple(binding.cfgKeyboardZeroRow, "🔢", "#6366F1"),
+            Triple(binding.cfgCurrencyFormatRow, "💲", "#0284C7"),
+            Triple(binding.cfgFloatingAddRow, "➕", "#0D8BFF"),
+            Triple(binding.cfgCarryOverRow, "⏭️", "#14B8A6"),
+            Triple(binding.cfgIgnoreFutureRow, "⏳", "#F97316"),
+            // BACKUP, AUTO SYNC & UPDATES
+            Triple(binding.cfgAutoSyncRow, "🔁", "#0EA5E9"),
+            Triple(binding.cfgSyncIntervalRow, "⏱️", "#6366F1"),
+            Triple(binding.cfgGoogleDriveRow, "☁️", "#2563EB"),
+            Triple(binding.cfgSdCardRow, "💾", "#10B981"),
+            Triple(binding.cfgExportsRow, "📤", "#F59E0B"),
+            Triple(binding.cfgBackupRestoreRow, "🗄️", "#7C3AED"),
+            Triple(binding.cfgAutoUpdateRow, "⚡", "#14B8A6"),
+            Triple(binding.cfgCheckUpdatesRow, "🆕", "#0D8BFF"),
+            Triple(binding.cfgInitialSetupRow, "🛠️", "#8B5CF6"),
+            // ABOUT, PRIVACY & SUPPORT
+            Triple(binding.cfgAboutRow, "ℹ️", "#3B82F6"),
+            Triple(binding.cfgPrivacyRow, "🛡️", "#10B981"),
+            Triple(binding.cfgContactRow, "✉️", "#EC4899"),
+            Triple(binding.clearLocalData, "🗑️", "#EF4444")
+        )
+
+        iconSpecs.forEach { (row, emoji, hexColor) ->
+            if (row.findViewWithTag<View>("setting_row_icon") != null) return@forEach
+            val accent = Color.parseColor(hexColor)
+            val badge = TextView(this).apply {
+                tag = "setting_row_icon"
+                text = emoji
+                textSize = 17f
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(CategoryIconHelper.softTintFromAccent(accent))
+                    setStroke(dp(1), Color.argb(64, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                    marginEnd = dp(14)
+                }
+            }
+            row.addView(badge, 0)
+        }
     }
 
     private fun setupManagementSection() {
@@ -304,6 +399,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         binding.cfgFloatingAddSwitch.setOnCheckedChangeListener { _, checked ->
             if (!isUpdatingSwitches) {
                 prefs.edit().putBoolean(KEY_FLOATING_ADD_BUTTON, checked).apply()
+                updateFloatingAddButtonUi()
                 binding.settingsStatus.text = if (checked) {
                     "Floating Add button enabled (bottom bar Add button hidden)."
                 } else {
@@ -641,6 +737,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             "OFF • Background startup check prompts you to Install or Not Now when an update is found."
         }
         isUpdatingSwitches = false
+        updateFloatingAddButtonUi()
     }
 
     private fun showColorThemeDialog() {
@@ -686,7 +783,11 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun openMain(screen: String) {
-        startActivity(Intent(this, MainActivity::class.java).putExtra("open_screen", screen))
+        val intent = Intent(this, MainActivity::class.java).apply {
+            putExtra("open_screen", screen)
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        startActivity(intent)
         finish()
     }
 

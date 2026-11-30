@@ -81,13 +81,19 @@ class AddTransactionActivity : AppCompatActivity() {
     private var recurringSpec: RecurringSpec = RecurringSpec(frequency = "None")
     private var attachedPhotoUri: Uri? = null
     private var walletBalancesMinor: Map<String, Long> = emptyMap()
+    private var selectedFeeCategory: String = "Transfer Fee"
 
     private data class LineItemDraft(val name: String, val quantity: Long, val unitMinor: Long) {
         val lineTotalMinor: Long
             get() = try { Math.multiplyExact(quantity, unitMinor) } catch (_: ArithmeticException) { 0L }
     }
 
+    private data class SplitRowDraft(var wallet: String, var amountText: String)
+
     private val lineItems = mutableListOf<LineItemDraft>()
+    private val splitDrafts = mutableListOf<SplitRowDraft>()
+    private var isSplitWalletMode: Boolean = false
+    private var isSyncingSplitAmount: Boolean = false
     private var editingLineItemIndex: Int = -1
     private var isDivideMode: Boolean = false
     private var pendingCalcOp: Char? = null
@@ -164,11 +170,13 @@ class AddTransactionActivity : AppCompatActivity() {
         setupSmartMemory()
         setupLineItemComposer()
         setupCategoryAndWalletDropdowns()
+        setupSplitWalletSection()
         setupTransferFeeSwitch()
         setupPhotoPicker()
         setupCalculatorKeypad()
         applyThemeAccents()
 
+        refreshAutoTransferFeeCategory()
         renderCategoryGrid()
         renderWalletChips()
         renderLineItems()
@@ -191,8 +199,13 @@ class AddTransactionActivity : AppCompatActivity() {
             loadWallets().forEach { map[it] = 0L }
             allTx.forEach { tx ->
                 when (tx.type) {
-                    "Income" -> map[tx.wallet] = (map[tx.wallet] ?: 0L) + tx.amount
-                    "Expense" -> map[tx.wallet] = (map[tx.wallet] ?: 0L) - tx.amount
+                    "Income", "Expense" -> {
+                        val sign = if (tx.type == "Income") 1L else -1L
+                        val splits = WalletSplitHelper.parseSplits(tx.walletSplitsJson, tx.wallet, tx.amount)
+                        splits.forEach { sp ->
+                            map[sp.wallet] = (map[sp.wallet] ?: 0L) + sign * sp.amountMinor
+                        }
+                    }
                     "Transfer" -> {
                         if (tx.wallet.contains("→")) {
                             val parts = tx.wallet.split("→").map { it.trim() }
@@ -206,6 +219,7 @@ class AddTransactionActivity : AppCompatActivity() {
             }
             walletBalancesMinor = map
             updateDropdownLabels()
+            if (isSplitWalletMode) renderSplitWalletRows()
         }
     }
 
@@ -215,11 +229,17 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun updateDropdownLabels() {
-        val badge = CategoryIconHelper.badgeForCategory(selectedCategory)
-        binding.entryCategorySelectedText.text = "${badge.emoji}  $selectedCategory"
-        binding.entryWalletSelectedText.text = formatWalletWithBalance(selectedWallet)
+        val badge = CategoryIconHelper.badgeForCategory(selectedCategory, this)
+        binding.entryCategorySelectedText.text =
+            "${badge.emoji}  ${CategoryIconHelper.formatCategoryWithParent(this, selectedCategory)}"
+        binding.entryWalletSelectedText.text = if (isSplitWalletMode && splitDrafts.isNotEmpty()) {
+            splitDrafts.joinToString(" + ") { it.wallet }
+        } else {
+            formatWalletWithBalance(selectedWallet)
+        }
         binding.entryFromWalletSelectedText.text = formatWalletWithBalance(selectedFromWallet)
         binding.entryToWalletSelectedText.text = formatWalletWithBalance(selectedToWallet)
+        binding.entryFeeCategoryText.text = CategoryIconHelper.formatCategoryWithParent(this, selectedFeeCategory)
     }
 
     private fun setupHeaderAndTabs() {
@@ -261,15 +281,22 @@ class AddTransactionActivity : AppCompatActivity() {
 
         binding.entryWalletDropdown.setOnClickListener {
             val wallets = loadWallets()
-            val labels = wallets.map { formatWalletWithBalance(it) }.toTypedArray()
+            val labels = (wallets.map { formatWalletWithBalance(it) } + "🔀 Split across multiple wallets").toTypedArray()
             val currentIdx = wallets.indexOfFirst { it.equals(selectedWallet, true) }.coerceAtLeast(0)
             MaterialAlertDialogBuilder(this)
                 .setTitle("Select Wallet")
                 .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
-                    selectedWallet = wallets[which]
-                    updateDropdownLabels()
-                    renderWalletChips()
-                    dialog.dismiss()
+                    if (which == wallets.size) {
+                        dialog.dismiss()
+                        enableSplitWalletMode()
+                    } else {
+                        selectedWallet = wallets[which]
+                        isSplitWalletMode = false
+                        updateSplitModeUi()
+                        updateDropdownLabels()
+                        renderWalletChips()
+                        dialog.dismiss()
+                    }
                 }
                 .show()
         }
@@ -282,6 +309,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 .setTitle("From Wallet")
                 .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
                     selectedFromWallet = wallets[which]
+                    refreshAutoTransferFeeCategory()
                     updateDropdownLabels()
                     renderWalletChips()
                     dialog.dismiss()
@@ -305,13 +333,270 @@ class AddTransactionActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupSplitWalletSection() {
+        binding.entrySplitWalletToggle.setOnClickListener {
+            if (isSplitWalletMode) {
+                isSplitWalletMode = false
+                updateSplitModeUi()
+                updateDropdownLabels()
+            } else {
+                enableSplitWalletMode()
+            }
+        }
+        binding.entrySplitFillRemainingBtn.setOnClickListener {
+            fillRemainingSplitAmount()
+        }
+        binding.entrySplitAddRowBtn.setOnClickListener {
+            val wallets = loadWallets()
+            val used = splitDrafts.map { it.wallet.lowercase() }.toSet()
+            val nextWallet = wallets.firstOrNull { !used.contains(it.lowercase()) }
+                ?: wallets.firstOrNull()
+                ?: "Cash"
+            val totalMinor = calculateCurrentTotalMinor()
+            val currentSum = splitDrafts.sumOf { CurrencyManager.parseMinor(it.amountText) }
+            val remaining = (totalMinor - currentSum).coerceAtLeast(0L)
+            splitDrafts.add(
+                SplitRowDraft(
+                    wallet = nextWallet,
+                    amountText = if (remaining > 0L) formatMinorAsInput(remaining) else ""
+                )
+            )
+            renderSplitWalletRows()
+            updateSplitSummary()
+        }
+        updateSplitModeUi()
+    }
+
+    private fun enableSplitWalletMode() {
+        val wallets = loadWallets()
+        if (splitDrafts.size < 2) {
+            splitDrafts.clear()
+            val primary = selectedWallet.ifBlank { wallets.firstOrNull() ?: "Cash" }
+            val secondary = wallets.firstOrNull { !it.equals(primary, ignoreCase = true) } ?: primary
+            val existingMinor = calculateCurrentTotalMinor()
+            splitDrafts.add(
+                SplitRowDraft(
+                    wallet = primary,
+                    amountText = if (existingMinor > 0L) formatMinorAsInput(existingMinor) else ""
+                )
+            )
+            splitDrafts.add(SplitRowDraft(wallet = secondary, amountText = ""))
+        }
+        isSplitWalletMode = true
+        updateSplitModeUi()
+        renderSplitWalletRows()
+        updateSplitSummary()
+        updateDropdownLabels()
+    }
+
+    private fun updateSplitModeUi() {
+        val showSplit = isSplitWalletMode && selectedType != "Transfer"
+        binding.entryWalletDropdown.visibility = if (showSplit) View.GONE else View.VISIBLE
+        binding.entrySplitWalletsContainer.visibility = if (showSplit) View.VISIBLE else View.GONE
+        binding.entrySplitWalletToggle.text = if (showSplit) "Single Wallet" else "Split Wallets"
+        if (showSplit) {
+            ThemeManager.applyAccentPill(binding.entrySplitWalletToggle)
+        } else {
+            binding.entrySplitWalletToggle.setBackgroundResource(R.drawable.soft_pill)
+            binding.entrySplitWalletToggle.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
+        }
+    }
+
+    private fun renderSplitWalletRows() {
+        val host = binding.entrySplitRowsHost
+        host.removeAllViews()
+        val wallets = loadWallets()
+        val textColor = ContextCompat.getColor(this, R.color.rss_text)
+        val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
+
+        splitDrafts.forEachIndexed { idx, draft ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    if (idx > 0) topMargin = dp(8)
+                }
+            }
+
+            val walletBtn = TextView(this).apply {
+                text = "${draft.wallet} ▾"
+                textSize = 14f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(textColor)
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.keypad_key_bg)
+                setPadding(dp(12), dp(10), dp(10), dp(10))
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.15f).apply { marginEnd = dp(8) }
+                setOnClickListener {
+                    val labels = wallets.map { formatWalletWithBalance(it) }.toTypedArray()
+                    val curIdx = wallets.indexOfFirst { it.equals(draft.wallet, ignoreCase = true) }.coerceAtLeast(0)
+                    MaterialAlertDialogBuilder(this@AddTransactionActivity)
+                        .setTitle("Wallet #${idx + 1}")
+                        .setSingleChoiceItems(labels, curIdx) { d, which ->
+                            draft.wallet = wallets[which]
+                            text = "${draft.wallet} ▾"
+                            updateDropdownLabels()
+                            updateSplitSummary()
+                            d.dismiss()
+                        }
+                        .show()
+                }
+            }
+
+            val amtInput = EditText(this).apply {
+                tag = "split_amount_input"
+                hint = "0.00"
+                setText(draft.amountText)
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                textSize = 15f
+                setTextColor(textColor)
+                setHintTextColor(mutedColor)
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.keypad_key_bg)
+                setPadding(dp(10), dp(8), dp(12), dp(8))
+                isSingleLine = true
+                layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f)
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        draft.amountText = s?.toString().orEmpty()
+                        if (!isSyncingSplitAmount) {
+                            val splitSum = splitDrafts.sumOf { CurrencyManager.parseMinor(it.amountText) }
+                            val mainInputEmpty = binding.entryAmountInput.text.toString().trim().isEmpty()
+                            if ((!isAmountManuallyEdited || mainInputEmpty) && lineItems.isEmpty() && splitSum > 0L) {
+                                isSyncingSplitAmount = true
+                                isApplyingSmartAmount = true
+                                binding.entryCountInput.setText("1")
+                                binding.entryAmountInput.setText(formatMinorAsInput(splitSum))
+                                isApplyingSmartAmount = false
+                                isSyncingSplitAmount = false
+                                recalculateTotal()
+                            } else {
+                                updateSplitSummary()
+                            }
+                        }
+                    }
+                    override fun afterTextChanged(s: Editable?) = Unit
+                })
+            }
+
+            row.addView(walletBtn)
+            row.addView(amtInput)
+
+            if (splitDrafts.size > 2) {
+                row.addView(ImageView(this).apply {
+                    setImageResource(R.drawable.ic_action_delete)
+                    contentDescription = "Remove wallet split ${draft.wallet}"
+                    setPadding(dp(6), dp(6), dp(6), dp(6))
+                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(6) }
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        if (idx in splitDrafts.indices) {
+                            splitDrafts.removeAt(idx)
+                            renderSplitWalletRows()
+                            updateSplitSummary()
+                            updateDropdownLabels()
+                        }
+                    }
+                })
+            }
+            host.addView(row)
+        }
+    }
+
+    private fun fillRemainingSplitAmount() {
+        if (splitDrafts.isEmpty()) return
+        val totalMinor = calculateCurrentTotalMinor()
+        if (totalMinor <= 0L) {
+            val sum = splitDrafts.sumOf { CurrencyManager.parseMinor(it.amountText) }
+            if (sum > 0L) {
+                isAmountManuallyEdited = true
+                binding.entryCountInput.setText("1")
+                binding.entryAmountInput.setText(formatMinorAsInput(sum))
+                recalculateTotal()
+            }
+            return
+        }
+        val targetIndex = splitDrafts.indexOfFirst { CurrencyManager.parseMinor(it.amountText) <= 0L }
+            .takeIf { it >= 0 } ?: splitDrafts.lastIndex
+        val otherSum = splitDrafts.mapIndexed { i, d ->
+            if (i == targetIndex) 0L else CurrencyManager.parseMinor(d.amountText)
+        }.sum()
+        val remaining = (totalMinor - otherSum).coerceAtLeast(0L)
+        splitDrafts[targetIndex].amountText = if (remaining > 0L) formatMinorAsInput(remaining) else "0"
+        renderSplitWalletRows()
+        updateSplitSummary()
+    }
+
+    private fun updateSplitSummary() {
+        if (!isSplitWalletMode || selectedType == "Transfer") return
+        val splitSum = splitDrafts.sumOf { CurrencyManager.parseMinor(it.amountText) }
+        val totalMinor = calculateCurrentTotalMinor()
+        val diff = totalMinor - splitSum
+        val summaryView = binding.entrySplitSummaryText
+        when {
+            totalMinor <= 0L && splitSum > 0L -> {
+                summaryView.text = "Split total: ${CurrencyManager.formatMinor(this, splitSum)}"
+                summaryView.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
+            }
+            diff == 0L && splitSum > 0L -> {
+                summaryView.text = "✓ Split matched: ${CurrencyManager.formatMinor(this, splitSum)}"
+                summaryView.setTextColor(ContextCompat.getColor(this, R.color.rss_income))
+            }
+            diff > 0L -> {
+                summaryView.text = "Allocated ${CurrencyManager.formatMinor(this, splitSum)} • Remaining: ${CurrencyManager.formatMinor(this, diff)}"
+                summaryView.setTextColor(Color.parseColor("#D97706"))
+            }
+            else -> {
+                summaryView.text = "Split total exceeds Total by ${CurrencyManager.formatMinor(this, -diff)}"
+                summaryView.setTextColor(ContextCompat.getColor(this, R.color.rss_expense))
+            }
+        }
+    }
+
+    private fun refreshAutoTransferFeeCategory() {
+        selectedFeeCategory = CategoryIconHelper.resolveTransferFeeCategory(
+            context = this,
+            fromWallet = selectedFromWallet,
+            orderedCategories = loadCategories()
+        )
+        binding.entryFeeCategoryText.text = CategoryIconHelper.formatCategoryWithParent(this, selectedFeeCategory)
+    }
+
     private fun setupTransferFeeSwitch() {
         binding.entryFeeSwitch.setOnCheckedChangeListener { _, isChecked ->
             binding.entryFeeInput.visibility = if (isChecked) View.VISIBLE else View.GONE
-            if (!isChecked) {
+            binding.entryFeeCategoryRow.visibility = if (isChecked) View.VISIBLE else View.GONE
+            if (isChecked) {
+                refreshAutoTransferFeeCategory()
+            } else {
                 binding.entryFeeInput.setText("")
                 binding.entryFeeSummaryText.text = CurrencyManager.formatMinor(this, 0L)
             }
+        }
+        binding.entryFeeCategoryDropdown.setOnClickListener {
+            val base = loadCategories().toMutableList()
+            if (selectedFeeCategory.isNotBlank() && !base.any { it.equals(selectedFeeCategory, true) }) {
+                base.add(0, selectedFeeCategory)
+            }
+            if (!base.any { it.equals("Transfer Fee", true) }) {
+                base.add("Transfer Fee")
+            }
+            val labels = base.map { CategoryIconHelper.formatCategoryWithParent(this, it) }.toTypedArray()
+            val curIdx = base.indexOfFirst { it.equals(selectedFeeCategory, true) }.coerceAtLeast(0)
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Transfer Fee Category")
+                .setSingleChoiceItems(labels, curIdx) { d, which ->
+                    selectedFeeCategory = base[which]
+                    binding.entryFeeCategoryText.text = labels[which]
+                    d.dismiss()
+                }
+                .show()
         }
         binding.entryFeeInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -709,7 +994,14 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun applyKeypadKey(key: String) {
+        val focused = currentFocus as? EditText
         val target: EditText = when {
+            focused != null && (
+                focused === binding.entryCountInput ||
+                    focused === binding.entryFeeInput ||
+                    focused === binding.entryAmountInput ||
+                    focused.tag == "split_amount_input"
+                ) -> focused
             binding.entryCountInput.hasFocus() -> binding.entryCountInput
             binding.entryFeeInput.hasFocus() -> binding.entryFeeInput
             else -> binding.entryAmountInput
@@ -764,8 +1056,21 @@ class AddTransactionActivity : AppCompatActivity() {
                 val parts = tx.wallet.split("→").map { it.trim() }
                 selectedFromWallet = parts.getOrNull(0).orEmpty().ifBlank { selectedFromWallet }
                 selectedToWallet = parts.getOrNull(1).orEmpty().ifBlank { selectedToWallet }
+                isSplitWalletMode = false
+                refreshAutoTransferFeeCategory()
             } else {
-                selectedWallet = tx.wallet.ifBlank { selectedWallet }
+                val existingSplits = WalletSplitHelper.parseExplicitSplits(tx.walletSplitsJson)
+                if (existingSplits.size > 1) {
+                    isSplitWalletMode = true
+                    splitDrafts.clear()
+                    existingSplits.forEach { sp ->
+                        splitDrafts.add(SplitRowDraft(sp.wallet, formatMinorAsInput(sp.amountMinor)))
+                    }
+                    selectedWallet = existingSplits.first().wallet
+                } else {
+                    isSplitWalletMode = false
+                    selectedWallet = tx.wallet.ifBlank { selectedWallet }
+                }
             }
 
             isDivideMode = tx.type != "Transfer" && tx.count > 1L && tx.unitMinor > tx.amount
@@ -795,6 +1100,10 @@ class AddTransactionActivity : AppCompatActivity() {
             updateDateTimeChip()
             updateRecurringChip()
             updateTypeUi()
+            if (isSplitWalletMode) {
+                renderSplitWalletRows()
+                updateSplitSummary()
+            }
             renderCategoryGrid()
             renderWalletChips()
             renderLineItems()
@@ -817,67 +1126,91 @@ class AddTransactionActivity : AppCompatActivity() {
         val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
         val borderColor = ContextCompat.getColor(this, R.color.rss_card_border)
 
-        categories.forEachIndexed { idx, catName ->
-            val selected = catName.equals(selectedCategory, true)
-            val badge = CategoryIconHelper.badgeForCategory(catName, this)
+        fun selectCategoryAndCollapse(catName: String) {
+            selectedCategory = catName
+            isCategoryDropdownExpanded = false
+            updateDropdownLabels()
+            renderCategoryGrid()
+        }
+
+        // Default 3-column colorful Grid view in Category dropdown
+        categories.chunked(3).forEach { rowCats ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+                weightSum = 3f
                 isClickable = true
                 isFocusable = true
-                minimumHeight = dp(48)
-                setPadding(dp(10), dp(8), dp(12), dp(8))
-                if (selected) {
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
+                setOnClickListener {
+                    rowCats.firstOrNull()?.let { selectCategoryAndCollapse(it) }
+                }
+            }
+            for (col in 0 until 3) {
+                val catName = rowCats.getOrNull(col)
+                if (catName == null) {
+                    row.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                    })
+                    continue
+                }
+                val selected = catName.equals(selectedCategory, true)
+                val badge = CategoryIconHelper.badgeForCategory(catName, this)
+                val parentCat = CategoryIconHelper.getParentCategory(this, catName)
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    minimumHeight = dp(82)
+                    setPadding(dp(6), dp(8), dp(6), dp(8))
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        if (col > 0) marginStart = dp(6)
+                    }
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
                         cornerRadius = dp(12).toFloat()
-                        setColor(badge.softBgColor)
+                        if (selected) {
+                            setColor(badge.softBgColor)
+                            setStroke(dp(2), badge.accentColor)
+                        } else {
+                            setColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_surface_soft))
+                        }
                     }
+                    setOnClickListener { selectCategoryAndCollapse(catName) }
                 }
-                setOnClickListener {
-                    selectedCategory = catName
-                    isCategoryDropdownExpanded = false
-                    updateDropdownLabels()
-                    renderCategoryGrid()
-                }
-            }
-            row.addView(TextView(this).apply {
-                text = badge.emoji
-                textSize = 18f
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) }
-                background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
-            })
-            row.addView(TextView(this).apply {
-                text = catName
-                textSize = 15f
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setTextColor(textColor)
-                setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            })
-            if (selected) {
-                row.addView(TextView(this).apply {
-                    text = "✓"
-                    textSize = 16f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(badge.accentColor)
+                cell.addView(TextView(this).apply {
+                    text = badge.emoji
+                    textSize = 18f
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+                    background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
                 })
+                cell.addView(TextView(this).apply {
+                    text = catName
+                    textSize = 12f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    setTextColor(textColor)
+                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                    setPadding(0, dp(5), 0, 0)
+                })
+                if (parentCat.isNotBlank()) {
+                    cell.addView(TextView(this).apply {
+                        text = parentCat
+                        textSize = 10f
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER
+                        setTextColor(mutedColor)
+                    })
+                }
+                row.addView(cell)
             }
             binding.entryCategoryGrid.addView(row)
-            if (idx < categories.lastIndex) {
-                binding.entryCategoryGrid.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(-1, 1).apply {
-                        marginStart = dp(58)
-                        marginEnd = dp(10)
-                    }
-                    setBackgroundColor(borderColor)
-                })
-            }
         }
 
-        // Bottom "🌲 Browse Tree & Subcategories" + "+ Add / Manage Category" actions inside the drop-down list
+        // Bottom "🌲 Browse Tree & Subcategories" + "+ Add / Manage Category" actions inside the drop-down
         binding.entryCategoryGrid.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(-1, 1).apply { topMargin = dp(4); bottomMargin = dp(4) }
             setBackgroundColor(borderColor)
@@ -1388,9 +1721,12 @@ class AddTransactionActivity : AppCompatActivity() {
         if (selectedType == "Transfer") {
             if (tpl.wallet.isNotBlank()) selectedFromWallet = tpl.wallet
             if (tpl.toWallet.isNotBlank()) selectedToWallet = tpl.toWallet
+            refreshAutoTransferFeeCategory()
         } else if (tpl.wallet.isNotBlank()) {
             selectedWallet = tpl.wallet
         }
+        isSplitWalletMode = false
+        splitDrafts.clear()
         isDivideMode = tpl.isDivideMode
         isAmountManuallyEdited = true
         binding.entryCountInput.setText(tpl.count.coerceAtLeast(1L).toString())
@@ -1459,6 +1795,14 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryCategorySection.visibility = if (isTransfer) View.GONE else View.VISIBLE
         binding.entrySingleWalletBox.visibility = if (isTransfer) View.GONE else View.VISIBLE
         binding.entryTransferWalletsBox.visibility = if (isTransfer) View.VISIBLE else View.GONE
+        if (isTransfer) {
+            refreshAutoTransferFeeCategory()
+            val feeOn = binding.entryFeeSwitch.isChecked
+            binding.entryFeeInput.visibility = if (feeOn) View.VISIBLE else View.GONE
+            binding.entryFeeCategoryRow.visibility = if (feeOn) View.VISIBLE else View.GONE
+        } else {
+            updateSplitModeUi()
+        }
         updateDropdownLabels()
     }
 
@@ -1534,6 +1878,7 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryTopSaveButton.setTextColor(
             ContextCompat.getColor(this, if (hasValidAmount) R.color.rss_text else R.color.rss_muted)
         )
+        updateSplitSummary()
     }
 
     private fun saveTransaction() {
@@ -1541,6 +1886,11 @@ class AddTransactionActivity : AppCompatActivity() {
         val feeMinor = if (selectedType == "Transfer" && binding.entryFeeSwitch.isChecked) {
             CurrencyManager.parseMinor(binding.entryFeeInput.text.toString())
         } else 0L
+        val feeCategory = if (feeMinor > 0L) {
+            selectedFeeCategory.ifBlank {
+                CategoryIconHelper.resolveTransferFeeCategory(this, selectedFromWallet, loadCategories())
+            }
+        } else ""
 
         val memo = buildString {
             val baseMemo = binding.entryMemoInput.text.toString().trim()
@@ -1572,11 +1922,34 @@ class AddTransactionActivity : AppCompatActivity() {
                 count = 1L,
                 unitMinor = amountMinor,
                 wallet = "$selectedFromWallet → $selectedToWallet",
+                walletSplitsJson = "",
                 memo = memo,
                 recurring = false,
                 itemsJson = "[]"
             )
         } else {
+            val normalizedSplits = if (isSplitWalletMode) {
+                WalletSplitHelper.normalizeSplits(
+                    splitDrafts.map { WalletSplit(it.wallet, CurrencyManager.parseMinor(it.amountText)) }
+                )
+            } else emptyList()
+
+            if (isSplitWalletMode && normalizedSplits.size < 2) {
+                Snackbar.make(binding.root, "Enter valid amounts for at least 2 wallets (or switch to Single Wallet)", Snackbar.LENGTH_SHORT).show()
+                return
+            }
+
+            if (isSplitWalletMode && CurrencyManager.parseMinor(binding.entryAmountInput.text.toString()) <= 0L) {
+                val sum = normalizedSplits.sumOf { it.amountMinor }
+                if (sum > 0L) {
+                    isSyncingSplitAmount = true
+                    binding.entryCountInput.setText("1")
+                    binding.entryAmountInput.setText(formatMinorAsInput(sum))
+                    isSyncingSplitAmount = false
+                    recalculateTotal()
+                }
+            }
+
             val count = binding.entryCountInput.text.toString().toLongOrNull()?.coerceAtLeast(1L) ?: 1L
             val unitMinor = CurrencyManager.parseMinor(binding.entryAmountInput.text.toString())
             val totalMinor = calculateCurrentTotalMinor()
@@ -1584,6 +1957,28 @@ class AddTransactionActivity : AppCompatActivity() {
                 Snackbar.make(binding.root, "Enter a valid amount", Snackbar.LENGTH_SHORT).show()
                 return
             }
+
+            if (isSplitWalletMode) {
+                val splitsSum = normalizedSplits.sumOf { it.amountMinor }
+                if (splitsSum != totalMinor) {
+                    Snackbar.make(
+                        binding.root,
+                        "Split amounts (${CurrencyManager.formatMinor(this, splitsSum)}) must equal Total (${CurrencyManager.formatMinor(this, totalMinor)})",
+                        Snackbar.LENGTH_LONG
+                    ).show()
+                    return
+                }
+            }
+
+            val walletLabel = if (isSplitWalletMode) {
+                WalletSplitHelper.displayWalletLabel(normalizedSplits, selectedWallet)
+            } else {
+                selectedWallet.ifBlank { "Cash" }
+            }
+            val walletSplitsJson = if (isSplitWalletMode) {
+                WalletSplitHelper.encodeSplits(normalizedSplits)
+            } else ""
+
             val category = selectedCategory.ifBlank { "Other" }
             val description = descInput.ifEmpty { category }
             val itemsArray = JSONArray()
@@ -1604,7 +1999,8 @@ class AddTransactionActivity : AppCompatActivity() {
                 type = if (selectedType == "Income") "Income" else "Expense",
                 count = count,
                 unitMinor = unitMinor,
-                wallet = selectedWallet.ifBlank { "Cash" },
+                wallet = walletLabel,
+                walletSplitsJson = walletSplitsJson,
                 memo = memo,
                 recurring = isRecurring,
                 itemsJson = itemsArray.toString()
@@ -1623,15 +2019,21 @@ class AddTransactionActivity : AppCompatActivity() {
                 .setMessage("Save changes to \"${entity.description}\" ($formatted)?")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Update") { _, _ ->
-                    commitSaveTransaction(entity, isDuplicate = false)
+                    commitSaveTransaction(entity, isDuplicate = false, transferFeeMinor = feeMinor, transferFeeCategory = feeCategory, rawDesc = descInput)
                 }
                 .show()
         } else {
-            commitSaveTransaction(entity, isDuplicate = false)
+            commitSaveTransaction(entity, isDuplicate = false, transferFeeMinor = feeMinor, transferFeeCategory = feeCategory, rawDesc = descInput)
         }
     }
 
-    private fun commitSaveTransaction(entity: Transaction, isDuplicate: Boolean) {
+    private fun commitSaveTransaction(
+        entity: Transaction,
+        isDuplicate: Boolean,
+        transferFeeMinor: Long = 0L,
+        transferFeeCategory: String = "",
+        rawDesc: String = ""
+    ) {
         binding.entrySaveButton.isEnabled = false
         binding.entryTopSaveButton.isEnabled = false
         lifecycleScope.launch {
@@ -1641,6 +2043,37 @@ class AddTransactionActivity : AppCompatActivity() {
                 } else {
                     transactionRepository.insert(entity.copy(id = 0L))
                 }
+
+                // When Transfer has a non-zero Fee, also record a Fee Expense transaction
+                // categorized under the source wallet's category / subcategory (e.g. Bank › Commercial Bank).
+                if (entity.type == "Transfer" && transferFeeMinor > 0L && (editTransactionId == 0L || isDuplicate)) {
+                    val resolvedFeeCat = transferFeeCategory.ifBlank {
+                        CategoryIconHelper.resolveTransferFeeCategory(applicationContext, selectedFromWallet)
+                    }
+                    val feeDesc = if (rawDesc.isNotBlank()) {
+                        "$rawDesc (Transfer Fee)"
+                    } else {
+                        "Transfer Fee ($selectedFromWallet → $selectedToWallet)"
+                    }
+                    transactionRepository.insert(
+                        Transaction(
+                            id = 0L,
+                            amount = transferFeeMinor,
+                            description = feeDesc,
+                            category = resolvedFeeCat,
+                            date = entity.date,
+                            type = "Expense",
+                            count = 1L,
+                            unitMinor = transferFeeMinor,
+                            wallet = selectedFromWallet,
+                            walletSplitsJson = "",
+                            memo = "Transfer fee ($selectedFromWallet → $selectedToWallet)",
+                            recurring = false,
+                            itemsJson = "[]"
+                        )
+                    )
+                }
+
                 if (entity.recurring && entity.type != "Transfer" && (editTransactionId == 0L || isDuplicate)) {
                     val freq = if (recurringSpec.frequency == "None") "Monthly" else recurringSpec.frequency
                     val recMgr = RecurringTransactionManager.getInstance(applicationContext)
@@ -1740,22 +2173,7 @@ class AddTransactionActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun loadCategories(): List<String> {
-        val raw = prefs.getString("categories_json", prefs.getString("categories", null))
-        if (!raw.isNullOrBlank()) {
-            val parsed = runCatching {
-                val arr = JSONArray(raw)
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val c = arr.optString(i).trim()
-                        if (c.isNotEmpty()) add(c)
-                    }
-                }
-            }.getOrDefault(emptyList())
-            if (parsed.isNotEmpty()) return parsed
-        }
-        return defaultCategories
-    }
+    private fun loadCategories(): List<String> = CategoryIconHelper.loadOrderedCategories(this)
 
     private fun loadWallets(): List<String> {
         val raw = prefs.getString("wallets_json", prefs.getString("wallets", null))
