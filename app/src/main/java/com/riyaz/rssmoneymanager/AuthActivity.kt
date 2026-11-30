@@ -97,6 +97,7 @@ class AuthActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 when {
                     binding.authResetPasswordPage.visibility == View.VISIBLE -> {
+                        pendingResetToken = ""
                         showForgotPasswordPage()
                     }
                     binding.authOtpPage.visibility == View.VISIBLE -> {
@@ -392,6 +393,7 @@ class AuthActivity : AppCompatActivity() {
 
     private fun setupResetPasswordActions() {
         binding.resetBackButton.setOnClickListener {
+            pendingResetToken = ""
             showForgotPasswordPage()
         }
         binding.resetSubmitButton.setOnClickListener {
