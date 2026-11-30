@@ -64,7 +64,8 @@ class RssKitAccountClient @JvmOverloads constructor(
         val email: String = "",
         val displayName: String = "",
         val appKey: String = "",
-        val customerId: String = ""
+        val customerId: String = "",
+        val resetToken: String = ""
     )
 
     /** Request an OTP generated, stored, delivered and rate-limited exclusively by RSS Core. */
@@ -108,10 +109,29 @@ class RssKitAccountClient @JvmOverloads constructor(
             email = response.optString("email", email.trim()),
             displayName = response.optString("display_name"),
             appKey = response.optString("app_key"),
-            customerId = response.optString("customer_id")
+            customerId = response.optString("customer_id"),
+            resetToken = response.optString("reset_token")
         )
     }.getOrElse { error ->
         OtpResult(false, error.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core is unavailable.")
+    }
+
+    /** Change the shared RSS Core password using the one-time reset authorization returned by OTP verification. */
+    fun resetPassword(email: String, resetToken: String, newPassword: String): Result = runCatching {
+        val response = postJson(
+            "/api/v1/customer-auth/reset-password",
+            JSONObject()
+                .put("email", email.trim())
+                .put("reset_token", resetToken)
+                .put("new_password", newPassword)
+                .put("project_key", PROJECT_KEY)
+        )
+        Result(
+            ok = response.optBoolean("ok", false),
+            message = response.optString("error").ifBlank { response.optString("message", "Password reset failed.") }
+        )
+    }.getOrElse { error ->
+        Result(false, error.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core password reset service is unavailable.", networkReachable = false)
     }
 
     /** Submit a support message through RSS Core; Android never calls Resend directly. */
