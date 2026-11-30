@@ -23,21 +23,6 @@ val hasValidSigningProps = keystorePropsFile.exists().also { exists ->
     }
 }
 
-val envProps = Properties()
-listOf(rootProject.file(".env.example"), rootProject.file(".env")).forEach { file ->
-    if (file.exists()) {
-        FileInputStream(file).use { envProps.load(it) }
-    }
-}
-fun resolveSecret(key: String, fallback: String): String {
-    val raw = System.getenv(key)?.takeIf { it.isNotBlank() }
-        ?: envProps.getProperty(key)?.takeIf { it.isNotBlank() }
-        ?: fallback
-    return raw.trim().replace("\\", "\\\\").replace("\"", "\\\"")
-}
-val resendApiKey = resolveSecret("RESEND_API_KEY", "")
-val emailFromAddress = resolveSecret("EMAIL_FROM_ADDRESS", "RSS Money Manager <onboarding@resend.dev>")
-
 android {
     namespace = "com.riyaz.rssmoneymanager"
     compileSdk = 36
@@ -68,8 +53,6 @@ android {
             useSupportLibrary = true
         }
 
-        buildConfigField("String", "RESEND_API_KEY", "\"$resendApiKey\"")
-        buildConfigField("String", "EMAIL_FROM_ADDRESS", "\"$emailFromAddress\"")
     }
 
     compileOptions {
