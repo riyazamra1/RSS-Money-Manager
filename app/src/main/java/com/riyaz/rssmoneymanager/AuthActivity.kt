@@ -455,7 +455,7 @@ class AuthActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                rssKitClient.requestOtp(pendingEmail, pendingName, purpose)
+                rssKitClient.requestOtp(pendingEmail, pendingName, purpose, termsAccepted = purpose != "register" || binding.authTermsCheckbox.isChecked)
             }
             if (isFinishing || isDestroyed) return@launch
             setCredentialsLoading(false)
