@@ -41,7 +41,7 @@ class RssKitAccountClient @JvmOverloads constructor(
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     fun register(displayName: String, email: String, termsAccepted: Boolean): Result {
-        val otp = requestOtp(email, displayName, "register")
+        val otp = requestOtp(email, displayName, "register", termsAccepted = termsAccepted)
         return Result(
             ok = otp.ok,
             message = otp.message,
@@ -69,14 +69,14 @@ class RssKitAccountClient @JvmOverloads constructor(
     )
 
     /** Request an OTP generated, stored, delivered and rate-limited exclusively by RSS Core. */
-    fun requestOtp(email: String, displayName: String, purpose: String): OtpResult = runCatching {
+    fun requestOtp(email: String, displayName: String, purpose: String, termsAccepted: Boolean = false): OtpResult = runCatching {
         val response = postJson(
             "/api/v1/money-manager/otp/send",
             JSONObject()
                 .put("email", email.trim())
                 .put("display_name", displayName.trim())
                 .put("purpose", purpose)
-                .put("terms_accepted", purpose == "register")
+                .put("terms_accepted", purpose != "register" || termsAccepted)
                 .put("device_model", AuthEmailService.resolveDeviceModelLabel())
                 .put("os_system", AuthEmailService.resolveOsSystemLabel())
                 .put("local_time", AuthEmailService.formatLocalDateTimeWithTimeZone())
