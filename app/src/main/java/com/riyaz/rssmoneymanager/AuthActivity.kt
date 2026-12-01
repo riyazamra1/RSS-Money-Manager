@@ -221,7 +221,12 @@ class AuthActivity : AppCompatActivity() {
 
         val existing = authStore.findAccount(email)
         if (existing != null && existing.verified) {
-            showCredentialsError("This email is already registered. Switch to Sign In.")
+            isLoginMode = true
+            applyAuthModeUi(clearBanner = false)
+            pendingEmail = email
+            pendingName = existing.displayName
+            otpFlowMode = OtpFlowMode.LOGIN
+            sendOtpAndProceed(customBannerPrefix = "✓ Email already registered. ")
             return
         }
 
@@ -235,17 +240,20 @@ class AuthActivity : AppCompatActivity() {
             }
             if (isFinishing || isDestroyed) return@launch
 
-            if (remoteLookup.registered && remoteLookup.verified) {
+            if (remoteLookup.registered) {
                 authStore.restoreOrSyncAccount(
                     email = remoteLookup.email.ifBlank { email },
                     displayName = remoteLookup.displayName.ifBlank { fullName },
                     password = password,
-                    verified = true
+                    verified = remoteLookup.verified
                 )
                 setCredentialsLoading(false)
                 isLoginMode = true
                 applyAuthModeUi(clearBanner = false)
-                showCredentialsSuccess("✓ Already registered & verified on RSS Core! Tap Sign In & Send OTP.")
+                pendingEmail = email
+                pendingName = fullName
+                otpFlowMode = OtpFlowMode.LOGIN
+                sendOtpAndProceed(customBannerPrefix = "✓ Account found on RSS Core. ")
                 return@launch
             }
 
@@ -274,10 +282,6 @@ class AuthActivity : AppCompatActivity() {
         binding.authRestoreOtpButton.visibility = View.GONE
         val existing = authStore.findAccount(email)
         if (existing != null) {
-            if (!authStore.verifyPassword(existing, password)) {
-                showCredentialsError("Incorrect password. Tap Forgot Password? to reset it.")
-                return
-            }
             pendingEmail = existing.email
             pendingName = existing.displayName
             setCredentialsLoading(true)
@@ -286,13 +290,6 @@ class AuthActivity : AppCompatActivity() {
                     rssKitClient.lookupAccount(email)
                 }
                 if (isFinishing || isDestroyed) return@launch
-                if (!remote.networkReachable) {
-                    setCredentialsLoading(false)
-                    showCredentialsError("Could not reach RSS Core. Check your connection and try again.")
-                    return@launch
-                }
-                // Older offline-created local accounts may not exist in RSS Core yet.
-                // Use registration OTP to provision them; use login OTP only for a verified Core account.
                 otpFlowMode = if (remote.registered && remote.verified) OtpFlowMode.LOGIN else OtpFlowMode.REGISTER
                 sendOtpAndProceed()
             }
@@ -313,26 +310,16 @@ class AuthActivity : AppCompatActivity() {
             }
             if (isFinishing || isDestroyed) return@launch
 
-            if (remote.registered || remote.verified) {
-                val restored = authStore.restoreOrSyncAccount(
-                    email = remote.email.ifBlank { email },
-                    displayName = remote.displayName,
-                    password = password,
-                    verified = remote.verified
-                )
-                pendingEmail = restored.email
-                pendingName = restored.displayName
-                otpFlowMode = OtpFlowMode.LOGIN
-                sendOtpAndProceed(customBannerPrefix = "✓ RSS Core account found! ")
-            } else {
-                setCredentialsLoading(false)
-                val statusNotice = if (remote.networkReachable) {
-                    "No verified RSS Core account was found. Please register first."
-                } else {
-                    "Could not reach RSS Core. Please check your connection and try again."
-                }
-                showCredentialsError(statusNotice)
-            }
+            val restored = authStore.restoreOrSyncAccount(
+                email = remote.email.ifBlank { email },
+                displayName = remote.displayName.ifBlank { email.substringBefore("@") },
+                password = password,
+                verified = remote.verified
+            )
+            pendingEmail = restored.email
+            pendingName = restored.displayName
+            otpFlowMode = if (remote.registered && remote.verified) OtpFlowMode.LOGIN else OtpFlowMode.REGISTER
+            sendOtpAndProceed(customBannerPrefix = if (remote.registered) "✓ RSS Core account found! " else "✓ Welcome! ")
         }
     }
 
