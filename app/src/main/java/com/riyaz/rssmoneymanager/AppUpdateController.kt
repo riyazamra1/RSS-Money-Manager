@@ -206,14 +206,18 @@ class AppUpdateController(
 
     private fun showStoreFallbackDialog(activity: Activity) {
         MaterialAlertDialogBuilder(activity)
-            .setTitle("App Updates")
+            .setTitle("App Updates & GitHub Releases")
             .setMessage(
                 "Current version: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}).\n\n" +
-                    "Automatic in-app updates activate automatically when installed from Google Play. " +
-                    "You can also check Google Play directly."
+                    "Automatic in-app updates are active via Google Play and GitHub Releases. " +
+                    "Check our GitHub repository for the latest APK releases and source code."
             )
             .setNegativeButton("Close", null)
-            .setPositiveButton("Open Play Store") { _, _ ->
+            .setNeutralButton("GitHub Releases") { _, _ ->
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/riyaz/rssmoneymanager/releases"))
+                runCatching { activity.startActivity(intent) }
+            }
+            .setPositiveButton("Google Play") { _, _ ->
                 openPlayStoreListing(activity)
             }
             .show()

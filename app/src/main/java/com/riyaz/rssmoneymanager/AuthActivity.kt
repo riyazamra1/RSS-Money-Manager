@@ -1,9 +1,7 @@
 package com.riyaz.rssmoneymanager
 
-import android.Manifest
 import android.content.Intent
 import android.graphics.Typeface
-import android.os.Build
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.util.Patterns
@@ -11,7 +9,6 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -48,24 +45,8 @@ class AuthActivity : AppCompatActivity() {
     private var otpFlowMode: OtpFlowMode = OtpFlowMode.REGISTER
     private var pendingEmail: String = ""
     private var pendingName: String = ""
-    private var activeOtpCode: String = ""
-    private var pendingNotificationPayload: Triple<String, String, String>? = null
+    private var pendingResetToken: String = ""
     private var resendTimer: CountDownTimer? = null
-
-    private val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        val payload = pendingNotificationPayload
-        pendingNotificationPayload = null
-        if (granted && payload != null) {
-            OtpNotificationHelper.showOtpNotification(
-                context = applicationContext,
-                otpCode = payload.first,
-                recipientEmail = payload.second,
-                purposeLabel = payload.third
-            )
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applySavedAppearance(this)
@@ -98,6 +79,7 @@ class AuthActivity : AppCompatActivity() {
         setupForgotPasswordActions()
         setupResetPasswordActions()
         setupOtpActions()
+        binding.authRestoreOtpButton.visibility = View.GONE
         setupCelebrationActions()
         setupBackNavigation()
         applyAuthModeUi()
@@ -115,6 +97,7 @@ class AuthActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 when {
                     binding.authResetPasswordPage.visibility == View.VISIBLE -> {
+                        pendingResetToken = ""
                         showForgotPasswordPage()
                     }
                     binding.authOtpPage.visibility == View.VISIBLE -> {
@@ -195,9 +178,6 @@ class AuthActivity : AppCompatActivity() {
         binding.authSubmitButton.setOnClickListener {
             if (isLoginMode) handleLoginSubmit() else handleRegisterSubmit()
         }
-        binding.authRestoreOtpButton.setOnClickListener {
-            handleRestoreViaOtpAndRssCore()
-        }
         binding.authForgotPasswordButton.setOnClickListener {
             val typedEmail = binding.authEmailInput.text.toString().trim()
             if (typedEmail.isNotEmpty()) {
@@ -269,11 +249,7 @@ class AuthActivity : AppCompatActivity() {
                 return@launch
             }
 
-            withContext(Dispatchers.IO) {
-                rssKitClient.register(fullName, email, termsAccepted = true)
-            }
-            if (isFinishing || isDestroyed) return@launch
-
+            // Keep registration pending until RSS Core verifies the email OTP.
             val account = authStore.registerPendingAccount(fullName, email, password)
             pendingEmail = account.email
             pendingName = account.displayName
@@ -304,13 +280,20 @@ class AuthActivity : AppCompatActivity() {
             }
             pendingEmail = existing.email
             pendingName = existing.displayName
-            otpFlowMode = if (existing.verified) OtpFlowMode.LOGIN else OtpFlowMode.REGISTER
             setCredentialsLoading(true)
             lifecycleScope.launch {
-                withContext(Dispatchers.IO) {
-                    rssKitClient.registerOrSyncAccount(existing.displayName, existing.email, termsAccepted = true)
+                val remote = withContext(Dispatchers.IO) {
+                    rssKitClient.lookupAccount(email)
                 }
                 if (isFinishing || isDestroyed) return@launch
+                if (!remote.networkReachable) {
+                    setCredentialsLoading(false)
+                    showCredentialsError("Could not reach RSS Core. Check your connection and try again.")
+                    return@launch
+                }
+                // Older offline-created local accounts may not exist in RSS Core yet.
+                // Use registration OTP to provision them; use login OTP only for a verified Core account.
+                otpFlowMode = if (remote.registered && remote.verified) OtpFlowMode.LOGIN else OtpFlowMode.REGISTER
                 sendOtpAndProceed()
             }
             return
@@ -337,12 +320,6 @@ class AuthActivity : AppCompatActivity() {
                     password = password,
                     verified = remote.verified
                 )
-                withContext(Dispatchers.IO) {
-                    if (rssKitClient.appKey().isNotBlank()) {
-                        rssKitClient.createSession()
-                    }
-                }
-                if (isFinishing || isDestroyed) return@launch
                 pendingEmail = restored.email
                 pendingName = restored.displayName
                 otpFlowMode = OtpFlowMode.LOGIN
@@ -350,50 +327,12 @@ class AuthActivity : AppCompatActivity() {
             } else {
                 setCredentialsLoading(false)
                 val statusNotice = if (remote.networkReachable) {
-                    "Account not synced to RSS Core on this install yet. Tap below to verify your email via OTP and sign in without creating a new account."
+                    "No verified RSS Core account was found. Please register first."
                 } else {
-                    "Could not reach RSS Core right now. Tap below to verify your email via OTP and sign in on this device."
+                    "Could not reach RSS Core. Please check your connection and try again."
                 }
                 showCredentialsError(statusNotice)
-                binding.authRestoreOtpButton.visibility = View.VISIBLE
             }
-        }
-    }
-
-    private fun handleRestoreViaOtpAndRssCore() {
-        val email = binding.authEmailInput.text.toString().trim()
-        val password = binding.authPasswordInput.text.toString()
-
-        if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            showCredentialsError("Please enter your registered email address.")
-            return
-        }
-        if (password.length < 6) {
-            showCredentialsError("Password must be at least 6 characters.")
-            return
-        }
-
-        binding.authStatusBanner.visibility = View.GONE
-        binding.authRestoreOtpButton.visibility = View.GONE
-        setCredentialsLoading(true)
-
-        lifecycleScope.launch {
-            val remote = withContext(Dispatchers.IO) {
-                val candidateName = authStore.deriveDisplayNameFromEmail(email)
-                rssKitClient.registerOrSyncAccount(candidateName, email, termsAccepted = true)
-            }
-            if (isFinishing || isDestroyed) return@launch
-
-            val restored = authStore.restoreOrSyncAccount(
-                email = remote.email.ifBlank { email },
-                displayName = remote.displayName,
-                password = password,
-                verified = remote.verified
-            )
-            pendingEmail = restored.email
-            pendingName = restored.displayName
-            otpFlowMode = OtpFlowMode.LOGIN
-            sendOtpAndProceed()
         }
     }
 
@@ -409,36 +348,10 @@ class AuthActivity : AppCompatActivity() {
             }
 
             val existing = authStore.findAccount(email)
-            if (existing != null) {
-                pendingEmail = existing.email
-                pendingName = existing.displayName
-                otpFlowMode = OtpFlowMode.FORGOT_PASSWORD
-                sendForgotPasswordOtpAndProceed()
-                return@setOnClickListener
-            }
-
-            binding.forgotProgress.visibility = View.VISIBLE
-            binding.forgotSendOtpButton.isEnabled = false
-            binding.forgotSendOtpButton.alpha = 0.6f
-            binding.forgotStatusBanner.visibility = View.GONE
-
-            lifecycleScope.launch {
-                val remote = withContext(Dispatchers.IO) {
-                    rssKitClient.lookupAccount(email)
-                }
-                if (isFinishing || isDestroyed) return@launch
-
-                val restored = authStore.restoreOrSyncAccount(
-                    email = remote.email.ifBlank { email },
-                    displayName = remote.displayName,
-                    password = null,
-                    verified = remote.verified
-                )
-                pendingEmail = restored.email
-                pendingName = restored.displayName
-                otpFlowMode = OtpFlowMode.FORGOT_PASSWORD
-                sendForgotPasswordOtpAndProceed()
-            }
+            pendingEmail = existing?.email ?: email
+            pendingName = existing?.displayName.orEmpty()
+            otpFlowMode = OtpFlowMode.FORGOT_PASSWORD
+            sendForgotPasswordOtpAndProceed()
         }
     }
 
@@ -447,45 +360,37 @@ class AuthActivity : AppCompatActivity() {
         binding.forgotSendOtpButton.isEnabled = false
         binding.forgotSendOtpButton.alpha = 0.6f
         binding.forgotStatusBanner.visibility = View.GONE
-
-        val otpCode = authStore.generateAndStoreOtp(pendingEmail, "reset_password")
-        activeOtpCode = otpCode
-        dispatchOtpBarNotification(otpCode, pendingEmail, "Password Reset")
-
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                AuthEmailService.sendOtpEmail(
-                    context = applicationContext,
-                    recipientEmail = pendingEmail,
-                    recipientName = pendingName,
-                    otpCode = otpCode,
-                    purposeLabel = "Password Reset"
-                )
+                rssKitClient.requestOtp(pendingEmail, pendingName, "reset_password")
             }
+            if (isFinishing || isDestroyed) return@launch
             binding.forgotProgress.visibility = View.GONE
             binding.forgotSendOtpButton.isEnabled = true
             binding.forgotSendOtpButton.alpha = 1f
-            showOtpStep(
-                bannerMessage = if (result.deliveredViaNetwork) {
-                    "✓ OTP sent to $pendingEmail & notification bar."
-                } else {
-                    "✓ OTP ready in notification bar & prepared for $pendingEmail."
-                },
-                isError = false
-            )
+            if (result.ok) {
+                showOtpStep(
+                    "If an RSS Money Manager account exists for $pendingEmail, RSS Core will send a verification code.",
+                    isError = false,
+                    subtitleMessage = "Check your inbox if an account exists."
+                )
+            } else {
+                showForgotError(result.message)
+            }
         }
     }
 
     private fun setupResetPasswordActions() {
         binding.resetBackButton.setOnClickListener {
+            pendingResetToken = ""
             showForgotPasswordPage()
         }
         binding.resetSubmitButton.setOnClickListener {
             val newPassword = binding.resetNewPasswordInput.text.toString()
             val confirmPassword = binding.resetConfirmPasswordInput.text.toString()
 
-            if (newPassword.length < 6) {
-                showResetError("New password must be at least 6 characters.")
+            if (newPassword.length < 8) {
+                showResetError("New password must be at least 8 characters.")
                 return@setOnClickListener
             }
             if (confirmPassword.isEmpty()) {
@@ -497,28 +402,45 @@ class AuthActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            val updated = authStore.resetPassword(pendingEmail, newPassword)
-            if (updated == null) {
-                showResetError("Account not found. Please try again.")
+            if (pendingResetToken.isBlank()) {
+                showResetError("Password reset authorization is missing. Request a new code.")
                 return@setOnClickListener
             }
+            binding.resetSubmitButton.isEnabled = false
+            lifecycleScope.launch {
+                val coreResult = withContext(Dispatchers.IO) {
+                    rssKitClient.resetPassword(pendingEmail, pendingResetToken)
+                }
+                if (isFinishing || isDestroyed) return@launch
+                binding.resetSubmitButton.isEnabled = true
+                if (!coreResult.ok) {
+                    showResetError(coreResult.message)
+                    return@launch
+                }
+                val updated = authStore.resetPassword(pendingEmail, newPassword)
+                if (updated == null) {
+                    showResetError("RSS Core verified the reset, but the local account could not be updated. Please request a new code.")
+                    return@launch
+                }
+                pendingResetToken = ""
 
-            // Clear sensitive fields and return to Sign In with success message
-            binding.resetNewPasswordInput.setText("")
-            binding.resetConfirmPasswordInput.setText("")
-            resetNewPasswordController.resetToHidden()
-            resetConfirmPasswordController.resetToHidden()
+                // Clear sensitive fields and return to Sign In with success message
+                binding.resetNewPasswordInput.setText("")
+                binding.resetConfirmPasswordInput.setText("")
+                resetNewPasswordController.resetToHidden()
+                resetConfirmPasswordController.resetToHidden()
 
-            binding.authEmailInput.setText(updated.email)
-            binding.authPasswordInput.setText("")
-            binding.authConfirmPasswordInput.setText("")
-            passwordController.resetToHidden()
-            confirmPasswordController.resetToHidden()
+                binding.authEmailInput.setText(updated.email)
+                binding.authPasswordInput.setText("")
+                binding.authConfirmPasswordInput.setText("")
+                passwordController.resetToHidden()
+                confirmPasswordController.resetToHidden()
 
-            isLoginMode = true
-            applyAuthModeUi(clearBanner = false)
-            showCredentialsSuccess("✓ Password updated! Sign in with your new password.")
-            showCredentialsPage()
+                isLoginMode = true
+                applyAuthModeUi(clearBanner = false)
+                showCredentialsSuccess("✓ Password updated! Sign in with your new password.")
+                showCredentialsPage()
+            }
         }
     }
 
@@ -526,58 +448,29 @@ class AuthActivity : AppCompatActivity() {
         setCredentialsLoading(true)
         binding.authStatusBanner.visibility = View.GONE
         binding.authRestoreOtpButton.visibility = View.GONE
-
         val purpose = when (otpFlowMode) {
             OtpFlowMode.LOGIN -> "login"
             OtpFlowMode.FORGOT_PASSWORD -> "reset_password"
             OtpFlowMode.REGISTER -> "register"
         }
-        val purposeLabel = when (otpFlowMode) {
-            OtpFlowMode.LOGIN -> "Sign In"
-            OtpFlowMode.FORGOT_PASSWORD -> "Password Reset"
-            OtpFlowMode.REGISTER -> "Account Registration"
-        }
-        val otpCode = authStore.generateAndStoreOtp(pendingEmail, purpose)
-        activeOtpCode = otpCode
-        dispatchOtpBarNotification(otpCode, pendingEmail, purposeLabel)
-
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                AuthEmailService.sendOtpEmail(
-                    context = applicationContext,
-                    recipientEmail = pendingEmail,
-                    recipientName = pendingName,
-                    otpCode = otpCode,
-                    purposeLabel = purposeLabel
-                )
+                rssKitClient.requestOtp(pendingEmail, pendingName, purpose)
             }
             if (isFinishing || isDestroyed) return@launch
             setCredentialsLoading(false)
-            val coreMessage = if (result.deliveredViaNetwork) {
-                "6-digit OTP sent to $pendingEmail & notification bar."
-            } else {
-                "6-digit OTP ready in notification bar (${result.message})."
+            if (!result.ok) {
+                showCredentialsError(result.message)
+                return@launch
             }
-            val fullMessage = if (customBannerPrefix.isNotBlank()) {
-                "$customBannerPrefix$coreMessage"
+            val prefix = if (customBannerPrefix.isBlank()) "" else customBannerPrefix
+            val deliveryMessage = if (purpose == "register") {
+                "A 6-digit verification code was sent by RSS Core to $pendingEmail."
             } else {
-                "✓ $coreMessage"
+                "If an RSS Money Manager account exists for $pendingEmail, RSS Core will send a verification code."
             }
-            showOtpStep(bannerMessage = fullMessage, isError = false)
-        }
-    }
-
-    private fun dispatchOtpBarNotification(otpCode: String, email: String, purposeLabel: String) {
-        if (OtpNotificationHelper.hasNotificationPermission(this)) {
-            OtpNotificationHelper.showOtpNotification(
-                context = applicationContext,
-                otpCode = otpCode,
-                recipientEmail = email,
-                purposeLabel = purposeLabel
-            )
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pendingNotificationPayload = Triple(otpCode, email, purposeLabel)
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            val subtitle = if (purpose == "register") "Code sent to $pendingEmail" else "Check your inbox if an account exists."
+            showOtpStep(prefix + deliveryMessage, isError = false, subtitleMessage = subtitle)
         }
     }
 
@@ -607,8 +500,12 @@ class AuthActivity : AppCompatActivity() {
         transitionStep(hide = allPages() - binding.authResetPasswordPage, show = binding.authResetPasswordPage)
     }
 
-    private fun showOtpStep(bannerMessage: String, isError: Boolean) {
-        binding.otpSentSubtitle.text = "Code sent to $pendingEmail"
+    private fun showOtpStep(
+        bannerMessage: String,
+        isError: Boolean,
+        subtitleMessage: String = "Code sent to $pendingEmail"
+    ) {
+        binding.otpSentSubtitle.text = subtitleMessage
         binding.otpCodeInput.setText("")
         showOtpBanner(bannerMessage, isError)
         transitionStep(
@@ -619,49 +516,56 @@ class AuthActivity : AppCompatActivity() {
     }
 
     private fun setupOtpActions() {
+        // RSS Core owns OTP generation, storage, delivery and verification.
+        binding.otpCopyButton.visibility = View.GONE
+        binding.otpEmailAppButton.visibility = View.GONE
         binding.otpBackButton.setOnClickListener {
             resendTimer?.cancel()
-            if (otpFlowMode == OtpFlowMode.FORGOT_PASSWORD) {
-                showForgotPasswordPage()
-            } else {
-                showCredentialsPage()
-            }
+            if (otpFlowMode == OtpFlowMode.FORGOT_PASSWORD) showForgotPasswordPage() else showCredentialsPage()
         }
-
         binding.otpVerifyButton.setOnClickListener {
             val entered = binding.otpCodeInput.text.toString().trim()
-            if (entered.length != 6) {
+            if (entered.length != 6 || entered.any { !it.isDigit() }) {
                 showOtpBanner("Please enter the 6-digit OTP code.", isError = true)
                 return@setOnClickListener
             }
-
-            when (val verification = authStore.verifyOtp(pendingEmail, entered)) {
-                is AuthAccountStore.OtpVerificationResult.Failure -> {
-                    showOtpBanner(verification.reason, isError = true)
+            binding.otpProgress.visibility = View.VISIBLE
+            binding.otpVerifyButton.isEnabled = false
+            val purpose = when (otpFlowMode) {
+                OtpFlowMode.LOGIN -> "login"
+                OtpFlowMode.FORGOT_PASSWORD -> "reset_password"
+                OtpFlowMode.REGISTER -> "register"
+            }
+            lifecycleScope.launch {
+                val verification = withContext(Dispatchers.IO) {
+                    rssKitClient.verifyOtp(pendingEmail, entered, purpose)
                 }
-                is AuthAccountStore.OtpVerificationResult.Success -> {
-                    resendTimer?.cancel()
-                    if (otpFlowMode == OtpFlowMode.FORGOT_PASSWORD) {
-                        showResetPasswordPage()
-                    } else {
-                        completeVerificationAndCelebrate()
+                if (isFinishing || isDestroyed) return@launch
+                binding.otpProgress.visibility = View.GONE
+                binding.otpVerifyButton.isEnabled = true
+                if (!verification.ok) {
+                    showOtpBanner(verification.message, isError = true)
+                    return@launch
+                }
+                resendTimer?.cancel()
+                if (otpFlowMode == OtpFlowMode.FORGOT_PASSWORD) {
+                    if (authStore.findAccount(pendingEmail) == null) {
+                        authStore.restoreOrSyncAccount(
+                            email = pendingEmail,
+                            displayName = verification.displayName.ifBlank { pendingName },
+                            password = null,
+                            verified = true
+                        )
                     }
-                }
+                    pendingResetToken = verification.resetToken
+                    if (pendingResetToken.isBlank()) {
+                        showOtpBanner("RSS Core did not return password reset authorization. Request a new code.", isError = true)
+                        return@launch
+                    }
+                    showResetPasswordPage()
+                } else completeVerificationAndCelebrate()
             }
         }
-
-        binding.otpCopyButton.setOnClickListener {
-            val codeToCopy = activeOtpCode.ifBlank { binding.otpCodeInput.text.toString().trim() }
-            if (codeToCopy.length == 6 && OtpNotificationHelper.copyOtpToClipboard(this, codeToCopy)) {
-                binding.otpCodeInput.setText(codeToCopy)
-                binding.otpCodeInput.setSelection(codeToCopy.length)
-                Toast.makeText(this, "OTP $codeToCopy copied to clipboard", Toast.LENGTH_SHORT).show()
-                showOtpBanner("✓ OTP $codeToCopy copied to clipboard (ready to verify).", isError = false)
-            } else {
-                showOtpBanner("Request or enter a 6-digit OTP first.", isError = true)
-            }
-        }
-
         binding.otpPasteButton.setOnClickListener {
             val clipboardOtp = OtpNotificationHelper.readSixDigitOtpFromClipboard(this)
             if (clipboardOtp != null) {
@@ -672,31 +576,7 @@ class AuthActivity : AppCompatActivity() {
                 showOtpBanner("No 6-digit OTP found in clipboard yet.", isError = true)
             }
         }
-
-        binding.otpEmailAppButton.setOnClickListener {
-            val codeToEmail = activeOtpCode.ifBlank { binding.otpCodeInput.text.toString().trim() }
-            if (codeToEmail.length == 6) {
-                val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
-                    data = android.net.Uri.parse("mailto:$pendingEmail")
-                    putExtra(Intent.EXTRA_SUBJECT, "RSS Money Manager Verification Code ($codeToEmail)")
-                    putExtra(Intent.EXTRA_TEXT, "Assalamu Alaikum / Hello,\n\nYour 6-digit verification code for RSS Money Manager ($pendingEmail) is: $codeToEmail\n\nValid for 10 minutes.\n\nRazeen Smart Solution\nwww.rssapps.net")
-                }
-                runCatching {
-                    startActivity(Intent.createChooser(emailIntent, "Send OTP via Email App"))
-                }.onFailure {
-                    Toast.makeText(this, "No email app found on device", Toast.LENGTH_SHORT).show()
-                }
-            } else {
-                showOtpBanner("Request or enter a 6-digit OTP first.", isError = true)
-            }
-        }
-
         binding.otpResendButton.setOnClickListener {
-            val waitSeconds = authStore.secondsUntilResendAllowed()
-            if (waitSeconds > 0) {
-                showOtpBanner("Please wait ${waitSeconds}s before requesting another OTP.", isError = true)
-                return@setOnClickListener
-            }
             binding.otpProgress.visibility = View.VISIBLE
             binding.otpResendButton.isEnabled = false
             val purpose = when (otpFlowMode) {
@@ -704,41 +584,34 @@ class AuthActivity : AppCompatActivity() {
                 OtpFlowMode.FORGOT_PASSWORD -> "reset_password"
                 OtpFlowMode.REGISTER -> "register"
             }
-            val purposeLabel = when (otpFlowMode) {
-                OtpFlowMode.LOGIN -> "Sign In"
-                OtpFlowMode.FORGOT_PASSWORD -> "Password Reset"
-                OtpFlowMode.REGISTER -> "Account Registration"
-            }
-            val newCode = authStore.generateAndStoreOtp(pendingEmail, purpose)
-            activeOtpCode = newCode
-            dispatchOtpBarNotification(newCode, pendingEmail, purposeLabel)
-
             lifecycleScope.launch {
                 val result = withContext(Dispatchers.IO) {
-                    AuthEmailService.sendOtpEmail(
-                        context = applicationContext,
-                        recipientEmail = pendingEmail,
-                        recipientName = pendingName,
-                        otpCode = newCode,
-                        purposeLabel = purposeLabel
-                    )
+                    rssKitClient.requestOtp(pendingEmail, pendingName, purpose)
                 }
+                if (isFinishing || isDestroyed) return@launch
                 binding.otpProgress.visibility = View.GONE
-                showOtpBanner("✓ ${result.message} • Notification updated", isError = false)
-                startResendCountdown()
+                binding.otpResendButton.isEnabled = true
+                if (result.ok) {
+                    binding.otpCodeInput.setText("")
+                    val deliveryMessage = if (purpose == "register") {
+                        "A new verification code was sent by RSS Core."
+                    } else {
+                        "If the account exists, RSS Core will send a new verification code."
+                    }
+                    showOtpBanner(deliveryMessage, isError = false)
+                    startResendCountdown()
+                } else {
+                    showOtpBanner(result.message, isError = true)
+                }
             }
         }
     }
 
     private fun completeVerificationAndCelebrate() {
         val isReturning = otpFlowMode == OtpFlowMode.LOGIN
-        val account = if (isReturning) {
-            authStore.recordReturningSignIn(pendingEmail)
-        } else {
-            authStore.markAccountVerifiedAndSignIn(pendingEmail)
-        }
+        val account = if (isReturning) authStore.recordReturningSignIn(pendingEmail)
+            else authStore.markAccountVerifiedAndSignIn(pendingEmail)
         val displayName = account?.displayName?.ifBlank { pendingName } ?: pendingName
-
         if (isReturning) {
             binding.celebrationPill.text = "✓ WELCOME BACK"
             binding.celebrationTitle.text = "Welcome Back, $displayName!"
@@ -750,25 +623,13 @@ class AuthActivity : AppCompatActivity() {
             binding.celebrationSubtitle.text = "Next: Set your Currency, Primary Account & Start Money."
             binding.celebrationEnterButton.text = "Configure Currency & Start Money →"
         }
-
-        transitionStep(
-            hide = allPages() - binding.authCelebrationPage,
-            show = binding.authCelebrationPage
-        )
-
+        transitionStep(hide = allPages() - binding.authCelebrationPage, show = binding.authCelebrationPage)
         binding.celebrationBadgeContainer.scaleX = 0.85f
         binding.celebrationBadgeContainer.scaleY = 0.85f
         binding.celebrationBadgeContainer.alpha = 0f
-        binding.celebrationBadgeContainer.animate()
-            .scaleX(1f)
-            .scaleY(1f)
-            .alpha(1f)
-            .setDuration(140L)
-            .start()
-
+        binding.celebrationBadgeContainer.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(140L).start()
         lifecycleScope.launch {
-            val deviceLabel = AuthEmailService.resolveDeviceModelLabel()
-            val (emailResult, syncResult) = withContext(Dispatchers.IO) {
+            val syncResult = withContext(Dispatchers.IO) {
                 val synced = rssKitClient.registerOrSyncAccount(displayName, pendingEmail, termsAccepted = true)
                 val appKey = rssKitClient.appKey().ifBlank { synced.appKey }
                 if (appKey.isNotBlank()) {
@@ -776,24 +637,18 @@ class AuthActivity : AppCompatActivity() {
                     com.riyaz.rsscore.RssCoreEntitlementClient(applicationContext).checkPremium(pendingEmail, appKey) { }
                 }
                 RssDynamicPricing.refresh(applicationContext)
-                val cloudSync = RssCoreSyncManager.syncWithRssCore(
-                    context = applicationContext,
-                    preferRemoteOnEmpty = true
-                )
-                val emailRes = if (isReturning) {
-                    AuthEmailService.sendLoginSuccessAlertEmail(applicationContext, pendingEmail, displayName, deviceLabel)
-                } else {
-                    AuthEmailService.sendWelcomeRegistrationEmail(applicationContext, pendingEmail, displayName)
-                }
-                emailRes to cloudSync
+                RssCoreSyncManager.syncWithRssCore(context = applicationContext, preferRemoteOnEmpty = true)
             }
             if (!isFinishing && !isDestroyed) {
                 if (syncResult.ok && syncResult.dataChangedLocally) {
-                    binding.celebrationSubtitle.text = "✓ Synced ${syncResult.accountCount} account${if (syncResult.accountCount == 1) "" else "s"} (${syncResult.transactionCount} transactions) from RSS Core."
+                    binding.celebrationSubtitle.text = "Your RSS Core account is synced."
                     binding.celebrationEnterButton.text = "Open Synced Dashboard →"
                 }
-                val syncTag = if (syncResult.ok) " • ☁️ RSS Core synced" else ""
-                binding.celebrationEmailStatus.text = "✉ ${emailResult.message}$syncTag"
+                binding.celebrationEmailStatus.text = if (syncResult.ok) {
+                    "✓ RSS Core verified your email and synced your account."
+                } else {
+                    "✓ RSS Core verified your email. Cloud sync will retry when online."
+                }
             }
         }
     }
@@ -823,7 +678,7 @@ class AuthActivity : AppCompatActivity() {
 
     private fun startResendCountdown() {
         resendTimer?.cancel()
-        val seconds = authStore.secondsUntilResendAllowed().coerceAtLeast(30)
+        val seconds = 45
         binding.otpResendButton.isEnabled = false
         resendTimer = object : CountDownTimer(seconds * 1000L, 1000L) {
             override fun onTick(millisUntilFinished: Long) {

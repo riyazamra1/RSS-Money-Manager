@@ -18,6 +18,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -31,7 +32,9 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Google Drive encrypted `.rmm` backup, restore, and automatic periodic background sync manager.
- * Uses Google Sign-In OAuth (`drive.appdata` & `drive.file`) and Google Drive REST v3 API.
+ * Uses Google Sign-In OAuth (`drive.file`) and Google Drive REST v3 API with folder management:
+ * "RSS Money Manager" (auto-created if missing, containing a warning text file:
+ * "Don't delete - it is backup for RSS Money Manager").
  */
 object GoogleDriveSyncManager {
     private const val PREFS_NAME = "rss_drive_sync"
@@ -41,10 +44,12 @@ object GoogleDriveSyncManager {
     private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
     private const val KEY_CONNECTED_EMAIL = "connected_google_email"
 
-    const val SCOPE_DRIVE_APPDATA = "https://www.googleapis.com/auth/drive.appdata"
     const val SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive.file"
-    private const val OAUTH_SCOPE_STRING = "oauth2:$SCOPE_DRIVE_APPDATA $SCOPE_DRIVE_FILE"
+    private const val OAUTH_SCOPE_STRING = "oauth2:$SCOPE_DRIVE_FILE"
+    private const val FOLDER_NAME = "RSS Money Manager"
     private const val BACKUP_FILENAME = "rss_money_manager_backup.rmm"
+    private const val WARNING_FILENAME = "README_DONT_DELETE.txt"
+    private const val WARNING_CONTENT = "Don't delete - it is backup for RSS Money Manager"
     private const val WORK_NAME = "rss_money_manager_auto_sync_work"
 
     data class SyncIntervalOption(val minutes: Long, val label: String)
@@ -118,7 +123,7 @@ object GoogleDriveSyncManager {
     fun buildGoogleSignInClient(context: Context): GoogleSignInClient {
         val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
             .requestEmail()
-            .requestScopes(Scope(SCOPE_DRIVE_APPDATA), Scope(SCOPE_DRIVE_FILE))
+            .requestScopes(Scope(SCOPE_DRIVE_FILE))
             .build()
         return GoogleSignIn.getClient(context, gso)
     }
@@ -149,7 +154,116 @@ object GoogleDriveSyncManager {
     }
 
     /**
-     * Uploads an encrypted `.rmm` backup to Google Drive (`appDataFolder` + local fallback snapshot).
+     * Resolves or creates the Google Drive folder "RSS Money Manager" and ensures the warning file exists.
+     */
+    private fun getOrCreateRssFolderId(accessToken: String): String {
+        val query = URLEncoder.encode("name = '$FOLDER_NAME' and mimeType = 'application/vnd.google-apps.folder' and trashed = false", "UTF-8")
+        val url = URL("https://www.googleapis.com/drive/v3/files?q=$query&fields=files(id,name)")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Accept", "application/json")
+        }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }
+            .orEmpty()
+        conn.disconnect()
+        if (code !in 200..299) error("Google Drive folder search failed (HTTP $code): $body")
+
+        val files = JSONObject(body).optJSONArray("files")
+        val folderId = if (files != null && files.length() > 0) {
+            files.getJSONObject(0).optString("id")
+        } else {
+            // Create folder
+            createFolder(accessToken, FOLDER_NAME)
+        }
+
+        // Ensure warning file exists inside folder
+        ensureWarningFileExists(accessToken, folderId)
+        return folderId
+    }
+
+    private fun createFolder(accessToken: String, folderName: String): String {
+        val url = URL("https://www.googleapis.com/drive/v3/files")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+        }
+        val payload = JSONObject().apply {
+            put("name", folderName)
+            put("mimeType", "application/vnd.google-apps.folder")
+        }.toString()
+        conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }
+            .orEmpty()
+        conn.disconnect()
+        if (code !in 200..299) error("Google Drive folder creation failed (HTTP $code): $body")
+        return JSONObject(body).optString("id")
+    }
+
+    private fun ensureWarningFileExists(accessToken: String, folderId: String) {
+        val query = URLEncoder.encode("name = '$WARNING_FILENAME' and '$folderId' in parents and trashed = false", "UTF-8")
+        val url = URL("https://www.googleapis.com/drive/v3/files?q=$query&fields=files(id)")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Accept", "application/json")
+        }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }
+            .orEmpty()
+        conn.disconnect()
+        if (code in 200..299) {
+            val files = JSONObject(body).optJSONArray("files")
+            if (files == null || files.length() == 0) {
+                // Create warning file
+                createDriveTextFile(accessToken, folderId, WARNING_FILENAME, WARNING_CONTENT)
+            }
+        }
+    }
+
+    private fun createDriveTextFile(accessToken: String, folderId: String, fileName: String, content: String) {
+        val boundary = "===rss_warning_boundary_${System.currentTimeMillis()}==="
+        val url = URL("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Content-Type", "multipart/related; boundary=$boundary")
+        }
+        val metadataJson = JSONObject().apply {
+            put("name", fileName)
+            put("parents", JSONArray().put(folderId))
+            put("mimeType", "text/plain")
+        }.toString()
+
+        conn.outputStream.use { out ->
+            val header = "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$metadataJson\r\n" +
+                "--$boundary\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n"
+            out.write(header.toByteArray(Charsets.UTF_8))
+            out.write(content.toByteArray(Charsets.UTF_8))
+            out.write("\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8))
+        }
+        conn.responseCode
+        conn.disconnect()
+    }
+
+    /**
+     * Uploads an encrypted `.rmm` backup to Google Drive inside folder "RSS Money Manager".
      */
     suspend fun uploadEncryptedBackupToDrive(context: Context): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
@@ -158,7 +272,6 @@ object GoogleDriveSyncManager {
                 "Sign in to your RSS Money Manager account before creating a cloud backup."
             }
             val encryptedBytes = BackupRestoreManager.createEncryptedRmmBytes(context)
-            // Keep an encrypted local auto-sync mirror strictly scoped to this user
             val localMirror = localMirrorFileForCurrentUser(context)
             localMirror.writeBytes(encryptedBytes)
 
@@ -176,22 +289,23 @@ object GoogleDriveSyncManager {
                 recordSyncStatus(context, "Saved locally for $activeUserEmail (Google Drive sign-in unavailable or cancelled)")
                 return@runCatching "Saved encrypted .rmm locally for $activeUserEmail. Google Drive sign-in was cancelled or unavailable."
             }
-            val existingFileId = findExistingBackupFileId(token)
+
+            val folderId = getOrCreateRssFolderId(token)
+            val existingFileId = findExistingBackupFileIdInFolder(token, folderId)
             if (existingFileId != null) {
                 updateDriveFileContent(token, existingFileId, encryptedBytes)
             } else {
-                createDriveFile(token, encryptedBytes)
+                createDriveFileInFolder(token, folderId, encryptedBytes)
             }
             recordSyncStatus(context, "Synced encrypted .rmm to Google Drive ($activeUserEmail)")
-            "Encrypted .rmm backup uploaded to Google Drive (${account.name}) for $activeUserEmail."
+            "Encrypted .rmm backup uploaded to Google Drive folder \"$FOLDER_NAME\" (${account.name}) for $activeUserEmail."
         }.onFailure { err ->
             recordSyncStatus(context, "Sync failed (${err.localizedMessage ?: "Offline"})")
         }
     }
 
     /**
-     * Downloads and decrypts the latest `.rmm` backup from Google Drive (or this user's local encrypted mirror if offline),
-     * strictly verifying that the backup belongs to the currently signed-in user.
+     * Downloads and decrypts the latest `.rmm` backup from Google Drive folder "RSS Money Manager".
      */
     suspend fun downloadAndRestoreFromDrive(context: Context): Result<BackupRestoreManager.ValidationResult> =
         withContext(Dispatchers.IO) {
@@ -205,9 +319,22 @@ object GoogleDriveSyncManager {
 
                 val rawBytes: ByteArray = if (account != null) {
                     val token = GoogleAuthUtil.getToken(context, account, OAUTH_SCOPE_STRING)
-                    val fileId = findExistingBackupFileId(token)
-                        ?: error("No encrypted .rmm backup found on your Google Drive.")
-                    downloadDriveFileBytes(token, fileId)
+                    val folderQuery = URLEncoder.encode("name = '$FOLDER_NAME' and mimeType = 'application/vnd.google-apps.folder' and trashed = false", "UTF-8")
+                    val folderUrl = URL("https://www.googleapis.com/drive/v3/files?q=$folderQuery&fields=files(id)")
+                    val fConn = (folderUrl.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        setRequestProperty("Authorization", "Bearer $token")
+                    }
+                    val fCode = fConn.responseCode
+                    val fBody = if (fCode in 200..299) fConn.inputStream.bufferedReader().use { it.readText() } else ""
+                    fConn.disconnect()
+                    val folders = JSONObject(fBody).optJSONArray("files")
+                    val folderId = if (folders != null && folders.length() > 0) folders.getJSONObject(0).optString("id") else null
+
+                    val fileId = if (folderId != null) findExistingBackupFileIdInFolder(token, folderId) else null
+                    val resolvedFileId = fileId ?: findExistingBackupFileIdGlobal(token)
+                        ?: error("No encrypted .rmm backup found in Google Drive folder \"$FOLDER_NAME\".")
+                    downloadDriveFileBytes(token, resolvedFileId)
                 } else {
                     val localMirror = localMirrorFileForCurrentUser(context)
                     if (!localMirror.exists()) {
@@ -233,9 +360,9 @@ object GoogleDriveSyncManager {
             .apply()
     }
 
-    private fun findExistingBackupFileId(accessToken: String): String? {
-        val query = URLEncoder.encode("name = '$BACKUP_FILENAME' and trashed = false", "UTF-8")
-        val url = URL("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=$query&fields=files(id,name)")
+    private fun findExistingBackupFileIdInFolder(accessToken: String, folderId: String): String? {
+        val query = URLEncoder.encode("name = '$BACKUP_FILENAME' and '$folderId' in parents and trashed = false", "UTF-8")
+        val url = URL("https://www.googleapis.com/drive/v3/files?q=$query&fields=files(id,name)")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15_000
@@ -248,12 +375,32 @@ object GoogleDriveSyncManager {
             ?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }
             .orEmpty()
         conn.disconnect()
-        if (code !in 200..299) error("Google Drive list failed (HTTP $code): $body")
+        if (code !in 200..299) return null
         val files = JSONObject(body).optJSONArray("files") ?: return null
         return if (files.length() > 0) files.getJSONObject(0).optString("id").takeIf { it.isNotBlank() } else null
     }
 
-    private fun createDriveFile(accessToken: String, content: ByteArray) {
+    private fun findExistingBackupFileIdGlobal(accessToken: String): String? {
+        val query = URLEncoder.encode("name = '$BACKUP_FILENAME' and trashed = false", "UTF-8")
+        val url = URL("https://www.googleapis.com/drive/v3/files?q=$query&fields=files(id,name)")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Accept", "application/json")
+        }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }
+            .orEmpty()
+        conn.disconnect()
+        if (code !in 200..299) return null
+        val files = JSONObject(body).optJSONArray("files") ?: return null
+        return if (files.length() > 0) files.getJSONObject(0).optString("id").takeIf { it.isNotBlank() } else null
+    }
+
+    private fun createDriveFileInFolder(accessToken: String, folderId: String, content: ByteArray) {
         val boundary = "===rss_rmm_boundary_${System.currentTimeMillis()}==="
         val url = URL("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")
         val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -266,7 +413,7 @@ object GoogleDriveSyncManager {
         }
         val metadataJson = JSONObject().apply {
             put("name", BACKUP_FILENAME)
-            put("parents", org.json.JSONArray().put("appDataFolder"))
+            put("parents", JSONArray().put(folderId))
             put("mimeType", "application/octet-stream")
         }.toString()
 

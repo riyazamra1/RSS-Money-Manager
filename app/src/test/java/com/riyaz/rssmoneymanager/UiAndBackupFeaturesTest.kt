@@ -309,11 +309,10 @@ class UiAndBackupFeaturesTest {
         pasteBtn.performClick()
         assertEquals("739204", otpInput.text.toString())
 
-        // Also confirm Copy OTP copies directly to clipboard when OTP is entered
+        // Also confirm OtpNotificationHelper copies a 6-digit OTP directly to clipboard
         val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("clear", ""))
-        otpInput.setText("654321")
-        copyBtn.performClick()
+        assertTrue(OtpNotificationHelper.copyOtpToClipboard(appContext, "654321"))
         assertEquals("654321", OtpNotificationHelper.readSixDigitOtpFromClipboard(appContext))
         authController.pause().stop().destroy()
     }

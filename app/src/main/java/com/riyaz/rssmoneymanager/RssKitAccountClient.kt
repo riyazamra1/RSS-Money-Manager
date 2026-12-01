@@ -40,48 +40,115 @@ class RssKitAccountClient @JvmOverloads constructor(
 
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
-    fun register(displayName: String, email: String, termsAccepted: Boolean): Result = runCatching {
-        val normalizedEmail = email.trim()
-        val response = postJson(
-            "/api/v1/license/register",
-            JSONObject()
-                .put("display_name", displayName.trim())
-                .put("email", normalizedEmail)
-                .put("project_key", PROJECT_KEY)
-                .put("device_id", deviceId())
-                .put("terms_accepted", termsAccepted)
-        )
-        saveAccount(response, fallbackEmail = normalizedEmail, fallbackName = displayName.trim())
-        val pending = response.optBoolean("verification_required", false)
-        val verified = response.optBoolean("email_verified", false)
-        val ok = response.optBoolean("ok", false)
-        val registered = ok || verified || response.optBoolean("registered", false) ||
-            response.optString("app_key").isNotBlank() ||
-            response.optString("customer_id").isNotBlank()
-        Result(
-            ok = ok,
-            message = when {
-                ok && pending -> "RSS KIT verification email sent. Check your email to continue."
-                ok -> "RSS KIT account is ready."
-                else -> response.optString("error").ifBlank { "RSS KIT registration could not be completed." }
-            },
-            verificationPending = pending,
-            verified = verified,
-            registered = registered,
-            email = response.optString("email").ifBlank { normalizedEmail },
-            displayName = response.optString("display_name").ifBlank { displayName.trim() },
-            appKey = response.optString("app_key").ifBlank { appKey() },
-            customerId = response.optString("customer_id").ifBlank { customerId() },
-            networkReachable = true
-        )
-    }.getOrElse { err ->
-        Result(
-            ok = false,
-            message = err.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core service unreachable.",
+    fun register(displayName: String, email: String, termsAccepted: Boolean): Result {
+        val otp = requestOtp(email, displayName, "register")
+        return Result(
+            ok = otp.ok,
+            message = otp.message,
+            verificationPending = otp.ok,
+            verified = false,
+            registered = otp.ok,
             email = email.trim(),
             displayName = displayName.trim(),
-            networkReachable = false
+            appKey = appKey(),
+            customerId = customerId(),
+            networkReachable = otp.retryAfterSeconds == 0
         )
+    }
+
+    data class OtpResult(
+        val ok: Boolean,
+        val message: String,
+        val expiresInSeconds: Int = 0,
+        val retryAfterSeconds: Int = 0,
+        val email: String = "",
+        val displayName: String = "",
+        val appKey: String = "",
+        val customerId: String = "",
+        val resetToken: String = ""
+    )
+
+    /** Request an OTP generated, stored, delivered and rate-limited exclusively by RSS Core. */
+    fun requestOtp(email: String, displayName: String, purpose: String): OtpResult = runCatching {
+        val response = postJson(
+            "/api/v1/money-manager/otp/send",
+            JSONObject()
+                .put("email", email.trim())
+                .put("display_name", displayName.trim())
+                .put("purpose", purpose)
+                .put("device_model", AuthEmailService.resolveDeviceModelLabel())
+                .put("os_system", AuthEmailService.resolveOsSystemLabel())
+                .put("local_time", AuthEmailService.formatLocalDateTimeWithTimeZone())
+        )
+        OtpResult(
+            ok = response.optBoolean("ok", false),
+            message = response.optString("error").ifBlank { "A verification code was sent to your email." },
+            expiresInSeconds = response.optInt("expiresInSeconds", 0),
+            retryAfterSeconds = response.optInt("retryAfterSeconds", 0),
+            email = response.optString("email", email.trim())
+        )
+    }.getOrElse { error ->
+        OtpResult(false, error.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core is unavailable.")
+    }
+
+    /** Verify the challenge on RSS Core; the app never stores or compares an OTP. */
+    fun verifyOtp(email: String, otp: String, purpose: String): OtpResult = runCatching {
+        val response = postJson(
+            "/api/v1/money-manager/otp/verify",
+            JSONObject()
+                .put("email", email.trim())
+                .put("otp", otp.trim())
+                .put("purpose", purpose)
+        )
+        if (response.optBoolean("ok", false)) {
+            saveAccount(response, fallbackEmail = email.trim(), fallbackName = response.optString("display_name"))
+        }
+        OtpResult(
+            ok = response.optBoolean("ok", false),
+            message = response.optString("error").ifBlank { "Email verification successful." },
+            email = response.optString("email", email.trim()),
+            displayName = response.optString("display_name"),
+            appKey = response.optString("app_key"),
+            customerId = response.optString("customer_id"),
+            resetToken = response.optString("reset_token")
+        )
+    }.getOrElse { error ->
+        OtpResult(false, error.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core is unavailable.")
+    }
+
+    /** Change the shared RSS Core password using the one-time reset authorization returned by OTP verification. */
+    fun resetPassword(email: String, resetToken: String): Result = runCatching {
+        val response = postJson(
+            "/api/v1/customer-auth/reset-password",
+            JSONObject()
+                .put("email", email.trim())
+                .put("reset_token", resetToken)
+                .put("project_key", PROJECT_KEY)
+        )
+        Result(
+            ok = response.optBoolean("ok", false),
+            message = response.optString("error").ifBlank { response.optString("message", "Password reset failed.") }
+        )
+    }.getOrElse { error ->
+        Result(false, error.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core password reset service is unavailable.", networkReachable = false)
+    }
+
+    /** Submit a support message through RSS Core; Android never calls Resend directly. */
+    fun sendSupportMessage(name: String, email: String, subject: String, message: String): Result = runCatching {
+        val response = postJson(
+            "/api/v1/money-manager/support",
+            JSONObject()
+                .put("name", name.trim())
+                .put("email", email.trim())
+                .put("subject", subject.trim())
+                .put("message", message.trim())
+        )
+        Result(
+            ok = response.optBoolean("ok", false),
+            message = response.optString("error").ifBlank { response.optString("message", "Support message delivery failed.") }
+        )
+    }.getOrElse { error ->
+        Result(false, error.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core support service is unavailable.", networkReachable = false)
     }
 
     /**
@@ -161,30 +228,16 @@ class RssKitAccountClient @JvmOverloads constructor(
         return lookupAccount(email)
     }
 
-    fun resendVerification(): Result = runCatching {
+    fun resendVerification(): Result {
         val email = prefs.getString(KEY_EMAIL, "").orEmpty()
-        val response = postJson(
-            "/api/v1/license/resend-verification",
-            JSONObject()
-                .put("display_name", prefs.getString(KEY_NAME, "").orEmpty())
-                .put("email", email)
-                .put("project_key", PROJECT_KEY)
-                .put("device_id", deviceId())
-        )
-        saveAccount(response, fallbackEmail = email)
-        val ok = response.optBoolean("ok", false)
-        Result(
-            ok = ok,
-            message = if (ok) "RSS KIT verification email sent again." else response.optString("error").ifBlank { "Unable to resend RSS KIT verification." },
+        val otp = requestOtp(email, displayName(), "register")
+        return Result(
+            ok = otp.ok,
+            message = otp.message,
+            verificationPending = otp.ok,
             email = email,
             displayName = displayName(),
-            networkReachable = true
-        )
-    }.getOrElse { err ->
-        Result(
-            ok = false,
-            message = err.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core service unreachable.",
-            networkReachable = false
+            networkReachable = otp.retryAfterSeconds == 0
         )
     }
 

@@ -456,6 +456,7 @@
                                 android:hint="••••••"
                                 android:imeOptions="actionDone"
                                 android:importantForAutofill="yes"
+                                android:autofillHints="smsOTP"
                                 android:inputType="number"
                                 android:letterSpacing="0.22"
                                 android:maxLength="6"

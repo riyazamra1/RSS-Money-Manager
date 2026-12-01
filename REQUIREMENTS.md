@@ -281,3 +281,8 @@ A source commit is not proof of a successful build. A successful build is not pr
 | RSS Core pricing | Pricing fetch/cache client | Implemented |
 
 This table reflects the verified state of the implementation as of 2026-11-27.
+
+
+## Email OTP — RSS Core only
+
+See [docs/EMAIL_OTP_ARCHITECTURE.md](docs/EMAIL_OTP_ARCHITECTURE.md). All registration, sign-in, and password-reset OTP challenges must be generated, stored, sent, and verified by RSS Core. Android must not generate or verify OTPs or call Resend directly.

@@ -107,12 +107,15 @@ class AddTransactionActivity : AppCompatActivity() {
     private var isCategoryDropdownExpanded: Boolean = false
     private val activeOverlays = mutableListOf<View>()
 
+    private var categoryViewMode: String = "GRID"
     private val photoPickerLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) {
                 attachedPhotoUri = uri
                 binding.entryPhotoStatus.text = "✓ Receipt photo attached"
                 binding.entryPhotoStatus.visibility = View.VISIBLE
+                binding.entryPhotoStatusBadge.text = "✓ Attached"
+                binding.entryPhotoStatusBadge.setTextColor(ContextCompat.getColor(this, R.color.rss_income))
             }
         }
 
@@ -946,6 +949,11 @@ class AddTransactionActivity : AppCompatActivity() {
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
             )
         }
+        binding.entryAttachPhotoCard.setOnClickListener {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }
     }
 
     private fun setupCalculatorKeypad() {
@@ -1133,81 +1141,158 @@ class AddTransactionActivity : AppCompatActivity() {
             renderCategoryGrid()
         }
 
-        // Default 3-column colorful Grid view in Category dropdown
-        categories.chunked(3).forEach { rowCats ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                weightSum = 3f
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
-                setOnClickListener {
-                    rowCats.firstOrNull()?.let { selectCategoryAndCollapse(it) }
+        // View Mode Toggle Row (Grid vs Tree)
+        val toggleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+        }
+        val gridTab = TextView(this).apply {
+            text = "⊞ Grid View"
+            textSize = 13f
+            setTypeface(null, if (categoryViewMode == "GRID") Typeface.BOLD else Typeface.NORMAL)
+            setTextColor(if (categoryViewMode == "GRID") Color.parseColor("#0EA5E9") else mutedColor)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(8).toFloat()
+                setColor(if (categoryViewMode == "GRID") Color.parseColor("#E0F2FE") else Color.TRANSPARENT)
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                categoryViewMode = "GRID"
+                renderCategoryGrid()
+            }
+        }
+        val treeTab = TextView(this).apply {
+            text = "🌲 Tree View"
+            textSize = 13f
+            setTypeface(null, if (categoryViewMode == "TREE") Typeface.BOLD else Typeface.NORMAL)
+            setTextColor(if (categoryViewMode == "TREE") Color.parseColor("#0EA5E9") else mutedColor)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(8).toFloat()
+                setColor(if (categoryViewMode == "TREE") Color.parseColor("#E0F2FE") else Color.TRANSPARENT)
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                categoryViewMode = "TREE"
+                renderCategoryGrid()
+            }
+        }
+        toggleRow.addView(gridTab)
+        toggleRow.addView(treeTab)
+        binding.entryCategoryGrid.addView(toggleRow)
+
+        if (categoryViewMode == "TREE") {
+            val childrenByParent = linkedMapOf<String, MutableList<String>>()
+            val topLevel = mutableListOf<String>()
+
+            categories.forEach { cat ->
+                val parent = CategoryIconHelper.getParentCategory(this, cat)
+                if (parent.isNotBlank()) {
+                    val canonicalParent = categories.firstOrNull { it.equals(parent, true) } ?: parent
+                    childrenByParent.getOrPut(canonicalParent) { mutableListOf() }.add(cat)
+                } else {
+                    topLevel.add(cat)
                 }
             }
-            for (col in 0 until 3) {
-                val catName = rowCats.getOrNull(col)
-                if (catName == null) {
-                    row.addView(View(this).apply {
-                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-                    })
-                    continue
+
+            topLevel.forEach { parentCat ->
+                val children = childrenByParent[parentCat].orEmpty()
+                binding.entryCategoryGrid.addView(buildDropdownTreeRow(parentCat, isSubCategory = false, isLastChild = false) { selectCategoryAndCollapse(parentCat) })
+                children.forEachIndexed { idx, childCat ->
+                    binding.entryCategoryGrid.addView(
+                        buildDropdownTreeRow(childCat, isSubCategory = true, isLastChild = idx == children.lastIndex) { selectCategoryAndCollapse(childCat) }
+                    )
                 }
-                val selected = catName.equals(selectedCategory, true)
-                val badge = CategoryIconHelper.badgeForCategory(catName, this)
-                val parentCat = CategoryIconHelper.getParentCategory(this, catName)
-                val cell = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
+                binding.entryCategoryGrid.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(-1, 1).apply { topMargin = dp(4); bottomMargin = dp(4) }
+                    setBackgroundColor(borderColor)
+                })
+            }
+        } else {
+            // Default 3-column colorful Grid view in Category dropdown
+            categories.chunked(3).forEach { rowCats ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    weightSum = 3f
                     isClickable = true
                     isFocusable = true
-                    minimumHeight = dp(82)
-                    setPadding(dp(6), dp(8), dp(6), dp(8))
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
-                        if (col > 0) marginStart = dp(6)
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
+                    setOnClickListener {
+                        rowCats.firstOrNull()?.let { selectCategoryAndCollapse(it) }
                     }
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dp(12).toFloat()
-                        if (selected) {
-                            setColor(badge.softBgColor)
-                            setStroke(dp(2), badge.accentColor)
-                        } else {
-                            setColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_surface_soft))
-                        }
-                    }
-                    setOnClickListener { selectCategoryAndCollapse(catName) }
                 }
-                cell.addView(TextView(this).apply {
-                    text = badge.emoji
-                    textSize = 18f
-                    gravity = Gravity.CENTER
-                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
-                    background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
-                })
-                cell.addView(TextView(this).apply {
-                    text = catName
-                    textSize = 12f
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    gravity = Gravity.CENTER
-                    setTextColor(textColor)
-                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-                    setPadding(0, dp(5), 0, 0)
-                })
-                if (parentCat.isNotBlank()) {
+                for (col in 0 until 3) {
+                    val catName = rowCats.getOrNull(col)
+                    if (catName == null) {
+                        row.addView(View(this).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                        })
+                        continue
+                    }
+                    val selected = catName.equals(selectedCategory, true)
+                    val badge = CategoryIconHelper.badgeForCategory(catName, this)
+                    val parentCat = CategoryIconHelper.getParentCategory(this, catName)
+                    val cell = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        isClickable = true
+                        isFocusable = true
+                        minimumHeight = dp(82)
+                        setPadding(dp(6), dp(8), dp(6), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                            if (col > 0) marginStart = dp(6)
+                        }
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = dp(12).toFloat()
+                            if (selected) {
+                                setColor(badge.softBgColor)
+                                setStroke(dp(2), badge.accentColor)
+                            } else {
+                                setColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_surface_soft))
+                            }
+                        }
+                        setOnClickListener { selectCategoryAndCollapse(catName) }
+                    }
                     cell.addView(TextView(this).apply {
-                        text = parentCat
-                        textSize = 10f
+                        text = badge.emoji
+                        textSize = 18f
+                        gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+                        background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+                    })
+                    cell.addView(TextView(this).apply {
+                        text = catName
+                        textSize = 12f
                         maxLines = 1
                         ellipsize = TextUtils.TruncateAt.END
                         gravity = Gravity.CENTER
-                        setTextColor(mutedColor)
+                        setTextColor(textColor)
+                        setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                        setPadding(0, dp(5), 0, 0)
                     })
+                    if (parentCat.isNotBlank()) {
+                        cell.addView(TextView(this).apply {
+                            text = parentCat
+                            textSize = 10f
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                            gravity = Gravity.CENTER
+                            setTextColor(mutedColor)
+                        })
+                    }
+                    row.addView(cell)
                 }
-                row.addView(cell)
+                binding.entryCategoryGrid.addView(row)
             }
-            binding.entryCategoryGrid.addView(row)
         }
 
         // Bottom "🌲 Browse Tree & Subcategories" + "+ Add / Manage Category" actions inside the drop-down
@@ -2196,6 +2281,88 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun buildDropdownTreeRow(catName: String, isSubCategory: Boolean, isLastChild: Boolean, onClick: () -> Unit): View {
+        val badge = CategoryIconHelper.badgeForCategory(catName, this)
+        val isSelected = catName.equals(selectedCategory, true)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(if (isSubCategory) 8 else 4), dp(4), dp(8), dp(4))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+            setOnClickListener { onClick() }
+        }
+
+        if (isSubCategory) {
+            row.addView(TreeBranchConnectorView(this, isLastChild).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(32), -1)
+            })
+        }
+
+        val badgeSize = if (isSubCategory) dp(32) else dp(38)
+        val iconCircle = TextView(this).apply {
+            text = badge.emoji
+            textSize = if (isSubCategory) 15f else 18f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(badgeSize, badgeSize).apply { marginEnd = dp(10) }
+            background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+        }
+        val nameCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        nameCol.addView(TextView(this).apply {
+            text = catName
+            textSize = if (isSubCategory) 13.5f else 14.5f
+            setTypeface(null, if (isSubCategory) Typeface.NORMAL else Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_text))
+        })
+
+        val trailing = TextView(this).apply {
+            text = if (isSelected) "●" else "○"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(if (isSelected) Color.parseColor("#0EA5E9") else ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_muted))
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+            setOnClickListener { onClick() }
+        }
+
+        row.addView(iconCircle)
+        row.addView(nameCol)
+        row.addView(trailing)
+        return row
+    }
+
+    private class TreeBranchConnectorView(
+        context: android.content.Context,
+        private val isLastChild: Boolean
+    ) : View(context) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#CBD5E1")
+            strokeWidth = 3f
+            style = android.graphics.Paint.Style.STROKE
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 6f), 0f)
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val cx = width * 0.45f
+            val cy = height * 0.5f
+            val bottom = if (isLastChild) cy else height.toFloat()
+            val vPath = android.graphics.Path().apply {
+                moveTo(cx, 0f)
+                lineTo(cx, bottom)
+            }
+            canvas.drawPath(vPath, paint)
+            val hPath = android.graphics.Path().apply {
+                moveTo(cx, cy)
+                lineTo(width.toFloat(), cy)
+            }
+            canvas.drawPath(hPath, paint)
+        }
+    }
 
     companion object {
         const val EXTRA_TRANSACTION_ID = "extra_transaction_id"

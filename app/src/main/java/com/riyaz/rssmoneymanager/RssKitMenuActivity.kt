@@ -509,19 +509,23 @@ class RssKitMenuActivity : AppCompatActivity() {
 
             lifecycleScope.launch {
                 val res = withContext(Dispatchers.IO) {
-                    AuthEmailService.sendContactSupportEmail(
-                        context = applicationContext,
-                        senderName = senderName,
-                        senderEmail = senderEmail,
-                        topic = subject,
-                        messageBody = message
+                    RssKitAccountClient(applicationContext).sendSupportMessage(
+                        name = senderName,
+                        email = senderEmail,
+                        subject = subject,
+                        message = message
                     )
                 }
                 binding.contactSendButton.isEnabled = true
-                binding.contactSubjectInput.setText("")
-                binding.contactMessageInput.setText("")
-                binding.contactFormStatus.text = "✓ Message sent to support@rssapps.net. Thank you for contacting Razeen Smart Solution!"
-                Snackbar.make(binding.root, res.message, Snackbar.LENGTH_LONG).show()
+                if (res.ok) {
+                    binding.contactSubjectInput.setText("")
+                    binding.contactMessageInput.setText("")
+                    binding.contactFormStatus.text = "✓ Message sent to support@rssapps.net. Thank you for contacting Razeen Smart Solution!"
+                    Snackbar.make(binding.root, res.message, Snackbar.LENGTH_LONG).show()
+                } else {
+                    binding.contactFormStatus.text = res.message
+                    Snackbar.make(binding.root, res.message, Snackbar.LENGTH_LONG).show()
+                }
             }
         }
     }

@@ -107,7 +107,7 @@ class MainActivity : AppCompatActivity() {
     }
     private var dbTransactions: List<Transaction> = emptyList()
     private lateinit var transactionAdapter: TransactionAdapter
-    internal lateinit var swipeToDeleteCallback: TransactionSwipeToDeleteCallback
+    internal lateinit var swipeToDeleteCallback: TransactionSwipeCallback
 
     private lateinit var trendChartView: TrendLineChartView
     private lateinit var pieChartView: CategoryPieChartView
@@ -539,14 +539,25 @@ class MainActivity : AppCompatActivity() {
             setHasFixedSize(false)
             setItemViewCacheSize(24)
         }
-        swipeToDeleteCallback = TransactionSwipeToDeleteCallback(this) { position ->
-            val swiped = transactionAdapter.getTransactionAt(position)
-            if (swiped == null) {
-                transactionAdapter.notifyItemChanged(position)
-            } else {
-                confirmSwipeDeleteTransaction(swiped, position)
+        swipeToDeleteCallback = TransactionSwipeCallback(
+            context = this,
+            onSwipeRightToEdit = { position ->
+                val swiped = transactionAdapter.getTransactionAt(position)
+                if (swiped == null) {
+                    transactionAdapter.notifyItemChanged(position)
+                } else {
+                    confirmSwipeEditTransaction(swiped, position)
+                }
+            },
+            onSwipeLeftToDelete = { position ->
+                val swiped = transactionAdapter.getTransactionAt(position)
+                if (swiped == null) {
+                    transactionAdapter.notifyItemChanged(position)
+                } else {
+                    confirmSwipeDeleteTransaction(swiped, position)
+                }
             }
-        }
+        )
         ItemTouchHelper(swipeToDeleteCallback).attachToRecyclerView(binding.transactionsRecyclerView)
     }
 
@@ -801,6 +812,28 @@ class MainActivity : AppCompatActivity() {
             reloadTransactionsFromRoomImmediately()
             Snackbar.make(binding.root, "Transaction duplicated", Snackbar.LENGTH_SHORT).show()
         }
+    }
+
+    private fun confirmSwipeEditTransaction(transaction: Transaction, adapterPosition: Int) {
+        val label = transaction.description.ifBlank { transaction.category }
+        val amountLabel = formatMinor(transaction.amount)
+        MaterialAlertDialogBuilder(this)
+            .setIcon(R.drawable.ic_action_edit)
+            .setTitle("Edit Transaction")
+            .setMessage("Do you want to edit \"$label\" ($amountLabel)?")
+            .setNegativeButton("Cancel") { _, _ ->
+                transactionAdapter.notifyItemChanged(adapterPosition)
+            }
+            .setOnCancelListener {
+                transactionAdapter.notifyItemChanged(adapterPosition)
+            }
+            .setPositiveButton("Edit") { _, _ ->
+                transactionAdapter.notifyItemChanged(adapterPosition)
+                if (transaction.id > 0L) {
+                    openAddTransactionPage(transaction.id)
+                }
+            }
+            .show()
     }
 
     private fun confirmDeleteTransactionDirect(transaction: Transaction) {

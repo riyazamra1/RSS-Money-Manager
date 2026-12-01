@@ -28,21 +28,17 @@ data class EmailDispatchResult(
     val subject: String,
     val htmlPreview: String
 ) {
-    val sent: Boolean get() = true
+    val sent: Boolean get() = deliveredViaNetwork
 }
 
 /**
- * Branded HTML email sender for RSS Money Manager by Razeen Smart Solution.
- * Uses inline Content-ID (`cid:rss-app-logo` and `cid:razeen-brand-logo`) PNG attachments
- * so the circular gold-ringed RSS logo renders in the header and the uploaded
- * Razeen Smart Solutions brand logo renders in the email footer across Gmail, Outlook,
- * Apple Mail, and Yahoo Mail.
- * Also supports sending user Contact Form submissions to support@rssapps.net.
+ * Branded HTML template and preview renderer for RSS Money Manager.
+ * Production account-email delivery is owned exclusively by RSS Core; this Android
+ * class must not send OTPs or call Resend.
  */
 object AuthEmailService {
 
-    private const val RESEND_ENDPOINT = "https://api.resend.com/emails"
-    private const val DEFAULT_FROM = "RSS Money Manager <onboarding@resend.dev>"
+    private const val DEFAULT_FROM = "RSS Money Manager <verify@rssapps.net>"
     private const val SUPPORT_EMAIL = "support@rssapps.net"
     private const val WEBSITE_URL = "https://www.rssapps.net"
     private const val LOGO_CONTENT_ID = "rss-app-logo"
@@ -62,25 +58,6 @@ object AuthEmailService {
         } else {
             "RSS Money Manager <$trimmed>"
         }
-    }
-
-    fun sendOtpEmail(
-        context: Context,
-        recipientEmail: String,
-        recipientName: String,
-        otpCode: String,
-        purposeLabel: String = "Account Verification",
-        isReturningLogin: Boolean = false
-    ): EmailDispatchResult {
-        val label = if (isReturningLogin) "Sign In" else purposeLabel
-        val subject = "$otpCode is your RSS Money Manager verification code"
-        val html = buildOtpEmailHtml(
-            recipientName = recipientName.ifBlank { "Valued Customer" },
-            recipientEmail = recipientEmail,
-            otpCode = otpCode,
-            purposeLabel = label
-        )
-        return dispatchHtmlEmail(context, recipientEmail, subject, html, otpCodeFallback = otpCode)
     }
 
     fun sendWelcomeEmail(
@@ -447,94 +424,22 @@ object AuthEmailService {
         }.getOrNull()
     }
 
+    /**
+     * Email delivery is server-owned. This Android-side renderer remains only for previews/tests;
+     * it must never call Resend or claim that a message was delivered.
+     */
     private fun dispatchHtmlEmail(
         context: Context,
         recipientEmail: String,
         subject: String,
         html: String,
         otpCodeFallback: String? = null
-    ): EmailDispatchResult {
-        val resendApiKey = BuildConfig.RESEND_API_KEY.trim()
-        if (resendApiKey.isNotBlank()) {
-            val sent = sendViaResend(context, resendApiKey, recipientEmail, subject, html)
-            if (sent.first) {
-                return EmailDispatchResult(
-                    deliveredViaNetwork = true,
-                    message = "Email sent to $recipientEmail",
-                    subject = subject,
-                    htmlPreview = html
-                )
-            }
-        }
-
-        val fallbackMsg = if (otpCodeFallback != null) {
-            "Verification code sent to $recipientEmail. Please check your inbox."
-        } else {
-            "Confirmation prepared for $recipientEmail"
-        }
-        return EmailDispatchResult(
-            deliveredViaNetwork = false,
-            message = fallbackMsg,
-            subject = subject,
-            htmlPreview = html
-        )
-    }
-
-    private fun sendViaResend(
-        context: Context,
-        apiKey: String,
-        toEmail: String,
-        subject: String,
-        html: String
-    ): Pair<Boolean, String> = runCatching {
-        val connection = (URL(RESEND_ENDPOINT).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 10_000
-            readTimeout = 12_000
-            doOutput = true
-            setRequestProperty("Authorization", "Bearer $apiKey")
-            setRequestProperty("Content-Type", "application/json")
-        }
-
-        val attachments = JSONArray()
-        buildCircularAvatarPngBase64(context)?.let { avatarBase64 ->
-            attachments.put(
-                JSONObject()
-                    .put("filename", "rss-logo.png")
-                    .put("content", avatarBase64)
-                    .put("content_type", "image/png")
-                    .put("content_id", LOGO_CONTENT_ID)
-            )
-        }
-        buildRazeenBrandLogoPngBase64(context)?.let { brandBase64 ->
-            attachments.put(
-                JSONObject()
-                    .put("filename", "razeen-smart-solutions.png")
-                    .put("content", brandBase64)
-                    .put("content_type", "image/png")
-                    .put("content_id", BRAND_LOGO_CONTENT_ID)
-            )
-        }
-
-        val payload = JSONObject()
-            .put("from", DEFAULT_FROM)
-            .put("to", JSONArray().put(toEmail))
-            .put("reply_to", SUPPORT_EMAIL)
-            .put("subject", subject)
-            .put("html", html)
-        if (attachments.length() > 0) {
-            payload.put("attachments", attachments)
-        }
-
-        connection.outputStream.use { out ->
-            out.write(payload.toString().toByteArray(Charsets.UTF_8))
-        }
-        val code = connection.responseCode
-        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-        val body = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
-        connection.disconnect()
-        Pair(code in 200..299, body)
-    }.getOrElse { Pair(false, it.message.orEmpty()) }
+    ): EmailDispatchResult = EmailDispatchResult(
+        deliveredViaNetwork = false,
+        message = "Email delivery is handled by RSS Core.",
+        subject = subject,
+        htmlPreview = html
+    )
 
     private fun escapeHtml(text: String): String =
         text.replace("&", "&amp;")

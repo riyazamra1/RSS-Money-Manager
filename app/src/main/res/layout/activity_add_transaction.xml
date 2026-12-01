@@ -220,7 +220,7 @@
                 android:paddingStart="20dp"
                 android:paddingTop="18dp"
                 android:paddingEnd="20dp"
-                android:paddingBottom="88dp">
+                android:paddingBottom="180dp">
 
                 <!-- 1. Date / Time / Recurring with Icon -->
                 <TextView
@@ -1132,6 +1132,38 @@
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:visibility="gone" />
+
+                <!-- Dedicated Non-Occluded Receipt Photo Attachment Card -->
+                <LinearLayout
+                    android:id="@+id/entry_attach_photo_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/soft_pill"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="🖼️ Attach Receipt Photo / Image"
+                        android:textColor="@color/rss_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/entry_photo_status_badge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="No Photo"
+                        android:textColor="@color/rss_muted"
+                        android:textSize="12sp" />
+                </LinearLayout>
             </LinearLayout>
         </ScrollView>
 
