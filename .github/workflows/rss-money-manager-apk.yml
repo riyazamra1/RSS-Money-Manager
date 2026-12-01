@@ -2,7 +2,7 @@ name: RSS Money Manager Android Debug APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feat/rss-core-only-otp ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
