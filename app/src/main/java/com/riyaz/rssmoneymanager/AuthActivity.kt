@@ -348,36 +348,10 @@ class AuthActivity : AppCompatActivity() {
             }
 
             val existing = authStore.findAccount(email)
-            if (existing != null) {
-                pendingEmail = existing.email
-                pendingName = existing.displayName
-                otpFlowMode = OtpFlowMode.FORGOT_PASSWORD
-                sendForgotPasswordOtpAndProceed()
-                return@setOnClickListener
-            }
-
-            binding.forgotProgress.visibility = View.VISIBLE
-            binding.forgotSendOtpButton.isEnabled = false
-            binding.forgotSendOtpButton.alpha = 0.6f
-            binding.forgotStatusBanner.visibility = View.GONE
-
-            lifecycleScope.launch {
-                val remote = withContext(Dispatchers.IO) {
-                    rssKitClient.lookupAccount(email)
-                }
-                if (isFinishing || isDestroyed) return@launch
-
-                val restored = authStore.restoreOrSyncAccount(
-                    email = remote.email.ifBlank { email },
-                    displayName = remote.displayName,
-                    password = null,
-                    verified = remote.verified
-                )
-                pendingEmail = restored.email
-                pendingName = restored.displayName
-                otpFlowMode = OtpFlowMode.FORGOT_PASSWORD
-                sendForgotPasswordOtpAndProceed()
-            }
+            pendingEmail = existing?.email ?: email
+            pendingName = existing?.displayName.orEmpty()
+            otpFlowMode = OtpFlowMode.FORGOT_PASSWORD
+            sendForgotPasswordOtpAndProceed()
         }
     }
 
@@ -395,7 +369,11 @@ class AuthActivity : AppCompatActivity() {
             binding.forgotSendOtpButton.isEnabled = true
             binding.forgotSendOtpButton.alpha = 1f
             if (result.ok) {
-                showOtpStep("If an RSS Money Manager account exists for $pendingEmail, RSS Core will send a verification code.", isError = false)
+                showOtpStep(
+                    "If an RSS Money Manager account exists for $pendingEmail, RSS Core will send a verification code.",
+                    isError = false,
+                    subtitleMessage = "Check your inbox if an account exists."
+                )
             } else {
                 showForgotError(result.message)
             }
@@ -491,7 +469,8 @@ class AuthActivity : AppCompatActivity() {
             } else {
                 "If an RSS Money Manager account exists for $pendingEmail, RSS Core will send a verification code."
             }
-            showOtpStep(prefix + deliveryMessage, isError = false)
+            val subtitle = if (purpose == "register") "Code sent to $pendingEmail" else "Check your inbox if an account exists."
+            showOtpStep(prefix + deliveryMessage, isError = false, subtitleMessage = subtitle)
         }
     }
 
@@ -521,8 +500,12 @@ class AuthActivity : AppCompatActivity() {
         transitionStep(hide = allPages() - binding.authResetPasswordPage, show = binding.authResetPasswordPage)
     }
 
-    private fun showOtpStep(bannerMessage: String, isError: Boolean) {
-        binding.otpSentSubtitle.text = "Code sent to $pendingEmail"
+    private fun showOtpStep(
+        bannerMessage: String,
+        isError: Boolean,
+        subtitleMessage: String = "Code sent to $pendingEmail"
+    ) {
+        binding.otpSentSubtitle.text = subtitleMessage
         binding.otpCodeInput.setText("")
         showOtpBanner(bannerMessage, isError)
         transitionStep(
@@ -566,6 +549,14 @@ class AuthActivity : AppCompatActivity() {
                 }
                 resendTimer?.cancel()
                 if (otpFlowMode == OtpFlowMode.FORGOT_PASSWORD) {
+                    if (authStore.findAccount(pendingEmail) == null) {
+                        authStore.restoreOrSyncAccount(
+                            email = pendingEmail,
+                            displayName = verification.displayName.ifBlank { pendingName },
+                            password = null,
+                            verified = true
+                        )
+                    }
                     pendingResetToken = verification.resetToken
                     if (pendingResetToken.isBlank()) {
                         showOtpBanner("RSS Core did not return password reset authorization. Request a new code.", isError = true)
