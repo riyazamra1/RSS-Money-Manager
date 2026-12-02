@@ -101,7 +101,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         assertTrue(gridContainer.childCount >= 5)
 
         // First row is a 3-column horizontal LinearLayout of category cards
-        val firstRow = gridContainer.getChildAt(0) as LinearLayout
+        val firstRow = gridContainer.getChildAt(1) as LinearLayout
         assertEquals(LinearLayout.HORIZONTAL, firstRow.orientation)
         assertEquals(3, firstRow.childCount)
 
