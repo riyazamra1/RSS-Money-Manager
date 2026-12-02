@@ -329,3 +329,14 @@ See docs/HANDOFF_STATE.md for the dated branch, PR, CI, artifact, RSS Core deplo
 - If RSS Core account lookup fails because the network/service is unavailable, stop and show a connection error. Do not treat the lookup failure as proof that the email is unregistered and do not create a local pending account.
 - If Resend rejects or cannot deliver an OTP, RSS Core must invalidate the issued challenge and return a failure that Android displays. Never advance to the OTP screen on a failed send.
 - Keep account eligibility handling consistent: do not short-circuit valid addresses before the same delivery attempt in a way that exposes whether an RSS Money Manager account exists.
+
+
+## Authentication and OTP security hardening — 2026-12-02
+
+- A non-2xx RSS Core account lookup response, malformed response, or transport failure must never be interpreted as proof that an email is unregistered. Only a successful authoritative not-found response may route the user to registration.
+- A stale local verified account must not block registration when RSS Core has authoritatively confirmed that no Money Manager account exists. The user must still explicitly accept Terms & Privacy Policy.
+- An ineligible login/reset OTP request must not overwrite or invalidate an active challenge belonging to another purpose.
+- Eligible and ineligible login/reset requests must have indistinguishable public responses and comparable delivery behavior. A decoy OTP sent for an ineligible address must never be verifiable.
+- OTP verification for valid, absent, expired, exhausted, and purpose-mismatched challenges must perform comparable atomic-claim, lookup, HMAC and constant-time comparison work before returning a generic failure.
+- Resend delivery failures must be reported to Android as failures (never display the OTP-entry screen) and invalidate only the newly issued eligible challenge.
+- Preserve existing Money Manager license plan, status, expiry and paid access during legacy-account verification. Registration must not downgrade or recreate an existing entitlement.
