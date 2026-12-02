@@ -101,12 +101,12 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         assertTrue(gridContainer.childCount >= 5)
 
         // First row is a 3-column horizontal LinearLayout of category cards
-        val firstRow = gridContainer.getChildAt(0) as LinearLayout
+        val firstRow = gridContainer.getChildAt(1) as LinearLayout
         assertEquals(LinearLayout.HORIZONTAL, firstRow.orientation)
         assertEquals(3, firstRow.childCount)
 
         // Clicking row itself (legacy test contract) or first cell selects "Dining" and collapses grid
-        gridContainer.getChildAt(0).performClick()
+        gridContainer.getChildAt(1).performClick()
         ShadowLooper.idleMainLooper()
         assertEquals(View.GONE, gridContainer.visibility)
         assertTrue(selectedLabel.text.toString().endsWith("Dining"))

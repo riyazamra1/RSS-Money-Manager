@@ -406,9 +406,13 @@ class MultiAccountAndRssCoreSyncTest {
         insertRoomTx(description = "Auto Synced Lunch", amountMinor = 1_550L, dateMillis = 1_735_000_000_000L)
         RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
 
-        // Wait up to 3 seconds for automatic background debounced push to land on RSS Core
-        val deadline = System.currentTimeMillis() + 3_000L
-        while (!cloudStore.containsKey(email) && System.currentTimeMillis() < deadline) {
+        // Wait for both the server write and the completion watermark; the mock server
+        // receives the request slightly before the client records successful completion.
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (
+            (!cloudStore.containsKey(email) || RssCoreSyncManager.hasPendingLocalChanges(context)) &&
+            System.currentTimeMillis() < deadline
+        ) {
             Thread.sleep(50L)
         }
 

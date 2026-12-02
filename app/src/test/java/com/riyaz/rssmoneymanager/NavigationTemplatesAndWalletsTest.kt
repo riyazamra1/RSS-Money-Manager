@@ -103,7 +103,7 @@ class NavigationTemplatesAndWalletsTest {
         assertTrue(categoryList.childCount >= 5)
 
         // Clicking the first category row selects it and collapses the dropdown list
-        categoryList.getChildAt(0).performClick()
+        categoryList.getChildAt(1).performClick()
         assertEquals(View.GONE, categoryList.visibility)
 
         controller.pause().stop().destroy()

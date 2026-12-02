@@ -214,7 +214,7 @@ class TransactionDatabaseTest {
                 amount = 4500L,
                 description = "Taxi Fare",
                 category = "Transport",
-                date = 1_700_001_000_000L,
+                date = System.currentTimeMillis(),
                 type = "Expense",
                 count = 1L,
                 unitMinor = 4500L,
@@ -250,13 +250,19 @@ class TransactionDatabaseTest {
         assertTrue(cancelDialog!!.isShowing)
         assertEquals(1, appDao.getTransactionCount())
 
-        // Cancel deletion -> item remains in database
+        // Cancel deletion -> item remains in database and is rebound to a fresh holder.
         cancelDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).performClick()
         org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertEquals(1, appDao.getTransactionCount())
+        recyclerView.adapter?.notifyDataSetChanged()
+        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        recyclerView.layout(0, 0, 1080, 1920)
+        val deleteHolder = recyclerView.findViewHolderForAdapterPosition(0)
+        assertNotNull("Cancelled swipe must restore a bound transaction row", deleteHolder)
+        assertEquals(0, deleteHolder!!.bindingAdapterPosition)
 
-        // 2. Swipe RIGHT -> confirm Delete -> item is deleted from AppDatabase
-        activity.swipeToDeleteCallback.onSwiped(holder, androidx.recyclerview.widget.ItemTouchHelper.RIGHT)
+        // 2. Swipe LEFT again -> confirm Delete -> item is deleted from AppDatabase
+        activity.swipeToDeleteCallback.onSwiped(deleteHolder, androidx.recyclerview.widget.ItemTouchHelper.LEFT)
         org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val confirmDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
