@@ -321,7 +321,8 @@ class AuthActivity : AppCompatActivity() {
         binding.forgotSendOtpButton.alpha = 0.6f
         binding.forgotStatusBanner.visibility = View.GONE
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
+                rssKitClient.registerOrSyncAccount(pendingName.ifBlank { pendingEmail.substringBefore("@") }, pendingEmail, true)
                 rssKitClient.requestOtp(pendingEmail, pendingName, "reset_password")
             }
             if (isFinishing || isDestroyed) return@launch
@@ -410,6 +411,9 @@ class AuthActivity : AppCompatActivity() {
             OtpFlowMode.REGISTER -> "register"
         }
         lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                rssKitClient.registerOrSyncAccount(pendingName.ifBlank { pendingEmail.substringBefore("@") }, pendingEmail, true)
+            }
             var result = withContext(Dispatchers.IO) {
                 rssKitClient.requestOtp(pendingEmail, pendingName, purpose)
             }
