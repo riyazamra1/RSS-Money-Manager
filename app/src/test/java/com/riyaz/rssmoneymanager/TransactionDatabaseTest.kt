@@ -214,7 +214,7 @@ class TransactionDatabaseTest {
                 amount = 4500L,
                 description = "Taxi Fare",
                 category = "Transport",
-                date = 1_700_001_000_000L,
+                date = System.currentTimeMillis(),
                 type = "Expense",
                 count = 1L,
                 unitMinor = 4500L,
