@@ -106,7 +106,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         assertEquals(3, firstRow.childCount)
 
         // Clicking row itself (legacy test contract) or first cell selects "Dining" and collapses grid
-        gridContainer.getChildAt(0).performClick()
+        gridContainer.getChildAt(1).performClick()
         ShadowLooper.idleMainLooper()
         assertEquals(View.GONE, gridContainer.visibility)
         assertTrue(selectedLabel.text.toString().endsWith("Dining"))
