@@ -397,5 +397,33 @@ class AuthAndFullPageEntryTest {
 
         controller.pause().stop().destroy()
     }
-}
 
+    @Test
+    fun registrationOtpRequestSendsTermsAcceptanceToRssCore() {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress(0), 0)
+        val requestBody = java.util.concurrent.atomic.AtomicReference("")
+        server.createContext("/api/v1/money-manager/otp/send") { exchange ->
+            requestBody.set(exchange.requestBody.bufferedReader().use { it.readText() })
+            val body = """{"ok":true,"email":"test@example.com","expiresInSeconds":600}"""
+            val bytes = body.toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            val client = RssKitAccountClient(context, "http://127.0.0.1:${server.address.port}")
+            val result = client.requestOtp(
+                email = "test@example.com",
+                displayName = "Test User",
+                purpose = "register",
+                termsAccepted = true
+            )
+            assertTrue(result.ok)
+            val sent = org.json.JSONObject(requestBody.get())
+            assertEquals("register", sent.getString("purpose"))
+            assertTrue(sent.getBoolean("terms_accepted"))
+        } finally {
+            server.stop(0)
+        }
+    }
+}
