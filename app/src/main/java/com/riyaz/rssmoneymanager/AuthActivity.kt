@@ -46,6 +46,9 @@ class AuthActivity : AppCompatActivity() {
     private var pendingEmail: String = ""
     private var pendingName: String = ""
     private var pendingResetToken: String = ""
+    // A local verified record may be stale; bypass its shortcut only after RSS Core
+    // explicitly confirms this email has no Money Manager account.
+    private var remoteConfirmedUnregisteredEmail: String = ""
     private var resendTimer: CountDownTimer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -220,7 +223,7 @@ class AuthActivity : AppCompatActivity() {
         }
 
         val existing = authStore.findAccount(email)
-        if (existing != null && existing.verified) {
+        if (existing != null && existing.verified && !email.equals(remoteConfirmedUnregisteredEmail, ignoreCase = true)) {
             isLoginMode = true
             applyAuthModeUi(clearBanner = false)
             pendingEmail = email
@@ -246,6 +249,8 @@ class AuthActivity : AppCompatActivity() {
                 return@launch
             }
 
+            // Clear the bypass only after a successful authoritative lookup.
+            remoteConfirmedUnregisteredEmail = ""
             if (remoteLookup.registered) {
                 authStore.restoreOrSyncAccount(
                     email = remoteLookup.email.ifBlank { email },
@@ -354,6 +359,7 @@ class AuthActivity : AppCompatActivity() {
     }
 
     private fun showRegistrationForLogin(email: String, displayName: String, password: String) {
+        remoteConfirmedUnregisteredEmail = email.trim()
         isLoginMode = false
         applyAuthModeUi(clearBanner = false)
         binding.authNameInput.setText(displayName)
