@@ -7,7 +7,7 @@ Status: Required architecture. RSS Core is the only authority for OTP generation
 1. User enters their email address and submits registration.
 2. RSS Money Manager Android app calls RSS Core:
    `POST /api/v1/money-manager/otp/send`
-3. RSS Core validates the project and email, generates a cryptographically secure six-digit OTP, and stores only a salted PBKDF2 hash in D1.
+3. RSS Core validates the project and email, generates a cryptographically secure six-digit OTP, and stores only a server-keyed HMAC-SHA256 digest in D1.
 4. RSS Core sends the OTP through Resend using the verified sender:
    `Razeen Secure Solution - Verification <verify@rssapps.net>`
 5. The app displays the OTP-entry screen only after RSS Core confirms successful email submission.
