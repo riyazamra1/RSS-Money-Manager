@@ -106,3 +106,28 @@ Test these three paths separately. A successful Android build or one successful 
 
 ## Continuation prompt
 Continue RSS Money Manager from the latest repository state. First read docs/HANDOFF_STATE.md, REQUIREMENTS.md, AGENTS.md and CODEX_MASTER_TASK.md; re-check all linked PRs and workflow evidence before changing code. Continue the immediate next work in this handoff. Preserve existing functionality and email design. Do not claim live OTP success until RSS Core deployment and real inbox/device tests pass.
+
+## Latest continuation checkpoint — 2026-12-02 15:06 UTC
+
+### RSS Core PR #30 — delivery failure fix
+- URL: https://github.com/riyazamra1/RSS-Core/pull/30
+- Latest head: `62804d1596227603b5bd25cb0ad8c83c83380ee2` on `feat/money-manager-server-otp-rebased`.
+- Added explicit non-success response when Resend transport/API delivery fails; the server invalidates the active eligible OTP challenge first. Android already parses HTTP error JSON and displays the `error` field.
+- Cloudflare Worker preview build check for this head completed successfully; this is a PR preview build, NOT production deployment.
+- RSS Core typecheck and admin/portal validation workflows were queued/pending at last check.
+- Codex code review was running; security review had been requested. Do not merge or deploy until review and CI finish.
+- Production Worker deployment and real inbox tests remain unconfirmed.
+
+### Money Manager PR #9 — login routing hardening
+- URL: https://github.com/riyazamra1/RSS-Money-Manager/pull/9
+- Latest head: `8e768e666df541f9f3500305dd3e7d35322b05c9` on `fix/server-otp-terms-and-auth-flow`.
+- Synced `docs/EMAIL_OTP_ARCHITECTURE.md` with current main documentation so PR #9 is mergeable again.
+- Fixed remote account routing: existing remote entitlements use `login` OTP even when a legacy verification marker is not migrated; unregistered addresses are returned to registration UI for explicit consent; network lookup failures stop rather than being treated as unregistered.
+- New Android CI run #305: https://github.com/riyazamra1/RSS-Money-Manager/actions/runs/46910218838 — queued at last check. Run #304 for the preceding documentation-only head was cancelled when the next commit arrived.
+- Codex code review for this head was running at last check.
+- PR #9 was open and mergeable at last check; do not merge until run #305 and review complete.
+
+### Older PR and backup workflow state
+- Money Manager PR #8 remains open and diverged from current main (35 commits ahead / 8 behind at last compare); do not merge blindly. PR #9 is the current integration candidate for consent/login routing.
+- Google Drive backup runs #153, #160 and #161 ended in failure with zero jobs returned by GitHub's jobs endpoint. The workflow file at both main and PR #9 branch is configured for `workflow_dispatch` only. No failed step/log exists to diagnose from these push-triggered empty runs; do not change backup logic or secrets based on these records.
+- Latest successful Android artifact remains from run #297 at SHA `27b0c4af61d0192aea231824bf7f16f651febd0`. It does not include the new login-routing changes and must not be shared as the latest build.
