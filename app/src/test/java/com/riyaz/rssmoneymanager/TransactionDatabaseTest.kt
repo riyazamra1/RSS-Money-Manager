@@ -261,8 +261,8 @@ class TransactionDatabaseTest {
         assertNotNull("Cancelled swipe must restore a bound transaction row", deleteHolder)
         assertEquals(0, deleteHolder!!.bindingAdapterPosition)
 
-        // 2. Swipe RIGHT -> confirm Delete -> item is deleted from AppDatabase
-        activity.swipeToDeleteCallback.onSwiped(deleteHolder, androidx.recyclerview.widget.ItemTouchHelper.RIGHT)
+        // 2. Swipe LEFT again -> confirm Delete -> item is deleted from AppDatabase
+        activity.swipeToDeleteCallback.onSwiped(deleteHolder, androidx.recyclerview.widget.ItemTouchHelper.LEFT)
         org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val confirmDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
