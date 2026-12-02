@@ -94,3 +94,11 @@ The app must compile successfully, tests must pass, the entry flow must implemen
 - Test registration, login and forgot-password separately, including delivery failures and incorrect/expired/reused codes.
 - Never report OTP complete until the RSS Core Worker is deployed and real inbox plus real-device flows pass.
 - Keep REQUIREMENTS.md, docs/EMAIL_OTP_ARCHITECTURE.md and docs/HANDOFF_STATE.md synchronized with actual evidence.
+
+
+## Authentication routing hardening (2026-12-02 follow-up)
+- For any existing RSS Money Manager remote entitlement, use the server-authoritative `login` OTP purpose even when its legacy verification marker is not yet migrated.
+- Do not issue a registration OTP from the login screen. For an address with no remote Money Manager account, switch to registration UI and require explicit Terms & Privacy Policy consent.
+- Stop on RSS Core lookup/network failures; do not treat a failed lookup as an unregistered email or create local pending accounts.
+- If Resend rejects delivery, invalidate the challenge and return a client-visible send failure; Android must not show OTP entry after failed delivery.
+- Re-test register, existing/legacy account login, unknown email from login, offline lookup, forgot-password and failed Resend independently.
