@@ -76,7 +76,7 @@ Mail configuration:
 ### Separate Google Drive backup workflow failure
 - Run #153 failed on the same branch push: https://github.com/riyazamra1/RSS-Money-Manager/actions/runs/46807087495
 - Diagnose this separately. Do not confuse it with the successful Android APK workflow.
-- Inspect the actual failed job and logs before changing backup workflow configuration.
+- The run-level API reports total_count=0 and no jobs, so there is no failed job log to inspect at this checkpoint. Investigate the workflow validation/event/check-suite failure from GitHub Actions run details before changing backup code or secrets.
 
 ### RSS Core dependency
 - RSS Core PR #30: https://github.com/riyazamra1/RSS-Core/pull/30
