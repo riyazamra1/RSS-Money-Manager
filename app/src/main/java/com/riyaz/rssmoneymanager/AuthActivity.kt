@@ -295,6 +295,12 @@ class AuthActivity : AppCompatActivity() {
         binding.authRestoreOtpButton.visibility = View.GONE
         val existing = authStore.findAccount(email)
         if (existing != null) {
+            // Validate the locally stored credential before contacting RSS Core
+            // or sending a login OTP. Previously any password could pass this step.
+            if (!authStore.verifyPassword(existing, password)) {
+                showCredentialsError("Login failed. Please verify your email and password.")
+                return
+            }
             pendingEmail = existing.email
             pendingName = existing.displayName
             setCredentialsLoading(true)
