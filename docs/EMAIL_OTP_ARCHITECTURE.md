@@ -29,7 +29,7 @@ Status: Required architecture. RSS Core is the only authority for OTP generation
 - Resend cooldown: 45 seconds.
 - Maximum send rate: 5 messages per email per hour.
 - Maximum verification attempts: 5 per challenge.
-- OTP records store salted PBKDF2 hashes, not plaintext codes.
+- OTP records store server-keyed HMAC-SHA256 digests, not plaintext codes.
 - Successful verification consumes the OTP.
 - Registration must not mark the customer verified or provision an active licence until successful server verification.
 - If RSS Core or Resend is unavailable, the app must show an error and must not proceed.
@@ -39,7 +39,8 @@ Status: Required architecture. RSS Core is the only authority for OTP generation
 
 - From: `Razeen Secure Solution - Verification <verify@rssapps.net>`
 - Reply-to: `support@rssapps.net`
-- Resend API key: existing RSS Core Cloudflare Worker secret `RESEND_API_KEY`; never configure it in Google AI Studio or Android build secrets.
+- Resend API key: existing RSS Core Cloudflare Worker secret `RESEND_API_KEY_RSSAPPS_NET`; never configure it in Google AI Studio or Android build secrets.
+- Money Manager OTP delivery and OTP digest signing use this dedicated RSSAPPS.NET key. The generic `RESEND_API_KEY` remains reserved for existing RSSAPPS.CV mail flows.
 
 ## Acceptance tests
 
