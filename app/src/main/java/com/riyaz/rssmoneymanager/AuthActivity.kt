@@ -440,9 +440,19 @@ class AuthActivity : AppCompatActivity() {
             OtpFlowMode.FORGOT_PASSWORD -> "reset_password"
             OtpFlowMode.REGISTER -> "register"
         }
+        if (purpose == "register" && !binding.authTermsCheckbox.isChecked) {
+            setCredentialsLoading(false)
+            isLoginMode = false
+            if (binding.authNameInput.text.isNullOrBlank()) {
+                binding.authNameInput.setText(pendingName)
+            }
+            applyAuthModeUi(clearBanner = false)
+            showCredentialsError("Please accept the Terms & Privacy Policy before registration.")
+            return
+        }
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                rssKitClient.requestOtp(pendingEmail, pendingName, purpose)
+                rssKitClient.requestOtp(pendingEmail, pendingName, purpose, termsAccepted = purpose == "register")
             }
             if (isFinishing || isDestroyed) return@launch
             setCredentialsLoading(false)
@@ -573,7 +583,7 @@ class AuthActivity : AppCompatActivity() {
             }
             lifecycleScope.launch {
                 val result = withContext(Dispatchers.IO) {
-                    rssKitClient.requestOtp(pendingEmail, pendingName, purpose)
+                    rssKitClient.requestOtp(pendingEmail, pendingName, purpose, termsAccepted = purpose == "register")
                 }
                 if (isFinishing || isDestroyed) return@launch
                 binding.otpProgress.visibility = View.GONE
