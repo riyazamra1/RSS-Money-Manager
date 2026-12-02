@@ -7,7 +7,7 @@ Status: Required architecture. RSS Core is the only authority for OTP generation
 1. User enters their email address and submits registration.
 2. RSS Money Manager Android app calls RSS Core:
    `POST /api/v1/money-manager/otp/send`
-3. RSS Core validates the project and email, generates a cryptographically secure six-digit OTP, and stores only a salted PBKDF2 hash in D1.
+3. RSS Core validates the project and email, generates a cryptographically secure six-digit OTP, and stores only a server-keyed HMAC-SHA256 digest in D1.
 4. RSS Core sends the OTP through Resend using the verified sender:
    `Razeen Secure Solution - Verification <verify@rssapps.net>`
 5. The app displays the OTP-entry screen only after RSS Core confirms successful email submission.
@@ -29,7 +29,7 @@ Status: Required architecture. RSS Core is the only authority for OTP generation
 - Resend cooldown: 45 seconds.
 - Maximum send rate: 5 messages per email per hour.
 - Maximum verification attempts: 5 per challenge.
-- OTP records store salted PBKDF2 hashes, not plaintext codes.
+- OTP records store server-keyed HMAC-SHA256 digests, not plaintext codes.
 - Successful verification consumes the OTP.
 - Registration must not mark the customer verified or provision an active licence until successful server verification.
 - If RSS Core or Resend is unavailable, the app must show an error and must not proceed.
@@ -39,7 +39,7 @@ Status: Required architecture. RSS Core is the only authority for OTP generation
 
 - From: `Razeen Secure Solution - Verification <verify@rssapps.net>`
 - Reply-to: `support@rssapps.net`
-- Resend API key: existing RSS Core Cloudflare Worker secret `RESEND_API_KEY`; never configure it in Google AI Studio or Android build secrets.
+- Resend API key: existing RSS Core Cloudflare Worker secret `RESEND_API_KEY_RSSAPPS_NET`; never configure it in Google AI Studio or Android build secrets.
 
 ## Acceptance tests
 
@@ -54,3 +54,14 @@ Status: Required architecture. RSS Core is the only authority for OTP generation
 - [ ] APK contains no Resend API key or sender secret.
 - [ ] No local OTP generator/verifier or manual email-app action remains.
 - [ ] Real-device inbox delivery test passes.
+
+
+## Current key separation and registration consent (2026-12-02)
+
+- Use RESEND_API_KEY_RSSAPPS_NET for Money Manager OTP delivery and server-keyed HMAC-SHA256 digest signing.
+- Keep generic RESEND_API_KEY for existing RSSAPPS.CV mail flows. Do not replace it, alias it, or fall back to it for Money Manager.
+- Registration OTP send requests must carry terms_accepted: true only after the user explicitly accepts Terms & Privacy Policy. RSS Core must validate consent server-side.
+- Registration resend must preserve accepted consent.
+- Login and forgot-password remain separate purpose-bound flows; test their send and verify paths independently.
+- Preserve the existing gold/black HTML email template and verify@rssapps.net sender.
+- Current deployment/CI status is recorded in HANDOFF_STATE.md. The documented architecture does not mean the Worker is deployed or inbox delivery has been verified.
