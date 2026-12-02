@@ -131,3 +131,35 @@ Continue RSS Money Manager from the latest repository state. First read docs/HAN
 - Money Manager PR #8 remains open and diverged from current main (35 commits ahead / 8 behind at last compare); do not merge blindly. PR #9 is the current integration candidate for consent/login routing.
 - Google Drive backup runs #153, #160 and #161 ended in failure with zero jobs returned by GitHub's jobs endpoint. The workflow file at both main and PR #9 branch is configured for `workflow_dispatch` only. No failed step/log exists to diagnose from these push-triggered empty runs; do not change backup logic or secrets based on these records.
 - Latest successful Android artifact remains from run #297 at SHA `27b0c4af61d0192aea231824bf7f16f651febd0`. It does not include the new login-routing changes and must not be shared as the latest build.
+
+
+## Latest continuation checkpoint — 2026-12-02 15:35 UTC
+
+### Money Manager PR #9 — login routing review fixes
+- URL: https://github.com/riyazamra1/RSS-Money-Manager/pull/9
+- Latest head: `9b6bea57f972a52ecc6b8322325b1c07c99d2497` on `fix/server-otp-terms-and-auth-flow`; PR remains open and mergeable.
+- Fixed the two Codex P2 findings from the prior head:
+  - If a locally verified account is confirmed absent by RSS Core, the registration redirect now bypasses the local verified-account login shortcut and allows remote registration.
+  - A non-2xx RSS Core account lookup response containing an error is no longer treated as authoritative "not registered"; it stops registration routing.
+- Fresh Codex review requested on the new head. The previous review threads remain visible against the earlier commit until a new review confirms the fixes.
+- Android workflow run #305 completed successfully on the PREVIOUS head `8e768e666df541f9f3500305dd3e7d35322b05c9`: https://github.com/riyazamra1/RSS-Money-Manager/actions/runs/46910218838
+  - Unit tests, debug APK build, APK verification and artifact upload all succeeded.
+  - Artifact `RSS-Money-Manager-debug-APK`, ID `15620947359`, size 10,444,801 bytes, SHA-256 `4a2518d390aed270d96ec863ab2e8047bd06257e457bee3375e7c54457f0eb03`, expires 2026-12-16 15:08 UTC.
+  - This artifact does NOT include the latest fixes on head `9b6bea57`; do not distribute it as the latest build.
+- No Android workflow run or APK artifact was found for current head `9b6bea57` at this checkpoint. A fresh build/test is still required.
+
+### RSS Core PR #30 — OTP challenge isolation and verification timing
+- URL: https://github.com/riyazamra1/RSS-Core/pull/30
+- Latest head: `b3eca7fa67ed70af74be96b7b86ccbd78a654fb8` on `feat/money-manager-server-otp-rebased`; PR remains open and mergeable.
+- Ineligible requests no longer overwrite an existing active OTP challenge for a different purpose. If no challenge exists, the ineligible request may create a non-verifiable placeholder; an existing usable challenge is preserved.
+- OTP verification now performs an atomic claim, a follow-up challenge lookup, HMAC computation and constant-time comparison before returning the generic failure for absent, expired, exhausted or purpose-mismatched challenges.
+- Fresh Codex code and security reviews were requested on this head. Do not merge until they complete and findings are resolved.
+- RSS Core Worker Typecheck run #55 (ID `46915764700`) was queued at this checkpoint. Its typecheck job had not started; no pass is claimed.
+- Cloudflare's PR discussion previously reported a successful production deployment for the OLDER commit `ae3c9db9`. That is not the current PR head. The current head `b3eca7fa` is not confirmed deployed to production.
+- No real inbox/device verification has been completed for the current source.
+
+### Integration guardrails
+- Both PRs remain open; neither has been merged by this continuation.
+- Do not share the earlier run #305 APK as a current build. Build and verify a new artifact from the latest approved integration state.
+- Keep Money Manager OTP delivery on `RESEND_API_KEY_RSSAPPS_NET`; never alter generic `RESEND_API_KEY` used by RSSAPPS.CV.
+- Test registration, login and reset-password independently, including delivery failure, wrong/expired/reused OTP, cooldown/rate limits, Terms consent, and legacy-account preservation.
