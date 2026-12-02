@@ -80,3 +80,17 @@ Do not stop to ask routine design or implementation questions. Make reasonable e
 
 ## Final acceptance
 The app must compile successfully, tests must pass, the entry flow must implement Count/Amount/Total correctly, optional Items must behave as specified, Smart Memory must work locally, and all implemented features must have appropriate empty/loading/error states. Update README/status documentation with the actual completed state.
+
+
+## Mandatory authentication continuation requirements (2026-12-02)
+
+- Read docs/HANDOFF_STATE.md before continuing and refresh PR/CI/deployment facts from GitHub.
+- RSS Core is the sole OTP authority for registration, login and forgot-password. Android must never generate/store/verify OTPs or call Resend.
+- Use POST /api/v1/money-manager/otp/send and POST /api/v1/money-manager/otp/verify with purpose register, login or reset_password.
+- Require explicit Terms & Privacy Policy consent for registration; send terms_accepted: true only after acceptance and preserve it on resend.
+- Use only RSS Core Worker secret RESEND_API_KEY_RSSAPPS_NET for Money Manager OTP delivery and HMAC-SHA256 digest signing. Preserve generic RESEND_API_KEY for RSSAPPS.CV mail. Never expose either secret.
+- Preserve the existing gold/black email template and sender verify@rssapps.net.
+- Enforce six-digit OTP, 10-minute expiry, one-time use, 45-second cooldown, five sends/hour and five verification attempts server-side.
+- Test registration, login and forgot-password separately, including delivery failures and incorrect/expired/reused codes.
+- Never report OTP complete until the RSS Core Worker is deployed and real inbox plus real-device flows pass.
+- Keep REQUIREMENTS.md, docs/EMAIL_OTP_ARCHITECTURE.md and docs/HANDOFF_STATE.md synchronized with actual evidence.
