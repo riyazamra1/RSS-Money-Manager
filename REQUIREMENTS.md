@@ -321,3 +321,11 @@ RSS Core is the only authority for OTP generation, challenge storage, delivery, 
 
 ### Current status
 See docs/HANDOFF_STATE.md for the dated branch, PR, CI, artifact, RSS Core deployment and remaining verification evidence. A green Android CI build does not prove that the RSS Core Worker is deployed or that real email delivery works.
+
+
+### Authentication routing and truthful delivery (2026-12-02 follow-up)
+- A remote account with an existing RSS Money Manager entitlement must use the `login` OTP purpose even if its legacy RSS Core email-verification marker is not yet migrated. RSS Core verifies mailbox ownership and performs the legacy entitlement/key migration.
+- A remote customer with no Money Manager entitlement must enter the registration UI. Do not send a registration OTP from the login screen or bypass explicit Terms & Privacy Policy consent.
+- If RSS Core account lookup fails because the network/service is unavailable, stop and show a connection error. Do not treat the lookup failure as proof that the email is unregistered and do not create a local pending account.
+- If Resend rejects or cannot deliver an OTP, RSS Core must invalidate the issued challenge and return a failure that Android displays. Never advance to the OTP screen on a failed send.
+- Keep account eligibility handling consistent: do not short-circuit valid addresses before the same delivery attempt in a way that exposes whether an RSS Money Manager account exists.
