@@ -240,6 +240,12 @@ class AuthActivity : AppCompatActivity() {
             }
             if (isFinishing || isDestroyed) return@launch
 
+            if (!remoteLookup.networkReachable) {
+                setCredentialsLoading(false)
+                showCredentialsError("Could not connect to RSS Core. Check your internet connection and try again.")
+                return@launch
+            }
+
             if (remoteLookup.registered) {
                 authStore.restoreOrSyncAccount(
                     email = remoteLookup.email.ifBlank { email },
@@ -252,6 +258,8 @@ class AuthActivity : AppCompatActivity() {
                 applyAuthModeUi(clearBanner = false)
                 pendingEmail = email
                 pendingName = fullName
+                // A known remote Money Manager entitlement must use the login
+                // challenge, including legacy accounts not yet mailbox-verified.
                 otpFlowMode = OtpFlowMode.LOGIN
                 sendOtpAndProceed(customBannerPrefix = "✓ Account found on RSS Core. ")
                 return@launch
@@ -290,8 +298,18 @@ class AuthActivity : AppCompatActivity() {
                     rssKitClient.lookupAccount(email)
                 }
                 if (isFinishing || isDestroyed) return@launch
-                otpFlowMode = if (remote.registered && remote.verified) OtpFlowMode.LOGIN else OtpFlowMode.REGISTER
-                sendOtpAndProceed()
+                if (!remote.networkReachable) {
+                    setCredentialsLoading(false)
+                    showCredentialsError("Could not connect to RSS Core. Check your internet connection and try again.")
+                    return@launch
+                }
+                if (remote.registered) {
+                    otpFlowMode = OtpFlowMode.LOGIN
+                    sendOtpAndProceed()
+                } else {
+                    setCredentialsLoading(false)
+                    showRegistrationForLogin(email, existing.displayName, password)
+                }
             }
             return
         }
@@ -309,6 +327,16 @@ class AuthActivity : AppCompatActivity() {
                 rssKitClient.lookupAccount(email)
             }
             if (isFinishing || isDestroyed) return@launch
+            if (!remote.networkReachable) {
+                setCredentialsLoading(false)
+                showCredentialsError("Could not connect to RSS Core. Check your internet connection and try again.")
+                return@launch
+            }
+            if (!remote.registered) {
+                setCredentialsLoading(false)
+                showRegistrationForLogin(email, remote.displayName.ifBlank { email.substringBefore("@") }, password)
+                return@launch
+            }
 
             val restored = authStore.restoreOrSyncAccount(
                 email = remote.email.ifBlank { email },
@@ -318,9 +346,23 @@ class AuthActivity : AppCompatActivity() {
             )
             pendingEmail = restored.email
             pendingName = restored.displayName
-            otpFlowMode = if (remote.registered && remote.verified) OtpFlowMode.LOGIN else OtpFlowMode.REGISTER
-            sendOtpAndProceed(customBannerPrefix = if (remote.registered) "✓ RSS Core account found! " else "✓ Welcome! ")
+            // Existing remote accounts use the login OTP purpose even when the
+            // legacy mailbox-verification marker has not yet been migrated.
+            otpFlowMode = OtpFlowMode.LOGIN
+            sendOtpAndProceed(customBannerPrefix = "✓ RSS Core account found! ")
         }
+    }
+
+    private fun showRegistrationForLogin(email: String, displayName: String, password: String) {
+        isLoginMode = false
+        applyAuthModeUi(clearBanner = false)
+        binding.authNameInput.setText(displayName)
+        binding.authEmailInput.setText(email)
+        binding.authPasswordInput.setText(password)
+        binding.authConfirmPasswordInput.setText(password)
+        // Never infer or silently reuse registration consent from a login attempt.
+        binding.authTermsCheckbox.isChecked = false
+        showCredentialsError("This email is not registered with RSS Core. Review and accept the Terms & Privacy Policy, then create your account.")
     }
 
     private fun setupForgotPasswordActions() {
