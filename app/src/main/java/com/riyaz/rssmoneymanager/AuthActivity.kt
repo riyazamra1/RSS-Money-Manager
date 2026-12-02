@@ -280,46 +280,19 @@ class AuthActivity : AppCompatActivity() {
         }
 
         binding.authRestoreOtpButton.visibility = View.GONE
-        val existing = authStore.findAccount(email)
-        if (existing != null) {
-            pendingEmail = existing.email
-            pendingName = existing.displayName
-            setCredentialsLoading(true)
-            lifecycleScope.launch {
-                val remote = withContext(Dispatchers.IO) {
-                    rssKitClient.lookupAccount(email)
-                }
-                if (isFinishing || isDestroyed) return@launch
-                otpFlowMode = if (remote.registered && remote.verified) OtpFlowMode.LOGIN else OtpFlowMode.REGISTER
-                sendOtpAndProceed()
-            }
-            return
-        }
-
-        if (password.length < 6) {
-            showCredentialsError("Password must be at least 6 characters.")
-            return
-        }
-
-        binding.authStatusBanner.visibility = View.GONE
         setCredentialsLoading(true)
 
         lifecycleScope.launch {
-            val remote = withContext(Dispatchers.IO) {
-                rssKitClient.lookupAccount(email)
+            val existing = withContext(Dispatchers.IO) {
+                authStore.findAccount(email)
             }
-            if (isFinishing || isDestroyed) return@launch
-
-            val restored = authStore.restoreOrSyncAccount(
-                email = remote.email.ifBlank { email },
-                displayName = remote.displayName.ifBlank { email.substringBefore("@") },
-                password = password,
-                verified = remote.verified
-            )
-            pendingEmail = restored.email
-            pendingName = restored.displayName
-            otpFlowMode = if (remote.registered && remote.verified) OtpFlowMode.LOGIN else OtpFlowMode.REGISTER
-            sendOtpAndProceed(customBannerPrefix = if (remote.registered) "✓ RSS Core account found! " else "✓ Welcome! ")
+            val displayName = existing?.displayName ?: email.substringBefore("@")
+            
+            // Always use LOGIN mode for Sign In flow
+            pendingEmail = email
+            pendingName = displayName
+            otpFlowMode = OtpFlowMode.LOGIN
+            sendOtpAndProceed(customBannerPrefix = "✓ Sending login verification code... ")
         }
     }
 
