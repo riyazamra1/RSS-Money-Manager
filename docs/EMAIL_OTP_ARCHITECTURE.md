@@ -65,3 +65,12 @@ Status: Required architecture. RSS Core is the only authority for OTP generation
 - Login and forgot-password remain separate purpose-bound flows; test their send and verify paths independently.
 - Preserve the existing gold/black HTML email template and verify@rssapps.net sender.
 - Current deployment/CI status is recorded in HANDOFF_STATE.md. The documented architecture does not mean the Worker is deployed or inbox delivery has been verified.
+
+
+## Account-enumeration and active-challenge protections (2026-12-02)
+
+- For syntactically valid login/reset requests, RSS Core performs the same outbound Resend attempt for eligible and ineligible addresses. Ineligible recipients receive a random decoy code that is not eligible for verification; the public response does not disclose account eligibility.
+- The OTP challenge upsert for an ineligible purpose must not replace an existing active challenge for another purpose.
+- Verification always performs the atomic claim and follow-up challenge lookup, then computes the purpose-bound HMAC and uses a constant-time comparison before returning the generic invalid/expired/exhausted response. A missing or exhausted challenge must not skip the HMAC work.
+- A failed Resend request or transport exception returns an error to Android, and only the newly issued eligible challenge is invalidated. Android must not show OTP entry after a delivery failure.
+- Account lookup errors are not authoritative not-found results. A stale local account can enter registration only after RSS Core successfully confirms that the address is not registered and the user accepts the terms.
