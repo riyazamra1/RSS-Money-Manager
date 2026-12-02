@@ -323,10 +323,10 @@ object AuthEmailService {
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>${escapeHtml(title)}</title>
             </head>
-            <body style="margin:0;padding:24px 12px;background-color:#F6F1E6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+            <body style="margin:0;padding:28px 12px;background-color:#F6F1E6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
                 <div style="max-width:540px;margin:0 auto;background:#FFFFFF;border-radius:20px;overflow:hidden;border:1px solid #E6D8B8;box-shadow:0 8px 24px rgba(28,22,12,0.06);">
-                    <div style="background:linear-gradient(135deg,#1C160C 0%,#2E2414 100%);padding:26px 24px;text-align:center;border-bottom:3px solid #D4A937;">
-                        <img src="cid:$LOGO_CONTENT_ID" alt="RSS Money Manager Profile" width="76" height="76" style="display:block;margin:0 auto 12px auto;width:76px;height:76px;border-radius:50%;border:2px solid #D4A937;background-color:#FAF5EA;" />
+                    <div style="background:linear-gradient(135deg,#1C160C 0%,#2E2414 100%);padding:30px 24px;text-align:center;border-bottom:3px solid #D4A937;">
+                        <img src="cid:$LOGO_CONTENT_ID" alt="RSS Money Manager" width="80" height="80" style="display:block;margin:0 auto 12px auto;width:80px;height:80px;border-radius:14px;border:2px solid #D4A937;background-color:#FAF5EA;object-fit:cover;box-shadow:0 4px 12px rgba(0,0,0,0.2);" />
                         <div style="color:#F5D478;font-size:11px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;">
                             Razeen Smart Solution
                         </div>
@@ -334,23 +334,24 @@ object AuthEmailService {
                             RSS Money Manager
                         </h1>
                     </div>
-                    <div style="padding:26px 24px;">
+                    <div style="padding:28px 24px;">
                         <h2 style="margin:0 0 14px 0;color:#1C160C;font-size:19px;font-weight:700;">
                             ${escapeHtml(title)}
                         </h2>
                         $bodyContentHtml
                     </div>
-                    <div style="background:#FAF5EA;padding:20px 24px;text-align:center;border-top:1px solid #EADDC2;">
-                        <img src="cid:$BRAND_LOGO_CONTENT_ID" alt="Razeen Smart Solutions" width="196" style="display:block;margin:0 auto 10px auto;max-width:196px;height:auto;" />
-                        <div style="font-size:13px;font-weight:700;color:#2E2414;">
+                    <div style="background:#FAF5EA;padding:24px;text-align:center;border-top:1px solid #EADDC2;">
+                        <img src="cid:$BRAND_LOGO_CONTENT_ID" alt="Razeen Smart Solution" width="180" style="display:block;margin:0 auto 12px auto;max-width:180px;height:auto;" />
+                        <div style="font-size:14px;font-weight:800;color:#1C160C;letter-spacing:0.5px;">
                             Razeen Smart Solution (RSS)
                         </div>
-                        <div style="font-size:12px;color:#7A6E5A;margin-top:4px;">
-                            Website: <a href="$WEBSITE_URL" style="color:#8E6D13;text-decoration:none;font-weight:600;">www.rssapps.net</a> •
-                            Support: <a href="mailto:$SUPPORT_EMAIL" style="color:#8E6D13;text-decoration:none;font-weight:600;">$SUPPORT_EMAIL</a>
+                        <div style="font-size:12px;color:#524632;margin-top:6px;line-height:1.5;">
+                            Website: <a href="$WEBSITE_URL" style="color:#8E6D13;text-decoration:none;font-weight:700;">www.rssapps.net</a> •
+                            Support: <a href="mailto:$SUPPORT_EMAIL" style="color:#8E6D13;text-decoration:none;font-weight:700;">$SUPPORT_EMAIL</a>
                         </div>
-                        <div style="font-size:11px;color:#9B8E78;margin-top:6px;">
-                            © Razeen Secure Solution &bull; Since 2015. All rights reserved.
+                        <div style="font-size:11px;color:#7A6E5A;margin-top:10px;border-top:1px solid #EADDC2;padding-top:10px;">
+                            &copy; 2015&ndash;2026 Razeen Smart Solution. All rights reserved.<br/>
+                            Secure User-Bound Personal Finance Platform.
                         </div>
                     </div>
                 </div>
