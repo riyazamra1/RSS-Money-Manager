@@ -34,3 +34,8 @@ The repository includes a GitHub Actions workflow named **Android Debug APK**. T
 
 ## Development rule
 Continue the existing application. Preserve working behavior and user data. Update [REQUIREMENTS.md](REQUIREMENTS.md) whenever a requirement or implementation status changes. Never report an unverified build, test, sync, backup or release as successful.
+
+
+## Continuation after an interrupted conversation
+
+Read docs/HANDOFF_STATE.md first. It records the latest checked branches, pull requests, CI run, APK artifact, RSS Core dependency and exact remaining work so development can resume in a new conversation without relying on chat history.
