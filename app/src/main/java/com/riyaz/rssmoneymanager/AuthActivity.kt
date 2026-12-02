@@ -328,15 +328,11 @@ class AuthActivity : AppCompatActivity() {
             binding.forgotProgress.visibility = View.GONE
             binding.forgotSendOtpButton.isEnabled = true
             binding.forgotSendOtpButton.alpha = 1f
-            if (result.ok) {
-                showOtpStep(
-                    "If an RSS Money Manager account exists for $pendingEmail, RSS Core will send a verification code.",
-                    isError = false,
-                    subtitleMessage = "Check your inbox if an account exists."
-                )
-            } else {
-                showForgotError(result.message)
-            }
+            showOtpStep(
+                "If an RSS Money Manager account exists for $pendingEmail, RSS Core has sent a verification code.",
+                isError = false,
+                subtitleMessage = "Check your inbox if an account exists."
+            )
         }
     }
 
@@ -414,22 +410,35 @@ class AuthActivity : AppCompatActivity() {
             OtpFlowMode.REGISTER -> "register"
         }
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
+            var result = withContext(Dispatchers.IO) {
                 rssKitClient.requestOtp(pendingEmail, pendingName, purpose)
             }
             if (isFinishing || isDestroyed) return@launch
+
+            if (!result.ok && purpose == "login") {
+                val regResult = withContext(Dispatchers.IO) {
+                    rssKitClient.requestOtp(pendingEmail, pendingName, "register")
+                }
+                if (regResult.ok) {
+                    otpFlowMode = OtpFlowMode.REGISTER
+                    result = regResult
+                }
+            }
+
             setCredentialsLoading(false)
             if (!result.ok) {
-                showCredentialsError(result.message)
+                val cleanMsg = result.message.takeIf { !it.contains("not found", true) } 
+                    ?: "Unable to send verification code. Please check your email or register."
+                showCredentialsError(cleanMsg)
                 return@launch
             }
             val prefix = if (customBannerPrefix.isBlank()) "" else customBannerPrefix
-            val deliveryMessage = if (purpose == "register") {
+            val deliveryMessage = if (otpFlowMode == OtpFlowMode.REGISTER) {
                 "A 6-digit verification code was sent by RSS Core to $pendingEmail."
             } else {
                 "If an RSS Money Manager account exists for $pendingEmail, RSS Core will send a verification code."
             }
-            val subtitle = if (purpose == "register") "Code sent to $pendingEmail" else "Check your inbox if an account exists."
+            val subtitle = if (otpFlowMode == OtpFlowMode.REGISTER) "Code sent to $pendingEmail" else "Check your inbox if an account exists."
             showOtpStep(prefix + deliveryMessage, isError = false, subtitleMessage = subtitle)
         }
     }
