@@ -82,5 +82,7 @@ jobs:
           path: |
             ${{ runner.temp }}/gradle-test.log
             ${{ runner.temp }}/gradle-build.log
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
           if-no-files-found: ignore
           retention-days: 7
