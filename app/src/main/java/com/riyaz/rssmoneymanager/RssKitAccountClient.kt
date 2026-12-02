@@ -191,7 +191,9 @@ class RssKitAccountClient @JvmOverloads constructor(
                 displayName = resolvedName,
                 appKey = returnedAppKey,
                 customerId = returnedCustomerId,
-                networkReachable = !response.optBoolean("_network_error", false)
+                // A non-2xx response is parsed as JSON too; an error body is not proof
+                // that the account is absent, so never route it into registration.
+                networkReachable = !response.optBoolean("_network_error", false) && !response.has("error")
             )
         }.getOrElse { err ->
             Result(
