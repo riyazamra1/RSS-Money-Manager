@@ -41,7 +41,7 @@ class RssKitAccountClient @JvmOverloads constructor(
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     fun register(displayName: String, email: String, termsAccepted: Boolean): Result {
-        val otp = requestOtp(email, displayName, "register")
+        val otp = requestOtp(email, displayName, "register", termsAccepted = termsAccepted)
         return Result(
             ok = otp.ok,
             message = otp.message,
@@ -69,17 +69,28 @@ class RssKitAccountClient @JvmOverloads constructor(
     )
 
     /** Request an OTP generated, stored, delivered and rate-limited exclusively by RSS Core. */
-    fun requestOtp(email: String, displayName: String, purpose: String): OtpResult = runCatching {
-        val response = postJson(
-            "/api/v1/money-manager/otp/send",
-            JSONObject()
-                .put("email", email.trim())
-                .put("display_name", displayName.trim())
-                .put("purpose", purpose)
-                .put("device_model", AuthEmailService.resolveDeviceModelLabel())
-                .put("os_system", AuthEmailService.resolveOsSystemLabel())
-                .put("local_time", AuthEmailService.formatLocalDateTimeWithTimeZone())
-        )
+    @JvmOverloads
+    fun requestOtp(
+        email: String,
+        displayName: String,
+        purpose: String,
+        termsAccepted: Boolean = false
+    ): OtpResult = runCatching {
+        if (purpose == "register" && !termsAccepted) {
+            return OtpResult(false, "Please accept the Terms & Privacy Policy.")
+        }
+        val payload = JSONObject()
+            .put("email", email.trim())
+            .put("display_name", displayName.trim())
+            .put("purpose", purpose)
+            .put("project_key", PROJECT_KEY)
+            .put("device_model", AuthEmailService.resolveDeviceModelLabel())
+            .put("os_system", AuthEmailService.resolveOsSystemLabel())
+            .put("local_time", AuthEmailService.formatLocalDateTimeWithTimeZone())
+        if (purpose == "register") {
+            payload.put("terms_accepted", true)
+        }
+        val response = postJson("/api/v1/money-manager/otp/send", payload)
         OtpResult(
             ok = response.optBoolean("ok", false),
             message = response.optString("error").ifBlank { "A verification code was sent to your email." },
@@ -99,6 +110,7 @@ class RssKitAccountClient @JvmOverloads constructor(
                 .put("email", email.trim())
                 .put("otp", otp.trim())
                 .put("purpose", purpose)
+                .put("project_key", PROJECT_KEY)
         )
         if (response.optBoolean("ok", false)) {
             saveAccount(response, fallbackEmail = email.trim(), fallbackName = response.optString("display_name"))
@@ -161,6 +173,7 @@ class RssKitAccountClient @JvmOverloads constructor(
         return runCatching {
             val encoded = URLEncoder.encode(cleaned, "UTF-8")
             val response = getJson("/api/v1/license/verification-status?email=$encoded&project_key=$PROJECT_KEY")
+            val hasHttpError = response.has("error") && response.optString("error").isNotBlank()
             val verified = response.optBoolean("email_verified", false)
             val returnedAppKey = response.optString("app_key", "")
             val returnedCustomerId = response.optString("customer_id", "")
@@ -177,9 +190,10 @@ class RssKitAccountClient @JvmOverloads constructor(
             val message = when {
                 verified -> "RSS KIT account verified."
                 pending -> "RSS KIT account found (email verification pending)."
-                response.has("error") && response.optString("error").isNotBlank() -> response.optString("error")
+                hasHttpError -> response.optString("error")
                 else -> "RSS KIT account was not found."
             }
+            val authoritativeLookup = !response.optBoolean("_network_error", false) && (!hasHttpError || registered)
             Result(
                 ok = registered,
                 message = message,
@@ -190,7 +204,7 @@ class RssKitAccountClient @JvmOverloads constructor(
                 displayName = resolvedName,
                 appKey = returnedAppKey,
                 customerId = returnedCustomerId,
-                networkReachable = !response.optBoolean("_network_error", false)
+                networkReachable = authoritativeLookup
             )
         }.getOrElse { err ->
             Result(
@@ -230,7 +244,7 @@ class RssKitAccountClient @JvmOverloads constructor(
 
     fun resendVerification(): Result {
         val email = prefs.getString(KEY_EMAIL, "").orEmpty()
-        val otp = requestOtp(email, displayName(), "register")
+        val otp = requestOtp(email, displayName(), "register", termsAccepted = true)
         return Result(
             ok = otp.ok,
             message = otp.message,

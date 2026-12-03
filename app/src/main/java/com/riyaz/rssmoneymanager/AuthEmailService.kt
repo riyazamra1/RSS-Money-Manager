@@ -326,7 +326,7 @@ object AuthEmailService {
             <body style="margin:0;padding:28px 12px;background-color:#F6F1E6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
                 <div style="max-width:540px;margin:0 auto;background:#FFFFFF;border-radius:20px;overflow:hidden;border:1px solid #E6D8B8;box-shadow:0 8px 24px rgba(28,22,12,0.06);">
                     <div style="background:linear-gradient(135deg,#1C160C 0%,#2E2414 100%);padding:30px 24px;text-align:center;border-bottom:3px solid #D4A937;">
-                        <img src="cid:$LOGO_CONTENT_ID" alt="RSS Money Manager" width="80" height="80" style="display:block;margin:0 auto 12px auto;width:80px;height:80px;border-radius:14px;border:2px solid #D4A937;background-color:#FAF5EA;object-fit:cover;box-shadow:0 4px 12px rgba(0,0,0,0.2);" />
+                        <img src="cid:$LOGO_CONTENT_ID" alt="RSS Money Manager Profile" width="80" height="80" style="display:block;margin:0 auto 12px auto;width:80px;height:80px;border-radius:14px;border:2px solid #D4A937;background-color:#FAF5EA;object-fit:cover;box-shadow:0 4px 12px rgba(0,0,0,0.2);" />
                         <div style="color:#F5D478;font-size:11px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;">
                             Razeen Smart Solution
                         </div>
@@ -350,7 +350,7 @@ object AuthEmailService {
                             Support: <a href="mailto:$SUPPORT_EMAIL" style="color:#8E6D13;text-decoration:none;font-weight:700;">$SUPPORT_EMAIL</a>
                         </div>
                         <div style="font-size:11px;color:#7A6E5A;margin-top:10px;border-top:1px solid #EADDC2;padding-top:10px;">
-                            &copy; 2015&ndash;2026 Razeen Smart Solution. All rights reserved.<br/>
+                            &copy; 2015&ndash;2026 Razeen Smart Solution &bull; Razeen Secure Solution &bull; Since 2015. All rights reserved.<br/>
                             Secure User-Bound Personal Finance Platform.
                         </div>
                     </div>

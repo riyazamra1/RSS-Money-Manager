@@ -1141,54 +1141,6 @@ class AddTransactionActivity : AppCompatActivity() {
             renderCategoryGrid()
         }
 
-        // View Mode Toggle Row (Grid vs Tree)
-        val toggleRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-        }
-        val gridTab = TextView(this).apply {
-            text = "⊞ Grid View"
-            textSize = 13f
-            setTypeface(null, if (categoryViewMode == "GRID") Typeface.BOLD else Typeface.NORMAL)
-            setTextColor(if (categoryViewMode == "GRID") Color.parseColor("#0EA5E9") else mutedColor)
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(8).toFloat()
-                setColor(if (categoryViewMode == "GRID") Color.parseColor("#E0F2FE") else Color.TRANSPARENT)
-            }
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                categoryViewMode = "GRID"
-                renderCategoryGrid()
-            }
-        }
-        val treeTab = TextView(this).apply {
-            text = "🌲 Tree View"
-            textSize = 13f
-            setTypeface(null, if (categoryViewMode == "TREE") Typeface.BOLD else Typeface.NORMAL)
-            setTextColor(if (categoryViewMode == "TREE") Color.parseColor("#0EA5E9") else mutedColor)
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(8).toFloat()
-                setColor(if (categoryViewMode == "TREE") Color.parseColor("#E0F2FE") else Color.TRANSPARENT)
-            }
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                categoryViewMode = "TREE"
-                renderCategoryGrid()
-            }
-        }
-        toggleRow.addView(gridTab)
-        toggleRow.addView(treeTab)
-        binding.entryCategoryGrid.addView(toggleRow)
-
         if (categoryViewMode == "TREE") {
             val childrenByParent = linkedMapOf<String, MutableList<String>>()
             val topLevel = mutableListOf<String>()
@@ -1295,11 +1247,57 @@ class AddTransactionActivity : AppCompatActivity() {
             }
         }
 
-        // Bottom "🌲 Browse Tree & Subcategories" + "+ Add / Manage Category" actions inside the drop-down
+        // Bottom View Mode Toggle Row (Grid vs Tree) + "🌲 Browse Tree & Subcategories" + "+ Add / Manage Category"
         binding.entryCategoryGrid.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(-1, 1).apply { topMargin = dp(4); bottomMargin = dp(4) }
             setBackgroundColor(borderColor)
         })
+        val toggleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(4) }
+        }
+        val gridTab = TextView(this).apply {
+            text = "⊞ Grid View"
+            textSize = 13f
+            setTypeface(null, if (categoryViewMode == "GRID") Typeface.BOLD else Typeface.NORMAL)
+            setTextColor(if (categoryViewMode == "GRID") Color.parseColor("#0EA5E9") else mutedColor)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(8).toFloat()
+                setColor(if (categoryViewMode == "GRID") Color.parseColor("#E0F2FE") else Color.TRANSPARENT)
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                categoryViewMode = "GRID"
+                renderCategoryGrid()
+            }
+        }
+        val treeTab = TextView(this).apply {
+            text = "🌲 Tree View"
+            textSize = 13f
+            setTypeface(null, if (categoryViewMode == "TREE") Typeface.BOLD else Typeface.NORMAL)
+            setTextColor(if (categoryViewMode == "TREE") Color.parseColor("#0EA5E9") else mutedColor)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(8).toFloat()
+                setColor(if (categoryViewMode == "TREE") Color.parseColor("#E0F2FE") else Color.TRANSPARENT)
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                categoryViewMode = "TREE"
+                renderCategoryGrid()
+            }
+        }
+        toggleRow.addView(gridTab)
+        toggleRow.addView(treeTab)
+        binding.entryCategoryGrid.addView(toggleRow)
         val browseTreeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

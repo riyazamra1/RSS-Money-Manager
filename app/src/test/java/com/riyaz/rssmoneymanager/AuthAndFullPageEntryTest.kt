@@ -127,10 +127,69 @@ class AuthAndFullPageEntryTest {
     }
 
     @Test
+    fun rssCoreRequestOtpEnforcesTermsAcceptedForRegisterAndSendsProjectKey() {
+        var lastSendPayload = ""
+        var lastVerifyPayload = ""
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress(0), 0)
+        server.createContext("/api/v1/money-manager/otp/send") { exchange ->
+            lastSendPayload = exchange.requestBody.bufferedReader(Charsets.UTF_8).readText()
+            val body = """{"ok":true,"sent":true,"message":"Verification code sent"}"""
+            val bytes = body.toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/api/v1/money-manager/otp/verify") { exchange ->
+            lastVerifyPayload = exchange.requestBody.bufferedReader(Charsets.UTF_8).readText()
+            val body = """{"ok":true,"verified":true,"message":"Email verified"}"""
+            val bytes = body.toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}"
+            val client = RssKitAccountClient(context, baseUrl)
+
+            // 1. Register OTP without termsAccepted=true must fail client-side before sending
+            val blocked = client.requestOtp("riyaz@example.com", "Riyaz", "register", termsAccepted = false)
+            assertFalse(blocked.ok)
+            assertEquals("", lastSendPayload)
+
+            // 2. Register OTP with termsAccepted=true sends terms_accepted:true and project_key
+            val registerSend = client.requestOtp("riyaz@example.com", "Riyaz", "register", termsAccepted = true)
+            assertTrue(registerSend.ok)
+            val sendJson = org.json.JSONObject(lastSendPayload)
+            assertEquals("riyaz@example.com", sendJson.optString("email"))
+            assertEquals("register", sendJson.optString("purpose"))
+            assertTrue(sendJson.optBoolean("terms_accepted", false))
+            assertEquals("rss-money-manager", sendJson.optString("project_key"))
+
+            // 3. Login and reset_password OTP requests succeed without termsAccepted
+            val loginSend = client.requestOtp("riyaz@example.com", "Riyaz", "login", termsAccepted = false)
+            assertTrue(loginSend.ok)
+            assertEquals("login", org.json.JSONObject(lastSendPayload).optString("purpose"))
+
+            val resetSend = client.requestOtp("riyaz@example.com", "Riyaz", "reset_password", termsAccepted = false)
+            assertTrue(resetSend.ok)
+            assertEquals("reset_password", org.json.JSONObject(lastSendPayload).optString("purpose"))
+
+            // 4. Verify OTP sends project_key and purpose
+            val verified = client.verifyOtp("riyaz@example.com", "123456", "login")
+            assertTrue(verified.ok)
+            val verifyJson = org.json.JSONObject(lastVerifyPayload)
+            assertEquals("123456", verifyJson.optString("otp"))
+            assertEquals("login", verifyJson.optString("purpose"))
+            assertEquals("rss-money-manager", verifyJson.optString("project_key"))
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun brandedEmailsContainAppLogoAndRssFooterBranding() {
         val otpHtml = AuthEmailService.buildOtpEmailHtml("Riyaz", "482910", isReturningLogin = false)
         assertTrue(otpHtml.contains("cid:rss-app-logo"))
-        assertTrue(otpHtml.contains("border-radius:50%"))
+        assertTrue(otpHtml.contains("border-radius:14px"))
         assertTrue(otpHtml.contains("RSS Money Manager Profile"))
         assertTrue(otpHtml.contains("482910"))
         assertTrue(otpHtml.contains("Razeen Smart Solution"))

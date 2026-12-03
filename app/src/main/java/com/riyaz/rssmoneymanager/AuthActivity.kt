@@ -46,6 +46,8 @@ class AuthActivity : AppCompatActivity() {
     private var pendingEmail: String = ""
     private var pendingName: String = ""
     private var pendingResetToken: String = ""
+    private var pendingTermsAccepted: Boolean = false
+    private var remoteConfirmedNotRegisteredEmail: String = ""
     private var resendTimer: CountDownTimer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -220,13 +222,9 @@ class AuthActivity : AppCompatActivity() {
         }
 
         val existing = authStore.findAccount(email)
-        if (existing != null && existing.verified) {
-            isLoginMode = true
-            applyAuthModeUi(clearBanner = false)
-            pendingEmail = email
-            pendingName = existing.displayName
-            otpFlowMode = OtpFlowMode.LOGIN
-            sendOtpAndProceed(customBannerPrefix = "✓ Email already registered. ")
+        val remoteAlreadyConfirmedNotRegistered = remoteConfirmedNotRegisteredEmail.equals(email, ignoreCase = true)
+        if (existing != null && existing.verified && !remoteAlreadyConfirmedNotRegistered) {
+            showCredentialsError("This email is already registered. Switch to Sign In.")
             return
         }
 
@@ -240,6 +238,12 @@ class AuthActivity : AppCompatActivity() {
             }
             if (isFinishing || isDestroyed) return@launch
 
+            if (!remoteLookup.networkReachable) {
+                setCredentialsLoading(false)
+                showCredentialsError("Could not reach RSS Core. Check your connection and try again.")
+                return@launch
+            }
+
             if (remoteLookup.registered) {
                 authStore.restoreOrSyncAccount(
                     email = remoteLookup.email.ifBlank { email },
@@ -250,17 +254,16 @@ class AuthActivity : AppCompatActivity() {
                 setCredentialsLoading(false)
                 isLoginMode = true
                 applyAuthModeUi(clearBanner = false)
-                pendingEmail = email
-                pendingName = fullName
-                otpFlowMode = OtpFlowMode.LOGIN
-                sendOtpAndProceed(customBannerPrefix = "✓ Account found on RSS Core. ")
+                showCredentialsSuccess("✓ Already registered on RSS Core! Tap Sign In & Send OTP.")
                 return@launch
             }
 
             // Keep registration pending until RSS Core verifies the email OTP.
+            remoteConfirmedNotRegisteredEmail = ""
             val account = authStore.registerPendingAccount(fullName, email, password)
             pendingEmail = account.email
             pendingName = account.displayName
+            pendingTermsAccepted = true
             otpFlowMode = OtpFlowMode.REGISTER
             sendOtpAndProceed()
         }
@@ -280,19 +283,55 @@ class AuthActivity : AppCompatActivity() {
         }
 
         binding.authRestoreOtpButton.visibility = View.GONE
+        val existing = authStore.findAccount(email)
+        if (existing != null && !authStore.verifyPassword(existing, password)) {
+            showCredentialsError("Incorrect password. Tap Forgot Password? to reset it.")
+            return
+        }
+        if (existing == null && password.length < 6) {
+            showCredentialsError("Password must be at least 6 characters.")
+            return
+        }
+
+        binding.authStatusBanner.visibility = View.GONE
         setCredentialsLoading(true)
 
         lifecycleScope.launch {
-            val existing = withContext(Dispatchers.IO) {
-                authStore.findAccount(email)
+            val remote = withContext(Dispatchers.IO) {
+                rssKitClient.lookupAccount(email)
             }
-            val displayName = existing?.displayName ?: email.substringBefore("@")
-            
-            // Always use LOGIN mode for Sign In flow
-            pendingEmail = email
-            pendingName = displayName
-            otpFlowMode = OtpFlowMode.LOGIN
-            sendOtpAndProceed(customBannerPrefix = "✓ Sending login verification code... ")
+            if (isFinishing || isDestroyed) return@launch
+
+            if (!remote.networkReachable) {
+                setCredentialsLoading(false)
+                showCredentialsError("Could not reach RSS Core. Check your connection and try again.")
+                return@launch
+            }
+
+            if (remote.registered) {
+                val restored = authStore.restoreOrSyncAccount(
+                    email = remote.email.ifBlank { email },
+                    displayName = remote.displayName.ifBlank { existing?.displayName ?: email.substringBefore("@") },
+                    password = password,
+                    verified = remote.verified
+                )
+                pendingEmail = restored.email
+                pendingName = restored.displayName
+                pendingTermsAccepted = false
+                otpFlowMode = OtpFlowMode.LOGIN
+                sendOtpAndProceed(
+                    customBannerPrefix = if (existing == null) "✓ RSS Core account found! " else ""
+                )
+            } else {
+                setCredentialsLoading(false)
+                remoteConfirmedNotRegisteredEmail = email
+                isLoginMode = false
+                applyAuthModeUi(clearBanner = false)
+                if (binding.authNameInput.text.toString().isBlank()) {
+                    binding.authNameInput.setText(existing?.displayName ?: "")
+                }
+                showCredentialsError("No RSS Money Manager account was found for $email. Complete registration and accept the Terms & Privacy Policy.")
+            }
         }
     }
 
@@ -310,6 +349,7 @@ class AuthActivity : AppCompatActivity() {
             val existing = authStore.findAccount(email)
             pendingEmail = existing?.email ?: email
             pendingName = existing?.displayName.orEmpty()
+            pendingTermsAccepted = false
             otpFlowMode = OtpFlowMode.FORGOT_PASSWORD
             sendForgotPasswordOtpAndProceed()
         }
@@ -321,19 +361,22 @@ class AuthActivity : AppCompatActivity() {
         binding.forgotSendOtpButton.alpha = 0.6f
         binding.forgotStatusBanner.visibility = View.GONE
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                rssKitClient.registerOrSyncAccount(pendingName.ifBlank { pendingEmail.substringBefore("@") }, pendingEmail, true)
+            val result = withContext(Dispatchers.IO) {
                 rssKitClient.requestOtp(pendingEmail, pendingName, "reset_password")
             }
             if (isFinishing || isDestroyed) return@launch
             binding.forgotProgress.visibility = View.GONE
             binding.forgotSendOtpButton.isEnabled = true
             binding.forgotSendOtpButton.alpha = 1f
-            showOtpStep(
-                "If an RSS Money Manager account exists for $pendingEmail, RSS Core has sent a verification code.",
-                isError = false,
-                subtitleMessage = "Check your inbox if an account exists."
-            )
+            if (result.ok) {
+                showOtpStep(
+                    "If an RSS Money Manager account exists for $pendingEmail, RSS Core will send a verification code.",
+                    isError = false,
+                    subtitleMessage = "Check your inbox if an account exists."
+                )
+            } else {
+                showForgotError(result.message)
+            }
         }
     }
 
@@ -410,30 +453,16 @@ class AuthActivity : AppCompatActivity() {
             OtpFlowMode.FORGOT_PASSWORD -> "reset_password"
             OtpFlowMode.REGISTER -> "register"
         }
+        val termsAccepted = otpFlowMode == OtpFlowMode.REGISTER && pendingTermsAccepted
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                rssKitClient.registerOrSyncAccount(pendingName.ifBlank { pendingEmail.substringBefore("@") }, pendingEmail, true)
-            }
-            var result = withContext(Dispatchers.IO) {
-                rssKitClient.requestOtp(pendingEmail, pendingName, purpose)
+            val result = withContext(Dispatchers.IO) {
+                rssKitClient.requestOtp(pendingEmail, pendingName, purpose, termsAccepted = termsAccepted)
             }
             if (isFinishing || isDestroyed) return@launch
 
-            if (!result.ok && purpose == "login") {
-                val regResult = withContext(Dispatchers.IO) {
-                    rssKitClient.requestOtp(pendingEmail, pendingName, "register")
-                }
-                if (regResult.ok) {
-                    otpFlowMode = OtpFlowMode.REGISTER
-                    result = regResult
-                }
-            }
-
             setCredentialsLoading(false)
             if (!result.ok) {
-                val cleanMsg = result.message.takeIf { !it.contains("not found", true) } 
-                    ?: "Unable to send verification code. Please check your email or register."
-                showCredentialsError(cleanMsg)
+                showCredentialsError(result.message)
                 return@launch
             }
             val prefix = if (customBannerPrefix.isBlank()) "" else customBannerPrefix
@@ -557,9 +586,10 @@ class AuthActivity : AppCompatActivity() {
                 OtpFlowMode.FORGOT_PASSWORD -> "reset_password"
                 OtpFlowMode.REGISTER -> "register"
             }
+            val termsAccepted = otpFlowMode == OtpFlowMode.REGISTER && pendingTermsAccepted
             lifecycleScope.launch {
                 val result = withContext(Dispatchers.IO) {
-                    rssKitClient.requestOtp(pendingEmail, pendingName, purpose)
+                    rssKitClient.requestOtp(pendingEmail, pendingName, purpose, termsAccepted = termsAccepted)
                 }
                 if (isFinishing || isDestroyed) return@launch
                 binding.otpProgress.visibility = View.GONE
@@ -603,7 +633,7 @@ class AuthActivity : AppCompatActivity() {
         binding.celebrationBadgeContainer.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(140L).start()
         lifecycleScope.launch {
             val syncResult = withContext(Dispatchers.IO) {
-                val synced = rssKitClient.registerOrSyncAccount(displayName, pendingEmail, termsAccepted = true)
+                val synced = rssKitClient.lookupAccount(pendingEmail)
                 val appKey = rssKitClient.appKey().ifBlank { synced.appKey }
                 if (appKey.isNotBlank()) {
                     rssKitClient.createSession()
