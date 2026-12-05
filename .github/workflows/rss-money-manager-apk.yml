@@ -45,6 +45,10 @@ jobs:
       - name: Build debug APK (retry transient repository failures)
         shell: bash
         run: |
+          # GitHub's bash runner enables errexit by default. Disable it here so
+          # a failed Gradle pipeline can be recorded and retried instead of
+          # terminating the step before PIPESTATUS is inspected.
+          set +e
           set -uo pipefail
           LOG="$RUNNER_TEMP/gradle-build.log"
           : > "$LOG"
