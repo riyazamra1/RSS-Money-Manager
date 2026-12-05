@@ -503,6 +503,7 @@ class MainActivity : AppCompatActivity() {
         val totalAccounts = AccountBookManager.getAllAccounts(this).size
         binding.slideUserName.text = displayName
         binding.slideUserEmail.text = "$email • ${activeBook.icon} ${activeBook.name}"
+        binding.homeAccountSwitcherLabel.text = "${activeBook.icon} ${activeBook.name}"
         binding.homeAccountHeaderName.text = if (totalAccounts > 1) {
             "${activeBook.icon} ${activeBook.name} ($totalAccounts) ▾"
         } else {
@@ -1007,6 +1008,7 @@ class MainActivity : AppCompatActivity() {
         binding.homePeriodNext.setOnClickListener { stepPeriod(+1) }
         binding.homeAccountHeaderName.setOnClickListener { openAccountManagerSheet() }
         binding.homeAccountHeaderBox.setOnClickListener { openAccountManagerSheet() }
+        binding.homeAccountSwitcher.setOnClickListener { openAccountManagerSheet() }
         binding.homeBudgetsChip.setOnClickListener { showBudgetManager() }
         binding.homeCategoriesButton.setOnClickListener { showCategoryManager() }
         binding.homeAccountsButton.setOnClickListener { selectTab(2) }
@@ -1704,7 +1706,7 @@ class MainActivity : AppCompatActivity() {
                 context = this,
                 root = root,
                 titleText = "Enter Password",
-                subtitleText = "Lock interval: ${security.getLockIntervalLabel()}",
+                subtitleText = "",
                 cancellable = false,
                 allowBiometric = security.isBiometricEnabled(),
                 onBiometricAuthenticated = {
