@@ -308,7 +308,7 @@ object PinLockOverlay {
             isFillViewport = true
             clipToPadding = false
             isVerticalScrollBarEnabled = false
-            addView(container, android.widget.ScrollView.LayoutParams(-1, -2))
+            addView(container, ViewGroup.LayoutParams(-1, -2))
         }
         overlay.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, ViewGroup.LayoutParams(-1, -1))
