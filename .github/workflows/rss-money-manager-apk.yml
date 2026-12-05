@@ -48,7 +48,8 @@ jobs:
           # GitHub's bash runner enables errexit by default. Disable it here so
           # a failed Gradle pipeline can be recorded and retried instead of
           # terminating the step before PIPESTATUS is inspected.
-          set +euo pipefail
+          set +e
+          set -uo pipefail
           LOG="$RUNNER_TEMP/gradle-build.log"
           : > "$LOG"
           for attempt in 1 2 3; do
