@@ -1,4 +1,4 @@
-name: Clean old Actions build artifacts
+name: Clean old Actions build artifacts and caches
 
 on:
   push:
@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: actions-artifact-cleanup-${{ github.repository }}
+  group: actions-storage-cleanup-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
@@ -38,12 +38,10 @@ jobs:
             let keptCount = 0;
 
             for (const artifact of artifacts) {
-              // Never remove repository backups or release artifacts.
               if (/backup|release/i.test(artifact.name)) {
                 keptCount++;
                 continue;
               }
-
               if (!artifact.expired && Date.parse(artifact.created_at) < cutoff) {
                 await github.rest.actions.deleteArtifact({
                   owner,
@@ -52,8 +50,39 @@ jobs:
                 });
                 deletedCount++;
                 deletedBytes += artifact.size_in_bytes || 0;
-                core.info(`Deleted ${artifact.name} (${artifact.id}, ${artifact.size_in_bytes} bytes)`);
+                core.info(`Deleted artifact ${artifact.name} (${artifact.id}, ${artifact.size_in_bytes} bytes)`);
               }
             }
 
-            core.notice(`Deleted ${deletedCount} artifacts (${(deletedBytes / 1024 / 1024).toFixed(1)} MiB); preserved ${keptCount} backup/release artifacts. Artifacts newer than 72 hours were retained.`);
+            core.notice(`Deleted ${deletedCount} artifacts (${(deletedBytes / 1024 / 1024).toFixed(1)} MiB); preserved ${keptCount} backup/release artifacts. Newer artifacts were retained.`);
+
+      - name: Delete inactive Actions caches older than 72 hours
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const cutoff = Date.now() - 72 * 60 * 60 * 1000;
+            const caches = await github.paginate(
+              github.rest.actions.getActionsCacheList,
+              { owner, repo, per_page: 100 }
+            );
+
+            let deletedCount = 0;
+            let deletedBytes = 0;
+
+            for (const cache of caches) {
+              const lastUsed = Date.parse(cache.last_accessed_at || cache.created_at);
+              if (lastUsed < cutoff) {
+                await github.rest.actions.deleteActionsCacheById({
+                  owner,
+                  repo,
+                  cache_id: cache.id
+                });
+                deletedCount++;
+                deletedBytes += cache.size_in_bytes || 0;
+                core.info(`Deleted inactive cache ${cache.key} (${cache.id}, ${cache.size_in_bytes} bytes)`);
+              }
+            }
+
+            core.notice(`Deleted ${deletedCount} inactive caches (${(deletedBytes / 1024 / 1024).toFixed(1)} MiB). Caches used within the last 72 hours were retained.`);
