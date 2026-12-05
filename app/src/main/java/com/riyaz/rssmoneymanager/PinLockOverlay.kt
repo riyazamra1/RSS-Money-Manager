@@ -146,8 +146,8 @@ object PinLockOverlay {
         }
         val dotViews = List(4) { idx ->
             View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
-                    marginStart = if (idx == 0) 0 else dp(20)
+                layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply {
+                    marginStart = if (idx == 0) 0 else dp(18)
                 }
             }
         }
