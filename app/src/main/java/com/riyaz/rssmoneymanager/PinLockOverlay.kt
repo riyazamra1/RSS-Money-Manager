@@ -57,7 +57,7 @@ object PinLockOverlay {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            minimumHeight = (context.resources.displayMetrics.heightPixels / density).toInt().coerceAtLeast(dp(520))
+            minimumHeight = (context.resources.displayMetrics.heightPixels - dp(96)).coerceAtLeast(dp(520))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 
