@@ -458,6 +458,76 @@
                     </LinearLayout>
                 </LinearLayout>
 
+                <!-- Color + Icon Row -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Color"
+                        android:textColor="@color/rss_text"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/editor_pick_icon_button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:background="@drawable/yellow_pill"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:text="🎨 Pick Icon  ›"
+                        android:textColor="@color/rss_navy"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Color Swatches Grid -->
+                <LinearLayout
+                    android:id="@+id/editor_color_palette_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/surface_card"
+                    android:orientation="vertical"
+                    android:padding="12dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Tips: Pick different colour to distinguish between categories"
+                    android:textColor="@color/rss_muted"
+                    android:textSize="11.5sp" />
+
+                <!-- Quick Icon Suggestions Row -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:text="Quick Icons"
+                    android:textColor="@color/rss_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/editor_quick_icons_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/surface_card"
+                    android:orientation="vertical"
+                    android:padding="10dp" />
+
                 <!-- Auto Detect Icon (Online) Option -->
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -546,75 +616,6 @@
                     android:padding="10dp"
                     android:visibility="gone" />
 
-                <!-- Color + Icon Row -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Color"
-                        android:textColor="@color/rss_text"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/editor_pick_icon_button"
-                        android:layout_width="wrap_content"
-                        android:layout_height="40dp"
-                        android:background="@drawable/yellow_pill"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:text="🎨 Pick Icon  ›"
-                        android:textColor="@color/rss_navy"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <!-- Color Swatches Grid -->
-                <LinearLayout
-                    android:id="@+id/editor_color_palette_container"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="@drawable/surface_card"
-                    android:orientation="vertical"
-                    android:padding="12dp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Tips: Pick different colour to distinguish between categories"
-                    android:textColor="@color/rss_muted"
-                    android:textSize="11.5sp" />
-
-                <!-- Quick Icon Suggestions Row -->
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:text="Quick Icons"
-                    android:textColor="@color/rss_text"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:id="@+id/editor_quick_icons_container"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/surface_card"
-                    android:orientation="vertical"
-                    android:padding="10dp" />
 
                 <!-- Delete Button (Edit Mode Only) -->
                 <TextView
