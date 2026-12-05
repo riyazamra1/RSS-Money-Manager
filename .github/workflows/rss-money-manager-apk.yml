@@ -1,10 +1,7 @@
 name: RSS Money Manager Android Debug APK
 
+# APK builds consume Actions storage. Run this workflow only on explicit manual request.
 on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
   workflow_dispatch:
 
 permissions:
