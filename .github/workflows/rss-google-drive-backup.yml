@@ -1,9 +1,7 @@
 name: RSS Google Drive Backup
 
-# Keep an encrypted source snapshot for every deployment to main; manual runs remain available.
+# Disabled for automatic pushes. Manual dispatch remains available if backups are re-enabled.
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -67,41 +65,31 @@ jobs:
           sha = os.environ['COMMIT_SHA']
           root = os.environ['GOOGLE_DRIVE_FOLDER_ID']
 
-          def get_or_create_folder(name, parent):
+          def folder(name, parent):
               escaped = name.replace("'", "\\'")
-              query = (f"'{parent}' in parents and name = '{escaped}' and "
-                       "mimeType = 'application/vnd.google-apps.folder' and trashed = false")
-              found = drive.files().list(q=query, fields='files(id)', spaces='drive').execute().get('files', [])
+              q = (f"'{parent}' in parents and name = '{escaped}' and "
+                   "mimeType = 'application/vnd.google-apps.folder' and trashed = false")
+              found = drive.files().list(q=q, fields='files(id)', spaces='drive').execute().get('files', [])
               if found:
                   return found[0]['id']
               return drive.files().create(
                   body={'name': name, 'mimeType': 'application/vnd.google-apps.folder', 'parents': [parent]},
                   fields='id').execute()['id']
 
-          repo_folder = get_or_create_folder(repo, root)
-          source_folder = get_or_create_folder('Source Backups', repo_folder)
+          repo_folder = folder(repo, root)
+          backup_folder = folder('Source Backups', repo_folder)
           filename = f'{repo}_{sha}.tar.zst.gpg'
-          query = f"'{source_folder}' in parents and name = '{filename}' and trashed = false"
-          existing = drive.files().list(q=query, fields='files(id)', spaces='drive').execute().get('files', [])
-          if not existing:
-              drive.files().create(
-                  body={'name': filename, 'parents': [source_folder]},
-                  media_body=MediaFileUpload(f'backup/{filename}',
-                                             mimetype='application/octet-stream',
-                                             resumable=True),
-                  fields='id').execute()
-              print(f'Uploaded encrypted source backup: {filename}')
-          else:
-              print(f'Source backup already exists: {filename}')
-
+          drive.files().create(
+              body={'name': filename, 'parents': [backup_folder]},
+              media_body=MediaFileUpload(f'backup/{filename}', mimetype='application/octet-stream', resumable=True),
+              fields='id,name').execute()
           backups = drive.files().list(
-              q=f"'{source_folder}' in parents and trashed = false",
-              fields='files(id,name,createdTime)',
-              orderBy='createdTime desc', pageSize=100, spaces='drive'
-          ).execute().get('files', [])
+              q=f"'{backup_folder}' in parents and trashed = false",
+              fields='files(id,name,createdTime)', orderBy='createdTime desc',
+              pageSize=100, spaces='drive').execute().get('files', [])
           for old in backups[5:]:
               drive.files().delete(fileId=old['id']).execute()
-              print(f"Deleted expired source backup: {old['name']}")
-          print(f"Source backup retention complete: {min(len(backups), 5)} newest versions retained")
+              print(f"Deleted old backup: {old['name']}")
+          print(f"Retained {min(len(backups), 5)} newest source backups")
           PY
-          rm -f "$RUNNER_TEMP/google-service-account.json"
+          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
