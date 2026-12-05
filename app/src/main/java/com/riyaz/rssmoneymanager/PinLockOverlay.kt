@@ -56,10 +56,9 @@ object PinLockOverlay {
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(24), dp(24), dp(24), dp(24))
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply {
-                setMargins(dp(16), dp(16), dp(16), dp(16))
-            }
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            minimumHeight = (context.resources.displayMetrics.heightPixels / density).toInt().coerceAtLeast(dp(520))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 
         if (cancellable) {
@@ -90,8 +89,8 @@ object PinLockOverlay {
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
             contentDescription = context.getString(R.string.app_name)
-            layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply {
-                bottomMargin = dp(8)
+            layoutParams = LinearLayout.LayoutParams(dp(116), dp(68)).apply {
+                bottomMargin = dp(6)
                 gravity = Gravity.CENTER
             }
         }
@@ -128,7 +127,8 @@ object PinLockOverlay {
             textSize = 13f
             setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
             gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, dp(16))
+            setPadding(0, dp(4), 0, dp(10))
+            visibility = if (subtitleText.isBlank()) View.GONE else View.VISIBLE
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
                 gravity = Gravity.CENTER
             }
@@ -140,7 +140,7 @@ object PinLockOverlay {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-                bottomMargin = dp(24)
+                bottomMargin = dp(16)
                 gravity = Gravity.CENTER
             }
         }
@@ -203,8 +203,8 @@ object PinLockOverlay {
         // Centered blue circular fingerprint/biometric badge
         val badge = FrameLayout(context).apply {
             tag = TAG_BIOMETRIC_BADGE
-            layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply {
-                bottomMargin = dp(6)
+            layoutParams = LinearLayout.LayoutParams(dp(50), dp(50)).apply {
+                bottomMargin = dp(4)
                 gravity = Gravity.CENTER
             }
             background = GradientDrawable().apply {
@@ -217,7 +217,7 @@ object PinLockOverlay {
             setOnClickListener { triggerBiometricPrompt() }
             addView(ImageView(context).apply {
                 setImageResource(R.drawable.ic_fingerprint_white)
-                layoutParams = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER)
+                layoutParams = FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER)
                 contentDescription = "Biometric fingerprint icon"
             })
         }
@@ -230,7 +230,7 @@ object PinLockOverlay {
             gravity = Gravity.CENTER
             visibility = if (allowBiometric) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-                bottomMargin = dp(12)
+                bottomMargin = dp(8)
                 gravity = Gravity.CENTER
             }
         }
@@ -254,12 +254,12 @@ object PinLockOverlay {
             val rowLayout = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(-1, dp(54))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(60))
             }
             rowKeys.forEach { key ->
                 val keyView = TextView(context).apply {
                     text = key
-                    textSize = if (key == "⌫" || key == "👆") 20f else 24f
+                    textSize = if (key == "⌫" || key == "👆") 25f else 29f
                     gravity = Gravity.CENTER
                     setTextColor(ContextCompat.getColor(context, R.color.rss_text))
                     layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
@@ -304,7 +304,13 @@ object PinLockOverlay {
         }
         container.addView(keypad)
 
-        overlay.addView(container)
+        val scroll = android.widget.ScrollView(context).apply {
+            isFillViewport = true
+            clipToPadding = false
+            isVerticalScrollBarEnabled = false
+            addView(container, android.widget.ScrollView.LayoutParams(-1, -2))
+        }
+        overlay.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, ViewGroup.LayoutParams(-1, -1))
 
         if (allowBiometric) {
