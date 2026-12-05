@@ -633,6 +633,49 @@
                         android:textSize="14sp"
                         android:visibility="gone" />
 
+                    <!-- Active account switcher, immediately above transaction filters -->
+                    <LinearLayout
+                        android:id="@+id/home_account_switcher"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/surface_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="ACCOUNT"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/home_account_switcher_label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="💼 Default account"
+                            android:textColor="@color/rss_text"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="▾"
+                            android:textColor="@color/rss_muted"
+                            android:textSize="18sp" />
+                    </LinearLayout>
+
                     <!-- Type Filter Chips -->
                     <LinearLayout
                         android:layout_width="match_parent"
