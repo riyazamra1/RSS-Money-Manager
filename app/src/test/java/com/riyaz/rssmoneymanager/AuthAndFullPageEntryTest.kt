@@ -42,8 +42,9 @@ class AuthAndFullPageEntryTest {
         val account = store.registerPendingAccount("Riyaz Razeen", "riyaz@example.com", "secret123")
         assertEquals("riyaz@example.com", account.email)
         assertFalse(account.verified)
-        assertTrue(store.verifyPassword(account, "secret123"))
-        assertFalse(store.verifyPassword(account, "wrongpass"))
+        assertEquals("", account.passwordHash)
+        assertEquals("", account.salt)
+        assertFalse(store.verifyPassword(account, "secret123"))
 
         // OTP is generated and verified by RSS Core, never by the Android account store.
         val verified = store.markAccountVerifiedAndSignIn("riyaz@example.com")
@@ -106,16 +107,16 @@ class AuthAndFullPageEntryTest {
             assertEquals("Riyaz Razeen", remote.displayName)
             assertEquals("rss_app_key_123", client.appKey())
 
-            // Restore locally with entered password without forcing Register
+            // Restore account identity only; RSS Core login OTP is the authentication proof.
             val restored = store.restoreOrSyncAccount(
                 email = remote.email,
                 displayName = remote.displayName,
-                password = "secretPassword1",
                 verified = remote.verified
             )
             assertEquals("Riyaz Razeen", restored.displayName)
             assertTrue(restored.verified)
-            assertTrue(store.verifyPassword(restored, "secretPassword1"))
+            assertEquals("", restored.passwordHash)
+            assertEquals("", restored.salt)
 
             // RSS Core session succeeds
             val session = client.createSession()
@@ -306,64 +307,31 @@ class AuthAndFullPageEntryTest {
 
         activity.findViewById<View>(R.id.auth_tab_register).performClick()
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.auth_name_group).visibility)
-        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.auth_confirm_password_group).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_confirm_password_group).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_password_label).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_password_frame).visibility)
         assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_forgot_password_button).visibility)
         controller.pause().stop().destroy()
     }
 
     @Test
-    fun registrationConfirmPasswordVisibilityToggleAndForgotPasswordWork() {
+    fun moneyManagerAuthDoesNotRequireOrPersistDeviceLocalPasswords() {
         val store = AuthAccountStore(context)
-        store.registerPendingAccount("Riyaz", "riyaz@example.com", "oldPass123")
-        store.markAccountVerifiedAndSignIn("riyaz@example.com")
-        store.signOut()
+        val account = store.registerPendingAccount("Riyaz", "riyaz@example.com", "legacyLocalPass123")
+        assertEquals("", account.passwordHash)
+        assertEquals("", account.salt)
+        assertFalse(store.verifyPassword(account, "legacyLocalPass123"))
 
         val controller = Robolectric.buildActivity(AuthActivity::class.java).setup()
         val activity = controller.get()
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_password_label).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_password_frame).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_confirm_password_group).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_forgot_password_button).visibility)
 
-        // 1. Confirm password mismatch blocks registration
-        activity.findViewById<EditText>(R.id.auth_name_input).setText("New User")
-        activity.findViewById<EditText>(R.id.auth_email_input).setText("new@example.com")
-        val passInput = activity.findViewById<EditText>(R.id.auth_password_input)
-        val confirmInput = activity.findViewById<EditText>(R.id.auth_confirm_password_input)
-        passInput.setText("secret123")
-        confirmInput.setText("secret999")
-        activity.findViewById<View>(R.id.auth_submit_button).performClick()
-        val banner = activity.findViewById<TextView>(R.id.auth_status_banner)
-        assertEquals(View.VISIBLE, banner.visibility)
-        assertTrue(banner.text.toString().contains("do not match", ignoreCase = true))
-
-        // 2. Password hide mode briefly shows last typed letter, then masks after timeout or next letter
-        passInput.setText("")
-        passInput.append("a")
-        val transformedAfterA = passInput.transformationMethod.getTransformation(passInput.text, passInput).toString()
-        assertEquals("a", transformedAfterA)
-
-        passInput.append("b")
-        val transformedAfterB = passInput.transformationMethod.getTransformation(passInput.text, passInput).toString()
-        assertEquals("${PasswordFieldController.MASK_CHAR}b", transformedAfterB)
-
-        ShadowLooper.idleMainLooper(PasswordFieldController.REVEAL_DURATION_MS + 100L, java.util.concurrent.TimeUnit.MILLISECONDS)
-        val transformedAfterDelay = passInput.transformationMethod.getTransformation(passInput.text, passInput).toString()
-        assertEquals("${PasswordFieldController.MASK_CHAR}${PasswordFieldController.MASK_CHAR}", transformedAfterDelay)
-
-        // Toggle eye icon to show password in full
-        activity.findViewById<View>(R.id.auth_password_toggle).performClick()
-        val transformedVisible = passInput.transformationMethod.getTransformation(passInput.text, passInput).toString()
-        assertEquals("ab", transformedVisible)
-
-        // 3. Switch to Sign In -> Forgot Password opens full-screen forgot page
         activity.findViewById<View>(R.id.auth_tab_login).performClick()
-        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.auth_forgot_password_button).visibility)
-        activity.findViewById<View>(R.id.auth_forgot_password_button).performClick()
-        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.auth_forgot_password_page).visibility)
-
-        // Verify password reset updates stored credentials
-        val resetAccount = store.resetPassword("riyaz@example.com", "newPass456")
-        assertNotNull(resetAccount)
-        assertFalse(store.verifyPassword(resetAccount!!, "oldPass123"))
-        assertTrue(store.verifyPassword(resetAccount, "newPass456"))
-
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_password_label).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_forgot_password_button).visibility)
         controller.pause().stop().destroy()
     }
 
@@ -464,10 +432,11 @@ class AuthAndFullPageEntryTest {
         val restored = store.restoreOrSyncAccount(
             email = "legacy.customer@example.com",
             displayName = "Legacy Customer",
-            password = "devicePass123",
             verified = false
         )
         assertFalse(restored.verified)
+        assertEquals("", restored.passwordHash)
+        assertEquals("", restored.salt)
 
         // The caller invokes recordReturningSignIn only after RSS Core verifies login OTP.
         val signedIn = store.recordReturningSignIn("legacy.customer@example.com")
