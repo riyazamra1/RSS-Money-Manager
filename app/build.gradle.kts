@@ -62,6 +62,11 @@ android {
 
     buildTypes {
         debug {
+            // Use the stable CI signing certificate when configured so Google OAuth
+            // recognizes every distributed debug APK from this repository.
+            if (hasValidSigningProps) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         release {
             if (hasValidSigningProps) {
