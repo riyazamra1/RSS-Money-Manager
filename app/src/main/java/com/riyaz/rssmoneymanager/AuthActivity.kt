@@ -549,12 +549,14 @@ class AuthActivity : AppCompatActivity() {
                 // OTP verification proves email ownership; it does not by itself prove that
                 // the project licence/session was provisioned successfully. Do not mark the
                 // local account signed in or open the app until RSS Core confirms that state.
-                val licenseError = withContext(Dispatchers.IO) {
-                    ensureRssCoreLicenseSessionReady()
-                }
-                if (!licenseError.isNullOrBlank()) {
-                    showOtpBanner(licenseError, isError = true)
-                    return@launch
+                if (otpFlowMode != OtpFlowMode.FORGOT_PASSWORD) {
+                    val licenseError = withContext(Dispatchers.IO) {
+                        ensureRssCoreLicenseSessionReady()
+                    }
+                    if (!licenseError.isNullOrBlank()) {
+                        showOtpBanner(licenseError, isError = true)
+                        return@launch
+                    }
                 }
 
                 resendTimer?.cancel()
