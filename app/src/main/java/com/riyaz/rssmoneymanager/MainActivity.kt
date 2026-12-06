@@ -153,11 +153,16 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-        val account = runCatching { task.result }.getOrNull()
-        if (account != null) {
-            GoogleDriveSyncManager.recordConnectedAccount(this, account)
-            Snackbar.make(binding.root, "Connected Google Drive: ${account.email}", Snackbar.LENGTH_LONG).show()
+        val account = runCatching { task.result }.getOrElse { error ->
+            GoogleDriveSyncManager.clearConnectedAccount(this)
+            val statusCode = (error as? com.google.android.gms.common.api.ApiException)?.statusCode
+            val detail = error.localizedMessage ?: error.javaClass.simpleName
+            val message = if (statusCode != null) "Google Drive sign-in failed (code $statusCode): $detail" else "Google Drive sign-in failed: $detail"
+            Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
+            return@registerForActivityResult
         }
+        GoogleDriveSyncManager.recordConnectedAccount(this, account)
+        Snackbar.make(binding.root, "Connected Google Drive: ${account.email}", Snackbar.LENGTH_LONG).show()
     }
 
     private val addTransactionLauncher = registerForActivityResult(
