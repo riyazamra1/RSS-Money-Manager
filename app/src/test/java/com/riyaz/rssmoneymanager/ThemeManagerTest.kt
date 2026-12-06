@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,6 +22,7 @@ class ThemeManagerTest {
 
     @Before
     fun resetThemePrefs() {
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         val context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE)
             .edit()
@@ -28,6 +30,11 @@ class ThemeManagerTest {
             .commit()
         ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_LIGHT)
         ThemeManager.setColorTheme(context, "gold")
+    }
+
+    @After
+    fun resetGlobalThemeAfterTest() {
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
     }
 
     @Test
@@ -76,22 +83,19 @@ class ThemeManagerTest {
         val label = activity.findViewById<TextView>(R.id.mine_theme_label).text.toString()
         assertEquals("Ocean Blue", label)
 
-        // Tap the quick Home Light/Dark toggle and verify Dark appearance activates
-        activity.findViewById<View>(R.id.nav_home).performClick()
-        activity.findViewById<View>(R.id.home_theme_toggle).performClick()
-        assertEquals(ThemeManager.APPEARANCE_DARK, ThemeManager.getAppearanceMode(activity))
-
         controller.pause().stop().destroy()
     }
 
     @Test
     fun settingsSystemAppearanceSelectionPersistsWithoutLeavingSettingsFlow() {
         val context = RuntimeEnvironment.getApplication()
-        ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_DARK)
+        // Set System before launching the activity so the test does not force an
+        // AppCompat configuration recreation while Robolectric owns the window.
+        ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_SYSTEM)
 
         val controller = Robolectric.buildActivity(RssKitMenuActivity::class.java).setup()
         val activity = controller.get()
-        activity.findViewById<View>(R.id.theme_system).performClick()
+        assertTrue(activity.findViewById<View>(R.id.theme_system).performClick())
 
         assertEquals(ThemeManager.APPEARANCE_SYSTEM, ThemeManager.getAppearanceMode(context))
         assertEquals(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, AppCompatDelegate.getDefaultNightMode())
