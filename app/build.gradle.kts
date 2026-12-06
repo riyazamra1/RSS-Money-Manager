@@ -6,6 +6,7 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val robolectricDependencyDir = System.getenv("ROBOLECTRIC_DEPENDENCY_DIR")
 val keystorePropsFile = rootProject.file("release.properties")
 val keystoreProps = Properties()
 
@@ -85,11 +86,11 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all {
+            all { testTask ->
                 if (!robolectricDependencyDir.isNullOrBlank()) {
-                    systemProperty("robolectric.dependency.dir", robolectricDependencyDir)
+                    testTask.systemProperty("robolectric.dependency.dir", robolectricDependencyDir)
                 } else {
-                    systemProperty(
+                    testTask.systemProperty(
                         "robolectric.dependency.repo.url",
                         "https://maven-central.storage-download.googleapis.com/maven2"
                     )
