@@ -284,12 +284,19 @@ class AuthActivity : AppCompatActivity() {
 
         binding.authRestoreOtpButton.visibility = View.GONE
         val existing = authStore.findAccount(email)
-        if (existing != null && !authStore.verifyPassword(existing, password)) {
+        // Never treat an unknown local password as valid or manufacture a local credential
+        // from the password typed at login. This prevents arbitrary passwords from triggering
+        // a login OTP for a remotely registered email.
+        if (existing == null) {
+            showCredentialsError("This account's password cannot be verified on this device. Use Forgot Password to securely reset it, then sign in.")
+            return
+        }
+        if (!authStore.verifyPassword(existing, password)) {
             showCredentialsError("Incorrect password. Tap Forgot Password? to reset it.")
             return
         }
-        if (existing == null && password.length < 6) {
-            showCredentialsError("Password must be at least 6 characters.")
+        if (!existing.verified) {
+            showCredentialsError("This account is not verified yet. Please complete registration first.")
             return
         }
 
@@ -309,14 +316,10 @@ class AuthActivity : AppCompatActivity() {
             }
 
             if (remote.registered) {
-                val restored = authStore.restoreOrSyncAccount(
-                    email = remote.email.ifBlank { email },
-                    displayName = remote.displayName.ifBlank { existing?.displayName ?: email.substringBefore("@") },
-                    password = password,
-                    verified = remote.verified
-                )
-                pendingEmail = restored.email
-                pendingName = restored.displayName
+                // Use the locally verified credential record. RSS Core lookup confirms
+                // registration status only; it does not validate the password.
+                pendingEmail = existing.email
+                pendingName = existing.displayName.ifBlank { remote.displayName.ifBlank { email.substringBefore("@") } }
                 pendingTermsAccepted = false
                 otpFlowMode = OtpFlowMode.LOGIN
                 sendOtpAndProceed(
@@ -519,7 +522,9 @@ class AuthActivity : AppCompatActivity() {
 
     private fun setupOtpActions() {
         // RSS Core owns OTP generation, storage, delivery and verification.
+        binding.otpQuickActionsRow.visibility = View.GONE
         binding.otpCopyButton.visibility = View.GONE
+        binding.otpPasteButton.visibility = View.GONE
         binding.otpEmailAppButton.visibility = View.GONE
         binding.otpBackButton.setOnClickListener {
             resendTimer?.cancel()

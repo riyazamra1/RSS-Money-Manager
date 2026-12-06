@@ -17,6 +17,7 @@ object FirstTimeSetupHelper {
             putExtra(FirstTimeSetupActivity.EXTRA_INITIAL_LAUNCH, isInitialLaunch)
         }
         activity.startActivity(intent)
-        onCompleted?.invoke()
+        // Completion is handled by FirstTimeSetupActivity itself; invoking this callback
+        // immediately here used to navigate away before the user could save setup.
     }
 }
