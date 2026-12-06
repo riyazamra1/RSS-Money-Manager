@@ -2169,7 +2169,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 }
                 .show()
         } else {
-            commitSaveTransaction(entity, isDuplicate = false, transferFeeMinor = feeMinor, transferFeeCategory = feeCategory, rawDesc = descInput)
+            commitSaveTransaction(entity.copy(photoPath = attachedPhotoPath), isDuplicate = false, transferFeeMinor = feeMinor, transferFeeCategory = feeCategory, rawDesc = descInput)
         }
     }
 
