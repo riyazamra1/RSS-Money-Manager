@@ -45,6 +45,14 @@ class AuthAccountStore(context: Context) {
         prefs.edit().putBoolean(KEY_ONBOARDING_DONE, done).apply()
     }
 
+    /** The product feature tour is shown after successful RSS Core registration/sign-in. */
+    fun isFeatureTourCompleted(): Boolean =
+        prefs.getBoolean(KEY_FEATURE_TOUR_DONE, false)
+
+    fun setFeatureTourCompleted(done: Boolean) {
+        prefs.edit().putBoolean(KEY_FEATURE_TOUR_DONE, done).apply()
+    }
+
     fun isSignedIn(): Boolean =
         prefs.getBoolean(KEY_SIGNED_IN, false) && currentEmail().isNotBlank()
 
@@ -214,6 +222,7 @@ class AuthAccountStore(context: Context) {
         private const val PREFS_NAME = "rss_auth_accounts"
         private const val KEY_ACCOUNTS_JSON = "accounts_json"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
+        private const val KEY_FEATURE_TOUR_DONE = "feature_tour_completed"
         private const val KEY_SIGNED_IN = "signed_in"
         private const val KEY_CURRENT_EMAIL = "current_email"
         private const val KEY_CURRENT_NAME = "current_name"
