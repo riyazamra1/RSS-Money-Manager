@@ -232,7 +232,7 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun updateDropdownLabels() {
-        val badge = CategoryIconHelper.badgeForCategory(selectedCategory, this)
+        val badge = CategoryIconHelper.badgeForCategory(selectedCategory, this, selectedType)
         binding.entryCategorySelectedText.text =
             "${badge.emoji}  ${CategoryIconHelper.formatCategoryWithParent(this, selectedCategory)}"
         binding.entryWalletSelectedText.text = if (isSplitWalletMode && splitDrafts.isNotEmpty()) {
@@ -1146,7 +1146,7 @@ class AddTransactionActivity : AppCompatActivity() {
             val topLevel = mutableListOf<String>()
 
             categories.forEach { cat ->
-                val parent = CategoryIconHelper.getParentCategory(this, cat)
+                val parent = CategoryIconHelper.getParentCategory(this, cat, selectedType)
                 if (parent.isNotBlank()) {
                     val canonicalParent = categories.firstOrNull { it.equals(parent, true) } ?: parent
                     childrenByParent.getOrPut(canonicalParent) { mutableListOf() }.add(cat)
@@ -1190,8 +1190,8 @@ class AddTransactionActivity : AppCompatActivity() {
                         continue
                     }
                     val selected = catName.equals(selectedCategory, true)
-                    val badge = CategoryIconHelper.badgeForCategory(catName, this)
-                    val parentCat = CategoryIconHelper.getParentCategory(this, catName)
+                    val badge = CategoryIconHelper.badgeForCategory(catName, this, selectedType)
+                    val parentCat = CategoryIconHelper.getParentCategory(this, catName, selectedType)
                     val cell = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
@@ -1566,7 +1566,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 put("totalMinor", item.lineTotalMinor)
             })
         }
-        val badge = CategoryIconHelper.badgeForCategory(selectedCategory, this)
+        val badge = CategoryIconHelper.badgeForCategory(selectedCategory, this, selectedType)
         return TransactionTemplate(
             title = desc.ifBlank { selectedCategory },
             type = selectedType,
@@ -1598,7 +1598,7 @@ class AddTransactionActivity : AppCompatActivity() {
         var chosenCategory = existing?.category?.takeIf { it.isNotBlank() } ?: categories.firstOrNull().orEmpty()
         var chosenWallet = existing?.wallet?.takeIf { it.isNotBlank() } ?: wallets.firstOrNull().orEmpty()
 
-        val defaultBadge = CategoryIconHelper.badgeForCategory(chosenCategory.ifBlank { "Dining" }, this)
+        val defaultBadge = CategoryIconHelper.badgeForCategory(chosenCategory.ifBlank { "Dining" }, this, selectedType)
         var chosenIcon = existing?.icon?.ifBlank { defaultBadge.emoji } ?: defaultBadge.emoji
         var chosenColor = existing?.color?.takeIf { it != 0 } ?: defaultBadge.accentColor
 
@@ -2259,7 +2259,7 @@ class AddTransactionActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun loadCategories(): List<String> = CategoryIconHelper.loadOrderedCategories(this)
+    private fun loadCategories(): List<String> = CategoryIconHelper.loadOrderedCategories(this, selectedType)
 
     private fun loadWallets(): List<String> {
         val raw = prefs.getString("wallets_json", prefs.getString("wallets", null))
@@ -2281,7 +2281,7 @@ class AddTransactionActivity : AppCompatActivity() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun buildDropdownTreeRow(catName: String, isSubCategory: Boolean, isLastChild: Boolean, onClick: () -> Unit): View {
-        val badge = CategoryIconHelper.badgeForCategory(catName, this)
+        val badge = CategoryIconHelper.badgeForCategory(catName, this, selectedType)
         val isSelected = catName.equals(selectedCategory, true)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL

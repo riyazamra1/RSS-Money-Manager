@@ -45,7 +45,7 @@ class CategoryManagerActivity : AppCompatActivity() {
     private var selectMode: Boolean = false
     private var selectedCategoryName: String = ""
     private var viewMode: String = "GRID" // "GRID" (default), "TREE", "LIST"
-    private var activeTypeTab: String = "ALL" // "INCOME", "EXPENSE", "ALL"
+    private var activeTypeTab: String = "EXPENSE" // category list is scoped by transaction type
     private var searchQuery: String = ""
     private var isReorderMode: Boolean = false
     private var isEditorLocked: Boolean = false
@@ -168,19 +168,17 @@ class CategoryManagerActivity : AppCompatActivity() {
         }
         binding.catTabIncome.setOnClickListener {
             activeTypeTab = "INCOME"
+            loadCategories()
             updateTypeTabStyles()
             renderCategories()
         }
         binding.catTabExpense.setOnClickListener {
             activeTypeTab = "EXPENSE"
+            loadCategories()
             updateTypeTabStyles()
             renderCategories()
         }
-        binding.catTabAll.setOnClickListener {
-            activeTypeTab = "ALL"
-            updateTypeTabStyles()
-            renderCategories()
-        }
+        binding.catTabAll.visibility = View.GONE
         binding.catSearchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -229,8 +227,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             categories.removeAll { it.equals(target, true) }
-            if (categories.isEmpty()) categories.addAll(defaultCategories)
-            CategoryIconHelper.deleteCustomStyle(this, target)
+            CategoryIconHelper.deleteCustomStyle(this, target, activeCategoryType())
             persistCategories()
             binding.categoryEditorPage.visibility = View.GONE
             binding.categoryMainPage.visibility = View.VISIBLE
@@ -238,21 +235,12 @@ class CategoryManagerActivity : AppCompatActivity() {
             Snackbar.make(binding.root, "Deleted '$target'", Snackbar.LENGTH_SHORT).show()
         }
         binding.editorTypeSelector.setOnClickListener {
-            if (isEditorLocked) return@setOnClickListener
-            val opts = arrayOf("Expense", "Income")
-            val idx = opts.indexOfFirst { it.equals(editorType, true) }.coerceAtLeast(0)
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                .setTitle("Category Type")
-                .setSingleChoiceItems(opts, idx) { d, which ->
-                    editorType = opts[which]
-                    binding.editorTypeSelector.text = "$editorType ▾"
-                    d.dismiss()
-                }.show()
+            Snackbar.make(binding.root, "Choose the Income or Expense tab first", Snackbar.LENGTH_SHORT).show()
         }
         binding.editorParentSelector.setOnClickListener {
             if (isEditorLocked) return@setOnClickListener
             val topLevel = categories.filter {
-                !it.equals(editingOriginalName, true) && CategoryIconHelper.getParentCategory(this, it).isBlank()
+                !it.equals(editingOriginalName, true) && CategoryIconHelper.getParentCategory(this, it, activeCategoryType()).isBlank()
             }
             val opts = (listOf("None (Top level)") + topLevel).toTypedArray()
             val curIdx = if (editorParent.isBlank()) 0 else opts.indexOfFirst { it.equals(editorParent, true) }.coerceAtLeast(0)
@@ -474,11 +462,11 @@ class CategoryManagerActivity : AppCompatActivity() {
         binding.editorOnlineIconsContainer.visibility = View.GONE
         binding.editorOnlineStatusText.text = "✨ Instant local + online icon matches"
         if (existingCategoryName != null) {
-            val badge = CategoryIconHelper.badgeForCategory(existingCategoryName, this)
+            val badge = CategoryIconHelper.badgeForCategory(existingCategoryName, this, activeCategoryType())
             editorEmoji = badge.emoji
             editorColor = badge.accentColor
-            editorType = CategoryIconHelper.getCategoryType(this, existingCategoryName)
-            editorParent = CategoryIconHelper.getParentCategory(this, existingCategoryName)
+            editorType = activeCategoryType()
+            editorParent = CategoryIconHelper.getParentCategory(this, existingCategoryName, activeCategoryType())
             userManuallyPickedIcon = true
             userManuallyPickedColor = true
             binding.editorPageTitle.text = if (isEditorLocked) "Default Category" else "Edit Category"
@@ -511,7 +499,7 @@ class CategoryManagerActivity : AppCompatActivity() {
 
         val editable = !isEditorLocked
         binding.editorNameInput.isEnabled = editable
-        binding.editorTypeSelector.isEnabled = editable
+        binding.editorTypeSelector.isEnabled = false
         binding.editorParentSelector.isEnabled = editable
         binding.editorAutoDetectSwitch.isEnabled = editable
         binding.editorSearchOnlineButton.isEnabled = editable
@@ -723,9 +711,9 @@ class CategoryManagerActivity : AppCompatActivity() {
                 return
             }
             categories.add(newName)
-            CategoryIconHelper.saveCustomStyle(this, newName, editorEmoji, editorColor)
-            CategoryIconHelper.setCategoryType(this, newName, editorType)
-            CategoryIconHelper.setParentCategory(this, newName, editorParent)
+            CategoryIconHelper.saveCustomStyle(this, newName, editorEmoji, editorColor, activeCategoryType())
+            CategoryIconHelper.setCategoryType(this, newName, editorType, activeCategoryType())
+            CategoryIconHelper.setParentCategory(this, newName, editorParent, activeCategoryType())
             persistCategories()
             if (selectMode) {
                 returnSelectedCategory(newName)
@@ -740,12 +728,12 @@ class CategoryManagerActivity : AppCompatActivity() {
             val idx = categories.indexOfFirst { it.equals(original, true) }
             if (idx >= 0) categories[idx] = newName
             if (!original.equals(newName, true)) {
-                CategoryIconHelper.renameCustomStyle(this, original, newName)
-                renameCategoryInDatabase(original, newName)
+                CategoryIconHelper.renameCustomStyle(this, original, newName, activeCategoryType())
+                renameCategoryInDatabase(original, newName, activeCategoryType())
             }
-            CategoryIconHelper.saveCustomStyle(this, newName, editorEmoji, editorColor)
-            CategoryIconHelper.setCategoryType(this, newName, editorType)
-            CategoryIconHelper.setParentCategory(this, newName, editorParent)
+            CategoryIconHelper.saveCustomStyle(this, newName, editorEmoji, editorColor, activeCategoryType())
+            CategoryIconHelper.setCategoryType(this, newName, editorType, activeCategoryType())
+            CategoryIconHelper.setParentCategory(this, newName, editorParent, activeCategoryType())
             persistCategories()
             Snackbar.make(binding.root, "Updated $editorEmoji $newName", Snackbar.LENGTH_SHORT).show()
         }
@@ -755,11 +743,11 @@ class CategoryManagerActivity : AppCompatActivity() {
         renderCategories()
     }
 
-    private fun renameCategoryInDatabase(oldName: String, newName: String) {
+    private fun renameCategoryInDatabase(oldName: String, newName: String, categoryType: String) {
         lifecycleScope.launch(Dispatchers.IO) {
             val dao = AppDatabase.getInstance(applicationContext).transactionDao()
             val all = dao.getAllTransactionsSnapshot()
-            all.filter { it.category.equals(oldName, true) }.forEach { tx ->
+            all.filter { it.category.equals(oldName, true) && it.type.equals(categoryType, true) }.forEach { tx ->
                 dao.updateTransaction(tx.copy(category = newName))
             }
         }
@@ -767,16 +755,8 @@ class CategoryManagerActivity : AppCompatActivity() {
 
     private fun renderCategories() {
         binding.catItemsContainer.removeAllViews()
-        val typeFiltered = when (activeTypeTab) {
-            "INCOME" -> categories.filter { CategoryIconHelper.getCategoryType(this, it).equals("Income", true) }
-            "EXPENSE" -> categories.filter { !CategoryIconHelper.getCategoryType(this, it).equals("Income", true) }
-            else -> categories.toList()
-        }
-        val filtered = if (searchQuery.isBlank()) {
-            typeFiltered
-        } else {
-            typeFiltered.filter { it.contains(searchQuery, ignoreCase = true) }
-        }
+        val filtered = if (searchQuery.isBlank()) categories.toList()
+            else categories.filter { it.contains(searchQuery, ignoreCase = true) }
 
         if (filtered.isEmpty()) {
             binding.catItemsContainer.addView(TextView(this).apply {
@@ -802,7 +782,7 @@ class CategoryManagerActivity : AppCompatActivity() {
         val topLevel = mutableListOf<String>()
 
         filtered.forEach { cat ->
-            val parent = CategoryIconHelper.getParentCategory(this, cat)
+            val parent = CategoryIconHelper.getParentCategory(this, cat, activeCategoryType())
             if (parent.isNotBlank() && filtered.any { it.equals(parent, true) }) {
                 val canonicalParent = filtered.first { it.equals(parent, true) }
                 childrenByParent.getOrPut(canonicalParent) { mutableListOf() }.add(cat)
@@ -827,7 +807,7 @@ class CategoryManagerActivity : AppCompatActivity() {
     }
 
     private fun buildTreeRow(catName: String, isSubCategory: Boolean, isLastChild: Boolean): View {
-        val badge = CategoryIconHelper.badgeForCategory(catName, this)
+        val badge = CategoryIconHelper.badgeForCategory(catName, this, activeCategoryType())
         val isSelected = selectMode && catName.equals(selectedCategoryName, true)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -909,7 +889,7 @@ class CategoryManagerActivity : AppCompatActivity() {
 
     private fun renderFlatList(filtered: List<String>) {
         filtered.forEachIndexed { idx, catName ->
-            val badge = CategoryIconHelper.badgeForCategory(catName, this)
+            val badge = CategoryIconHelper.badgeForCategory(catName, this, activeCategoryType())
             val isSelected = selectMode && catName.equals(selectedCategoryName, true)
             val isDefault = CategoryIconHelper.isDefaultCategory(catName)
             val row = LinearLayout(this).apply {
@@ -943,7 +923,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
             })
-            val p = CategoryIconHelper.getParentCategory(this, catName)
+            val p = CategoryIconHelper.getParentCategory(this, catName, activeCategoryType())
             if (p.isNotBlank()) {
                 nameCol.addView(TextView(this).apply {
                     text = "Subcategory of $p"
@@ -1016,7 +996,7 @@ class CategoryManagerActivity : AppCompatActivity() {
             }
             rowItems.forEachIndexed { colIdx, catName ->
                 val globalIdx = rowIdx * 3 + colIdx
-                val badge = CategoryIconHelper.badgeForCategory(catName, this)
+                val badge = CategoryIconHelper.badgeForCategory(catName, this, activeCategoryType())
                 val isSelected = selectMode && catName.equals(selectedCategoryName, true)
                 val isDefault = CategoryIconHelper.isDefaultCategory(catName)
                 val card = LinearLayout(this).apply {
@@ -1054,7 +1034,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
                     background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
                 }
-                val parentLabel = CategoryIconHelper.getParentCategory(this, catName)
+                val parentLabel = CategoryIconHelper.getParentCategory(this, catName, activeCategoryType())
                 val label = TextView(this).apply {
                     text = if (isSelected) "✓ $catName" else catName
                     textSize = 12.5f
@@ -1170,16 +1150,15 @@ class CategoryManagerActivity : AppCompatActivity() {
         finish()
     }
 
+    private fun activeCategoryType(): String = if (activeTypeTab == "INCOME") "Income" else "Expense"
+
     private fun loadCategories() {
         categories.clear()
-        categories.addAll(CategoryIconHelper.loadOrderedCategories(this))
-        if (categories.isEmpty()) {
-            categories.addAll(defaultCategories)
-        }
+        categories.addAll(CategoryIconHelper.loadOrderedCategories(this, activeCategoryType()))
     }
 
     private fun persistCategories() {
-        CategoryIconHelper.saveOrderedCategories(this, categories)
+        CategoryIconHelper.saveOrderedCategories(this, categories, activeCategoryType())
         RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
     }
 

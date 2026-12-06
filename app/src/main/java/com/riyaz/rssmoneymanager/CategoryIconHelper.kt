@@ -241,20 +241,31 @@ object CategoryIconHelper {
         initialized = true
     }
 
-    fun getParentCategory(context: Context, categoryName: String): String {
+    private fun scopedCategoryKey(categoryName: String, type: String?): String {
+        val nameKey = categoryName.trim().lowercase()
+        val typeKey = type?.trim()?.lowercase().orEmpty()
+        return if (typeKey == "income" || typeKey == "expense") "$typeKey::$nameKey" else nameKey
+    }
+
+    private const val NO_PARENT_SENTINEL = "__rss_no_parent__"
+
+    fun getParentCategory(context: Context, categoryName: String, type: String? = null): String {
         init(context)
+        if (!type.isNullOrBlank()) {
+            val scopedValue = parentCategories[scopedCategoryKey(categoryName, type)]
+            if (scopedValue == NO_PARENT_SENTINEL) return ""
+            if (!scopedValue.isNullOrBlank()) return scopedValue
+        }
         return parentCategories[categoryName.trim().lowercase()].orEmpty()
     }
 
-    fun setParentCategory(context: Context, categoryName: String, parentName: String) {
+    fun setParentCategory(context: Context, categoryName: String, parentName: String, type: String? = null) {
         init(context)
-        val key = categoryName.trim().lowercase()
+        val key = scopedCategoryKey(categoryName, type)
         if (key.isEmpty()) return
         if (parentName.isBlank() || parentName.equals(categoryName, ignoreCase = true)) {
-            parentCategories.remove(key)
-        } else {
-            parentCategories[key] = parentName.trim()
-        }
+            if (type.isNullOrBlank()) parentCategories.remove(key) else parentCategories[key] = NO_PARENT_SENTINEL
+        } else parentCategories[key] = parentName.trim()
         persistMeta(context)
     }
 
@@ -270,9 +281,9 @@ object CategoryIconHelper {
         }
     }
 
-    fun setCategoryType(context: Context, categoryName: String, type: String) {
+    fun setCategoryType(context: Context, categoryName: String, type: String, scopeType: String? = null) {
         init(context)
-        val key = categoryName.trim().lowercase()
+        val key = scopedCategoryKey(categoryName, scopeType)
         if (key.isEmpty()) return
         categoryTypes[key] = if (type.equals("Income", ignoreCase = true)) "Income" else "Expense"
         persistMeta(context)
@@ -291,40 +302,34 @@ object CategoryIconHelper {
             .apply()
     }
 
-    fun saveCustomStyle(context: Context, categoryName: String, emoji: String, accentColor: Int) {
+    fun saveCustomStyle(context: Context, categoryName: String, emoji: String, accentColor: Int, type: String? = null) {
         init(context)
-        val key = categoryName.trim().lowercase()
+        val key = scopedCategoryKey(categoryName, type)
         if (key.isEmpty()) return
         customStyles[key] = emoji to accentColor
         persistStyles(context)
     }
 
-    fun renameCustomStyle(context: Context, oldName: String, newName: String) {
+    fun renameCustomStyle(context: Context, oldName: String, newName: String, type: String? = null) {
         init(context)
-        val oldKey = oldName.trim().lowercase()
-        val newKey = newName.trim().lowercase()
+        val oldKey = scopedCategoryKey(oldName, type)
+        val newKey = scopedCategoryKey(newName, type)
         val existing = customStyles.remove(oldKey)
         if (existing != null && newKey.isNotEmpty()) {
             customStyles[newKey] = existing
             persistStyles(context)
         }
         val oldParent = parentCategories.remove(oldKey)
-        if (oldParent != null && newKey.isNotEmpty()) {
-            parentCategories[newKey] = oldParent
-        }
+        if (oldParent != null && newKey.isNotEmpty()) parentCategories[newKey] = oldParent
         val oldType = categoryTypes.remove(oldKey)
-        if (oldType != null && newKey.isNotEmpty()) {
-            categoryTypes[newKey] = oldType
-        }
+        if (oldType != null && newKey.isNotEmpty()) categoryTypes[newKey] = oldType
         persistMeta(context)
     }
 
-    fun deleteCustomStyle(context: Context, categoryName: String) {
+    fun deleteCustomStyle(context: Context, categoryName: String, type: String? = null) {
         init(context)
-        val key = categoryName.trim().lowercase()
-        if (customStyles.remove(key) != null) {
-            persistStyles(context)
-        }
+        val key = scopedCategoryKey(categoryName, type)
+        if (customStyles.remove(key) != null) persistStyles(context)
         parentCategories.remove(key)
         categoryTypes.remove(key)
         persistMeta(context)
@@ -364,15 +369,12 @@ object CategoryIconHelper {
         }
     }
 
-    fun badgeForCategory(category: String, context: Context? = null): CategoryBadge {
-        if (context != null && !initialized) {
-            init(context)
-        }
+    fun badgeForCategory(category: String, context: Context? = null, type: String? = null): CategoryBadge {
+        if (context != null && !initialized) init(context)
         val key = category.trim().lowercase()
-        val custom = customStyles[key]
-        if (custom != null) {
-            return CategoryBadge(custom.first, custom.second, softTintFromAccent(custom.second))
-        }
+        val scoped = if (type.isNullOrBlank()) null else customStyles[scopedCategoryKey(category, type)]
+        val custom = scoped ?: customStyles[key]
+        if (custom != null) return CategoryBadge(custom.first, custom.second, softTintFromAccent(custom.second))
         return suggestBadgeForName(category)
     }
 
@@ -698,32 +700,52 @@ object CategoryIconHelper {
         return trimmed.isNotEmpty() && DEFAULT_CATEGORIES.any { it.equals(trimmed, ignoreCase = true) }
     }
 
-    fun loadOrderedCategories(context: Context): List<String> {
+    fun loadOrderedCategories(context: Context, type: String? = null): List<String> {
         val prefs = context.applicationContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-        val raw = prefs.getString("categories", prefs.getString("categories_json", null))
-        val parsed = mutableListOf<String>()
-        if (!raw.isNullOrBlank()) {
-            runCatching {
-                val arr = org.json.JSONArray(raw)
-                for (i in 0 until arr.length()) {
-                    val c = arr.optString(i).trim()
-                    if (c.isNotEmpty() && !parsed.any { it.equals(c, ignoreCase = true) }) {
-                        parsed.add(c)
-                    }
-                }
+        val legacyRaw = prefs.getString("categories", prefs.getString("categories_json", null))
+        val legacy = mutableListOf<String>()
+        if (!legacyRaw.isNullOrBlank()) runCatching {
+            val arr = org.json.JSONArray(legacyRaw)
+            for (i in 0 until arr.length()) {
+                val c = arr.optString(i).trim()
+                if (c.isNotEmpty() && !legacy.any { it.equals(c, true) }) legacy.add(c)
             }
         }
-        return if (parsed.isNotEmpty()) parsed else DEFAULT_CATEGORIES.toList()
+        val normalized = when {
+            type.equals("Income", true) -> "income"
+            type.equals("Expense", true) -> "expense"
+            else -> null
+        }
+        if (normalized == null) return if (legacy.isNotEmpty()) legacy else DEFAULT_CATEGORIES.toList()
+        val typedRaw = prefs.getString("categories_${normalized}_json", null)
+        if (!typedRaw.isNullOrBlank()) {
+            val typed = mutableListOf<String>()
+            runCatching {
+                val arr = org.json.JSONArray(typedRaw)
+                for (i in 0 until arr.length()) {
+                    val c = arr.optString(i).trim()
+                    if (c.isNotEmpty() && !typed.any { it.equals(c, true) }) typed.add(c)
+                }
+            }
+            return typed
+        }
+        val label = if (normalized == "income") "Income" else "Expense"
+        val migrated = if (legacy.isNotEmpty()) legacy.filter { getCategoryType(context, it).equals(label, true) }
+            else DEFAULT_CATEGORIES.filter { getCategoryType(context, it).equals(label, true) }
+        saveOrderedCategories(context, migrated, label)
+        return migrated
     }
 
-    fun saveOrderedCategories(context: Context, categories: List<String>) {
+    fun saveOrderedCategories(context: Context, categories: List<String>, type: String? = null) {
         val cleaned = categories.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
         val json = org.json.JSONArray(cleaned).toString()
-        context.applicationContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-            .edit()
-            .putString("categories", json)
-            .putString("categories_json", json)
-            .apply()
+        val edit = context.applicationContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit()
+        when {
+            type.equals("Income", true) -> edit.putString("categories_income_json", json)
+            type.equals("Expense", true) -> edit.putString("categories_expense_json", json)
+            else -> edit.putString("categories", json).putString("categories_json", json)
+        }
+        edit.apply()
     }
 
     fun formatCategoryWithParent(context: Context, categoryName: String): String {
