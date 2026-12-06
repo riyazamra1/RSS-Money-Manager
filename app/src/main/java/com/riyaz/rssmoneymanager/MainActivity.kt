@@ -322,7 +322,6 @@ class MainActivity : AppCompatActivity() {
         } else {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         }
-        appUpdateController.resumePendingUpdateIfAny(this)
         checkPinProtection()
         CategoryIconHelper.reloadFromPrefs(this)
         AccountBookManager.ensureDefaultAccount(this)
