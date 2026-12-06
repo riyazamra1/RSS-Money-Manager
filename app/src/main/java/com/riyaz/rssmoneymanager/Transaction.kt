@@ -18,5 +18,6 @@ data class Transaction(
     val memo: String = "",
     val recurring: Boolean = false,
     val itemsJson: String = "[]",
-    val walletSplitsJson: String = ""
+    val walletSplitsJson: String = "",
+    val photoPath: String = ""
 )
