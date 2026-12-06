@@ -416,7 +416,7 @@ object RssCoreSyncManager {
         )
 
         // Step 1: Pull from RSS Core
-        val pull = pullFromServer(baseUrl, activeEmail, appKey, deviceId)
+        val pull = pullFromServer(baseUrl, activeEmail, appKey, customerId, deviceId)
         if (!pull.httpOk) {
             val statusMsg = if (!pull.networkReachable) {
                 "Offline — will auto-sync when online"
@@ -731,12 +731,14 @@ object RssCoreSyncManager {
         baseUrl: String,
         email: String,
         appKey: String,
+        customerId: String,
         deviceId: String
     ): RemotePullResponse = runCatching {
         val qEmail = URLEncoder.encode(email, "UTF-8")
         val qAppKey = URLEncoder.encode(appKey, "UTF-8")
+        val qCustomerId = URLEncoder.encode(customerId, "UTF-8")
         val qDevice = URLEncoder.encode(deviceId, "UTF-8")
-        val path = "$PATH_PULL?email=$qEmail&project_key=$PROJECT_KEY&app_key=$qAppKey&device_id=$qDevice"
+        val path = "$PATH_PULL?email=$qEmail&project_key=$PROJECT_KEY&app_key=$qAppKey&customer_id=$qCustomerId&device_id=$qDevice"
         val conn = openConnection(baseUrl, path, "GET", email, appKey)
         val code = conn.responseCode
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
