@@ -259,6 +259,7 @@ class AuthAndFullPageEntryTest {
         // 3. Signed in -> MainActivity
         store.registerPendingAccount("Riyaz", "riyaz@example.com", "secret123")
         store.markAccountVerifiedAndSignIn("riyaz@example.com")
+        CurrencyManager.setFirstTimeWorkspaceSetupCompleted(context, true)
         val splash3 = Robolectric.buildActivity(SplashActivity::class.java).setup().get()
         ShadowLooper.idleMainLooper(SplashActivity.SPLASH_DURATION_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         val next3 = shadowOf(splash3).nextStartedActivity
