@@ -212,3 +212,15 @@ Continue RSS Money Manager from the latest repository state. First read docs/HAN
 - Manual Check for Updates remains available in Settings. APK download opens the GitHub asset and Android handles installation confirmation; silent installation is not claimed.
 - Release publishing reads the matching CHANGELOG.md section and embeds Version, Build and What's New metadata in the GitHub release body.
 - The implementation is consolidated into one commit based directly on main; Android CI must pass before merge.
+
+
+## CI failure audit and consolidated repair — 2026-12-06
+
+### Last eight main-branch commits / associated Android CI
+- The last eight commits are not eight independent failed builds.
+- Latest failures were run #390 (PR head) and run #391 (main push after PR #31 merge). Both failed during Kotlin compilation in AppUpdateController.kt because update status referenced the removed/nonexistent `versionLabel` property.
+- Run #390 also showed an earlier `substringBefore(Regex)` compile error from an intermediate branch revision. The current main source already uses a valid Regex.find/range-based section boundary.
+- Older run #372 reported 3 failing tests: ReportAggregationTest.walletBreakdownAllocatesSplitAmountsAndExcludesTransfers, ThemeManagerTest.settingsSystemAppearanceSelectionPersistsWithoutLeavingSettingsFlow, and ThemeManagerTest.colorThemesPersistAndUpdateMainActivitySwatches. Later main/PR runs #381, #382 and #383 passed, confirming those historical regressions were addressed in subsequent commits.
+- Runs #378 and #379 were cancelled by Actions concurrency; cancellation is not a test failure.
+- Current repair: use ApkRelease.versionName in the update-available status string. Keep installed/latest version and build comparison unchanged.
+- Do not merge the repair until the new Android CI run passes unit tests, APK build, output verification and artifact upload.

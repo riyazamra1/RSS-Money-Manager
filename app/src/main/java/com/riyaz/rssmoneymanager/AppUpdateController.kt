@@ -51,7 +51,7 @@ class AppUpdateController(context: Context) {
 
                     when {
                         release.buildNumber > BuildConfig.VERSION_CODE -> {
-                            onStatusChanged?.invoke("Update available: ${release.versionLabel} • Build ${release.buildNumber}")
+                            onStatusChanged?.invoke("Update available: ${release.versionName} • Build ${release.buildNumber}")
                             if (manualCheck || isAutoUpdateEnabled()) showUpdateDialog(activity, release)
                         }
                         release.buildNumber == BuildConfig.VERSION_CODE -> {
