@@ -725,6 +725,13 @@ class AuthActivity : AppCompatActivity() {
 
     private fun setupCelebrationActions() {
         binding.celebrationEnterButton.setOnClickListener {
+            // Registration/login and RSS Core device-session validation are complete.
+            // Show the project-specific feature tour only now, never before first registration.
+            if (!authStore.isFeatureTourCompleted()) {
+                startActivity(Intent(this, OnboardingActivity::class.java))
+                finish()
+                return@setOnClickListener
+            }
             if (!CurrencyManager.isFirstTimeWorkspaceSetupCompleted(this)) {
                 FirstTimeSetupHelper.showSetupDialog(
                     activity = this,
