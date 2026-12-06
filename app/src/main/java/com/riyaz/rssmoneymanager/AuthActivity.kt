@@ -284,19 +284,12 @@ class AuthActivity : AppCompatActivity() {
 
         binding.authRestoreOtpButton.visibility = View.GONE
         val existing = authStore.findAccount(email)
-        // Never treat an unknown local password as valid or manufacture a local credential
-        // from the password typed at login. This prevents arbitrary passwords from triggering
-        // a login OTP for a remotely registered email.
-        if (existing == null) {
-            showCredentialsError("This account's password cannot be verified on this device. Use Forgot Password to securely reset it, then sign in.")
+        if (existing != null && !authStore.verifyPassword(existing, password)) {
+            showCredentialsError("Login failed. Please verify your email and password.")
             return
         }
-        if (!authStore.verifyPassword(existing, password)) {
-            showCredentialsError("Incorrect password. Tap Forgot Password? to reset it.")
-            return
-        }
-        if (!existing.verified) {
-            showCredentialsError("This account is not verified yet. Please complete registration first.")
+        if (existing == null && password.length < 6) {
+            showCredentialsError("Password must be at least 6 characters to set it up on this device.")
             return
         }
 
@@ -311,31 +304,64 @@ class AuthActivity : AppCompatActivity() {
 
             if (!remote.networkReachable) {
                 setCredentialsLoading(false)
-                showCredentialsError("Could not reach RSS Core. Check your connection and try again.")
+                showCredentialsError("Could not connect to RSS Core. Check your internet connection and try again.")
                 return@launch
             }
 
-            if (remote.registered) {
-                // Use the locally verified credential record. RSS Core lookup confirms
-                // registration status only; it does not validate the password.
-                pendingEmail = existing.email
-                pendingName = existing.displayName.ifBlank { remote.displayName.ifBlank { email.substringBefore("@") } }
-                pendingTermsAccepted = false
-                otpFlowMode = OtpFlowMode.LOGIN
-                sendOtpAndProceed(
-                    customBannerPrefix = if (existing == null) "✓ RSS Core account found! " else ""
+            if (!remote.registered) {
+                setCredentialsLoading(false)
+                showRegistrationForLogin(
+                    email = email,
+                    displayName = remote.displayName.ifBlank {
+                        existing?.displayName ?: email.substringBefore("@")
+                    },
+                    password = password
+                )
+                return@launch
+            }
+
+            val restored = if (existing == null) {
+                // On a new device there is no local password hash to validate. The user
+                // chooses a device-local password, while RSS Core email OTP proves ownership.
+                authStore.restoreOrSyncAccount(
+                    email = remote.email.ifBlank { email },
+                    displayName = remote.displayName.ifBlank { email.substringBefore("@") },
+                    password = password,
+                    verified = remote.verified
                 )
             } else {
-                setCredentialsLoading(false)
-                remoteConfirmedNotRegisteredEmail = email
-                isLoginMode = false
-                applyAuthModeUi(clearBanner = false)
-                if (binding.authNameInput.text.toString().isBlank()) {
-                    binding.authNameInput.setText(existing?.displayName ?: "")
-                }
-                showCredentialsError("No RSS Money Manager account was found for $email. Complete registration and accept the Terms & Privacy Policy.")
+                existing
             }
+
+            pendingEmail = restored.email
+            pendingName = restored.displayName.ifBlank {
+                remote.displayName.ifBlank { email.substringBefore("@") }
+            }
+            pendingTermsAccepted = false
+            otpFlowMode = OtpFlowMode.LOGIN
+            sendOtpAndProceed(
+                customBannerPrefix = if (existing == null) {
+                    "✓ RSS Core account found. Verify your email to finish setting up this device. "
+                } else {
+                    ""
+                }
+            )
         }
+    }
+
+    private fun showRegistrationForLogin(email: String, displayName: String, password: String) {
+        remoteConfirmedNotRegisteredEmail = email.trim()
+        isLoginMode = false
+        applyAuthModeUi(clearBanner = false)
+        binding.authNameInput.setText(displayName)
+        binding.authEmailInput.setText(email)
+        binding.authPasswordInput.setText(password)
+        binding.authConfirmPasswordInput.setText(password)
+        // A login attempt never counts as Terms & Privacy Policy consent.
+        binding.authTermsCheckbox.isChecked = false
+        showCredentialsError(
+            "This email is not registered with RSS Money Manager. Review and accept the Terms & Privacy Policy to create an account."
+        )
     }
 
     private fun setupForgotPasswordActions() {

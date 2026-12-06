@@ -107,7 +107,8 @@ class AuthAccountStore(context: Context) {
 
     fun recordReturningSignIn(email: String): RegisteredAccount? {
         val existing = findAccount(email) ?: return null
-        val updated = existing.copy(lastLoginAtMillis = System.currentTimeMillis())
+        // This method is called only after RSS Core has verified the purpose-bound login OTP.
+        val updated = existing.copy(verified = true, lastLoginAtMillis = System.currentTimeMillis())
         upsertAccount(updated)
         prefs.edit()
             .putBoolean(KEY_SIGNED_IN, true)
