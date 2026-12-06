@@ -3,8 +3,6 @@ package com.riyaz.rssmoneymanager
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
-import java.security.MessageDigest
-import java.security.SecureRandom
 import java.util.Locale
 
 data class RegisteredAccount(
@@ -20,7 +18,6 @@ data class RegisteredAccount(
 class AuthAccountStore(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val secureRandom = SecureRandom()
 
     fun isOnboardingCompleted(): Boolean =
         prefs.getBoolean(KEY_ONBOARDING_DONE, false)
@@ -53,16 +50,15 @@ class AuthAccountStore(context: Context) {
         return loadAccounts().firstOrNull { it.email == normalized }
     }
 
-    fun registerPendingAccount(displayName: String, email: String, password: String): RegisteredAccount {
+    /** Account identity cache only. RSS Core OTP is the sole sign-in authority. */
+    fun registerPendingAccount(displayName: String, email: String, @Suppress("UNUSED_PARAMETER") password: String = ""): RegisteredAccount {
         val normalized = normalizeEmail(email)
-        val salt = generateSalt()
-        val hash = sha256("$salt:$password")
         val now = System.currentTimeMillis()
         val account = RegisteredAccount(
             email = normalized,
             displayName = displayName.trim(),
-            passwordHash = hash,
-            salt = salt,
+            passwordHash = "",
+            salt = "",
             verified = false,
             createdAtMillis = now,
             lastLoginAtMillis = now
@@ -71,20 +67,13 @@ class AuthAccountStore(context: Context) {
         return account
     }
 
-    fun verifyPassword(account: RegisteredAccount, password: String): Boolean {
-        val candidate = sha256("${account.salt}:$password")
-        return MessageDigest.isEqual(candidate.toByteArray(), account.passwordHash.toByteArray())
-    }
+    /** Legacy password verifiers are intentionally never used for Money Manager sign-in. */
+    fun verifyPassword(@Suppress("UNUSED_PARAMETER") account: RegisteredAccount, @Suppress("UNUSED_PARAMETER") password: String): Boolean = false
 
-    fun resetPassword(email: String, newPassword: String): RegisteredAccount? {
+    /** Passwords are not stored on-device; RSS Money Manager sign-in is OTP-only. */
+    fun resetPassword(email: String, @Suppress("UNUSED_PARAMETER") newPassword: String): RegisteredAccount? {
         val existing = findAccount(email) ?: return null
-        val newSalt = generateSalt()
-        val newHash = sha256("$newSalt:$newPassword")
-        val updated = existing.copy(
-            passwordHash = newHash,
-            salt = newSalt,
-            verified = true
-        )
+        val updated = existing.copy(passwordHash = "", salt = "", verified = true)
         upsertAccount(updated)
         return updated
     }
@@ -126,7 +115,7 @@ class AuthAccountStore(context: Context) {
     fun restoreOrSyncAccount(
         email: String,
         displayName: String = "",
-        password: String? = null,
+        @Suppress("UNUSED_PARAMETER") password: String? = null,
         verified: Boolean = true
     ): RegisteredAccount {
         val normalized = normalizeEmail(email)
@@ -135,17 +124,11 @@ class AuthAccountStore(context: Context) {
             .ifBlank { existing?.displayName.orEmpty().trim() }
             .ifBlank { deriveDisplayNameFromEmail(normalized) }
         val now = System.currentTimeMillis()
-        val salt = if (!password.isNullOrBlank() || existing == null) generateSalt() else existing.salt
-        val hash = when {
-            !password.isNullOrBlank() -> sha256("$salt:$password")
-            existing != null -> existing.passwordHash
-            else -> sha256("$salt:${generateSalt()}")
-        }
         val restored = RegisteredAccount(
             email = normalized,
             displayName = resolvedName,
-            passwordHash = hash,
-            salt = salt,
+            passwordHash = "",
+            salt = "",
             verified = verified || (existing?.verified == true),
             createdAtMillis = existing?.createdAtMillis ?: now,
             lastLoginAtMillis = existing?.lastLoginAtMillis ?: now
@@ -175,8 +158,6 @@ class AuthAccountStore(context: Context) {
             array.put(JSONObject().apply {
                 put("email", a.email)
                 put("displayName", a.displayName)
-                put("passwordHash", a.passwordHash)
-                put("salt", a.salt)
                 put("verified", a.verified)
                 put("createdAtMillis", a.createdAtMillis)
                 put("lastLoginAtMillis", a.lastLoginAtMillis)
@@ -196,8 +177,8 @@ class AuthAccountStore(context: Context) {
                         RegisteredAccount(
                             email = obj.optString("email"),
                             displayName = obj.optString("displayName"),
-                            passwordHash = obj.optString("passwordHash"),
-                            salt = obj.optString("salt"),
+                            passwordHash = "",
+                            salt = "",
                             verified = obj.optBoolean("verified", false),
                             createdAtMillis = obj.optLong("createdAtMillis", 0L),
                             lastLoginAtMillis = obj.optLong("lastLoginAtMillis", 0L)
@@ -206,17 +187,6 @@ class AuthAccountStore(context: Context) {
                 }
             }
         }.getOrDefault(emptyList())
-    }
-
-    private fun generateSalt(): String {
-        val bytes = ByteArray(16)
-        secureRandom.nextBytes(bytes)
-        return bytes.joinToString("") { "%02x".format(it) }
-    }
-
-    private fun sha256(input: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
     }
 
     private fun normalizeEmail(email: String): String = email.trim().lowercase(Locale.US)
