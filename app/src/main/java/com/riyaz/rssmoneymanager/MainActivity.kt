@@ -114,6 +114,7 @@ class MainActivity : AppCompatActivity() {
     }
     private var dbTransactions: List<Transaction> = emptyList()
     private lateinit var transactionAdapter: TransactionAdapter
+    private lateinit var transactionDateHeaderDecoration: TransactionDateHeaderDecoration
     internal lateinit var swipeToDeleteCallback: TransactionSwipeCallback
 
     private lateinit var trendChartView: TrendLineChartView
@@ -198,7 +199,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        ThemeManager.applySavedAppearance(this)
         installSplashScreen()
         super.onCreate(savedInstanceState)
         CategoryIconHelper.init(this)
@@ -545,12 +545,10 @@ class MainActivity : AppCompatActivity() {
             }
         )
         historyViewMode = prefs.getString("transaction_history_view_mode", "list") ?: "list"
+        transactionDateHeaderDecoration = TransactionDateHeaderDecoration(transactionAdapter, ::formatMinor)
         binding.transactionsRecyclerView.apply {
-            layoutManager = if (historyViewMode == "grid") {
-                GridLayoutManager(this@MainActivity, 2)
-            } else {
-                LinearLayoutManager(this@MainActivity)
-            }
+            layoutManager = createHistoryLayoutManager()
+            addItemDecoration(transactionDateHeaderDecoration)
             adapter = transactionAdapter
             itemAnimator = null
             // MUST be false inside ScrollView with wrap_content height so new items immediately re-measure & appear
@@ -1152,14 +1150,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun createHistoryLayoutManager(): androidx.recyclerview.widget.RecyclerView.LayoutManager {
+        if (historyViewMode != "grid") return LinearLayoutManager(this)
+        return GridLayoutManager(this, 2).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int =
+                    if (::transactionDateHeaderDecoration.isInitialized &&
+                        transactionDateHeaderDecoration.isFirstTransactionOfDay(position)
+                    ) 2 else 1
+            }
+        }
+    }
     private fun setHistoryViewMode(mode: String) {
         historyViewMode = if (mode.equals("grid", true)) "grid" else "list"
         prefs.edit().putString("transaction_history_view_mode", historyViewMode).apply()
-        binding.transactionsRecyclerView.layoutManager = if (historyViewMode == "grid") {
-            GridLayoutManager(this, 2)
-        } else {
-            LinearLayoutManager(this)
-        }
+        binding.transactionsRecyclerView.layoutManager = createHistoryLayoutManager()
         transactionAdapter.setGridMode(historyViewMode == "grid")
         binding.historyViewToggle.text = if (historyViewMode == "grid") "☷ List" else "▦ Grid"
         renderTransactions()
@@ -1863,6 +1868,10 @@ class MainActivity : AppCompatActivity() {
                     showError("Incorrect PIN. Please try again.")
                 }
             }
+        } else if (isSessionUnlocked) {
+            // A configured delay elapsed only while the app was backgrounded; reset
+            // the timer once the user returns before the selected interval expires.
+            security.clearMinimized()
         }
     }
 
@@ -1892,6 +1901,13 @@ class MainActivity : AppCompatActivity() {
         binding.balanceText.text = displayMinor(netBalance)
         binding.incomeText.text = formatMinor(periodIncome)
         binding.expenseText.text = formatMinor(periodExpense)
+        val incomeExpensePalette = when (prefs.getString("cfg_income_expense_colors", "Green/Red")) {
+            "Blue/Orange" -> "#2563EB" to "#EA580C"
+            "Emerald/Crimson" -> "#059669" to "#E11D48"
+            else -> "#16A34A" to "#DC2626"
+        }
+        binding.incomeText.setTextColor(Color.parseColor(incomeExpensePalette.first))
+        binding.expenseText.setTextColor(Color.parseColor(incomeExpensePalette.second))
     }
 
     private fun renderTransactions() {
@@ -2731,11 +2747,11 @@ class MainActivity : AppCompatActivity() {
                 cancellable = true
             ) { pin, dismiss, _ ->
                 sec.setPin(pin)
-                sec.setBiometricEnabled(true)
+                sec.setBiometricEnabled(false)
                 sec.setLockIntervalMillis(SecurityManager.LOCK_INTERVAL_IMMEDIATELY)
                 isSessionUnlocked = true
                 dismiss()
-                Snackbar.make(binding.root, "PIN & Biometric lock enabled (Lock interval: Immediately)!", Snackbar.LENGTH_LONG).show()
+                Snackbar.make(binding.root, "PIN lock enabled. Biometric and lock interval can be configured separately in Security settings.", Snackbar.LENGTH_LONG).show()
             }
         } else {
             val bioStatus = if (sec.isBiometricEnabled()) "ON" else "OFF"
@@ -2743,12 +2759,12 @@ class MainActivity : AppCompatActivity() {
             val options = arrayOf(
                 "Test Lock Screen Now",
                 "Biometric / Fingerprint Unlock: $bioStatus",
-                "Lock Interval: $intervalLabel (starts from Immediately)",
+                "Lock Interval: $intervalLabel",
                 "Change 4-Digit PIN",
-                "Disable PIN & Biometric Lock"
+                "Turn PIN Lock OFF"
             )
             MaterialAlertDialogBuilder(this)
-                .setTitle("PIN & Biometric Security")
+                .setTitle("PIN Lock: ON • Security")
                 .setItems(options) { _, which ->
                     when (which) {
                         0 -> {
@@ -2758,12 +2774,16 @@ class MainActivity : AppCompatActivity() {
                         }
                         1 -> {
                             val next = !sec.isBiometricEnabled()
-                            sec.setBiometricEnabled(next)
-                            Snackbar.make(
+                            if (next && !sec.isBiometricAvailableOnDevice()) {
+                                Snackbar.make(binding.root, "No enrolled fingerprint or biometric credential is available on this device.", Snackbar.LENGTH_LONG).show()
+                            } else {
+                                sec.setBiometricEnabled(next)
+                                Snackbar.make(
                                 binding.root,
                                 if (next) "Biometric unlock enabled" else "Biometric unlock disabled",
                                 Snackbar.LENGTH_SHORT
-                            ).show()
+                                ).show()
+                            }
                         }
                         2 -> showLockIntervalDialog()
                         3 -> {

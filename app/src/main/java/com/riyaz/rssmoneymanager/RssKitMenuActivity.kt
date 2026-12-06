@@ -93,7 +93,6 @@ class RssKitMenuActivity : AppCompatActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        ThemeManager.applySavedAppearance(this)
         super.onCreate(savedInstanceState)
         binding = ActivityRssKitMenuBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -368,6 +367,7 @@ class RssKitMenuActivity : AppCompatActivity() {
                 .setSingleChoiceItems(options, idx) { d, which ->
                     prefs.edit().putString(KEY_INCOME_EXPENSE_COLORS, options[which]).apply()
                     refreshAllSettingsValues()
+                    binding.settingsStatus.text = "Income/Expense colours changed to ${options[which]}. They will be applied when you return to the ledger."
                     d.dismiss()
                 }
                 .show()
@@ -536,10 +536,10 @@ class RssKitMenuActivity : AppCompatActivity() {
         val intervalLabel = securityManager.getLockIntervalLabel()
 
         val items = arrayOf(
-            if (pinOn) "Change 4-Digit PIN Code" else "Enable 4-Digit PIN Code",
-            if (bioOn) "Biometric / Fingerprint Unlock: ON (Tap to turn Off)" else "Biometric / Fingerprint Unlock: OFF (Tap to turn On)",
+            if (pinOn) "PIN Lock: ON • Change 4-Digit PIN" else "PIN Lock: OFF • Set 4-Digit PIN",
+            if (bioOn) "Biometric Unlock: ON (Tap to turn Off)" else "Biometric Unlock: OFF (Tap to turn On)",
             "Lock Interval: $intervalLabel",
-            if (pinOn) "Disable PIN & Biometric Lock" else "Cancel"
+            if (pinOn) "Turn PIN Lock OFF" else "Cancel"
         )
 
         MaterialAlertDialogBuilder(this)
@@ -550,9 +550,13 @@ class RssKitMenuActivity : AppCompatActivity() {
                     1 -> {
                         if (!securityManager.isPinEnabled()) {
                             Snackbar.make(binding.root, "Set a 4-digit PIN first to enable Biometric unlock.", Snackbar.LENGTH_LONG).show()
-                            promptSetNewPin(enableBiometricAfter = true)
+                            promptSetNewPin(enableBiometricAfter = false)
                         } else {
                             val next = !securityManager.isBiometricEnabled()
+                            if (next && !securityManager.isBiometricAvailableOnDevice()) {
+                                Snackbar.make(binding.root, "No enrolled fingerprint or biometric credential is available on this device.", Snackbar.LENGTH_LONG).show()
+                                return@setItems
+                            }
                             securityManager.setBiometricEnabled(next)
                             refreshAllSettingsValues()
                             Snackbar.make(

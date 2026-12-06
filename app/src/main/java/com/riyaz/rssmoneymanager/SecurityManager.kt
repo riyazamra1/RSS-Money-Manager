@@ -37,6 +37,8 @@ class SecurityManager(private val context: Context) {
             .putBoolean(KEY_PIN_ENABLED, false)
             .putBoolean(KEY_BIOMETRIC_ENABLED, false)
             .remove(KEY_PIN_HASH)
+            .remove(KEY_LAST_BACKGROUND_AT)
+            .remove(KEY_MINIMIZED_LOCKED)
             .apply()
         return true
     }
@@ -100,10 +102,15 @@ class SecurityManager(private val context: Context) {
     ): Boolean {
         if (!isPinEnabled()) return false
         if (!isSessionCurrentlyUnlocked) return true
-        if (prefs.getBoolean(KEY_MINIMIZED_LOCKED, false)) return true
+
+        val wasMinimized = prefs.getBoolean(KEY_MINIMIZED_LOCKED, false)
         val lastBg = prefs.getLong(KEY_LAST_BACKGROUND_AT, 0L)
-        if (lastBg <= 0L) return false
+        if (!wasMinimized && lastBg <= 0L) return false
+
         val interval = getLockIntervalMillis()
+        if (interval == LOCK_INTERVAL_IMMEDIATELY) return true
+        if (lastBg <= 0L) return false
+
         val elapsed = (nowMillis - lastBg).coerceAtLeast(0L)
         return elapsed >= interval
     }

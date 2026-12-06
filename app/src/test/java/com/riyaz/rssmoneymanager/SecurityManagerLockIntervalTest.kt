@@ -1,0 +1,53 @@
+package com.riyaz.rssmoneymanager
+
+import android.content.Context
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SecurityManagerLockIntervalTest {
+    private fun manager(): SecurityManager {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("money_manager_security", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        return SecurityManager(context)
+    }
+
+    @Test
+    fun configuredIntervalIsRespectedInsteadOfAlwaysLockingOnMinimize() {
+        val security = manager()
+        assertTrue(security.setPin("1234"))
+        security.setLockIntervalMillis(60_000L)
+        val backgroundAt = System.currentTimeMillis()
+        security.markMinimized()
+
+        assertFalse(security.shouldRequireUnlockOnResume(true, backgroundAt + 30_000L))
+        assertTrue(security.shouldRequireUnlockOnResume(true, backgroundAt + 61_000L))
+    }
+
+    @Test
+    fun immediateIntervalRequiresUnlockAfterMinimize() {
+        val security = manager()
+        assertTrue(security.setPin("1234"))
+        security.setLockIntervalMillis(SecurityManager.LOCK_INTERVAL_IMMEDIATELY)
+        security.markMinimized()
+
+        assertTrue(security.shouldRequireUnlockOnResume(true, System.currentTimeMillis()))
+    }
+
+    @Test
+    fun disablingPinClearsPendingBackgroundLockState() {
+        val security = manager()
+        assertTrue(security.setPin("1234"))
+        security.markMinimized()
+        security.disablePin()
+
+        assertFalse(security.shouldRequireUnlockOnResume(false))
+    }
+}

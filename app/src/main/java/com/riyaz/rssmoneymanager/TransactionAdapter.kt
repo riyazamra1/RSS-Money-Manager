@@ -1,5 +1,6 @@
 package com.riyaz.rssmoneymanager
 
+import android.graphics.Color
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
@@ -106,12 +107,20 @@ class TransactionAdapter(
                 "Expense" -> "-"
                 else -> ""
             }
-            val amountColorRes = when (transaction.type) {
-                "Income" -> R.color.rss_income
-                "Expense" -> R.color.rss_expense
-                else -> R.color.rss_blue
+            val selectedColors = when (
+                context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE)
+                    .getString("cfg_income_expense_colors", "Green/Red")
+            ) {
+                "Blue/Orange" -> "#2563EB" to "#EA580C"
+                "Emerald/Crimson" -> "#059669" to "#E11D48"
+                else -> "#16A34A" to "#DC2626"
             }
-            binding.transactionAmount.setTextColor(ContextCompat.getColor(context, amountColorRes))
+            val amountColor = when (transaction.type) {
+                "Income" -> Color.parseColor(selectedColors.first)
+                "Expense" -> Color.parseColor(selectedColors.second)
+                else -> ContextCompat.getColor(context, R.color.rss_blue)
+            }
+            binding.transactionAmount.setTextColor(amountColor)
             // Keep individual transaction amounts visible even when balance visibility is hidden
             binding.transactionAmount.text = "$sign${formatAmount(transaction.amount)}"
 
