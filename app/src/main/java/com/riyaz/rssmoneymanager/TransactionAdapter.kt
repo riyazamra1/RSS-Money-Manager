@@ -1,9 +1,11 @@
 package com.riyaz.rssmoneymanager
 
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -20,6 +22,14 @@ class TransactionAdapter(
     private val onTransactionClick: (Transaction) -> Unit,
     private val onTransactionLongClick: (Transaction) -> Unit = onTransactionClick
 ) : ListAdapter<Transaction, TransactionAdapter.TransactionViewHolder>(TransactionDiffCallback) {
+
+    private var gridMode = false
+
+    fun setGridMode(enabled: Boolean) {
+        if (gridMode == enabled) return
+        gridMode = enabled
+        notifyDataSetChanged()
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TransactionViewHolder {
         val binding = ItemTransactionBinding.inflate(
@@ -48,6 +58,7 @@ class TransactionAdapter(
 
         fun bind(transaction: Transaction) {
             val context = binding.root.context
+            applyLayoutMode()
             val badgeKey = if (transaction.type == "Transfer") "Transfer" else transaction.category
             val badge = CategoryIconHelper.badgeForCategory(badgeKey, context)
 
@@ -114,6 +125,58 @@ class TransactionAdapter(
                 onTransactionLongClick(transaction)
                 true
             }
+        }
+
+        private fun applyLayoutMode() {
+            val context = binding.root.context
+            val root = binding.root as? LinearLayout ?: return
+            val density = context.resources.displayMetrics.density
+            fun dp(value: Int) = (value * density).toInt()
+
+            root.orientation = if (gridMode) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            root.gravity = if (gridMode) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+            root.minimumHeight = dp(if (gridMode) 148 else 68)
+            root.setPadding(dp(12), dp(if (gridMode) 14 else 10), dp(12), dp(if (gridMode) 14 else 10))
+
+            (binding.transactionIconBadge.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
+                params.width = dp(44)
+                params.height = dp(44)
+                params.gravity = if (gridMode) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+                params.marginEnd = if (gridMode) 0 else dp(12)
+                params.bottomMargin = if (gridMode) dp(8) else 0
+                binding.transactionIconBadge.layoutParams = params
+            }
+
+            val details = binding.transactionDescription.parent as? View ?: return
+            (details.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
+                params.width = if (gridMode) ViewGroup.LayoutParams.MATCH_PARENT else 0
+                params.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                params.weight = if (gridMode) 0f else 1f
+                params.gravity = if (gridMode) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+                binding.transactionDescription.layoutParams = binding.transactionDescription.layoutParams.apply {
+                    width = ViewGroup.LayoutParams.MATCH_PARENT
+                }
+                details.layoutParams = params
+            }
+            (details as? LinearLayout)?.gravity = if (gridMode) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+            binding.transactionDescription.gravity = if (gridMode) Gravity.CENTER else Gravity.START
+            binding.transactionSubtitle.gravity = if (gridMode) Gravity.CENTER else Gravity.START
+            binding.transactionItemsSummary.gravity = if (gridMode) Gravity.CENTER else Gravity.START
+            binding.transactionDescription.maxLines = if (gridMode) 2 else 1
+            binding.transactionSubtitle.maxLines = if (gridMode) 2 else 1
+
+            val amountContainer = binding.transactionAmount.parent as? View
+            (amountContainer?.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
+                params.width = if (gridMode) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+                params.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                params.marginStart = if (gridMode) 0 else dp(10)
+                params.topMargin = if (gridMode) dp(8) else 0
+                params.gravity = if (gridMode) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+                amountContainer.layoutParams = params
+            }
+            (amountContainer as? LinearLayout)?.gravity = if (gridMode) Gravity.CENTER else Gravity.END
+            binding.transactionAmount.gravity = if (gridMode) Gravity.CENTER else Gravity.END
+            binding.transactionDate.gravity = if (gridMode) Gravity.CENTER else Gravity.END
         }
 
         private fun buildExtraDetails(
