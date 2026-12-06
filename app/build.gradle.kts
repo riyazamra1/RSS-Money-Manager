@@ -134,3 +134,13 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16.1")
 }
+
+ 
+// Robolectric's default repo1.maven.org endpoint is rate-limiting CI (HTTP 429).
+// Use Google's Maven Central mirror for the instrumented Android SDK artifacts.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    systemProperty(
+        "robolectric.dependency.repo.url",
+        "https://maven-central.storage-download.googleapis.com/maven2"
+    )
+}
