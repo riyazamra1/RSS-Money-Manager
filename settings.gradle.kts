@@ -1,12 +1,22 @@
 pluginManagement {
+  // Resolve KSP directly to its published implementation artifact. This avoids
+  // relying on the Gradle Plugin Portal marker when the marker lookup is flaky.
+  resolutionStrategy {
+    eachPlugin {
+      if (requested.id.id == "com.google.devtools.ksp") {
+        useModule("com.google.devtools.ksp:symbol-processing-gradle-plugin:${requested.version}")
+      }
+    }
+  }
+
   repositories {
     google()
-    gradlePluginPortal()
-    // Google-hosted Maven Central mirror avoids transient Maven Central 429s.
+    // KSP is published to Maven Central; put the mirror first for reliable CI.
     maven {
       url = uri("https://maven-central.storage-download.googleapis.com/maven2")
     }
     mavenCentral()
+    gradlePluginPortal()
   }
 }
 
