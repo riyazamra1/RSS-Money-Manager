@@ -99,8 +99,11 @@ object GoogleDriveSyncManager {
     }
 
     fun getConnectedAccountEmail(context: Context): String {
-        val signedIn = GoogleSignIn.getLastSignedInAccount(context)
-        val email = signedIn?.email ?: prefs(context).getString(KEY_CONNECTED_EMAIL, "").orEmpty()
+        val email = GoogleSignIn.getLastSignedInAccount(context)?.email.orEmpty()
+        if (email.isBlank()) {
+            // A cached email is not proof that Google OAuth is still authorized.
+            prefs(context).edit().remove(KEY_CONNECTED_EMAIL).apply()
+        }
         return email
     }
 
@@ -276,18 +279,19 @@ object GoogleDriveSyncManager {
             localMirror.writeBytes(encryptedBytes)
 
             val account = GoogleSignIn.getLastSignedInAccount(context)?.account
-                ?: getConnectedAccountEmail(context).takeIf { it.isNotBlank() }?.let { Account(it, "com.google") }
-
             if (account == null) {
-                recordSyncStatus(context, "Local encrypted .rmm synced for $activeUserEmail (Connect Google account for cloud Drive upload)")
-                return@runCatching "Saved encrypted .rmm locally for $activeUserEmail. Sign in with Google to upload to Google Drive."
+                error("Google Drive is not connected. Tap LOGIN and authorize Google Drive. A local encrypted backup was saved on this device, but it was not uploaded.")
             }
 
-            val token = runCatching {
+            val token = try {
                 GoogleAuthUtil.getToken(context, account, OAUTH_SCOPE_STRING)
-            }.getOrElse {
-                recordSyncStatus(context, "Saved locally for $activeUserEmail (Google Drive sign-in unavailable or cancelled)")
-                return@runCatching "Saved encrypted .rmm locally for $activeUserEmail. Google Drive sign-in was cancelled or unavailable."
+            } catch (authError: Exception) {
+                throw IllegalStateException(
+                    "Google Drive authorization failed (" + authError.javaClass.simpleName + "): " +
+                        (authError.localizedMessage ?: "No additional details") +
+                        ". The local encrypted backup was saved, but cloud upload did not complete.",
+                    authError
+                )
             }
 
             val folderId = getOrCreateRssFolderId(token)
@@ -315,10 +319,18 @@ object GoogleDriveSyncManager {
                     "Sign in to your RSS Money Manager account before restoring a backup."
                 }
                 val account = GoogleSignIn.getLastSignedInAccount(context)?.account
-                    ?: getConnectedAccountEmail(context).takeIf { it.isNotBlank() }?.let { Account(it, "com.google") }
+                    ?: error("Google Drive is not connected. Tap LOGIN to authorize Google Drive. For a local restore, use Local Backup/Restore.")
 
-                val rawBytes: ByteArray = if (account != null) {
-                    val token = GoogleAuthUtil.getToken(context, account, OAUTH_SCOPE_STRING)
+                val rawBytes: ByteArray = run {
+                    val token = try {
+                        GoogleAuthUtil.getToken(context, account, OAUTH_SCOPE_STRING)
+                    } catch (authError: Exception) {
+                        throw IllegalStateException(
+                            "Google Drive authorization failed (" + authError.javaClass.simpleName + "): " +
+                                (authError.localizedMessage ?: "No additional details"),
+                            authError
+                        )
+                    }
                     val folderQuery = URLEncoder.encode("name = '$FOLDER_NAME' and mimeType = 'application/vnd.google-apps.folder' and trashed = false", "UTF-8")
                     val folderUrl = URL("https://www.googleapis.com/drive/v3/files?q=$folderQuery&fields=files(id)")
                     val fConn = (folderUrl.openConnection() as HttpURLConnection).apply {
@@ -335,12 +347,6 @@ object GoogleDriveSyncManager {
                     val resolvedFileId = fileId ?: findExistingBackupFileIdGlobal(token)
                         ?: error("No encrypted .rmm backup found in Google Drive folder \"$FOLDER_NAME\".")
                     downloadDriveFileBytes(token, resolvedFileId)
-                } else {
-                    val localMirror = localMirrorFileForCurrentUser(context)
-                    if (!localMirror.exists()) {
-                        error("No backup found for $activeUserEmail. Connect Google Drive or import your own encrypted .rmm backup.")
-                    }
-                    localMirror.readBytes()
                 }
 
                 val validation = BackupRestoreManager.validateRmmOrJson(rawBytes, context, activeUserEmail)
