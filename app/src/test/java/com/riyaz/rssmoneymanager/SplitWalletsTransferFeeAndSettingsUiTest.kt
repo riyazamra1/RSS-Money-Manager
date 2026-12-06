@@ -126,11 +126,11 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         selectController.pause().stop().destroy()
 
         // 2. Normal mode: grid by default, reorder persists, default locked vs custom editable/deletable
-        val customList = CategoryIconHelper.DEFAULT_CATEGORIES.toMutableList().apply {
+        val customList = CategoryIconHelper.loadOrderedCategories(appContext, "Expense").toMutableList().apply {
             add("Pet Care")
         }
-        CategoryIconHelper.saveOrderedCategories(appContext, customList)
         CategoryIconHelper.setCategoryType(appContext, "Pet Care", "Expense")
+        CategoryIconHelper.saveOrderedCategories(appContext, customList, "Expense")
 
         val controller = Robolectric.buildActivity(CategoryManagerActivity::class.java).setup()
         val activity = controller.get()
