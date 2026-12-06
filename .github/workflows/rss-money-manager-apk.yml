@@ -204,7 +204,12 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           TAG="debug-${GITHUB_RUN_NUMBER}"
           TITLE="RSS Money Manager Build ${GITHUB_RUN_NUMBER}"
-          NOTES="Automatic APK release from commit ${GITHUB_SHA}. Download this APK directly from the repository for in-app updates."
+          VERSION_NAME="$(grep -Eo 'versionName = "[^"]+"' app/build.gradle.kts | head -n1 | cut -d '"' -f2)"
+          CHANGELOG="$(awk -v marker="## [$VERSION_NAME]" 'index($0, marker) == 1 {found=1; next} found && /^## / {exit} found {print}' CHANGELOG.md)"
+          if [ -z "$CHANGELOG" ]; then
+            CHANGELOG="$(git log -1 --pretty=%s)"
+          fi
+          NOTES="$(printf "Version: %s\nBuild: %s\n\n## What's New\n%s\n\nCommit: %s" "$VERSION_NAME" "$GITHUB_RUN_NUMBER" "$CHANGELOG" "$GITHUB_SHA")"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
             gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"

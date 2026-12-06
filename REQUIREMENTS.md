@@ -353,3 +353,22 @@ See docs/HANDOFF_STATE.md for the dated branch, PR, CI, artifact, RSS Core deplo
 - Settings appearance controls must use the same saved theme preference as the Main page. Light, Dark and System changes must not crash or unexpectedly exit the app.
 - Transaction history must support List and Grid layouts, date range, sort order, transaction type, category, wallet and text search filters.
 - Persist the selected transaction history layout, category/wallet filters and sort order across app restarts; default to List and newest-first.
+
+
+## 16. History/category filter and release 1.4 update — 2026-12-06
+
+- Transaction history category filtering includes both Income and Expense category sets, rather than only the active/default category collection.
+- Wallet filtering matches exact wallet names using parsed wallet splits; a wallet name such as `Cash` must not match `Cash Reserve`.
+- Editing an existing category preserves its Income/Expense type; type selection is available when creating a category.
+- App version is incremented to 1.4; CI fallback versionCode is 374 and workflow-run version codes remain tied to the monotonically increasing GitHub run number.
+- Android CI for the corresponding source change passed on PR #30 (run #384, SHA `86fa6254c7de058296023b144ce34a867ecc7c45`). The change is being consolidated into a single integration commit; a fresh CI run is required for that commit.
+- Device-level acceptance and Google Drive OAuth/real RSS Core inbox verification remain separate acceptance tasks and are not claimed complete.
+
+
+## 17. In-app release updates and What's New — 2026-12-06
+
+- Update prompts show Installed version, Installed build, Latest version and Latest build as separate values.
+- When an update is available, show the release's What's New notes before the user downloads the APK.
+- After installing a release, show its What's New notes once in-app; remember the last acknowledged build so the dialog does not repeat.
+- Provide a manual Check for Updates action and a release-notes link. APK installation remains user-confirmed by Android; do not claim silent or automatic installation.
+- Every published APK release includes machine-readable Version and Build lines plus a What's New section. Release notes are sourced from CHANGELOG.md.

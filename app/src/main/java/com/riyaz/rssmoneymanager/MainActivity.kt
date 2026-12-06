@@ -208,7 +208,7 @@ class MainActivity : AppCompatActivity() {
 
         appUpdateController = AppUpdateController(this)
         appUpdateController.startListening()
-        // Background update check on app start (auto-installs if Auto-Update is ON; prompts if OFF)
+        // Check releases on startup; when enabled, show an update prompt. Android always confirms APK installation.
         appUpdateController.checkForUpdates(this, manualCheck = false)
 
         // Schedule or cancel periodic RSS Core & Google Drive auto-sync
@@ -1918,8 +1918,12 @@ class MainActivity : AppCompatActivity() {
             val matchesCategory = historyCategoryFilter.isBlank() ||
                 t.category.equals(historyCategoryFilter, ignoreCase = true)
             val matchesWallet = historyWalletFilter.isBlank() ||
-                t.wallet.equals(historyWalletFilter, ignoreCase = true) ||
-                t.walletSplitsJson.contains(historyWalletFilter, ignoreCase = true)
+                WalletSplitHelper.matchesWallet(
+                    type = t.type,
+                    targetWallet = historyWalletFilter,
+                    walletField = t.wallet,
+                    walletSplitsJson = t.walletSplitsJson
+                )
             val matchesQuery = query.isBlank() ||
                 t.description.lowercase().contains(query) ||
                 t.category.lowercase().contains(query) ||
@@ -3327,7 +3331,12 @@ class MainActivity : AppCompatActivity() {
         recalculateFinancialState()
     }
 
-    private fun categoryNames(): List<String> = categories.ifEmpty { defaultCategories }
+    private fun categoryNames(): List<String> = (
+        categories +
+            CategoryIconHelper.loadOrderedCategories(this, "Income") +
+            CategoryIconHelper.loadOrderedCategories(this, "Expense") +
+            defaultCategories
+        ).filter { it.isNotBlank() }.distinctBy { it.trim().lowercase() }
     private fun walletNames(): List<String> = wallets.map { it.name }.ifEmpty { listOf("Cash") }
 
     private fun field(hint: String, value: String, inputType: Int) = EditText(this).apply {

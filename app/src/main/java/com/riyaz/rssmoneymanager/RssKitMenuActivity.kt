@@ -753,9 +753,9 @@ class RssKitMenuActivity : AppCompatActivity() {
         val autoUpdateOn = appUpdateController.isAutoUpdateEnabled()
         binding.cfgAutoUpdateSwitch.isChecked = autoUpdateOn
         binding.cfgAutoUpdateSubtitle.text = if (autoUpdateOn) {
-            "ON • Background startup check installs updates automatically without reinstalling."
+            "ON • Checks for new releases at startup and shows an update prompt. Android confirms installation."
         } else {
-            "OFF • Background startup check prompts you to Install or Not Now when an update is found."
+            "OFF • Automatic startup prompts are disabled. Use Check for Updates to check manually."
         }
         isUpdatingSwitches = false
         updateFloatingAddButtonUi()
