@@ -136,11 +136,16 @@ dependencies {
 }
 
  
-// Robolectric's default repo1.maven.org endpoint is rate-limiting CI (HTTP 429).
-// Use Google's Maven Central mirror for the instrumented Android SDK artifacts.
+// Prefer the pre-fetched, cached Robolectric Android runtime in CI. Fall back to
+// Google's Maven Central mirror for local or non-CI test runs.
+val robolectricDependencyDir = System.getenv("ROBOLECTRIC_DEPENDENCY_DIR")
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
-    systemProperty(
-        "robolectric.dependency.repo.url",
-        "https://maven-central.storage-download.googleapis.com/maven2"
-    )
+    if (!robolectricDependencyDir.isNullOrBlank()) {
+        systemProperty("robolectric.dependency.dir", robolectricDependencyDir)
+    } else {
+        systemProperty(
+            "robolectric.dependency.repo.url",
+            "https://maven-central.storage-download.googleapis.com/maven2"
+        )
+    }
 }
