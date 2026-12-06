@@ -85,6 +85,16 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            all {
+                if (!robolectricDependencyDir.isNullOrBlank()) {
+                    systemProperty("robolectric.dependency.dir", robolectricDependencyDir)
+                } else {
+                    systemProperty(
+                        "robolectric.dependency.repo.url",
+                        "https://maven-central.storage-download.googleapis.com/maven2"
+                    )
+                }
+            }
         }
     }
 
@@ -133,19 +143,4 @@ dependencies {
     ksp("androidx.room:room-compiler:2.7.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16.1")
-}
-
-
-// Prefer the pre-fetched, cached Robolectric Android runtime in CI. Fall back to
-// Google's Maven Central mirror for local or non-CI test runs.
-val robolectricDependencyDir = System.getenv("ROBOLECTRIC_DEPENDENCY_DIR")
-tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
-    if (!robolectricDependencyDir.isNullOrBlank()) {
-        systemProperty("robolectric.dependency.dir", robolectricDependencyDir)
-    } else {
-        systemProperty(
-            "robolectric.dependency.repo.url",
-            "https://maven-central.storage-download.googleapis.com/maven2"
-        )
-    }
 }
