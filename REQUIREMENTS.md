@@ -352,3 +352,4 @@ See docs/HANDOFF_STATE.md for the dated branch, PR, CI, artifact, RSS Core deplo
 - Category creation must provide explicit Income and Expense tabs in the editor, and persist the selected type.
 - Settings appearance controls must use the same saved theme preference as the Main page. Light, Dark and System changes must not crash or unexpectedly exit the app.
 - Transaction history must support List and Grid layouts, date range, sort order, transaction type, category, wallet and text search filters.
+- Persist the selected transaction history layout, category/wallet filters and sort order across app restarts; default to List and newest-first.
