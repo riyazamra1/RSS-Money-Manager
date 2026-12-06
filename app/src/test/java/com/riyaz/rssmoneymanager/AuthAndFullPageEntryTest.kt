@@ -62,6 +62,20 @@ class AuthAndFullPageEntryTest {
     }
 
     @Test
+    fun otpOnlyAccountRecoveryClearsLegacyPasswordMetadataWithoutSavingANewPassword() {
+        val store = AuthAccountStore(context)
+        store.registerPendingAccount("Riyaz", "riyaz@example.com", "legacyPassword123")
+
+        val recovered = store.resetPassword("riyaz@example.com", "ignoredNewPassword")
+
+        assertNotNull(recovered)
+        assertTrue(recovered!!.verified)
+        assertEquals("", recovered.passwordHash)
+        assertEquals("", recovered.salt)
+        assertFalse(store.verifyPassword(recovered, "ignoredNewPassword"))
+    }
+
+    @Test
     fun rssCoreLookupAndRestoreAllowsSignInAfterReinstallWithoutReRegistering() {
         val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress(0), 0)
         server.createContext("/api/v1/license/verification-status") { exchange ->
@@ -302,6 +316,7 @@ class AuthAndFullPageEntryTest {
         activity.findViewById<View>(R.id.auth_tab_login).performClick()
         assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_name_group).visibility)
         assertEquals("Welcome Back", activity.findViewById<TextView>(R.id.auth_heading).text.toString())
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.auth_forgot_password_button).visibility)
         assertEquals("Razeen Smart Solution", brandFooter.text.toString())
         assertTrue(versionFooter.text.toString().contains("Version"))
 
@@ -331,7 +346,7 @@ class AuthAndFullPageEntryTest {
 
         activity.findViewById<View>(R.id.auth_tab_login).performClick()
         assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_password_label).visibility)
-        assertEquals(View.GONE, activity.findViewById<View>(R.id.auth_forgot_password_button).visibility)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.auth_forgot_password_button).visibility)
         controller.pause().stop().destroy()
     }
 

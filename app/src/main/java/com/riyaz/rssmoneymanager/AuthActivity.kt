@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
  * Full-page Authentication & Real Email Verification Activity:
  * 1. Register (with Confirm Password) / Sign In (with Forgot Password) + hide/view password with brief last-char reveal
  * 2. Real 6-digit Email OTP verification (for Register, Sign In, and Password Reset)
- * 3. Full-screen Forgot Password -> OTP -> Set New Password flow
+ * 3. Full-screen Forgot Password -> OTP -> account recovery confirmation (sign-in remains OTP-only)
  * 4. Welcome celebration + First-Time Setup (Currency, Account, Start Money, More Settings)
  */
 class AuthActivity : AppCompatActivity() {
@@ -157,7 +157,7 @@ class AuthActivity : AppCompatActivity() {
             binding.authConfirmPasswordGroup.visibility = View.GONE
             binding.authPasswordLabel.visibility = View.GONE
             binding.authPasswordFrame.visibility = View.GONE
-            binding.authForgotPasswordButton.visibility = View.GONE
+            binding.authForgotPasswordButton.visibility = View.VISIBLE
             binding.authTermsCheckbox.visibility = View.GONE
             binding.authPasswordInput.imeOptions = EditorInfo.IME_ACTION_DONE
             binding.authSubmitButton.text = "Sign In & Send OTP"
@@ -557,10 +557,36 @@ class AuthActivity : AppCompatActivity() {
                     }
                     pendingResetToken = verification.resetToken
                     if (pendingResetToken.isBlank()) {
-                        showOtpBanner("RSS Core did not return password reset authorization. Request a new code.", isError = true)
+                        showOtpBanner("RSS Core did not return account recovery authorization. Request a new code.", isError = true)
                         return@launch
                     }
-                    showResetPasswordPage()
+
+                    // RSS Money Manager authentication is email-OTP-only. There is no
+                    // server or device password to replace; consume the one-time recovery
+                    // authorization and clear any obsolete local password metadata.
+                    val recovery = withContext(Dispatchers.IO) {
+                        rssKitClient.resetPassword(pendingEmail, pendingResetToken)
+                    }
+                    if (!recovery.ok) {
+                        showOtpBanner(recovery.message, isError = true)
+                        return@launch
+                    }
+                    val recovered = authStore.resetPassword(pendingEmail, "")
+                    if (recovered == null) {
+                        showOtpBanner("RSS Core verified your email, but the local account could not be recovered. Please try again.", isError = true)
+                        return@launch
+                    }
+
+                    pendingResetToken = ""
+                    binding.authEmailInput.setText(recovered.email)
+                    binding.authPasswordInput.setText("")
+                    binding.authConfirmPasswordInput.setText("")
+                    passwordController.resetToHidden()
+                    confirmPasswordController.resetToHidden()
+                    isLoginMode = true
+                    applyAuthModeUi(clearBanner = false)
+                    showCredentialsSuccess("✓ Email verified. Account recovery complete. Sign in using the email OTP.")
+                    showCredentialsPage()
                 } else completeVerificationAndCelebrate()
             }
         }
