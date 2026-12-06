@@ -37,15 +37,18 @@ class DebtManager(private val context: Context) {
 
     @Synchronized
     fun addDebt(debt: Debt) {
-        debts.add(0, debt)
+        validateDebt(debt)
+        require(debts.none { it.id == debt.id }) { "A debt with this ID already exists." }
+        debts.add(0, debt.copy())
         save()
     }
 
     @Synchronized
     fun updateDebt(debt: Debt) {
+        validateDebt(debt)
         val index = debts.indexOfFirst { it.id == debt.id }
         if (index != -1) {
-            debts[index] = debt
+            debts[index] = debt.copy()
             save()
         }
     }
@@ -58,14 +61,30 @@ class DebtManager(private val context: Context) {
 
     @Synchronized
     fun recordRepayment(debtId: String, repaymentMinor: Long): Boolean {
+        if (repaymentMinor <= 0L) return false
         val debt = debts.find { it.id == debtId } ?: return false
-        val newRemaining = (debt.remainingMinor - repaymentMinor).coerceAtLeast(0L)
-        debt.remainingMinor = newRemaining
-        if (newRemaining == 0L) {
-            debt.isSettled = true
-        }
+        if (debt.isSettled || repaymentMinor > debt.remainingMinor) return false
+
+        debt.remainingMinor = Math.subtractExact(debt.remainingMinor, repaymentMinor)
+        debt.isSettled = debt.remainingMinor == 0L
         save()
         return true
+    }
+
+    private fun validateDebt(debt: Debt) {
+        require(debt.id.isNotBlank()) { "Debt ID is required." }
+        require(debt.personName.isNotBlank()) { "Person or entity name is required." }
+        require(debt.type.equals("Lent", ignoreCase = true) ||
+            debt.type.equals("Borrowed", ignoreCase = true)) {
+            "Debt type must be Lent or Borrowed."
+        }
+        require(debt.initialMinor > 0L) { "Debt amount must be greater than zero." }
+        require(debt.remainingMinor in 0L..debt.initialMinor) {
+            "Remaining balance must be between zero and the original debt amount."
+        }
+        require(debt.isSettled == (debt.remainingMinor == 0L)) {
+            "Settlement status must match the remaining balance."
+        }
     }
 
     @Synchronized

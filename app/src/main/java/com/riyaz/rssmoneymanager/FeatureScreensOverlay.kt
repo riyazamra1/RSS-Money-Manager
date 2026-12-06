@@ -481,8 +481,17 @@ object FeatureScreensOverlay {
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Deposit") { _, _ ->
                             val add = parseMinor(amtInput.text.toString())
-                            if (add > 0L) {
-                                g.currentMinor = (g.currentMinor + add).coerceAtMost(g.targetMinor)
+                            val remaining = (g.targetMinor - g.currentMinor).coerceAtLeast(0L)
+                            if (add <= 0L) {
+                                android.widget.Toast.makeText(context, "Enter a deposit amount greater than zero.", android.widget.Toast.LENGTH_SHORT).show()
+                            } else if (add > remaining) {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Deposit exceeds the remaining goal amount: " + formatGoalMinor(g, remaining),
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            } else {
+                                g.currentMinor = Math.addExact(g.currentMinor, add)
                                 g.deposits.add(
                                     GoalDepositRecord(
                                         amountMinor = add,

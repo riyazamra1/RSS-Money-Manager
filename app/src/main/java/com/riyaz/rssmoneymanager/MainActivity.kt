@@ -1990,14 +1990,23 @@ class MainActivity : AppCompatActivity() {
 
         // 1. Trend Line Chart Card
         val trendTx = periodTx.filter { it.type == reportTrendType }
-        val totalTrendMinor = trendTx.sumOf { it.totalMinor }
-        val groupedByDay = trendTx
-            .groupBy { SimpleDateFormat("d", Locale.getDefault()).format(Date(it.timestampMillis)) }
-            .entries
-            .sortedBy { it.key.toIntOrNull() ?: 0 }
-            .take(10)
-            .map { (day, list) -> day to BigDecimal.valueOf(list.sumOf { it.totalMinor }, 2).toDouble() }
-        val avgMinor = if (groupedByDay.isNotEmpty()) totalTrendMinor / groupedByDay.size else 0L
+        val trendSummary = ReportAggregation.dailyTrend(
+            trendTx.map { tx ->
+                ReportTransaction(
+                    type = tx.type,
+                    amountMinor = tx.totalMinor,
+                    timestampMillis = tx.timestampMillis,
+                    category = tx.category,
+                    wallet = tx.wallet,
+                    walletSplitsJson = tx.walletSplitsJson
+                )
+            }
+        )
+        val totalTrendMinor = trendSummary.totalMinor
+        val groupedByDay = trendSummary.points.map { (day, amountMinor) ->
+            day to BigDecimal.valueOf(amountMinor, 2).toDouble()
+        }
+        val avgMinor = trendSummary.averageDailyMinor
         val trendPrefix = if (reportTrendType == "Expense") "Expenses" else "Income"
         binding.reportsTrendTotal.text = "$trendPrefix: ${displayMinor(totalTrendMinor)}"
         binding.reportsTrendAvg.text = "Average: ${displayMinor(avgMinor)}"
@@ -2006,11 +2015,27 @@ class MainActivity : AppCompatActivity() {
         // 2. Category / Wallet Ranking + Pie Chart Card
         val rankTx = periodTx.filter { it.type == reportRankingType }
         val rankTotalMinor = rankTx.sumOf { it.totalMinor }
-        val grouped = rankTx
-            .groupBy { if (reportRankingByWallet) it.wallet else it.category }
-            .entries
-            .map { (key, list) -> Triple(key, list.sumOf { it.totalMinor }, list.size) }
-            .sortedByDescending { it.second }
+        val grouped = if (reportRankingByWallet) {
+            ReportAggregation.byWallet(
+                transactions = rankTx.map { tx ->
+                    ReportTransaction(
+                        type = tx.type,
+                        amountMinor = tx.totalMinor,
+                        timestampMillis = tx.timestampMillis,
+                        category = tx.category,
+                        wallet = tx.wallet,
+                        walletSplitsJson = tx.walletSplitsJson
+                    )
+                },
+                walletNames = walletNames()
+            ).map { Triple(it.label, it.amountMinor, it.transactionCount) }
+        } else {
+            rankTx
+                .groupBy { it.category }
+                .entries
+                .map { (key, list) -> Triple(key, list.sumOf { it.totalMinor }, list.size) }
+                .sortedByDescending { it.second }
+        }
 
         val slices = grouped.mapIndexed { idx, (label, minor, _) ->
             val badge = if (reportRankingByWallet) CategoryIconHelper.badgeForWallet(label) else CategoryIconHelper.badgeForCategory(label)
