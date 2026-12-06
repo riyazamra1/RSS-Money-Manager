@@ -291,4 +291,20 @@ class BackupIntegrityTest {
 
         controller.pause().stop().destroy()
     }
+
+    @Test
+    fun googleDriveBackupNamesAreIsolatedPerRssAccount() {
+        val userA = GoogleDriveSyncManager.backupFileNameForUser("usera@example.com")
+        val userB = GoogleDriveSyncManager.backupFileNameForUser("userb@example.com")
+        val normalizedUserA = GoogleDriveSyncManager.backupFileNameForUser("  USERA@example.com ")
+
+        assertTrue(userA.endsWith(".rmm"))
+        assertTrue(userB.endsWith(".rmm"))
+        assertFalse(userA == userB)
+        assertEquals(userA, normalizedUserA)
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            GoogleDriveSyncManager.backupFileNameForUser(" ")
+        }
+    }
+
 }
