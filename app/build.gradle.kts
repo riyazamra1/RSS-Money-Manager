@@ -89,6 +89,7 @@ android {
             all { testTask ->
                 if (!robolectricDependencyDir.isNullOrBlank()) {
                     testTask.systemProperty("robolectric.dependency.dir", robolectricDependencyDir)
+                    testTask.systemProperty("robolectric.offline", "true")
                 } else {
                     testTask.systemProperty(
                         "robolectric.dependency.repo.url",
