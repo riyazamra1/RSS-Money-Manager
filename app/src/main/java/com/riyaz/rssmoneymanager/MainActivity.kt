@@ -330,6 +330,7 @@ class MainActivity : AppCompatActivity() {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         }
         checkPinProtection()
+        if (::appUpdateController.isInitialized) appUpdateController.onResume(this)
         CategoryIconHelper.reloadFromPrefs(this)
         AccountBookManager.ensureDefaultAccount(this)
         loadPersistedState(forceReloadTransactionsFromPrefs = false)

@@ -224,3 +224,15 @@ Continue RSS Money Manager from the latest repository state. First read docs/HAN
 - Runs #378 and #379 were cancelled by Actions concurrency; cancellation is not a test failure.
 - Current repair: use ApkRelease.versionName in the update-available status string. Keep installed/latest version and build comparison unchanged.
 - Do not merge the repair until the new Android CI run passes unit tests, APK build, output verification and artifact upload.
+
+
+## Automatic in-app update implementation — 2026-12-06
+
+- PR #34 replaces the GitHub browser-download action with an in-app APK download to app-private cache, optional GitHub SHA-256 digest verification, and Android Package Installer handoff.
+- The package ID remains `com.riyaz.rssmoneymanager`; successful signed package updates replace the installed version in place and preserve app data.
+- GitHub and Play are separate product flavors. The GitHub flavor declares `REQUEST_INSTALL_PACKAGES`; the Play flavor removes that restricted permission.
+- Play Store installs are detected by installer source and use Play Core IMMEDIATE in-app updates. GitHub-installed copies use the GitHub Releases APK path.
+- CI builds both debug flavors, runs GitHub-flavor unit tests, and creates a signed Play App Bundle artifact when the stable Android signing secrets are configured.
+- Direct APK updates still require Android's system install confirmation, and may require the user to allow RSS Money Manager as an install source once. No silent install or bypass of Android security is claimed.
+- Both channels must use the same application ID and compatible signing certificate for in-place updates. The Play App Signing certificate must match the GitHub APK signing certificate if users are expected to switch between channels.
+- Real-device testing is required for GitHub APK installation, Play Store in-app update availability, data preservation, and signing compatibility.
