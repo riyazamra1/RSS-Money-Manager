@@ -183,8 +183,9 @@
                                 android:textColorHint="@color/rss_muted"
                                 android:textSize="14.5sp" />
 
-                            <!-- Password with Show/Hide Toggle -->
+                            <!-- Money Manager uses RSS Core email OTP; no device-local password is required. -->
                             <TextView
+                                android:id="@+id/auth_password_label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
@@ -194,6 +195,7 @@
                                 android:textStyle="bold" />
 
                             <FrameLayout
+                                android:id="@+id/auth_password_frame"
                                 android:layout_width="match_parent"
                                 android:layout_height="44dp"
                                 android:layout_marginTop="3dp">
