@@ -236,3 +236,12 @@ Continue RSS Money Manager from the latest repository state. First read docs/HAN
 - Direct APK updates still require Android's system install confirmation, and may require the user to allow RSS Money Manager as an install source once. No silent install or bypass of Android security is claimed.
 - Both channels must use the same application ID and compatible signing certificate for in-place updates. The Play App Signing certificate must match the GitHub APK signing certificate if users are expected to switch between channels.
 - Real-device testing is required for GitHub APK installation, Play Store in-app update availability, data preservation, and signing compatibility.
+
+
+## Latest continuation checkpoint — 2026-12-06 (transaction history performance)
+
+- Current main includes the transaction date-header summary decoration. Its draw callback previously iterated the entire transaction list once for each visible day header and allocated date formatters repeatedly.
+- A focused performance change is prepared on branch `perf/cache-transaction-day-summaries`: cache local-day keys and Income/Expense totals against the immutable `TransactionAdapter.currentList` snapshot; rebuild only when a new snapshot is published; reuse date formatters. Transfers remain excluded from daily totals.
+- Release version is incremented to 1.5; local fallback versionCode is 420 and CI continues to use the monotonically increasing Actions run number.
+- PR/CI/device status must be recorded after the new branch's Android workflow completes. No device test is claimed.
+- PR #35 is an older one-commit-ahead/4-commit-behind branch with review findings. Its fixed-width chip/toggle finding is obsolete after PR #38 removed the history filter row; its daily-header performance finding is addressed by this cache change. Close PR #35 as superseded after confirming the new PR contains the current-main fix.

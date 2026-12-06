@@ -22,12 +22,44 @@ class TransactionDateHeaderDecoration(
     private val formatAmount: (Long) -> String
 ) : RecyclerView.ItemDecoration() {
     private val headerHeightDp = 62
+    private val dayNumberFormat = SimpleDateFormat("dd", Locale.getDefault())
+    private val weekdayFormat = SimpleDateFormat("EEEE", Locale.getDefault())
+    private val monthYearFormat = SimpleDateFormat("MMM yyyy", Locale.getDefault())
+
+    // ListAdapter publishes immutable list snapshots. Cache date keys and daily totals
+    // against that snapshot so drawing/offset callbacks never rescan the full history.
+    private var cachedTransactions: List<Transaction>? = null
+    private var cachedDayKeys: List<String> = emptyList()
+    private var cachedDailyTotals: Map<String, DailyTotals> = emptyMap()
+
+    private data class DailyTotals(val income: Long, val expenses: Long)
+
+    private fun ensureSummaryCache() {
+        val items = adapter.currentList
+        if (items === cachedTransactions) return
+
+        val dayKeys = ArrayList<String>(items.size)
+        val totals = LinkedHashMap<String, Pair<Long, Long>>()
+        items.forEach { item ->
+            val key = dayKey(item.date)
+            dayKeys += key
+            val previous = totals[key] ?: (0L to 0L)
+            totals[key] = when (item.type) {
+                "Income" -> (previous.first + item.amount) to previous.second
+                "Expense" -> previous.first to (previous.second + item.amount)
+                else -> previous
+            }
+        }
+
+        cachedTransactions = items
+        cachedDayKeys = dayKeys
+        cachedDailyTotals = totals.mapValues { (_, value) -> DailyTotals(value.first, value.second) }
+    }
 
     fun isFirstTransactionOfDay(position: Int): Boolean {
-        val current = adapter.getTransactionAt(position) ?: return false
-        if (position == 0) return true
-        val previous = adapter.getTransactionAt(position - 1) ?: return true
-        return dayKey(current.date) != dayKey(previous.date)
+        ensureSummaryCache()
+        if (position !in cachedDayKeys.indices) return false
+        return position == 0 || cachedDayKeys[position] != cachedDayKeys[position - 1]
     }
 
     override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
@@ -37,6 +69,7 @@ class TransactionDateHeaderDecoration(
     }
 
     override fun onDraw(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+        ensureSummaryCache()
         val dp = parent.resources.displayMetrics.density
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ContextCompat.getColor(parent.context, R.color.rss_text)
@@ -79,24 +112,17 @@ class TransactionDateHeaderDecoration(
             canvas.drawRoundRect(RectF(left, top, right, bottom), 12f * dp, 12f * dp, backgroundPaint)
 
             val x = left + 14f * dp
-            canvas.drawText(SimpleDateFormat("dd", Locale.getDefault()).format(date), x, top + 42f * dp, dayPaint)
+            canvas.drawText(dayNumberFormat.format(date), x, top + 42f * dp, dayPaint)
             val dateX = x + 48f * dp
-            canvas.drawText(SimpleDateFormat("EEEE", Locale.getDefault()).format(date), dateX, top + 25f * dp, mutedPaint)
-            canvas.drawText(SimpleDateFormat("MMM yyyy", Locale.getDefault()).format(date), dateX, top + 43f * dp, textPaint)
+            canvas.drawText(weekdayFormat.format(date), dateX, top + 25f * dp, mutedPaint)
+            canvas.drawText(monthYearFormat.format(date), dateX, top + 43f * dp, textPaint)
 
-            val key = dayKey(transaction.date)
-            var income = 0L
-            var expenses = 0L
-            for (itemIndex in 0 until adapter.itemCount) {
-                val item = adapter.getTransactionAt(itemIndex) ?: continue
-                if (dayKey(item.date) == key) {
-                    if (item.type == "Income") income += item.amount
-                    if (item.type == "Expense") expenses += item.amount
-                }
-            }
+            val totals = cachedDailyTotals[dayKey(transaction.date)] ?: DailyTotals(0L, 0L)
             val totalX = right - 14f * dp
-            canvas.drawText("Income: ${formatAmount(income)}", totalX, top + 25f * dp, incomePaint.apply { textAlign = Paint.Align.RIGHT })
-            canvas.drawText("Expenses: ${formatAmount(expenses)}", totalX, top + 43f * dp, expensePaint.apply { textAlign = Paint.Align.RIGHT })
+            incomePaint.textAlign = Paint.Align.RIGHT
+            expensePaint.textAlign = Paint.Align.RIGHT
+            canvas.drawText("Income: ${formatAmount(totals.income)}", totalX, top + 25f * dp, incomePaint)
+            canvas.drawText("Expenses: ${formatAmount(totals.expenses)}", totalX, top + 43f * dp, expensePaint)
         }
     }
 
