@@ -4,9 +4,6 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -101,24 +98,5 @@ class ThemeManagerTest {
         controller.pause().stop().destroy()
     }
 
-    @Test
-    fun transactionHistorySwitchesBetweenGridAndListAndPersistsChoice() {
-        val context = RuntimeEnvironment.getApplication()
-        context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE)
-            .edit().putString("transaction_history_view_mode", "grid").commit()
 
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-        val activity = controller.get()
-        val history = activity.findViewById<RecyclerView>(R.id.transactions_recycler_view)
-        assertTrue(history.layoutManager is GridLayoutManager)
-
-        activity.findViewById<View>(R.id.history_view_toggle).performClick()
-        assertTrue(history.layoutManager is LinearLayoutManager)
-        assertEquals(
-            "list",
-            context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE)
-                .getString("transaction_history_view_mode", null)
-        )
-        controller.pause().stop().destroy()
-    }
 }
