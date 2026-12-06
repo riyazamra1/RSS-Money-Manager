@@ -106,12 +106,7 @@ class TransactionAdapter(
                 "Expense" -> "-"
                 else -> ""
             }
-            val amountColorRes = when (transaction.type) {
-                "Income" -> R.color.rss_income
-                "Expense" -> R.color.rss_expense
-                else -> R.color.rss_blue
-            }
-            binding.transactionAmount.setTextColor(ContextCompat.getColor(context, amountColorRes))
+            binding.transactionAmount.setTextColor(IncomeExpenseColorManager.colorFor(context, transaction.type))
             // Keep individual transaction amounts visible even when balance visibility is hidden
             binding.transactionAmount.text = "$sign${formatAmount(transaction.amount)}"
 

@@ -69,6 +69,7 @@ class AppUpdateController(context: Context) {
                     when {
                         release.buildNumber > BuildConfig.VERSION_CODE -> {
                             onStatusChanged?.invoke("Update found. Downloading build ${release.buildNumber} automatically…")
+                            showUpdateAvailableScreen(activity, release)
                             startAutomaticDownload(activity, release)
                         }
                         release.buildNumber == BuildConfig.VERSION_CODE -> {
@@ -397,30 +398,58 @@ class AppUpdateController(context: Context) {
         "Installed version: ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})\n" +
             "Latest version: ${release.versionName} (Build ${release.buildNumber})\n\nWhat's New\n${release.notes}"
 
+    private fun showUpdateAvailableScreen(activity: Activity, release: ApkRelease) {
+        showReleaseExperience(activity, "Update Available", "Version ${release.versionName} • Build ${release.buildNumber}", release.notes, "Continue", "The update is downloading automatically. Android will ask you to approve installation when the download is ready.")
+    }
     private fun showWhatsNewDialog(activity: Activity, release: ApkRelease) {
-        val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle("What's New in RSS Money Manager")
-            .setMessage("Version ${release.versionName} • Build ${release.buildNumber}\n\n${release.notes}")
-            .setPositiveButton("Got it") { _, _ ->
-                prefs.edit().putInt(KEY_LAST_SEEN_WHATS_NEW_BUILD, release.buildNumber).apply()
-            }
-            .create()
-        dialog.setOnDismissListener {
-            if (prefs.getInt(KEY_LAST_SEEN_WHATS_NEW_BUILD, 0) < release.buildNumber) {
-                prefs.edit().putInt(KEY_LAST_SEEN_WHATS_NEW_BUILD, release.buildNumber).apply()
-            }
+        showReleaseExperience(activity, "What's New", "RSS Money Manager • Version ${release.versionName}", release.notes, "Got it", "Your existing accounts and transactions stay on this device.") {
+            prefs.edit().putInt(KEY_LAST_SEEN_WHATS_NEW_BUILD, release.buildNumber).apply()
         }
+    }
+    private fun showReleaseExperience(activity: Activity, title: String, subtitle: String, notes: String, actionLabel: String, footer: String, onDismiss: () -> Unit = {}) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val density = activity.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        fun themeColor(attribute: Int, fallback: Int): Int {
+            val value = android.util.TypedValue()
+            if (!activity.theme.resolveAttribute(attribute, value, true)) return fallback
+            return if (value.resourceId != 0) androidx.core.content.ContextCompat.getColor(activity, value.resourceId) else value.data
+        }
+        val surface = themeColor(com.google.android.material.R.attr.colorSurface, android.graphics.Color.WHITE)
+        val onSurface = themeColor(com.google.android.material.R.attr.colorOnSurface, android.graphics.Color.BLACK)
+        val muted = themeColor(com.google.android.material.R.attr.colorOnSurfaceVariant, onSurface)
+        val accent = ThemeManager.getColorTheme(activity).accent
+        val page = android.widget.LinearLayout(activity).apply { orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(surface) }
+        val scroll = android.widget.ScrollView(activity).apply { isFillViewport = true }
+        val content = android.widget.LinearLayout(activity).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(dp(22), dp(24), dp(22), dp(20)) }
+        val hero = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER; setPadding(dp(22), dp(26), dp(22), dp(26))
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(accent, android.graphics.Color.rgb(30, 64, 110))).apply { cornerRadius = dp(24).toFloat() }
+        }
+        hero.addView(android.widget.ImageView(activity).apply { setImageResource(R.drawable.rss_logo); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER; layoutParams = android.widget.LinearLayout.LayoutParams(dp(104), dp(104)).apply { bottomMargin = dp(14) } })
+        hero.addView(android.widget.TextView(activity).apply { text = title; textSize = 25f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(android.graphics.Color.WHITE); gravity = android.view.Gravity.CENTER })
+        hero.addView(android.widget.TextView(activity).apply { text = subtitle; textSize = 13f; setTextColor(android.graphics.Color.WHITE); gravity = android.view.Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
+        content.addView(hero)
+        content.addView(android.widget.TextView(activity).apply { text = if (title == "What's New") "Explore the latest improvements" else "A new version of RSS Money Manager is ready"; textSize = 18f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(onSurface); setPadding(0, dp(22), 0, dp(8)) })
+        val lines = notes.lineSequence().map { it.trim() }.filter { it.isNotBlank() && it != "---" }.toList()
+        if (lines.isEmpty()) content.addView(android.widget.TextView(activity).apply { text = "Performance improvements, reliability updates and a smoother money-management experience."; textSize = 15f; setTextColor(onSurface); setPadding(0, dp(8), 0, dp(8)) })
+        else lines.forEach { line -> content.addView(android.widget.TextView(activity).apply {
+            text = "✦  " + line.removePrefix("-").removePrefix("*").trim(); textSize = 14f; setTextColor(onSurface); setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(themeColor(com.google.android.material.R.attr.colorSurfaceVariant, surface)); cornerRadius = dp(14).toFloat() }
+            layoutParams = android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+        }) }
+        content.addView(android.widget.TextView(activity).apply { text = footer; textSize = 12f; setTextColor(muted); setPadding(0, dp(16), 0, dp(8)) })
+        scroll.addView(content)
+        page.addView(scroll, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+        val dialog = MaterialAlertDialogBuilder(activity).setView(page).setPositiveButton(actionLabel, null).create()
+        dialog.setOnDismissListener { onDismiss() }
         dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
     }
-
     private fun showInfo(activity: Activity, title: String, message: String) {
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(title)
-            .setMessage(message)
-            .setPositiveButton("OK", null)
-            .show()
+        MaterialAlertDialogBuilder(activity).setTitle(title).setMessage(message).setPositiveButton("OK", null).show()
     }
-
     private data class ApkRelease(
         val versionName: String,
         val buildNumber: Int,
