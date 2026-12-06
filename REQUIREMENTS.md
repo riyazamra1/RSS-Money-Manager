@@ -372,3 +372,12 @@ See docs/HANDOFF_STATE.md for the dated branch, PR, CI, artifact, RSS Core deplo
 - After installing a release, show its What's New notes once in-app; remember the last acknowledged build so the dialog does not repeat.
 - Provide a manual Check for Updates action and a release-notes link. APK installation remains user-confirmed by Android; do not claim silent or automatic installation.
 - Every published APK release includes machine-readable Version and Build lines plus a What's New section. Release notes are sourced from CHANGELOG.md.
+
+
+## 18. Transaction history rendering performance — 2026-12-06
+
+- Daily date headers must use precomputed day keys and per-day Income/Expense totals rather than filtering the complete transaction history for every visible header during RecyclerView drawing.
+- Rebuild the summary cache only when ListAdapter publishes a new immutable transaction-list snapshot.
+- Keep transfers excluded from daily Income/Expense totals and preserve local-calendar-day grouping.
+- Release version: 1.5. CI versionCode uses the monotonic GitHub Actions run number; local fallback is 420.
+- Validation is pending until the dedicated PR's Android unit-test and APK workflow completes.

@@ -1,3 +1,7 @@
+## Version 1.5
+- Cache transaction day keys and daily income/expense totals against the RecyclerView's immutable list snapshot.
+- Remove repeated full-history scans and date formatter allocations from transaction header drawing.
+
 # RSS Money Manager — What's New
 
 Release notes are published with each signed APK and displayed in the app's update screen.
