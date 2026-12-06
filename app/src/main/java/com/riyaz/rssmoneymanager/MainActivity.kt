@@ -94,10 +94,7 @@ class MainActivity : AppCompatActivity() {
     private var calendarMonth = Calendar.getInstance().get(Calendar.MONTH)
     private var selectedCalendarDayOfMonth: Int? = null
 
-    private var currentFilterType = "All"
     private var currentSearchQuery = ""
-    private var historyCategoryFilter = ""
-    private var historyWalletFilter = ""
     private var historySortDescending = true
     private var historyViewMode = "list"
     private var periodFilterState = PeriodFilterState(PeriodMode.ALL)
@@ -1122,29 +1119,12 @@ class MainActivity : AppCompatActivity() {
             currentSearchQuery = binding.transactionsSearchInput.text.toString().trim()
             renderTransactions()
         })
-        binding.filterAll.setOnClickListener { setTransactionFilter("All") }
-        binding.filterExpense.setOnClickListener { setTransactionFilter("Expense") }
-        binding.filterIncome.setOnClickListener { setTransactionFilter("Income") }
-        binding.filterTransfer.setOnClickListener { setTransactionFilter("Transfer") }
-
-        historyCategoryFilter = prefs.getString("transaction_history_category_filter", "").orEmpty()
-        historyWalletFilter = prefs.getString("transaction_history_wallet_filter", "").orEmpty()
         historySortDescending = prefs.getBoolean("transaction_history_sort_newest", true)
-        binding.historyDateFilter.setOnClickListener {
-            if (isCalendarMode) {
-                isCalendarMode = false
-                selectedCalendarDayOfMonth = null
-                updateHomeViewModeUi()
-            }
-            showPeriodPicker()
-        }
         binding.historySortFilter.setOnClickListener {
             historySortDescending = !historySortDescending
             prefs.edit().putBoolean("transaction_history_sort_newest", historySortDescending).apply()
             renderTransactions()
         }
-        binding.historyCategoryFilter.setOnClickListener { showHistoryCategoryFilterDialog() }
-        binding.historyWalletFilter.setOnClickListener { showHistoryWalletFilterDialog() }
         binding.historyViewToggle.setOnClickListener {
             setHistoryViewMode(if (historyViewMode == "grid") "list" else "grid")
         }
@@ -1152,12 +1132,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun createHistoryLayoutManager(): androidx.recyclerview.widget.RecyclerView.LayoutManager {
         if (historyViewMode != "grid") return LinearLayoutManager(this)
-        return GridLayoutManager(this, 2).apply {
+        return GridLayoutManager(this, 3).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int =
                     if (::transactionDateHeaderDecoration.isInitialized &&
                         transactionDateHeaderDecoration.isFirstTransactionOfDay(position)
-                    ) 2 else 1
+                    ) 3 else 1
             }
         }
     }
@@ -1170,57 +1150,8 @@ class MainActivity : AppCompatActivity() {
         renderTransactions()
     }
 
-    private fun showHistoryCategoryFilterDialog() {
-        val options = listOf("All categories") + categoryNames()
-            .filter { it.isNotBlank() }
-            .distinctBy { it.lowercase() }
-            .sortedBy { it.lowercase() }
-        val selected = if (historyCategoryFilter.isBlank()) 0 else
-            options.indexOfFirst { it.equals(historyCategoryFilter, true) }.coerceAtLeast(0)
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Filter by Category")
-            .setSingleChoiceItems(options.toTypedArray(), selected) { dialog, which ->
-                historyCategoryFilter = if (which == 0) "" else options[which]
-                prefs.edit().putString("transaction_history_category_filter", historyCategoryFilter).apply()
-                dialog.dismiss()
-                renderTransactions()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun showHistoryWalletFilterDialog() {
-        val options = listOf("All wallets") + wallets.map { it.name }
-            .filter { it.isNotBlank() }
-            .distinctBy { it.lowercase() }
-            .sortedBy { it.lowercase() }
-        val selected = if (historyWalletFilter.isBlank()) 0 else
-            options.indexOfFirst { it.equals(historyWalletFilter, true) }.coerceAtLeast(0)
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Filter by Wallet")
-            .setSingleChoiceItems(options.toTypedArray(), selected) { dialog, which ->
-                historyWalletFilter = if (which == 0) "" else options[which]
-                prefs.edit().putString("transaction_history_wallet_filter", historyWalletFilter).apply()
-                dialog.dismiss()
-                renderTransactions()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
     private fun updateHistoryFilterControls() {
-        binding.historyDateFilter.text = "📅 ${selectedPeriod}"
         binding.historySortFilter.text = if (historySortDescending) "↓ Newest" else "↑ Oldest"
-        binding.historyCategoryFilter.text = if (historyCategoryFilter.isBlank()) {
-            "Category: All"
-        } else {
-            "Category: " + historyCategoryFilter.take(16)
-        }
-        binding.historyWalletFilter.text = if (historyWalletFilter.isBlank()) {
-            "Wallet: All"
-        } else {
-            "Wallet: " + historyWalletFilter.take(16)
-        }
         binding.historyViewToggle.text = if (historyViewMode == "grid") "☷ List" else "▦ Grid"
     }
 
@@ -1547,13 +1478,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleLightDarkAppearance() {
-        val next = ThemeManager.toggleLightDark(this)
-        updateAppearanceControls()
-        Snackbar.make(
-            binding.root,
-            if (next == ThemeManager.APPEARANCE_DARK) "Switched to Dark appearance" else "Switched to Light appearance",
-            Snackbar.LENGTH_SHORT
-        ).show()
+        val next = if (ThemeManager.isDarkActive(this)) ThemeManager.APPEARANCE_LIGHT else ThemeManager.APPEARANCE_DARK
+        applyAppearanceChange(next)
     }
 
     private fun applyAppearanceChange(mode: String) {
@@ -1561,9 +1487,13 @@ class MainActivity : AppCompatActivity() {
             updateAppearanceControls()
             return
         }
-        // AppCompat recreates this activity when the global night mode changes.
-        // Let the fresh activity rebuild all controls using the new configuration.
-        ThemeManager.setAppearanceMode(this, mode)
+        // Apply after the click callback completes. AppCompat can then recreate the
+        // activity cleanly instead of destroying its view tree during event dispatch.
+        binding.root.post {
+            if (!isFinishing && !isDestroyed && ThemeManager.getAppearanceMode(this) != mode) {
+                ThemeManager.setAppearanceMode(this, mode)
+            }
+        }
     }
 
     private fun applyActiveColorTheme() {
@@ -1584,7 +1514,6 @@ class MainActivity : AppCompatActivity() {
         updateAppearanceControls()
         updateHomeViewModeUi()
         renderThemeSwatches()
-        setTransactionFilter(currentFilterType)
         updateBottomNavAccent(colorTheme)
         trendChartView.invalidate()
         pieChartView.invalidate()
@@ -1790,30 +1719,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun inSelectedPeriod(t: UiTransaction): Boolean = inSelectedPeriodMillis(t.timestampMillis)
 
-    private fun setTransactionFilter(filter: String) {
-        currentFilterType = filter
-        val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
-
-        val pairs = listOf(
-            "All" to binding.filterAll,
-            "Expense" to binding.filterExpense,
-            "Income" to binding.filterIncome,
-            "Transfer" to binding.filterTransfer
-        )
-        pairs.forEach { (key, chip) ->
-            val selected = key == filter
-            if (selected) {
-                ThemeManager.applyAccentPill(chip)
-                chip.setTypeface(null, Typeface.BOLD)
-            } else {
-                chip.setBackgroundResource(R.drawable.soft_pill)
-                chip.setTextColor(mutedColor)
-                chip.setTypeface(null, Typeface.NORMAL)
-            }
-        }
-        renderTransactions()
-    }
-
     private fun refreshAllScreens() {
         recalculateFinancialState()
         renderDashboard()
@@ -1899,6 +1804,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.balanceText.text = displayMinor(netBalance)
+        binding.balanceText.setTextColor(ContextCompat.getColor(this, if (netBalance < 0L) R.color.rss_expense else R.color.rss_navy))
         binding.incomeText.text = formatMinor(periodIncome)
         binding.expenseText.text = formatMinor(periodExpense)
         val incomeExpensePalette = when (prefs.getString("cfg_income_expense_colors", "Green/Red")) {
@@ -1926,21 +1832,6 @@ class MainActivity : AppCompatActivity() {
             } else {
                 inSelectedPeriodMillis(t.date)
             }
-            val matchesType = when (currentFilterType) {
-                "Income" -> t.type == "Income"
-                "Expense" -> t.type == "Expense"
-                "Transfer" -> t.type == "Transfer"
-                else -> true
-            }
-            val matchesCategory = historyCategoryFilter.isBlank() ||
-                t.category.equals(historyCategoryFilter, ignoreCase = true)
-            val matchesWallet = historyWalletFilter.isBlank() ||
-                WalletSplitHelper.matchesWallet(
-                    type = t.type,
-                    targetWallet = historyWalletFilter,
-                    walletField = t.wallet,
-                    walletSplitsJson = t.walletSplitsJson
-                )
             val matchesQuery = query.isBlank() ||
                 t.description.lowercase().contains(query) ||
                 t.category.lowercase().contains(query) ||
@@ -1948,7 +1839,7 @@ class MainActivity : AppCompatActivity() {
                 t.walletSplitsJson.lowercase().contains(query) ||
                 t.memo.lowercase().contains(query) ||
                 t.itemsJson.lowercase().contains(query)
-            matchesPeriod && matchesType && matchesCategory && matchesWallet && matchesQuery
+            matchesPeriod && matchesQuery
         }
 
         val sorted = if (historySortDescending) filtered.sortedByDescending { it.date } else filtered.sortedBy { it.date }
@@ -2196,6 +2087,7 @@ class MainActivity : AppCompatActivity() {
         val netAssetsMinor = assetsMinor - totalDebtsMinor
 
         binding.netAssetsText.text = displayMinor(netAssetsMinor)
+        binding.netAssetsText.setTextColor(ContextCompat.getColor(this, if (netAssetsMinor < 0L) R.color.rss_expense else R.color.rss_text))
         binding.assetsTotalText.text = displayMinor(assetsMinor)
         binding.debtsTotalText.text = if (totalDebtsMinor > 0L) "-${displayMinor(totalDebtsMinor)}" else displayMinor(0L)
 
@@ -2418,8 +2310,17 @@ class MainActivity : AppCompatActivity() {
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
                                 setTypeface(null, Typeface.BOLD)
-                                setTextColor(Color.WHITE)
-                                setPadding(0, dp(10), 0, 0)
+                                if (bal < 0L) {
+                                    setTextColor(Color.parseColor("#DC2626"))
+                                    background = GradientDrawable().apply {
+                                        cornerRadius = dp(8).toFloat()
+                                        setColor(Color.WHITE)
+                                    }
+                                    setPadding(dp(6), dp(3), dp(6), dp(3))
+                                } else {
+                                    setTextColor(Color.WHITE)
+                                    setPadding(0, dp(10), 0, 0)
+                                }
                             })
                             if (wallet.excluded) {
                                 card.addView(TextView(this).apply {
@@ -2650,33 +2551,7 @@ class MainActivity : AppCompatActivity() {
             formatMinor = ::formatMinor,
             parseMinor = ::parseMinor,
             onEditWallet = { openAddWalletScreen(wallet) },
-            onAdjustBalance = { targetMinor ->
-                val diff = targetMinor - currentBal
-                if (diff != 0L) {
-                    val adjType = if (diff > 0L) "Income" else "Expense"
-                    val adjAmt = kotlin.math.abs(diff)
-                    val adjTx = UiTransaction(
-                        type = adjType,
-                        count = 1L,
-                        unitMinor = adjAmt,
-                        totalMinor = adjAmt,
-                        description = "Balance Adjustment",
-                        category = "Other",
-                        wallet = wallet.name,
-                        memo = "Manual wallet balance adjustment",
-                        items = emptyList(),
-                        recurring = false,
-                        timestampMillis = System.currentTimeMillis()
-                    )
-                    recentTransactions.add(0, adjTx)
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        transactionRepository.insert(adjTx.toEntity())
-                    }
-                    persistState()
-                    refreshAllScreens()
-                    Snackbar.make(binding.root, "Updated ${wallet.name} balance!", Snackbar.LENGTH_SHORT).show()
-                }
-            },
+            onAdjustBalance = { targetMinor -> showBalanceAdjustmentMethodDialog(wallet, targetMinor, currentBal) },
             onTransactionClick = { snap ->
                 val match = recentTransactions.firstOrNull {
                     (snap.id > 0L && it.id == snap.id) ||
@@ -2698,6 +2573,80 @@ class MainActivity : AppCompatActivity() {
             },
             onAddTransactionForWallet = { wName -> openAddTransactionPage(prefillWallet = wName) }
         )
+    }
+
+    private fun showBalanceAdjustmentMethodDialog(wallet: Wallet, targetMinor: Long, currentBalanceMinor: Long) {
+        val choices = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        fun makeChoice(title: String, caption: String): android.widget.RadioButton {
+            val label = android.text.SpannableString("$title\n$caption")
+            label.setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, title.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            label.setSpan(android.text.style.RelativeSizeSpan(0.82f), title.length + 1, label.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            label.setSpan(android.text.style.ForegroundColorSpan(ContextCompat.getColor(this, R.color.rss_muted)), title.length + 1, label.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            return android.widget.RadioButton(this).apply {
+                id = View.generateViewId()
+                text = label
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+                textSize = 14f
+                setPadding(dp(4), dp(10), dp(4), dp(10))
+            }
+        }
+        val transactionChoice = makeChoice(
+            "Adjust by Transaction",
+            "Creates a dated income or expense record. The opening amount stays unchanged, and the adjustment appears in history and reports."
+        )
+        val openingChoice = makeChoice(
+            "Change Initial Amount",
+            "Changes only this wallet's opening amount. Existing transactions stay untouched and no new transaction is created."
+        )
+        choices.addView(transactionChoice)
+        choices.addView(openingChoice)
+        choices.check(transactionChoice.id)
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("How should the balance be adjusted?")
+            .setView(choices)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Continue", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (choices.checkedRadioButtonId == openingChoice.id) {
+                    val transactionMovement = currentBalanceMinor - wallet.openingMinor
+                    wallet.openingMinor = targetMinor - transactionMovement
+                    persistState()
+                    refreshAllScreens()
+                    Snackbar.make(binding.root, "Initial amount updated. Existing transactions were preserved.", Snackbar.LENGTH_LONG).show()
+                } else {
+                    val diff = targetMinor - currentBalanceMinor
+                    if (diff != 0L) {
+                        val adjAmt = kotlin.math.abs(diff)
+                        val adjTx = UiTransaction(
+                            type = if (diff > 0L) "Income" else "Expense",
+                            count = 1L,
+                            unitMinor = adjAmt,
+                            totalMinor = adjAmt,
+                            description = "Balance Adjustment",
+                            category = "Other",
+                            wallet = wallet.name,
+                            memo = "Manual wallet balance adjustment",
+                            items = emptyList(),
+                            recurring = false,
+                            timestampMillis = System.currentTimeMillis()
+                        )
+                        recentTransactions.add(0, adjTx)
+                        lifecycleScope.launch(Dispatchers.IO) { transactionRepository.insert(adjTx.toEntity()) }
+                        persistState()
+                        refreshAllScreens()
+                        Snackbar.make(binding.root, "Updated ${wallet.name} balance with a transaction.", Snackbar.LENGTH_SHORT).show()
+                    }
+                }
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private fun showBudgetManager() {

@@ -192,10 +192,12 @@ class TransactionDatabaseTest {
         assertEquals("Morning Coffee", secondDesc)
         assertTrue(secondSub.contains("Dining") && secondSub.contains("Cash") && secondSub.contains("5×"))
 
-        // Verify filter chip filters RecyclerView items cleanly
-        activity.findViewById<android.view.View>(R.id.filter_expense).performClick()
-        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-        assertEquals(1, recyclerView.adapter?.itemCount)
+        // The redesigned history screen no longer has inline filter chips.
+        // Confirm its remaining controls are present and both transaction types stay visible.
+        assertNotNull(activity.findViewById<android.view.View>(R.id.transaction_count))
+        assertNotNull(activity.findViewById<android.view.View>(R.id.history_sort_filter))
+        assertNotNull(activity.findViewById<android.view.View>(R.id.history_view_toggle))
+        assertEquals(2, recyclerView.adapter?.itemCount)
 
         appDao.deleteAllTransactions()
         controller.pause().stop().destroy()

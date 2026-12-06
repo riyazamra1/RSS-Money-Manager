@@ -13,6 +13,7 @@ import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.EditText
 import android.widget.ImageView
@@ -289,6 +290,36 @@ class AddTransactionActivity : AppCompatActivity() {
             selectedType = "Transfer"
             updateTypeUi()
         }
+        setupTabSwipeNavigation()
+    }
+
+    private fun setupTabSwipeNavigation() {
+        var startX = 0f
+        val listener = View.OnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = event.rawX
+                    false
+                }
+                MotionEvent.ACTION_UP -> {
+                    val dx = event.rawX - startX
+                    if (kotlin.math.abs(dx) >= dp(48)) {
+                        val types = listOf("Income", "Expense", "Transfer")
+                        val current = types.indexOf(selectedType).coerceAtLeast(0)
+                        val next = if (dx < 0f) (current + 1).coerceAtMost(types.lastIndex) else (current - 1).coerceAtLeast(0)
+                        if (next != current) {
+                            selectedType = types[next]
+                            updateTypeUi()
+                        }
+                        true
+                    } else false
+                }
+                else -> false
+            }
+        }
+        binding.tabIncome.setOnTouchListener(listener)
+        binding.tabExpense.setOnTouchListener(listener)
+        binding.tabTransfer.setOnTouchListener(listener)
     }
 
     private fun setupCategoryAndWalletDropdowns() {
@@ -1967,13 +1998,9 @@ class AddTransactionActivity : AppCompatActivity() {
         }
         binding.entryCalcOperatorButton.contentDescription =
             if (isDivideMode) "Divide mode — tap to switch to Multiply" else "Multiply mode — tap to switch to Divide"
-        binding.entryOperatorLabel.text = if (isDivideMode) "Div" else "Mul"
+        binding.entryOperatorLabel.text = if (isDivideMode) "Divide" else "Multiply"
         binding.entryOperatorLabel.setTextColor(bgColor)
-        binding.entryTotalLabel.text = if (isDivideMode) {
-            "Total (Amount ÷ Quantity)"
-        } else {
-            "Total (Amount × Quantity)"
-        }
+        binding.entryTotalLabel.text = "Total"
     }
 
     private fun updateDateTimeChip() {
