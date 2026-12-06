@@ -136,7 +136,7 @@ Requirements:
 - Persist goals locally and preserve them across restarts.
 - Define how contributions/withdrawals relate to wallet transactions before implementing automatic linking; do not silently double-count savings.
 
-**Status:** Savings-goal data model, local persistence and manager entry point exist. Full contribution workflow and accounting behavior need validation/definition.
+**Status (PR #28):** Goal deposits are recorded with amount/date/note and persisted; deposits that exceed the remaining target or are non-positive are rejected so saved balance and deposit history cannot diverge. Contributions remain goal-only and are not automatically posted as wallet transactions, avoiding double-counting. CI and UI acceptance remain pending.
 
 ### 3.8 Reports and statistics
 - Provide a reports/statistics area.
@@ -146,12 +146,12 @@ Requirements:
 - Ensure report totals reconcile with dashboard and transaction records.
 - Clearly handle empty data and selected date ranges.
 
-**Status:** Reports entry point exists. Full reporting coverage and accuracy are not verified.
+**Status (PR #28):** Daily trends now aggregate by full local calendar date across month boundaries, calculate averages across all active days (not only visible chart points), and display the latest ten days. Category and wallet rankings use transaction data; split-wallet amounts are allocated to their respective wallets and transfers are excluded. Broader report coverage and UI/device acceptance remain pending.
 
 ### 3.9 Additional navigation features / backlog
 The current More screen contains entries for Debt Tracking, Categories, Search, Export / Backup and Settings. These are product requirements/backlog entries, not proof of completed functionality.
 
-- Debt tracking: define debts, repayments, outstanding balance and transaction relationship.
+- Debt tracking: local Lent/Borrowed records, outstanding balances and repayment history are present. PR #28 adds record validation and rejects zero/negative/overpayments; debt repayments remain a separate debt ledger and are not silently double-counted as ordinary transactions. CI and full UI acceptance remain pending.
 - Search: search transactions with useful filters (date, type, category, wallet and text).
 - Export/backup: implement safe export and restore with validation, integrity checks and clear user consent.
 - Settings: complete settings pages and connect each control to real behavior.
@@ -184,7 +184,7 @@ The current More screen contains entries for Debt Tracking, Categories, Search, 
 - Do not introduce a new paid external service, account, domain, API key or infrastructure dependency without explicit approval.
 - Keep this repository self-contained; do not silently couple it to another RSS product's repository or runtime.
 
-**Status:** Local persistence exists. Complete backup, cloud synchronization, account-bound data isolation and end-to-end security are not verified as implemented.
+**Status (PR #28):** Encrypted AES-GCM `.rmm` backups and owner/fingerprint validation are present. PR #28 scopes Google Drive backup filenames to the signed-in RSS Money Manager account and retains a legacy filename fallback that still passes owner validation. Room/SharedPreferences migration and Drive OAuth upload/restore are not yet fully verified; real-device/network acceptance is still required. No Neon or new external database is used.
 
 ## 6. Currency, locale and regional behavior
 
