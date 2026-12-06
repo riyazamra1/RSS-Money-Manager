@@ -165,7 +165,7 @@ Continue RSS Money Manager from the latest repository state. First read docs/HAN
 - Test registration, login and reset-password independently, including delivery failure, wrong/expired/reused OTP, cooldown/rate limits, Terms consent, and legacy-account preservation.
 
 
-## Latest continuation checkpoint — 2026-12-06 14:xx UTC
+## Latest continuation checkpoint — 2026-12-06 08:55 UTC
 
 ### PR cleanup and integration status
 - PR #8 (Use RSS Core as the only Money Manager OTP authority) was closed as superseded. Its server-authoritative OTP changes are already in current main through later merged work. Do not merge or revive its historical branch.
