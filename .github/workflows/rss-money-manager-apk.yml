@@ -42,6 +42,41 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
+      - name: Configure stable Android signing (optional)
+        env:
+          RSS_ANDROID_KEYSTORE_BASE64: ${{ secrets.RSS_ANDROID_KEYSTORE_BASE64 }}
+          RSS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RSS_ANDROID_KEYSTORE_PASSWORD }}
+          RSS_ANDROID_KEY_ALIAS: ${{ secrets.RSS_ANDROID_KEY_ALIAS }}
+          RSS_ANDROID_KEY_PASSWORD: ${{ secrets.RSS_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          configured=0
+          for value in "$RSS_ANDROID_KEYSTORE_BASE64" "$RSS_ANDROID_KEYSTORE_PASSWORD" "$RSS_ANDROID_KEY_ALIAS" "$RSS_ANDROID_KEY_PASSWORD"; do
+            if [ -n "$value" ]; then configured=$((configured + 1)); fi
+          done
+          if [ "$configured" -eq 0 ]; then
+            echo "Stable signing is not configured. This APK will use the runner's temporary debug certificate; Google Drive OAuth will not be stable across builds." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$configured" -ne 4 ]; then
+            echo "::error::Configure all four RSS_ANDROID_KEYSTORE_* / RSS_ANDROID_KEY_* repository secrets, or leave all four empty."
+            exit 1
+          fi
+          printf '%s' "$RSS_ANDROID_KEYSTORE_BASE64" | base64 --decode > app/ci-signing.keystore
+          test -s app/ci-signing.keystore
+          printf 'storeFile=app/ci-signing.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$RSS_ANDROID_KEYSTORE_PASSWORD" "$RSS_ANDROID_KEY_ALIAS" "$RSS_ANDROID_KEY_PASSWORD" > release.properties
+          SHA1="$(keytool -list -v -keystore app/ci-signing.keystore -alias "$RSS_ANDROID_KEY_ALIAS" -storepass "$RSS_ANDROID_KEYSTORE_PASSWORD" -keypass "$RSS_ANDROID_KEY_PASSWORD" | awk '/SHA1:|SHA-1:/ {print $2; exit}')"
+          if [ -z "$SHA1" ]; then
+            echo "::error::Could not read the configured Android signing certificate SHA-1."
+            exit 1
+          fi
+          {
+            echo "Stable Android signing enabled."
+            echo "Application ID: com.riyaz.rssmoneymanager"
+            echo "OAuth Android SHA-1: $SHA1"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Run Android unit tests
         run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
 
