@@ -19,6 +19,25 @@ class AuthAccountStore(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    init {
+        // One-time migration: remove legacy local password hashes/salts from existing installs.
+        val raw = prefs.getString(KEY_ACCOUNTS_JSON, null).orEmpty()
+        val parsed = runCatching { JSONArray(raw) }.getOrNull()
+        if (parsed != null && (raw.contains("passwordHash") || raw.contains("\"salt\""))) {
+            val sanitized = JSONArray()
+            loadAccounts().forEach { account ->
+                sanitized.put(JSONObject().apply {
+                    put("email", account.email)
+                    put("displayName", account.displayName)
+                    put("verified", account.verified)
+                    put("createdAtMillis", account.createdAtMillis)
+                    put("lastLoginAtMillis", account.lastLoginAtMillis)
+                })
+            }
+            prefs.edit().putString(KEY_ACCOUNTS_JSON, sanitized.toString()).apply()
+        }
+    }
+
     fun isOnboardingCompleted(): Boolean =
         prefs.getBoolean(KEY_ONBOARDING_DONE, false)
 
