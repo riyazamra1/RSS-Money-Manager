@@ -113,7 +113,7 @@ object ThemeManager {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_APPEARANCE_MODE, normalized)
-            .apply()
+            .commit()
         applyNightMode(normalized)
     }
 

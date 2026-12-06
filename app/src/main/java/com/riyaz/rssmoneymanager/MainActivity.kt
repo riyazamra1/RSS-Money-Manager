@@ -114,6 +114,7 @@ class MainActivity : AppCompatActivity() {
     }
     private var dbTransactions: List<Transaction> = emptyList()
     private lateinit var transactionAdapter: TransactionAdapter
+    private lateinit var transactionDayHeaderDecoration: TransactionDayHeaderDecoration
     internal lateinit var swipeToDeleteCallback: TransactionSwipeCallback
 
     private lateinit var trendChartView: TrendLineChartView
@@ -547,7 +548,7 @@ class MainActivity : AppCompatActivity() {
         historyViewMode = prefs.getString("transaction_history_view_mode", "list") ?: "list"
         binding.transactionsRecyclerView.apply {
             layoutManager = if (historyViewMode == "grid") {
-                GridLayoutManager(this@MainActivity, 2)
+                createHistoryGridLayoutManager()
             } else {
                 LinearLayoutManager(this@MainActivity)
             }
@@ -557,6 +558,9 @@ class MainActivity : AppCompatActivity() {
             setHasFixedSize(false)
             setItemViewCacheSize(24)
         }
+        transactionDayHeaderDecoration = TransactionDayHeaderDecoration({ transactionAdapter.currentList }, ::formatMinor)
+        transactionDayHeaderDecoration.enabled = true
+        binding.transactionsRecyclerView.addItemDecoration(transactionDayHeaderDecoration)
         transactionAdapter.setGridMode(historyViewMode == "grid")
         swipeToDeleteCallback = TransactionSwipeCallback(
             context = this,
@@ -1156,13 +1160,35 @@ class MainActivity : AppCompatActivity() {
         historyViewMode = if (mode.equals("grid", true)) "grid" else "list"
         prefs.edit().putString("transaction_history_view_mode", historyViewMode).apply()
         binding.transactionsRecyclerView.layoutManager = if (historyViewMode == "grid") {
-            GridLayoutManager(this, 2)
+            createHistoryGridLayoutManager()
         } else {
             LinearLayoutManager(this)
         }
         transactionAdapter.setGridMode(historyViewMode == "grid")
+        if (::transactionDayHeaderDecoration.isInitialized) {
+            transactionDayHeaderDecoration.enabled = true
+            binding.transactionsRecyclerView.invalidateItemDecorations()
+        }
         binding.historyViewToggle.text = if (historyViewMode == "grid") "☷ List" else "▦ Grid"
         renderTransactions()
+    }
+
+    private fun createHistoryGridLayoutManager(): GridLayoutManager =
+        GridLayoutManager(this, 2).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int =
+                    if (isFirstTransactionOnDay(position)) spanCount else 1
+            }
+        }
+
+    private fun isFirstTransactionOnDay(position: Int): Boolean {
+        val items = transactionAdapter.currentList
+        if (position !in items.indices) return false
+        if (position == 0) return true
+        val current = Calendar.getInstance().apply { timeInMillis = items[position].date }
+        val previous = Calendar.getInstance().apply { timeInMillis = items[position - 1].date }
+        return current.get(Calendar.YEAR) != previous.get(Calendar.YEAR) ||
+            current.get(Calendar.DAY_OF_YEAR) != previous.get(Calendar.DAY_OF_YEAR)
     }
 
     private fun showHistoryCategoryFilterDialog() {
@@ -1941,6 +1967,7 @@ class MainActivity : AppCompatActivity() {
         binding.transactionsRecyclerView.visibility = if (sorted.isEmpty()) View.GONE else View.VISIBLE
         updateHistoryFilterControls()
         transactionAdapter.submitList(ArrayList(sorted)) {
+            binding.transactionsRecyclerView.invalidateItemDecorations()
             binding.transactionsRecyclerView.requestLayout()
             (binding.transactionsRecyclerView.parent as? View)?.requestLayout()
         }

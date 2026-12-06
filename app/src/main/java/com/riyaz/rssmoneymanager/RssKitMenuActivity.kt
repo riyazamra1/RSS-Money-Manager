@@ -531,52 +531,41 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun showPasswordAndBiometricDialog() {
-        val pinOn = securityManager.isPinEnabled()
-        val bioOn = securityManager.isBiometricEnabled()
-        val intervalLabel = securityManager.getLockIntervalLabel()
-
-        val items = arrayOf(
-            if (pinOn) "Change 4-Digit PIN Code" else "Enable 4-Digit PIN Code",
-            if (bioOn) "Biometric / Fingerprint Unlock: ON (Tap to turn Off)" else "Biometric / Fingerprint Unlock: OFF (Tap to turn On)",
-            "Lock Interval: $intervalLabel",
-            if (pinOn) "Disable PIN & Biometric Lock" else "Cancel"
-        )
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Password, PIN & Biometric Security")
-            .setItems(items) { dialog, which ->
-                when (which) {
-                    0 -> promptSetNewPin()
-                    1 -> {
-                        if (!securityManager.isPinEnabled()) {
-                            Snackbar.make(binding.root, "Set a 4-digit PIN first to enable Biometric unlock.", Snackbar.LENGTH_LONG).show()
-                            promptSetNewPin(enableBiometricAfter = true)
-                        } else {
-                            val next = !securityManager.isBiometricEnabled()
-                            securityManager.setBiometricEnabled(next)
-                            refreshAllSettingsValues()
-                            Snackbar.make(
-                                binding.root,
-                                if (next) "Biometric Fingerprint unlock enabled" else "Biometric unlock disabled",
-                                Snackbar.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                    2 -> showLockIntervalPickerDialog()
-                    3 -> {
-                        if (pinOn) {
-                            securityManager.disablePin()
-                            refreshAllSettingsValues()
-                            Snackbar.make(binding.root, "PIN & Biometric lock disabled", Snackbar.LENGTH_SHORT).show()
-                        } else {
-                            dialog.dismiss()
-                        }
-                    }
-                }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
+        fun label(text: String, size: Float = 13f, bold: Boolean = false) = TextView(this).apply { this.text = text; textSize = size; setTextColor(androidx.core.content.ContextCompat.getColor(this@RssKitMenuActivity, R.color.rss_text)); if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD) }
+        fun section(title: String, description: String) { root.addView(label(title, 13f, true).apply { setPadding(0, dp(14), 0, dp(4)) }); root.addView(label(description, 11f)) }
+        fun divider() { root.addView(View(this).apply { setBackgroundColor(androidx.core.content.ContextCompat.getColor(this@RssKitMenuActivity, R.color.rss_card_border)); layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(12) } }) }
+        var securityDialog: android.app.Dialog? = null
+        var lockSwitch: android.widget.Switch? = null
+        fun switchRow(title: String, checked: Boolean, enabled: Boolean = true, changed: (Boolean) -> Unit): android.widget.Switch {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutParams = LinearLayout.LayoutParams(-1, dp(54)) }
+            row.addView(label(title, 14f), LinearLayout.LayoutParams(0, -2, 1f))
+            val toggle = android.widget.Switch(this).apply { isChecked = checked; isEnabled = enabled; setOnCheckedChangeListener { _, value -> changed(value) } }
+            row.addView(toggle); root.addView(row); return toggle
+        }
+        val pinEnabled = securityManager.isPinEnabled()
+        section("APP LOCK", "Turn app protection on or off.")
+        lockSwitch = switchRow("Lock", pinEnabled) { enabled ->
+            if (enabled && !securityManager.hasPin()) promptSetNewPin()
+            else if (!enabled && securityManager.isPinEnabled()) PinLockOverlay.show(context = this, root = binding.root, titleText = "Confirm PIN", subtitleText = "Enter your current PIN to turn off app lock", cancellable = true) { pin, dismiss, showError ->
+                if (securityManager.verifyPin(pin)) { securityManager.disablePin(); dismiss(); securityDialog?.dismiss(); refreshAllSettingsValues() }
+                else { showError("Incorrect PIN."); lockSwitch?.isChecked = true }
             }
-            .show()
+            refreshAllSettingsValues()
+        }
+        divider()
+        section("PIN", if (pinEnabled) "A PIN is configured for this app." else "Set a PIN before enabling biometric unlock.")
+        root.addView(label(if (pinEnabled) "Change 4-Digit PIN" else "Set 4-Digit PIN", 14f).apply { setTextColor(androidx.core.content.ContextCompat.getColor(this@RssKitMenuActivity, R.color.rss_blue)); setPadding(0, dp(12), 0, dp(12)); isClickable = true; setOnClickListener { promptSetNewPin() } })
+        divider()
+        section("BIOMETRIC UNLOCK", "Use fingerprint or face unlock when supported by this device.")
+        val biometricAvailable = securityManager.isBiometricAvailableOnDevice()
+        switchRow("Enable biometric", securityManager.isBiometricEnabled(), pinEnabled && biometricAvailable) { enabled -> securityManager.setBiometricEnabled(enabled); refreshAllSettingsValues() }
+        if (!biometricAvailable) root.addView(label("Biometric authentication is not available on this device.", 11f))
+        divider()
+        section("LOCK INTERVAL", "Choose when the app should require your PIN again.")
+        root.addView(label("Lock interval     •     ${securityManager.getLockIntervalLabel()}   ›", 14f).apply { setPadding(0, dp(14), 0, dp(14)); isClickable = true; isEnabled = pinEnabled; alpha = if (pinEnabled) 1f else 0.45f; setOnClickListener { showLockIntervalPickerDialog() } })
+        securityDialog = MaterialAlertDialogBuilder(this).setTitle("Security").setView(root).setPositiveButton("Done", null).show()
     }
-
     private fun promptSetNewPin(enableBiometricAfter: Boolean = false) {
         val root = binding.root
         PinLockOverlay.show(
