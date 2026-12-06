@@ -187,3 +187,28 @@ Continue RSS Money Manager from the latest repository state. First read docs/HAN
 - Requirements sections 3.7–3.9 and 5 still identify savings-goal contribution workflow, complete reports/statistics, debt tracking, full More-screen search/settings behavior, structured Room migration, and verified cloud synchronization/account data isolation as incomplete or not fully verified.
 - Do not start Neon or another external database. Before remote transaction sync, define the data contract, account isolation, conflict resolution, encryption, retry/offline behavior and deletion propagation.
 - Prioritize one bounded feature at a time, add tests, and update REQUIREMENTS.md and this handoff only after source/CI evidence exists.
+
+
+## Latest continuation checkpoint — 2026-12-06 16:00 Asia/Colombo
+
+### Consolidated Release 1.4 history/category fix
+- Source changes: history category filter now includes Income and Expense categories; wallet filtering uses exact parsed wallet-split matches; editing an existing category cannot silently change its Income/Expense type.
+- Version: 1.4; fallback versionCode 374; CI run number remains the monotonic versionCode source.
+- The equivalent source change passed Android CI on PR #30, run #384, SHA `86fa6254c7de058296023b144ce34a867ecc7c45`.
+- The changes are being consolidated from the open PR into one commit based directly on current main. The consolidated commit requires its own CI run before merge/release.
+- PR #30 is superseded by the consolidated single-commit integration and should be closed after the new PR is validated.
+- Do not claim real-device acceptance, Google Drive OAuth success or real RSS Core OTP inbox delivery based on Android CI alone.
+
+### Remaining acceptance
+- Install and test the consolidated APK on a real Android device.
+- Verify Google Drive OAuth sign-in, upload and restore on-device.
+- Verify registration, existing-account login and forgot-password OTP delivery with real inbox access and the deployed RSS Core Worker.
+
+
+## Latest continuation checkpoint — 2026-12-06 17:55 Asia/Colombo
+
+### In-app update and What's New feature
+- The GitHub Releases updater now compares installed/latest version names and build numbers, shows release notes in the update prompt, and presents a one-time What's New dialog when the installed build matches the latest published release.
+- Manual Check for Updates remains available in Settings. APK download opens the GitHub asset and Android handles installation confirmation; silent installation is not claimed.
+- Release publishing reads the matching CHANGELOG.md section and embeds Version, Build and What's New metadata in the GitHub release body.
+- The implementation is consolidated into one commit based directly on main; Android CI must pass before merge.
