@@ -52,6 +52,39 @@ jobs:
           set -euo pipefail
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Cache Robolectric Android 14 runtime
+        uses: actions/cache@v4
+        with:
+          path: ~/.robolectric/dependencies
+          key: robolectric-android-14-10818077-i7
+
+      - name: Prepare Robolectric Android 14 runtime
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.robolectric/dependencies"
+          artifact="android-all-instrumented-14-robolectric-10818077-i7.jar"
+          destination="$HOME/.robolectric/dependencies/$artifact"
+          if [ ! -s "$destination" ]; then
+            path="org/robolectric/android-all-instrumented/14-robolectric-10818077-i7/$artifact"
+            downloaded=false
+            for base in \
+              "https://maven-central.storage-download.googleapis.com/maven2" \
+              "https://repo.maven.apache.org/maven2"; do
+              if curl --fail --silent --show-error --location --retry 2 --retry-all-errors \
+                --connect-timeout 15 --max-time 120 "$base/$path" -o "$destination"; then
+                downloaded=true
+                break
+              fi
+              rm -f "$destination"
+            done
+            if [ "$downloaded" != "true" ]; then
+              echo "::error::Unable to download the Robolectric Android 14 runtime from the configured Maven mirrors."
+              exit 1
+            fi
+          fi
+          test -s "$destination"
+          echo "ROBOLECTRIC_DEPENDENCY_DIR=$HOME/.robolectric/dependencies" >> "$GITHUB_ENV"
+
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
