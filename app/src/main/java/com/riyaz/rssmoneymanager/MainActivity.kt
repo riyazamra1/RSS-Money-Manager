@@ -1455,8 +1455,9 @@ class MainActivity : AppCompatActivity() {
             updateAppearanceControls()
             return
         }
+        // AppCompat recreates this activity when the global night mode changes.
+        // Let the fresh activity rebuild all controls using the new configuration.
         ThemeManager.setAppearanceMode(this, mode)
-        updateAppearanceControls()
     }
 
     private fun applyActiveColorTheme() {
