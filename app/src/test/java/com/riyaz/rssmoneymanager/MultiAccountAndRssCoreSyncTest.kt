@@ -408,7 +408,7 @@ class MultiAccountAndRssCoreSyncTest {
 
         // Wait up to 3 seconds for automatic background debounced push to land on RSS Core
         val deadline = System.currentTimeMillis() + 3_000L
-        while (!cloudStore.containsKey(email) && System.currentTimeMillis() < deadline) {
+        while (( !cloudStore.containsKey(email) || RssCoreSyncManager.hasPendingLocalChanges(context)) && System.currentTimeMillis() < deadline) {
             Thread.sleep(50L)
         }
 
