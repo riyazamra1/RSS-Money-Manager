@@ -3,6 +3,8 @@ package com.riyaz.rssmoneymanager
 import android.accounts.Account
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -25,6 +27,7 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -98,10 +101,39 @@ object GoogleDriveSyncManager {
         return if (!status.isNullOrBlank()) "$status ($formatted)" else "Last synced: $formatted"
     }
 
+    /**
+     * SHA-1 fingerprint of the certificate signing the APK currently installed on this device.
+     * This is the exact fingerprint that must be registered on the Android OAuth client.
+     */
+    fun getInstalledSigningCertificateSha1(context: Context): String = runCatching {
+        val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNING_CERTIFICATES
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+        }
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageInfo.signingInfo?.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            packageInfo.signatures
+        }
+        val certificate = signatures?.firstOrNull()?.toByteArray()
+            ?: error("Installed APK signing certificate is unavailable.")
+        MessageDigest.getInstance("SHA-1").digest(certificate)
+            .joinToString(":") { byte -> "%02X".format(byte) }
+    }.getOrDefault("Unavailable")
+
     fun getConnectedAccountEmail(context: Context): String {
-        val email = GoogleSignIn.getLastSignedInAccount(context)?.email.orEmpty()
+        val account = GoogleSignIn.getLastSignedInAccount(context)
+        val hasDrivePermission = account != null &&
+            GoogleSignIn.hasPermissions(account, Scope(SCOPE_DRIVE_FILE))
+        val email = if (hasDrivePermission) account?.email.orEmpty() else ""
         if (email.isBlank()) {
-            // A cached email is not proof that Google OAuth is still authorized.
+            // A Google account without the Drive scope is not a connected Drive account.
             prefs(context).edit().remove(KEY_CONNECTED_EMAIL).apply()
         }
         return email
@@ -283,10 +315,13 @@ object GoogleDriveSyncManager {
             val localMirror = localMirrorFileForCurrentUser(context)
             localMirror.writeBytes(encryptedBytes)
 
-            val account = GoogleSignIn.getLastSignedInAccount(context)?.account
-            if (account == null) {
-                error("Google Drive is not connected. Tap LOGIN and authorize Google Drive. A local encrypted backup was saved on this device, but it was not uploaded.")
+            val signedInAccount = GoogleSignIn.getLastSignedInAccount(context)
+                ?: error("Google Drive is not connected. Tap LOGIN and authorize Google Drive. A local encrypted backup was saved on this device, but it was not uploaded.")
+            if (!GoogleSignIn.hasPermissions(signedInAccount, Scope(SCOPE_DRIVE_FILE))) {
+                error("Google account is signed in, but Google Drive file access was not granted. Tap LOGIN again and approve the Drive access request.")
             }
+            val account = signedInAccount.account
+                ?: error("Google Sign-In did not return an Android account. Remove the Google account from this app and sign in again.")
 
             val token = try {
                 GoogleAuthUtil.getToken(context, account, OAUTH_SCOPE_STRING)
@@ -324,8 +359,13 @@ object GoogleDriveSyncManager {
                 require(activeUserEmail.isNotBlank()) {
                     "Sign in to your RSS Money Manager account before restoring a backup."
                 }
-                val account = GoogleSignIn.getLastSignedInAccount(context)?.account
+                val signedInAccount = GoogleSignIn.getLastSignedInAccount(context)
                     ?: error("Google Drive is not connected. Tap LOGIN to authorize Google Drive. For a local restore, use Local Backup/Restore.")
+                if (!GoogleSignIn.hasPermissions(signedInAccount, Scope(SCOPE_DRIVE_FILE))) {
+                    error("Google account is signed in, but Google Drive file access was not granted. Tap LOGIN again and approve the Drive access request.")
+                }
+                val account = signedInAccount.account
+                    ?: error("Google Sign-In did not return an Android account. Remove the Google account from this app and sign in again.")
 
                 val rawBytes: ByteArray = run {
                     val token = try {

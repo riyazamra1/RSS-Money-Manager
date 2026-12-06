@@ -10,7 +10,7 @@ The current Android application ID is:
 
 The Google Cloud Android OAuth client must use that exact package name and the SHA-1 fingerprint of the certificate that signs the APK installed on the device.
 
-A previous Google Sign-In error code 10 indicates a developer configuration problem is likely. Common causes are a package-name mismatch or a signing-certificate SHA-1 mismatch.
+A Google Sign-In error code 10 is a developer configuration problem. Common causes are a package-name mismatch or a signing-certificate SHA-1 mismatch. The app now displays the actual Google status code and the installed APK's SHA-1 so the Android OAuth client can be corrected without guessing. It also treats a Google account as connected only after the drive.file permission is granted.
 
 ## Stable CI signing
 
@@ -50,3 +50,4 @@ Do not register a different RSS app package name. The application ID in this rep
 A local `.rmm` mirror is still saved on the device if cloud upload fails, but the app must report that as a failed cloud upload—not as a successful Google Drive sync. Use the separate Local Backup/Restore screen for local files.
 
 Never paste OAuth client secrets, keystore passwords, or private keystore files into source code, issues, or pull-request comments.
+
