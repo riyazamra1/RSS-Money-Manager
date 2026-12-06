@@ -102,6 +102,11 @@ class OnboardingActivity : AppCompatActivity() {
         setupPager()
         setupIndicators(0)
         setupButtons()
+        // This tour follows successful RSS Core registration. Signed-in users do not
+        // need a second sign-in link on the tour screen.
+        if (authStore.isSignedIn()) {
+            binding.onboardingLoginLink.visibility = View.GONE
+        }
     }
 
     override fun onResume() {
@@ -176,7 +181,7 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun setupButtons() {
         binding.onboardingSkipButton.setOnClickListener {
-            proceedToAuth(AuthActivity.MODE_REGISTER)
+            finishFeatureTour()
         }
         binding.onboardingNextButton.setOnClickListener {
             handler.removeCallbacks(autoPlayRunnable)
@@ -185,11 +190,23 @@ class OnboardingActivity : AppCompatActivity() {
                 binding.onboardingPager.setCurrentItem(current + 1, true)
                 handler.postDelayed(autoPlayRunnable, 3800L)
             } else {
-                proceedToAuth(AuthActivity.MODE_REGISTER)
+                finishFeatureTour()
             }
         }
         binding.onboardingLoginLink.setOnClickListener {
             proceedToAuth(AuthActivity.MODE_LOGIN)
+        }
+    }
+
+    private fun finishFeatureTour() {
+        authStore.setFeatureTourCompleted(true)
+        if (authStore.isSignedIn()) {
+            startActivity(Intent(this, SplashActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            })
+            finish()
+        } else {
+            proceedToAuth(AuthActivity.MODE_REGISTER)
         }
     }
 
