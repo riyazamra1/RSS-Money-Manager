@@ -1,6 +1,7 @@
 package com.riyaz.rssmoneymanager
 
 import android.content.Context
+import android.util.Base64
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -902,6 +903,10 @@ object AccountBookManager {
                 put("recurring", tx.recurring)
                 put("timestampMillis", tx.date)
                 put("items", runCatching { JSONArray(tx.itemsJson) }.getOrDefault(JSONArray()))
+                val receiptFile = tx.photoPath.takeIf { it.isNotBlank() }?.let(::File)
+                if (receiptFile != null && receiptFile.isFile && receiptFile.length() in 1..(5L * 1024L * 1024L)) {
+                    put("photoDataBase64", Base64.encodeToString(receiptFile.readBytes(), Base64.NO_WRAP))
+                }
                 if (tx.walletSplitsJson.isNotBlank()) {
                     put("walletSplitsJson", tx.walletSplitsJson)
                 }
@@ -937,12 +942,26 @@ object AccountBookManager {
                             memo = obj.optString("memo", ""),
                             recurring = obj.optBoolean("recurring", false),
                             itemsJson = itemsArr.toString(),
-                            walletSplitsJson = rawSplitsJson
+                            walletSplitsJson = rawSplitsJson,
+                            photoPath = restoreReceiptPhoto(context, obj.optString("photoDataBase64"))
                         )
                     )
                 }
             }
         }
+    }
+
+    private fun restoreReceiptPhoto(context: Context, encodedPhoto: String): String {
+        if (encodedPhoto.isBlank()) return ""
+        return runCatching {
+            val bytes = Base64.decode(encodedPhoto, Base64.DEFAULT)
+            require(bytes.isNotEmpty() && bytes.size <= 5 * 1024 * 1024)
+            val directory = File(context.filesDir, "receipt_photos")
+            check(directory.exists() || directory.mkdirs())
+            val destination = File(directory, "receipt_${UUID.randomUUID()}.img")
+            destination.writeBytes(bytes)
+            destination.absolutePath
+        }.getOrDefault("")
     }
 
     private fun loadAccountMetadata(context: Context): List<UserAccountBook> {

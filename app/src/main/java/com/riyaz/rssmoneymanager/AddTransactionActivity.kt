@@ -34,11 +34,13 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
+import java.io.File
 import java.math.RoundingMode
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 /**
  * Dedicated full-page Add / Edit Transaction Activity matching the Expense / Income / Transfer
@@ -79,7 +81,7 @@ class AddTransactionActivity : AppCompatActivity() {
     private var selectedTimestampMillis: Long = System.currentTimeMillis()
     private var isRecurring: Boolean = false
     private var recurringSpec: RecurringSpec = RecurringSpec(frequency = "None")
-    private var attachedPhotoUri: Uri? = null
+    private var attachedPhotoPath: String = ""
     private var walletBalancesMinor: Map<String, Long> = emptyMap()
     private var selectedFeeCategory: String = "Transfer Fee"
 
@@ -111,11 +113,24 @@ class AddTransactionActivity : AppCompatActivity() {
     private val photoPickerLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) {
-                attachedPhotoUri = uri
-                binding.entryPhotoStatus.text = "✓ Receipt photo attached"
+                binding.entryPhotoStatus.text = "Saving receipt photo…"
                 binding.entryPhotoStatus.visibility = View.VISIBLE
-                binding.entryPhotoStatusBadge.text = "✓ Attached"
-                binding.entryPhotoStatusBadge.setTextColor(ContextCompat.getColor(this, R.color.rss_income))
+                lifecycleScope.launch {
+                    val savedPath = runCatching {
+                        withContext(Dispatchers.IO) { persistReceiptPhoto(uri) }
+                    }.getOrElse { error ->
+                        Snackbar.make(
+                            binding.root,
+                            error.localizedMessage ?: "Could not save receipt photo.",
+                            Snackbar.LENGTH_LONG
+                        ).show()
+                        ""
+                    }
+                    if (savedPath.isNotBlank()) {
+                        attachedPhotoPath = savedPath
+                        updateReceiptPhotoStatus()
+                    }
+                }
             }
         }
 
@@ -956,6 +971,56 @@ class AddTransactionActivity : AppCompatActivity() {
         }
     }
 
+    private fun persistReceiptPhoto(uri: Uri): String {
+        val directory = File(filesDir, "receipt_photos")
+        check(directory.exists() || directory.mkdirs()) { "Could not create receipt photo storage." }
+        val extension = when (contentResolver.getType(uri)?.lowercase(Locale.US)) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            else -> "jpg"
+        }
+        val destination = File(directory, "receipt_${UUID.randomUUID()}.$extension")
+        try {
+            val input = contentResolver.openInputStream(uri)
+                ?: error("The selected receipt photo could not be opened.")
+            input.use { source ->
+                destination.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(8192)
+                    var totalBytes = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        totalBytes += count
+                        require(totalBytes <= 5L * 1024L * 1024L) {
+                            "Receipt photos must be 5 MB or smaller."
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            return destination.absolutePath
+        } catch (error: Exception) {
+            destination.delete()
+            throw error
+        }
+    }
+
+    private fun updateReceiptPhotoStatus() {
+        val available = attachedPhotoPath.isNotBlank() && File(attachedPhotoPath).isFile
+        binding.entryPhotoStatus.text = if (available) {
+            "✓ Receipt photo saved with this transaction"
+        } else if (attachedPhotoPath.isNotBlank()) {
+            "Receipt photo is unavailable on this device"
+        } else {
+            "No receipt photo attached"
+        }
+        binding.entryPhotoStatus.visibility = View.VISIBLE
+        binding.entryPhotoStatusBadge.text = if (available) "✓ Saved" else "No Photo"
+        binding.entryPhotoStatusBadge.setTextColor(
+            ContextCompat.getColor(this, if (available) R.color.rss_income else R.color.rss_muted)
+        )
+    }
+
     private fun setupCalculatorKeypad() {
         binding.entryToggleKeypadButton.setOnClickListener {
             val showing = binding.entryKeypadContainer.visibility == View.VISIBLE
@@ -1088,6 +1153,8 @@ class AddTransactionActivity : AppCompatActivity() {
             binding.entryAmountInput.setText(formatMinorAsInput(unitValue))
             binding.entryDescriptionInput.setText(tx.description)
             binding.entryMemoInput.setText(tx.memo)
+            attachedPhotoPath = tx.photoPath
+            if (attachedPhotoPath.isNotBlank()) updateReceiptPhotoStatus()
 
             lineItems.clear()
             runCatching {
@@ -1982,10 +2049,6 @@ class AddTransactionActivity : AppCompatActivity() {
                 if (isNotEmpty()) append(" • ")
                 append("Fee: ${CurrencyManager.formatMinor(this@AddTransactionActivity, feeMinor)}")
             }
-            if (attachedPhotoUri != null) {
-                if (isNotEmpty()) append(" • ")
-                append("Photo attached")
-            }
         }
 
         val entity: Transaction
@@ -2102,11 +2165,11 @@ class AddTransactionActivity : AppCompatActivity() {
                 .setMessage("Save changes to \"${entity.description}\" ($formatted)?")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Update") { _, _ ->
-                    commitSaveTransaction(entity, isDuplicate = false, transferFeeMinor = feeMinor, transferFeeCategory = feeCategory, rawDesc = descInput)
+                    commitSaveTransaction(entity.copy(photoPath = attachedPhotoPath), isDuplicate = false, transferFeeMinor = feeMinor, transferFeeCategory = feeCategory, rawDesc = descInput)
                 }
                 .show()
         } else {
-            commitSaveTransaction(entity, isDuplicate = false, transferFeeMinor = feeMinor, transferFeeCategory = feeCategory, rawDesc = descInput)
+            commitSaveTransaction(entity.copy(photoPath = attachedPhotoPath), isDuplicate = false, transferFeeMinor = feeMinor, transferFeeCategory = feeCategory, rawDesc = descInput)
         }
     }
 

@@ -150,7 +150,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         moveEarlierBtn!!.performClick()
         ShadowLooper.idleMainLooper()
 
-        val reordered = CategoryIconHelper.loadOrderedCategories(appContext)
+        val reordered = CategoryIconHelper.loadOrderedCategories(appContext, "Expense")
         assertEquals("Beverages", reordered[0])
         assertEquals("Dining", reordered[1])
 

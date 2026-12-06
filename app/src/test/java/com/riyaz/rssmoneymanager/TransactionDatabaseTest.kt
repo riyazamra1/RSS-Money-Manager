@@ -277,4 +277,21 @@ class TransactionDatabaseTest {
         controller.pause().stop().destroy()
         Unit
     }
+
+    @Test
+    fun receiptPhotoPathPersistsWithTransaction() = runBlocking {
+        val id = dao.insertTransaction(
+            Transaction(
+                amount = 2500L,
+                description = "Receipt-backed purchase",
+                category = "Shopping",
+                photoPath = "/private/receipt_photos/receipt_test.img"
+            )
+        )
+
+        val saved = dao.getTransactionById(id)
+        assertNotNull(saved)
+        assertEquals("/private/receipt_photos/receipt_test.img", saved!!.photoPath)
+    }
+
 }

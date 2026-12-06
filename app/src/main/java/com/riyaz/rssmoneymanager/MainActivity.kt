@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -49,6 +50,7 @@ import com.riyaz.rssmoneymanager.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -642,6 +644,37 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(this@MainActivity, colorRes))
         })
         container.addView(headerRow)
+
+        val receiptFile = transaction.photoPath.takeIf { it.isNotBlank() }?.let(::File)
+        if (receiptFile != null && receiptFile.isFile) {
+            container.addView(TextView(this).apply {
+                text = "🧾  View receipt photo"
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_blue))
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    val image = ImageView(this@MainActivity).apply {
+                        adjustViewBounds = true
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(receiptFile.absolutePath, bounds)
+                        var sample = 1
+                        while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+                        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                        setImageBitmap(BitmapFactory.decodeFile(receiptFile.absolutePath, options))
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(360))
+                    }
+                    MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle("Receipt photo")
+                        .setView(image)
+                        .setPositiveButton("Close", null)
+                        .show()
+                }
+            })
+        }
 
         // Colorful 3-Action Row: Edit | Duplicate | Delete
         val actionsRow = LinearLayout(this).apply {
