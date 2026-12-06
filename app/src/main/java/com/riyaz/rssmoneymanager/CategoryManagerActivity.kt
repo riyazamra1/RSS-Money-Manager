@@ -202,6 +202,20 @@ class CategoryManagerActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateEditorTypeTabs() {
+        val incomeSelected = editorType.equals("Income", true)
+        binding.editorTypeIncomeTab.setBackgroundResource(if (incomeSelected) R.drawable.yellow_pill else 0)
+        binding.editorTypeExpenseTab.setBackgroundResource(if (!incomeSelected) R.drawable.yellow_pill else 0)
+        binding.editorTypeIncomeTab.setTextColor(
+            ContextCompat.getColor(this, if (incomeSelected) R.color.rss_income else R.color.rss_muted)
+        )
+        binding.editorTypeExpenseTab.setTextColor(
+            ContextCompat.getColor(this, if (!incomeSelected) R.color.rss_expense else R.color.rss_muted)
+        )
+        binding.editorTypeIncomeTab.alpha = if (isEditorLocked) 0.55f else 1f
+        binding.editorTypeExpenseTab.alpha = if (isEditorLocked) 0.55f else 1f
+    }
+
     private fun setupEditorActions() {
         binding.editorBackButton.setOnClickListener {
             binding.categoryEditorPage.visibility = View.GONE
@@ -234,13 +248,27 @@ class CategoryManagerActivity : AppCompatActivity() {
             renderCategories()
             Snackbar.make(binding.root, "Deleted '$target'", Snackbar.LENGTH_SHORT).show()
         }
-        binding.editorTypeSelector.setOnClickListener {
-            Snackbar.make(binding.root, "Choose the Income or Expense tab first", Snackbar.LENGTH_SHORT).show()
+        binding.editorTypeIncomeTab.setOnClickListener {
+            if (!isEditorLocked) {
+                editorType = "Income"
+                editorParent = ""
+                binding.editorParentSelector.text = "None (Top level) ▾"
+                updateEditorTypeTabs()
+            }
+        }
+        binding.editorTypeExpenseTab.setOnClickListener {
+            if (!isEditorLocked) {
+                editorType = "Expense"
+                editorParent = ""
+                binding.editorParentSelector.text = "None (Top level) ▾"
+                updateEditorTypeTabs()
+            }
         }
         binding.editorParentSelector.setOnClickListener {
             if (isEditorLocked) return@setOnClickListener
-            val topLevel = categories.filter {
-                !it.equals(editingOriginalName, true) && CategoryIconHelper.getParentCategory(this, it, activeCategoryType()).isBlank()
+            val editorCategories = CategoryIconHelper.loadOrderedCategories(this, editorType)
+            val topLevel = editorCategories.filter {
+                !it.equals(editingOriginalName, true) && CategoryIconHelper.getParentCategory(this, it, editorType).isBlank()
             }
             val opts = (listOf("None (Top level)") + topLevel).toTypedArray()
             val curIdx = if (editorParent.isBlank()) 0 else opts.indexOfFirst { it.equals(editorParent, true) }.coerceAtLeast(0)
@@ -499,7 +527,6 @@ class CategoryManagerActivity : AppCompatActivity() {
 
         val editable = !isEditorLocked
         binding.editorNameInput.isEnabled = editable
-        binding.editorTypeSelector.isEnabled = false
         binding.editorParentSelector.isEnabled = editable
         binding.editorAutoDetectSwitch.isEnabled = editable
         binding.editorSearchOnlineButton.isEnabled = editable
@@ -507,7 +534,9 @@ class CategoryManagerActivity : AppCompatActivity() {
         binding.editorPickIconButton.alpha = if (editable) 1f else 0.45f
         binding.editorLiveIconPreview.isEnabled = editable
 
-        binding.editorTypeSelector.text = "$editorType ▾"
+        binding.editorTypeIncomeTab.isEnabled = editable
+        binding.editorTypeExpenseTab.isEnabled = editable
+        updateEditorTypeTabs()
         binding.editorParentSelector.text = if (editorParent.isBlank()) "None (Top level) ▾" else "$editorParent ▾"
 
         updateEditorPreview()
@@ -706,14 +735,17 @@ class CategoryManagerActivity : AppCompatActivity() {
             return
         }
         if (original == null) {
-            if (categories.any { it.equals(newName, true) }) {
+            val targetCategories = CategoryIconHelper.loadOrderedCategories(this, editorType)
+            if (targetCategories.any { it.equals(newName, true) }) {
                 Snackbar.make(binding.root, "Category '$newName' already exists", Snackbar.LENGTH_SHORT).show()
                 return
             }
+            activeTypeTab = if (editorType.equals("Income", true)) "INCOME" else "EXPENSE"
+            loadCategories()
             categories.add(newName)
-            CategoryIconHelper.saveCustomStyle(this, newName, editorEmoji, editorColor, activeCategoryType())
-            CategoryIconHelper.setCategoryType(this, newName, editorType, activeCategoryType())
-            CategoryIconHelper.setParentCategory(this, newName, editorParent, activeCategoryType())
+            CategoryIconHelper.saveCustomStyle(this, newName, editorEmoji, editorColor, editorType)
+            CategoryIconHelper.setCategoryType(this, newName, editorType, editorType)
+            CategoryIconHelper.setParentCategory(this, newName, editorParent, editorType)
             persistCategories()
             if (selectMode) {
                 returnSelectedCategory(newName)
@@ -738,6 +770,9 @@ class CategoryManagerActivity : AppCompatActivity() {
             Snackbar.make(binding.root, "Updated $editorEmoji $newName", Snackbar.LENGTH_SHORT).show()
         }
 
+        activeTypeTab = if (editorType.equals("Income", true)) "INCOME" else "EXPENSE"
+        loadCategories()
+        updateTypeTabStyles()
         binding.categoryEditorPage.visibility = View.GONE
         binding.categoryMainPage.visibility = View.VISIBLE
         renderCategories()

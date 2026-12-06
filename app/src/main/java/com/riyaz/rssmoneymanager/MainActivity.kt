@@ -41,6 +41,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -95,6 +96,10 @@ class MainActivity : AppCompatActivity() {
 
     private var currentFilterType = "All"
     private var currentSearchQuery = ""
+    private var historyCategoryFilter = ""
+    private var historyWalletFilter = ""
+    private var historySortDescending = true
+    private var historyViewMode = "list"
     private var periodFilterState = PeriodFilterState(PeriodMode.ALL)
     private val selectedPeriod: String get() = periodFilterState.displayTitle()
     private var reportTrendType = "Expense"
@@ -538,14 +543,20 @@ class MainActivity : AppCompatActivity() {
                 showTransactionActionSheet(transaction)
             }
         )
+        historyViewMode = prefs.getString("transaction_history_view_mode", "list") ?: "list"
         binding.transactionsRecyclerView.apply {
-            layoutManager = LinearLayoutManager(this@MainActivity)
+            layoutManager = if (historyViewMode == "grid") {
+                GridLayoutManager(this@MainActivity, 2)
+            } else {
+                LinearLayoutManager(this@MainActivity)
+            }
             adapter = transactionAdapter
             itemAnimator = null
             // MUST be false inside ScrollView with wrap_content height so new items immediately re-measure & appear
             setHasFixedSize(false)
             setItemViewCacheSize(24)
         }
+        transactionAdapter.setGridMode(historyViewMode == "grid")
         swipeToDeleteCallback = TransactionSwipeCallback(
             context = this,
             onSwipeRightToEdit = { position ->
@@ -1116,6 +1127,95 @@ class MainActivity : AppCompatActivity() {
         binding.filterExpense.setOnClickListener { setTransactionFilter("Expense") }
         binding.filterIncome.setOnClickListener { setTransactionFilter("Income") }
         binding.filterTransfer.setOnClickListener { setTransactionFilter("Transfer") }
+
+        historyCategoryFilter = prefs.getString("transaction_history_category_filter", "").orEmpty()
+        historyWalletFilter = prefs.getString("transaction_history_wallet_filter", "").orEmpty()
+        historySortDescending = prefs.getBoolean("transaction_history_sort_newest", true)
+        binding.historyDateFilter.setOnClickListener {
+            if (isCalendarMode) {
+                isCalendarMode = false
+                selectedCalendarDayOfMonth = null
+                updateHomeViewModeUi()
+            }
+            showPeriodPicker()
+        }
+        binding.historySortFilter.setOnClickListener {
+            historySortDescending = !historySortDescending
+            prefs.edit().putBoolean("transaction_history_sort_newest", historySortDescending).apply()
+            renderTransactions()
+        }
+        binding.historyCategoryFilter.setOnClickListener { showHistoryCategoryFilterDialog() }
+        binding.historyWalletFilter.setOnClickListener { showHistoryWalletFilterDialog() }
+        binding.historyViewToggle.setOnClickListener {
+            setHistoryViewMode(if (historyViewMode == "grid") "list" else "grid")
+        }
+    }
+
+    private fun setHistoryViewMode(mode: String) {
+        historyViewMode = if (mode.equals("grid", true)) "grid" else "list"
+        prefs.edit().putString("transaction_history_view_mode", historyViewMode).apply()
+        binding.transactionsRecyclerView.layoutManager = if (historyViewMode == "grid") {
+            GridLayoutManager(this, 2)
+        } else {
+            LinearLayoutManager(this)
+        }
+        transactionAdapter.setGridMode(historyViewMode == "grid")
+        binding.historyViewToggle.text = if (historyViewMode == "grid") "☷ List" else "▦ Grid"
+        renderTransactions()
+    }
+
+    private fun showHistoryCategoryFilterDialog() {
+        val options = listOf("All categories") + categoryNames()
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .sortedBy { it.lowercase() }
+        val selected = if (historyCategoryFilter.isBlank()) 0 else
+            options.indexOfFirst { it.equals(historyCategoryFilter, true) }.coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Filter by Category")
+            .setSingleChoiceItems(options.toTypedArray(), selected) { dialog, which ->
+                historyCategoryFilter = if (which == 0) "" else options[which]
+                prefs.edit().putString("transaction_history_category_filter", historyCategoryFilter).apply()
+                dialog.dismiss()
+                renderTransactions()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showHistoryWalletFilterDialog() {
+        val options = listOf("All wallets") + wallets.map { it.name }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .sortedBy { it.lowercase() }
+        val selected = if (historyWalletFilter.isBlank()) 0 else
+            options.indexOfFirst { it.equals(historyWalletFilter, true) }.coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Filter by Wallet")
+            .setSingleChoiceItems(options.toTypedArray(), selected) { dialog, which ->
+                historyWalletFilter = if (which == 0) "" else options[which]
+                prefs.edit().putString("transaction_history_wallet_filter", historyWalletFilter).apply()
+                dialog.dismiss()
+                renderTransactions()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun updateHistoryFilterControls() {
+        binding.historyDateFilter.text = "📅 ${selectedPeriod}"
+        binding.historySortFilter.text = if (historySortDescending) "↓ Newest" else "↑ Oldest"
+        binding.historyCategoryFilter.text = if (historyCategoryFilter.isBlank()) {
+            "Category: All"
+        } else {
+            "Category: " + historyCategoryFilter.take(16)
+        }
+        binding.historyWalletFilter.text = if (historyWalletFilter.isBlank()) {
+            "Wallet: All"
+        } else {
+            "Wallet: " + historyWalletFilter.take(16)
+        }
+        binding.historyViewToggle.text = if (historyViewMode == "grid") "☷ List" else "▦ Grid"
     }
 
     private fun updateHomeViewModeUi() {
@@ -1455,8 +1555,9 @@ class MainActivity : AppCompatActivity() {
             updateAppearanceControls()
             return
         }
+        // AppCompat recreates this activity when the global night mode changes.
+        // Let the fresh activity rebuild all controls using the new configuration.
         ThemeManager.setAppearanceMode(this, mode)
-        updateAppearanceControls()
     }
 
     private fun applyActiveColorTheme() {
@@ -1814,6 +1915,11 @@ class MainActivity : AppCompatActivity() {
                 "Transfer" -> t.type == "Transfer"
                 else -> true
             }
+            val matchesCategory = historyCategoryFilter.isBlank() ||
+                t.category.equals(historyCategoryFilter, ignoreCase = true)
+            val matchesWallet = historyWalletFilter.isBlank() ||
+                t.wallet.equals(historyWalletFilter, ignoreCase = true) ||
+                t.walletSplitsJson.contains(historyWalletFilter, ignoreCase = true)
             val matchesQuery = query.isBlank() ||
                 t.description.lowercase().contains(query) ||
                 t.category.lowercase().contains(query) ||
@@ -1821,13 +1927,15 @@ class MainActivity : AppCompatActivity() {
                 t.walletSplitsJson.lowercase().contains(query) ||
                 t.memo.lowercase().contains(query) ||
                 t.itemsJson.lowercase().contains(query)
-            matchesPeriod && matchesType && matchesQuery
+            matchesPeriod && matchesType && matchesCategory && matchesWallet && matchesQuery
         }
 
-        binding.transactionCount.text = "${filtered.size} bill${if (filtered.size == 1) "" else "s"}"
-        binding.transactionsEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
-        binding.transactionsRecyclerView.visibility = if (filtered.isEmpty()) View.GONE else View.VISIBLE
-        transactionAdapter.submitList(ArrayList(filtered)) {
+        val sorted = if (historySortDescending) filtered.sortedByDescending { it.date } else filtered.sortedBy { it.date }
+        binding.transactionCount.text = "${sorted.size} transaction${if (sorted.size == 1) "" else "s"}"
+        binding.transactionsEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
+        binding.transactionsRecyclerView.visibility = if (sorted.isEmpty()) View.GONE else View.VISIBLE
+        updateHistoryFilterControls()
+        transactionAdapter.submitList(ArrayList(sorted)) {
             binding.transactionsRecyclerView.requestLayout()
             (binding.transactionsRecyclerView.parent as? View)?.requestLayout()
         }

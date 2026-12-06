@@ -340,3 +340,16 @@ See docs/HANDOFF_STATE.md for the dated branch, PR, CI, artifact, RSS Core deplo
 - OTP verification for valid, absent, expired, exhausted, and purpose-mismatched challenges must perform comparable atomic-claim, lookup, HMAC and constant-time comparison work before returning a generic failure.
 - Resend delivery failures must be reported to Android as failures (never display the OTP-entry screen) and invalidate only the newly issued eligible challenge.
 - Preserve existing Money Manager license plan, status, expiry and paid access during legacy-account verification. Registration must not downgrade or recreate an existing entitlement.
+
+
+## 15. Release and authentication decisions — 2026-12-06
+
+- Every distributable app update MUST increment both `versionName` and `versionCode` before the APK is built. CI versionCode must remain monotonically increasing; the release version name must not remain static across releases.
+- RSS Money Manager sign-in is OTP-only. RSS Core generates, delivers, verifies and consumes the purpose-bound login OTP. Android must not require a device-local password hash to authenticate an account.
+- Do not save a password or password verifier as the only credential on the Android device. Existing legacy local password hashes must not be used to block an RSS Core-verified login.
+- A returning customer must be able to sign in after reinstalling or changing devices by entering the registered email and completing RSS Core login OTP. Do not force password reset for device changes.
+- Registration requires name, email and explicit Terms & Privacy consent, followed by RSS Core registration OTP; no local-only password is required.
+- Category creation must provide explicit Income and Expense tabs in the editor, and persist the selected type.
+- Settings appearance controls must use the same saved theme preference as the Main page. Light, Dark and System changes must not crash or unexpectedly exit the app.
+- Transaction history must support List and Grid layouts, date range, sort order, transaction type, category, wallet and text search filters.
+- Persist the selected transaction history layout, category/wallet filters and sort order across app restarts; default to List and newest-first.

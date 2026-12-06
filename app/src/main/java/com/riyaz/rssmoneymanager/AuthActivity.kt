@@ -155,7 +155,9 @@ class AuthActivity : AppCompatActivity() {
             binding.authHeading.text = "Welcome Back"
             binding.authNameGroup.visibility = View.GONE
             binding.authConfirmPasswordGroup.visibility = View.GONE
-            binding.authForgotPasswordButton.visibility = View.VISIBLE
+            binding.authPasswordLabel.visibility = View.GONE
+            binding.authPasswordFrame.visibility = View.GONE
+            binding.authForgotPasswordButton.visibility = View.GONE
             binding.authTermsCheckbox.visibility = View.GONE
             binding.authPasswordInput.imeOptions = EditorInfo.IME_ACTION_DONE
             binding.authSubmitButton.text = "Sign In & Send OTP"
@@ -168,7 +170,9 @@ class AuthActivity : AppCompatActivity() {
 
             binding.authHeading.text = "Create Your Account"
             binding.authNameGroup.visibility = View.VISIBLE
-            binding.authConfirmPasswordGroup.visibility = View.VISIBLE
+            binding.authConfirmPasswordGroup.visibility = View.GONE
+            binding.authPasswordLabel.visibility = View.GONE
+            binding.authPasswordFrame.visibility = View.GONE
             binding.authForgotPasswordButton.visibility = View.GONE
             binding.authTermsCheckbox.visibility = View.VISIBLE
             binding.authPasswordInput.imeOptions = EditorInfo.IME_ACTION_NEXT
@@ -193,8 +197,6 @@ class AuthActivity : AppCompatActivity() {
     private fun handleRegisterSubmit() {
         val fullName = binding.authNameInput.text.toString().trim()
         val email = binding.authEmailInput.text.toString().trim()
-        val password = binding.authPasswordInput.text.toString()
-        val confirmPassword = binding.authConfirmPasswordInput.text.toString()
 
         if (fullName.length < 2) {
             showCredentialsError("Please enter your full name.")
@@ -202,18 +204,6 @@ class AuthActivity : AppCompatActivity() {
         }
         if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             showCredentialsError("Please enter a valid email address.")
-            return
-        }
-        if (password.length < 6) {
-            showCredentialsError("Password must be at least 6 characters.")
-            return
-        }
-        if (confirmPassword.isEmpty()) {
-            showCredentialsError("Please confirm your password.")
-            return
-        }
-        if (password != confirmPassword) {
-            showCredentialsError("Passwords do not match.")
             return
         }
         if (!binding.authTermsCheckbox.isChecked) {
@@ -248,7 +238,7 @@ class AuthActivity : AppCompatActivity() {
                 authStore.restoreOrSyncAccount(
                     email = remoteLookup.email.ifBlank { email },
                     displayName = remoteLookup.displayName.ifBlank { fullName },
-                    password = password,
+                    password = null,
                     verified = remoteLookup.verified
                 )
                 setCredentialsLoading(false)
@@ -260,7 +250,7 @@ class AuthActivity : AppCompatActivity() {
 
             // Keep registration pending until RSS Core verifies the email OTP.
             remoteConfirmedNotRegisteredEmail = ""
-            val account = authStore.registerPendingAccount(fullName, email, password)
+            val account = authStore.registerPendingAccount(fullName, email)
             pendingEmail = account.email
             pendingName = account.displayName
             pendingTermsAccepted = true
@@ -271,28 +261,12 @@ class AuthActivity : AppCompatActivity() {
 
     private fun handleLoginSubmit() {
         val email = binding.authEmailInput.text.toString().trim()
-        val password = binding.authPasswordInput.text.toString()
-
         if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             showCredentialsError("Please enter your registered email address.")
             return
         }
-        if (password.isBlank()) {
-            showCredentialsError("Please enter your password.")
-            return
-        }
 
         binding.authRestoreOtpButton.visibility = View.GONE
-        val existing = authStore.findAccount(email)
-        if (existing != null && !authStore.verifyPassword(existing, password)) {
-            showCredentialsError("Login failed. Please verify your email and password.")
-            return
-        }
-        if (existing == null && password.length < 6) {
-            showCredentialsError("Password must be at least 6 characters to set it up on this device.")
-            return
-        }
-
         binding.authStatusBanner.visibility = View.GONE
         setCredentialsLoading(true)
 
@@ -313,25 +287,22 @@ class AuthActivity : AppCompatActivity() {
                 showRegistrationForLogin(
                     email = email,
                     displayName = remote.displayName.ifBlank {
-                        existing?.displayName ?: email.substringBefore("@")
-                    },
-                    password = password
+                        authStore.findAccount(email)?.displayName ?: email.substringBefore("@")
+                    }
                 )
                 return@launch
             }
 
-            val restored = if (existing == null) {
-                // On a new device there is no local password hash to validate. The user
-                // chooses a device-local password, while RSS Core email OTP proves ownership.
-                authStore.restoreOrSyncAccount(
-                    email = remote.email.ifBlank { email },
-                    displayName = remote.displayName.ifBlank { email.substringBefore("@") },
-                    password = password,
-                    verified = remote.verified
-                )
-            } else {
-                existing
-            }
+            // RSS Core confirms the account. A purpose-bound login OTP is the credential;
+            // no local password hash or device-specific password can block this login.
+            val restored = authStore.restoreOrSyncAccount(
+                email = remote.email.ifBlank { email },
+                displayName = remote.displayName.ifBlank {
+                    authStore.findAccount(email)?.displayName ?: email.substringBefore("@")
+                },
+                password = null,
+                verified = remote.verified
+            )
 
             pendingEmail = restored.email
             pendingName = restored.displayName.ifBlank {
@@ -340,23 +311,17 @@ class AuthActivity : AppCompatActivity() {
             pendingTermsAccepted = false
             otpFlowMode = OtpFlowMode.LOGIN
             sendOtpAndProceed(
-                customBannerPrefix = if (existing == null) {
-                    "✓ RSS Core account found. Verify your email to finish setting up this device. "
-                } else {
-                    ""
-                }
+                customBannerPrefix = "RSS Core account found. Verify your email to sign in on this device. "
             )
         }
     }
 
-    private fun showRegistrationForLogin(email: String, displayName: String, password: String) {
+    private fun showRegistrationForLogin(email: String, displayName: String) {
         remoteConfirmedNotRegisteredEmail = email.trim()
         isLoginMode = false
         applyAuthModeUi(clearBanner = false)
         binding.authNameInput.setText(displayName)
         binding.authEmailInput.setText(email)
-        binding.authPasswordInput.setText(password)
-        binding.authConfirmPasswordInput.setText(password)
         // A login attempt never counts as Terms & Privacy Policy consent.
         binding.authTermsCheckbox.isChecked = false
         showCredentialsError(
