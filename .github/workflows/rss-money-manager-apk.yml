@@ -77,8 +77,29 @@ jobs:
             echo "OAuth Android SHA-1: $SHA1"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Run Android unit tests
-        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
+      - name: Run Android unit tests (retry transient Maven/Robolectric failures)
+        shell: bash
+        run: |
+          set +e
+          set -uo pipefail
+          for attempt in 1 2 3; do
+            echo "Android unit-test attempt $attempt/3"
+            if [ "$attempt" -eq 1 ]; then
+              ./gradlew --no-daemon --max-workers=1 --stacktrace testDebugUnitTest
+            else
+              ./gradlew --no-daemon --max-workers=1 --refresh-dependencies --stacktrace testDebugUnitTest
+            fi
+            result=$?
+            if [ "$result" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Unit tests failed (exit $result); waiting 30 seconds before retry."
+              sleep 30
+            fi
+          done
+          echo "::error::Android unit tests failed after 3 attempts. Review the test report artifact."
+          exit 1
 
       - name: Upload Android unit test reports
         if: ${{ always() }}
