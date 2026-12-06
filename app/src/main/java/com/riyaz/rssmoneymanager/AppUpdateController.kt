@@ -89,7 +89,7 @@ class AppUpdateController(context: Context) {
             val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
             for (i in 0 until releases.length()) {
                 val release = releases.getJSONObject(i)
-                if (release.optBoolean("draft", false)) continue
+                if (release.optBoolean("draft", false) || release.optBoolean("prerelease", false)) continue
                 val tag = release.optString("tag_name")
                 val build = Regex("(?:debug-|build-)?(\\d+)$", RegexOption.IGNORE_CASE)
                     .find(tag)?.groupValues?.get(1)?.toIntOrNull() ?: continue
