@@ -59,9 +59,7 @@ class ReportAggregationTest {
                     timestampMillis = 1L,
                     category = "Rent",
                     wallet = "Cash + Bank",
-                    walletSplitsJson = WalletSplitHelper.encodeSplits(
-                        listOf(WalletSplit("Cash", 4000L), WalletSplit("Bank", 6000L))
-                    )
+                    walletSplitsJson = """[{"wallet":"Cash","amountMinor":4000},{"wallet":"Bank","amountMinor":6000}]"""
                 ),
                 ReportTransaction("Expense", 2500L, 2L, "Food", "Cash"),
                 ReportTransaction("Income", 50000L, 3L, "Salary", "Bank"),
