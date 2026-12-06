@@ -87,8 +87,13 @@ class RssKitMenuActivity : AppCompatActivity() {
                 } else {
                     binding.settingsStatus.text = "Google Drive sign-in cancelled. Local encrypted mirror active."
                 }
-            }.onFailure {
-                binding.settingsStatus.text = "Using local encrypted .rmm backup (Google Drive sign-in unavailable)."
+            }.onFailure { error ->
+                val message = GoogleDriveSignInDiagnostics.describe(
+                    error,
+                    GoogleDriveSyncManager.getInstalledSigningCertificateSha1(this)
+                )
+                binding.settingsStatus.text = message
+                Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
             }
         }
 
