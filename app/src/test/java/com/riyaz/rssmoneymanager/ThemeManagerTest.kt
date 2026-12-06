@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,13 +15,16 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@LooperMode(LooperMode.Mode.LEGACY)
 class ThemeManagerTest {
 
     @Before
     fun resetThemePrefs() {
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         val context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE)
             .edit()
@@ -28,6 +32,11 @@ class ThemeManagerTest {
             .commit()
         ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_LIGHT)
         ThemeManager.setColorTheme(context, "gold")
+    }
+
+    @After
+    fun resetGlobalThemeAfterTest() {
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
     }
 
     @Test
