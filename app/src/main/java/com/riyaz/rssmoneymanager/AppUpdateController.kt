@@ -1,11 +1,22 @@
 package com.riyaz.rssmoneymanager
 
 import android.app.Activity
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.play.core.appupdate.AppUpdateManager
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
@@ -30,6 +41,8 @@ class AppUpdateController(context: Context) {
     private var onStatusChanged: ((String) -> Unit)? = null
     private var downloadInProgress = false
     private var playUpdateManager: AppUpdateManager? = null
+    private var releaseDetailsDialog: Dialog? = null
+    private var releaseStatusView: TextView? = null
 
     fun isAutoUpdateEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_UPDATE_ENABLED, true)
 
@@ -176,9 +189,13 @@ class AppUpdateController(context: Context) {
 
     private fun startAutomaticDownload(activity: Activity, release: ApkRelease) {
         if (downloadInProgress) return
+        showReleaseDetailsScreen(activity, release, updateAvailable = true)
         val existing = pendingApkFile()
         if (existing?.exists() == true && prefs.getInt(KEY_PENDING_BUILD, 0) == release.buildNumber) {
             prefs.edit().putBoolean(KEY_INSTALLER_LAUNCHED, false).apply()
+            releaseStatusView?.text = "Update already downloaded and verified. Opening Android's secure installer…"
+            releaseDetailsDialog?.dismiss()
+            releaseDetailsDialog = null
             launchPendingInstallIfReady(activity, force = true)
             return
         }
@@ -196,9 +213,14 @@ class AppUpdateController(context: Context) {
                         .putBoolean(KEY_INSTALLER_LAUNCHED, false)
                         .apply()
                     onStatusChanged?.invoke("Update downloaded and verified. Opening Android installer…")
+                    releaseStatusView?.text = "Download complete. Opening Android's secure installer…"
+                    releaseDetailsDialog?.dismiss()
+                    releaseDetailsDialog = null
                     launchPendingInstallIfReady(activity, force = true)
                 }.onFailure { error ->
-                    onStatusChanged?.invoke("Automatic update download failed: ${error.localizedMessage ?: "download error"}")
+                    val message = "Automatic update download failed: ${error.localizedMessage ?: "download error"}"
+                    onStatusChanged?.invoke(message)
+                    releaseStatusView?.text = message
                     if (prefs.getBoolean(KEY_AUTO_UPDATE_ENABLED, true)) {
                         showInfo(activity, "Automatic Update Failed", error.localizedMessage ?: "Please check your internet connection and try again.")
                     }
@@ -398,20 +420,175 @@ class AppUpdateController(context: Context) {
             "Latest version: ${release.versionName} (Build ${release.buildNumber})\n\nWhat's New\n${release.notes}"
 
     private fun showWhatsNewDialog(activity: Activity, release: ApkRelease) {
-        val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle("What's New in RSS Money Manager")
-            .setMessage("Version ${release.versionName} • Build ${release.buildNumber}\n\n${release.notes}")
-            .setPositiveButton("Got it") { _, _ ->
-                prefs.edit().putInt(KEY_LAST_SEEN_WHATS_NEW_BUILD, release.buildNumber).apply()
-            }
-            .create()
-        dialog.setOnDismissListener {
-            if (prefs.getInt(KEY_LAST_SEEN_WHATS_NEW_BUILD, 0) < release.buildNumber) {
-                prefs.edit().putInt(KEY_LAST_SEEN_WHATS_NEW_BUILD, release.buildNumber).apply()
+        showReleaseDetailsScreen(activity, release, updateAvailable = false)
+    }
+
+    /**
+     * Full-screen release presentation shared by the update-available screen and
+     * the first-launch What's New screen after an update has been installed.
+     */
+    private fun showReleaseDetailsScreen(
+        activity: Activity,
+        release: ApkRelease,
+        updateAvailable: Boolean
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        releaseDetailsDialog?.dismiss()
+        val dialog = Dialog(activity)
+        val page = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
+            setPadding(dp(activity, 20), dp(activity, 18), dp(activity, 20), dp(activity, 18))
+        }
+
+        val hero = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(activity, 18), dp(activity, 22), dp(activity, 18), dp(activity, 22))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#123B73"), Color.parseColor("#1677B8"), Color.parseColor("#18A58C"))
+            ).apply { cornerRadius = dp(activity, 24).toFloat() }
+        }
+        val featureArtwork = TextView(activity).apply {
+            text = "💰     📊     🔐\n☁️     💳     ✨"
+            textSize = 30f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, dp(activity, 10))
+        }
+        val appIcon = ImageView(activity).apply {
+            setImageResource(R.drawable.rss_money_manager_icon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(activity, 76), dp(activity, 76)).apply {
+                gravity = Gravity.CENTER
+                bottomMargin = dp(activity, 8)
             }
         }
+        val heroTitle = TextView(activity).apply {
+            text = if (updateAvailable) "A New Update Is Ready" else "What's New"
+            textSize = 23f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }
+        val heroSubtitle = TextView(activity).apply {
+            text = "RSS Money Manager  •  Version ${release.versionName}  •  Build ${release.buildNumber}"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(activity, 6), 0, 0)
+        }
+        hero.addView(featureArtwork)
+        hero.addView(appIcon)
+        hero.addView(heroTitle)
+        hero.addView(heroSubtitle)
+        page.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 14) })
+
+        val intro = TextView(activity).apply {
+            text = if (updateAvailable) {
+                "New improvements are available for your finance workspace. The app will download the update automatically."
+            } else {
+                "Your app has been updated. Here are the improvements included in this version."
+            }
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            setPadding(dp(activity, 2), dp(activity, 4), dp(activity, 2), dp(activity, 12))
+        }
+        page.addView(intro)
+
+        val scroll = ScrollView(activity).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
+        }
+        val featureList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val notes = release.notes.lineSequence()
+            .map { it.trim().removePrefix("-").removePrefix("*").trim() }
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .toList()
+        val fallback = listOf(
+            "Day-by-day transaction history with daily income and expense totals",
+            "Improved appearance, colour preferences and security settings",
+            "A clearer full-screen update and What's New experience"
+        )
+        val details = if (notes.isEmpty() || notes.all { it.contains("No release notes", true) }) fallback else notes
+        details.forEachIndexed { index, detail ->
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 12))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(activity, 14).toFloat()
+                    setColor(ContextCompat.getColor(activity, R.color.rss_surface))
+                    setStroke(dp(activity, 1), ContextCompat.getColor(activity, R.color.rss_card_border))
+                }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 8) }
+            }
+            val icon = TextView(activity).apply {
+                text = listOf("📈", "💳", "🎨", "🔐", "☁️", "⚡")[index % 6]
+                textSize = 23f
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44))
+            }
+            val text = TextView(activity).apply {
+                this.text = detail
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                setPadding(dp(activity, 10), 0, 0, 0)
+            }
+            row.addView(icon)
+            row.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
+            featureList.addView(row)
+        }
+        scroll.addView(featureList)
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val status = TextView(activity).apply {
+            text = if (updateAvailable) "Downloading update automatically…" else "Installed successfully"
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+            setPadding(0, dp(activity, 10), 0, dp(activity, 8))
+        }
+        releaseStatusView = status
+        page.addView(status)
+
+        val action = TextView(activity).apply {
+            text = if (updateAvailable) "Continue" else "Let's Explore"
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(activity, 16).toFloat()
+                setColor(Color.parseColor("#1677B8"))
+            }
+            setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (!updateAvailable) prefs.edit().putInt(KEY_LAST_SEEN_WHATS_NEW_BUILD, release.buildNumber).apply()
+                dialog.dismiss()
+            }
+        }
+        page.addView(action, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(activity, 4) })
+
+        dialog.setContentView(page)
+        dialog.setCancelable(true)
+        dialog.setOnDismissListener {
+            if (!updateAvailable) {
+                prefs.edit().putInt(KEY_LAST_SEEN_WHATS_NEW_BUILD, release.buildNumber).apply()
+            }
+            if (releaseDetailsDialog === dialog) releaseDetailsDialog = null
+            if (releaseStatusView === status) releaseStatusView = null
+        }
         dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        releaseDetailsDialog = dialog
     }
+
+    private fun dp(context: Context, value: Int): Int =
+        (value * context.resources.displayMetrics.density).toInt()
 
     private fun showInfo(activity: Activity, title: String, message: String) {
         MaterialAlertDialogBuilder(activity)

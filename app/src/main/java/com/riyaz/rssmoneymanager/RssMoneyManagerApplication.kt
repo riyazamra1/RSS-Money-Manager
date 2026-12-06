@@ -44,7 +44,7 @@ class RssMoneyManagerApplication : Application() {
             override fun onActivityPaused(activity: Activity) {}
             override fun onActivityStopped(activity: Activity) {
                 isActivityChangingConfigurations = activity.isChangingConfigurations
-                activityReferences--
+                activityReferences = (activityReferences - 1).coerceAtLeast(0)
                 if (activityReferences == 0 && !isActivityChangingConfigurations) {
                     // App genuinely moved to background (minimized / recent apps / home screen)
                     SecurityManager.getInstance(activity).markMinimized()

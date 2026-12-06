@@ -759,9 +759,25 @@
                             android:text="0 bills"
                             android:textColor="@color/rss_muted"
                             android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/history_view_toggle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="34dp"
+                                android:layout_marginStart="6dp"
+                                android:background="@drawable/yellow_pill"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingStart="14dp"
+                                android:paddingEnd="14dp"
+                                android:text="▦ Grid"
+                                android:textColor="@color/rss_navy"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
                     </LinearLayout>
 
-                    <!-- Transaction history filters and List/Grid selector -->
+                    <!-- Compact transaction filters; Grid/List control stays beside the count to preserve history width -->
                     <HorizontalScrollView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -838,21 +854,7 @@
                                 android:textSize="12sp"
                                 android:textStyle="bold" />
 
-                            <TextView
-                                android:id="@+id/history_view_toggle"
-                                android:layout_width="wrap_content"
-                                android:layout_height="34dp"
-                                android:layout_marginStart="6dp"
-                                android:background="@drawable/yellow_pill"
-                                android:clickable="true"
-                                android:focusable="true"
-                                android:gravity="center"
-                                android:paddingStart="14dp"
-                                android:paddingEnd="14dp"
-                                android:text="▦ Grid"
-                                android:textColor="@color/rss_navy"
-                                android:textSize="12sp"
-                                android:textStyle="bold" />
+
                         </LinearLayout>
                     </HorizontalScrollView>
 
