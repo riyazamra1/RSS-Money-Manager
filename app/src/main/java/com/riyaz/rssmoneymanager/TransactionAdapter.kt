@@ -144,7 +144,12 @@ class TransactionAdapter(
 
             root.orientation = if (gridMode) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             root.gravity = if (gridMode) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
-            root.minimumHeight = dp(if (gridMode) 148 else 68)
+            root.minimumHeight = dp(if (gridMode) 168 else 68)
+            // Grid cards have a fixed height so short and long descriptions align evenly.
+            root.layoutParams?.let { params ->
+                params.height = if (gridMode) dp(168) else ViewGroup.LayoutParams.WRAP_CONTENT
+                root.layoutParams = params
+            }
             root.setPadding(dp(12), dp(if (gridMode) 14 else 10), dp(12), dp(if (gridMode) 14 else 10))
 
             (binding.transactionIconBadge.layoutParams as? LinearLayout.LayoutParams)?.let { params ->

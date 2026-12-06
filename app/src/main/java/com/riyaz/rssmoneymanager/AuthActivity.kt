@@ -545,6 +545,20 @@ class AuthActivity : AppCompatActivity() {
                     showOtpBanner(verification.message, isError = true)
                     return@launch
                 }
+
+                // OTP verification proves email ownership; it does not by itself prove that
+                // the project licence/session was provisioned successfully. Do not mark the
+                // local account signed in or open the app until RSS Core confirms that state.
+                if (otpFlowMode != OtpFlowMode.FORGOT_PASSWORD) {
+                    val licenseError = withContext(Dispatchers.IO) {
+                        ensureRssCoreLicenseSessionReady()
+                    }
+                    if (!licenseError.isNullOrBlank()) {
+                        showOtpBanner(licenseError, isError = true)
+                        return@launch
+                    }
+                }
+
                 resendTimer?.cancel()
                 if (otpFlowMode == OtpFlowMode.FORGOT_PASSWORD) {
                     if (authStore.findAccount(pendingEmail) == null) {
@@ -632,6 +646,38 @@ class AuthActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Confirms that RSS Core has provisioned this project account and issued a valid
+     * project App Key / Customer ID / device session before local sign-in is persisted.
+     * A successful email OTP alone is not treated as successful app registration.
+     */
+    private fun ensureRssCoreLicenseSessionReady(): String? {
+        val remote = rssKitClient.lookupAccount(pendingEmail)
+        if (!remote.networkReachable) {
+            return "Could not validate your RSS Core registration. Check your internet connection and retry."
+        }
+        if (!remote.registered || !remote.verified) {
+            return "RSS Core has not confirmed this account registration yet. Please retry verification."
+        }
+
+        val appKey = remote.appKey.ifBlank { rssKitClient.appKey() }
+        val customerId = remote.customerId.ifBlank { rssKitClient.customerId() }
+        if (appKey.isBlank() || customerId.isBlank()) {
+            return "RSS Core did not return the required Customer ID and project App Key. Please contact support."
+        }
+
+        val session = rssKitClient.createSession()
+        if (!session.ok || !session.verified) {
+            return session.message.ifBlank {
+                "RSS Core could not activate this device session. Please retry."
+            }
+        }
+        if (session.appKey.isBlank() || session.customerId.isBlank()) {
+            return "RSS Core device registration is incomplete. Please retry or contact support."
+        }
+        return null
+    }
+
     private fun completeVerificationAndCelebrate() {
         val isReturning = otpFlowMode == OtpFlowMode.LOGIN
         val account = if (isReturning) authStore.recordReturningSignIn(pendingEmail)
@@ -655,11 +701,10 @@ class AuthActivity : AppCompatActivity() {
         binding.celebrationBadgeContainer.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(140L).start()
         lifecycleScope.launch {
             val syncResult = withContext(Dispatchers.IO) {
-                val synced = rssKitClient.lookupAccount(pendingEmail)
-                val appKey = rssKitClient.appKey().ifBlank { synced.appKey }
+                val appKey = rssKitClient.appKey()
                 if (appKey.isNotBlank()) {
-                    rssKitClient.createSession()
-                    com.riyaz.rsscore.RssCoreEntitlementClient(applicationContext).checkPremium(pendingEmail, appKey) { }
+                    com.riyaz.rsscore.RssCoreEntitlementClient(applicationContext)
+                        .checkPremium(pendingEmail, appKey) { }
                 }
                 RssDynamicPricing.refresh(applicationContext)
                 RssCoreSyncManager.syncWithRssCore(context = applicationContext, preferRemoteOnEmpty = true)
@@ -680,6 +725,13 @@ class AuthActivity : AppCompatActivity() {
 
     private fun setupCelebrationActions() {
         binding.celebrationEnterButton.setOnClickListener {
+            // Registration/login and RSS Core device-session validation are complete.
+            // Show the project-specific feature tour only now, never before first registration.
+            if (!authStore.isFeatureTourCompleted()) {
+                startActivity(Intent(this, OnboardingActivity::class.java))
+                finish()
+                return@setOnClickListener
+            }
             if (!CurrencyManager.isFirstTimeWorkspaceSetupCompleted(this)) {
                 FirstTimeSetupHelper.showSetupDialog(
                     activity = this,

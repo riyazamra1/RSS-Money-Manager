@@ -261,6 +261,44 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryFeeCategoryText.text = CategoryIconHelper.formatCategoryWithParent(this, selectedFeeCategory)
     }
 
+    private var transactionSwipeStartX = 0f
+    private var transactionSwipeStartY = 0f
+
+    /**
+     * Handle horizontal swipes across the transaction form, not just on the small tab labels.
+     * Vertical scrolling and normal taps continue to be handled by child views.
+     */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                transactionSwipeStartX = event.x
+                transactionSwipeStartY = event.y
+            }
+            MotionEvent.ACTION_UP -> {
+                val dx = event.x - transactionSwipeStartX
+                val dy = event.y - transactionSwipeStartY
+                val threshold = dp(56).toFloat()
+                if (kotlin.math.abs(dx) >= threshold &&
+                    kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f
+                ) {
+                    val types = listOf("Income", "Transfer", "Expense")
+                    val current = types.indexOf(selectedType).coerceAtLeast(0)
+                    val next = if (dx < 0f) {
+                        (current + 1).coerceAtMost(types.lastIndex)
+                    } else {
+                        (current - 1).coerceAtLeast(0)
+                    }
+                    if (next != current) {
+                        selectedType = types[next]
+                        updateTypeUi()
+                    }
+                    return true
+                }
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     private fun setupHeaderAndTabs() {
         binding.entrySlideMenuButton.setOnClickListener {
             GlobalSlideMenuHelper.showSlideMenu(this, activeScreenKey = "add_transaction")
@@ -290,36 +328,6 @@ class AddTransactionActivity : AppCompatActivity() {
             selectedType = "Transfer"
             updateTypeUi()
         }
-        setupTabSwipeNavigation()
-    }
-
-    private fun setupTabSwipeNavigation() {
-        var startX = 0f
-        val listener = View.OnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = event.rawX
-                    false
-                }
-                MotionEvent.ACTION_UP -> {
-                    val dx = event.rawX - startX
-                    if (kotlin.math.abs(dx) >= dp(48)) {
-                        val types = listOf("Income", "Expense", "Transfer")
-                        val current = types.indexOf(selectedType).coerceAtLeast(0)
-                        val next = if (dx < 0f) (current + 1).coerceAtMost(types.lastIndex) else (current - 1).coerceAtLeast(0)
-                        if (next != current) {
-                            selectedType = types[next]
-                            updateTypeUi()
-                        }
-                        true
-                    } else false
-                }
-                else -> false
-            }
-        }
-        binding.tabIncome.setOnTouchListener(listener)
-        binding.tabExpense.setOnTouchListener(listener)
-        binding.tabTransfer.setOnTouchListener(listener)
     }
 
     private fun setupCategoryAndWalletDropdowns() {

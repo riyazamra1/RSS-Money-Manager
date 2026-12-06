@@ -1134,10 +1134,19 @@ class MainActivity : AppCompatActivity() {
         if (historyViewMode != "grid") return LinearLayoutManager(this)
         return GridLayoutManager(this, 3).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                override fun getSpanSize(position: Int): Int =
+                override fun getSpanSize(position: Int): Int {
                     if (::transactionDateHeaderDecoration.isInitialized &&
                         transactionDateHeaderDecoration.isFirstTransactionOfDay(position)
-                    ) 3 else 1
+                    ) return 3
+
+                    // When the final row would contain only one transaction, let that card
+                    // occupy all three columns instead of leaving two empty grid cells.
+                    val itemCount = transactionAdapter.itemCount
+                    val isSingleCardFinalRow = itemCount > 0 &&
+                        itemCount % 3 == 1 &&
+                        position == itemCount - 1
+                    return if (isSingleCardFinalRow) 3 else 1
+                }
             }
         }
     }
@@ -2212,7 +2221,8 @@ class MainActivity : AppCompatActivity() {
                 gridItems.chunked(2).forEach { pairRow ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+                        // Fixed row height keeps wallet cards (and the add-wallet tile) identical.
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(124)).apply { bottomMargin = dp(10) }
                     }
                     pairRow.forEachIndexed { colIdx, item ->
                         if (item == null) {
@@ -2230,7 +2240,7 @@ class MainActivity : AppCompatActivity() {
                                     setColor(Color.TRANSPARENT)
                                     setStroke(dp(1), Color.parseColor("#0D8BFF"), dp(6).toFloat(), dp(4).toFloat())
                                 }
-                                layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
+                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                                     if (colIdx > 0) marginStart = dp(10)
                                 }
                                 setOnClickListener { openAddWalletScreen(null) }
@@ -2266,7 +2276,7 @@ class MainActivity : AppCompatActivity() {
                                     cornerRadius = dp(16).toFloat()
                                     setColor(badge.accentColor)
                                 }
-                                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                                     if (colIdx > 0) marginStart = dp(10)
                                 }
                                 setOnClickListener { showAccountHistory(wallet) }
@@ -2310,17 +2320,9 @@ class MainActivity : AppCompatActivity() {
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
                                 setTypeface(null, Typeface.BOLD)
-                                if (bal < 0L) {
-                                    setTextColor(Color.parseColor("#DC2626"))
-                                    background = GradientDrawable().apply {
-                                        cornerRadius = dp(8).toFloat()
-                                        setColor(Color.WHITE)
-                                    }
-                                    setPadding(dp(6), dp(3), dp(6), dp(3))
-                                } else {
-                                    setTextColor(Color.WHITE)
-                                    setPadding(0, dp(10), 0, 0)
-                                }
+                                // Negative balances use red text only; never add a label background.
+                                setTextColor(if (bal < 0L) Color.parseColor("#DC2626") else Color.WHITE)
+                                setPadding(0, dp(10), 0, 0)
                             })
                             if (wallet.excluded) {
                                 card.addView(TextView(this).apply {
