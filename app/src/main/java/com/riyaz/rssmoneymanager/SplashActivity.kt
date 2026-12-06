@@ -65,6 +65,10 @@ class SplashActivity : AppCompatActivity() {
 
         val authStore = AuthAccountStore(this)
         val nextIntent = when {
+            authStore.isSignedIn() && !CurrencyManager.isFirstTimeWorkspaceSetupCompleted(this) ->
+                Intent(this, FirstTimeSetupActivity::class.java).apply {
+                    putExtra(FirstTimeSetupActivity.EXTRA_INITIAL_LAUNCH, true)
+                }
             authStore.isSignedIn() -> Intent(this, MainActivity::class.java)
             authStore.isOnboardingCompleted() -> Intent(this, AuthActivity::class.java).apply {
                 putExtra(AuthActivity.EXTRA_INITIAL_MODE, AuthActivity.MODE_LOGIN)

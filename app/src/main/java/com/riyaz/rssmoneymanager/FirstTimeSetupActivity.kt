@@ -114,7 +114,7 @@ class FirstTimeSetupActivity : AppCompatActivity() {
         binding.setupBackButton.setOnClickListener { finish() }
         binding.setupSkipButton.setOnClickListener {
             CurrencyManager.setFirstTimeWorkspaceSetupCompleted(this, true)
-            finish()
+            finishInitialSetupIfNeeded()
         }
         binding.setupSaveButton.setOnClickListener {
             val selectedCurrency = CurrencyManager.SUPPORTED_CURRENCIES.getOrElse(
@@ -145,8 +145,17 @@ class FirstTimeSetupActivity : AppCompatActivity() {
                 carryOverEnabled = binding.setupCarryOverCheckbox.isChecked,
                 autoSyncEnabled = binding.setupAutoSyncCheckbox.isChecked
             )
-            finish()
+            finishInitialSetupIfNeeded()
         }
+    }
+
+    private fun finishInitialSetupIfNeeded() {
+        if (isInitialLaunch) {
+            startActivity(Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            })
+        }
+        finish()
     }
 
     private fun parseDecimalMinor(raw: String): Long {
