@@ -57,7 +57,8 @@ class CategoryIconAutoDetectTest {
     @Test
     fun categoryEditorIncomeTabSavesIntoIncomeCategoriesOnly() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
-        context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE).edit()
+            .clear().putBoolean("category_auto_detect_online_icons", false).commit()
 
         val intent = android.content.Intent(context, CategoryManagerActivity::class.java)
             .putExtra(CategoryManagerActivity.EXTRA_OPEN_CREATE, true)
