@@ -798,9 +798,13 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun saveAppearance(mode: String) {
+        if (ThemeManager.getAppearanceMode(this) == mode) {
+            refreshAllSettingsValues()
+            return
+        }
+        // setDefaultNightMode recreates AppCompat activities. Do not touch the old
+        // binding after requesting the mode change; the recreated activity refreshes it.
         ThemeManager.setAppearanceMode(this, mode)
-        refreshAllSettingsValues()
-        binding.settingsStatus.text = "Appearance changed to: " + ThemeManager.getAppearanceLabel(this)
     }
 
     private fun openMain(screen: String) {
