@@ -212,8 +212,9 @@ class CategoryManagerActivity : AppCompatActivity() {
         binding.editorTypeExpenseTab.setTextColor(
             ContextCompat.getColor(this, if (!incomeSelected) R.color.rss_expense else R.color.rss_muted)
         )
-        binding.editorTypeIncomeTab.alpha = if (isEditorLocked) 0.55f else 1f
-        binding.editorTypeExpenseTab.alpha = if (isEditorLocked) 0.55f else 1f
+        val canSwitchType = editingOriginalName == null && !isEditorLocked
+        binding.editorTypeIncomeTab.alpha = if (canSwitchType) 1f else 0.55f
+        binding.editorTypeExpenseTab.alpha = if (canSwitchType) 1f else 0.55f
     }
 
     private fun setupEditorActions() {
@@ -249,7 +250,7 @@ class CategoryManagerActivity : AppCompatActivity() {
             Snackbar.make(binding.root, "Deleted '$target'", Snackbar.LENGTH_SHORT).show()
         }
         binding.editorTypeIncomeTab.setOnClickListener {
-            if (!isEditorLocked) {
+            if (editingOriginalName == null && !isEditorLocked) {
                 editorType = "Income"
                 editorParent = ""
                 binding.editorParentSelector.text = "None (Top level) ▾"
@@ -257,7 +258,7 @@ class CategoryManagerActivity : AppCompatActivity() {
             }
         }
         binding.editorTypeExpenseTab.setOnClickListener {
-            if (!isEditorLocked) {
+            if (editingOriginalName == null && !isEditorLocked) {
                 editorType = "Expense"
                 editorParent = ""
                 binding.editorParentSelector.text = "None (Top level) ▾"
@@ -534,8 +535,9 @@ class CategoryManagerActivity : AppCompatActivity() {
         binding.editorPickIconButton.alpha = if (editable) 1f else 0.45f
         binding.editorLiveIconPreview.isEnabled = editable
 
-        binding.editorTypeIncomeTab.isEnabled = editable
-        binding.editorTypeExpenseTab.isEnabled = editable
+        val canSwitchType = editable && existingCategoryName == null
+        binding.editorTypeIncomeTab.isEnabled = canSwitchType
+        binding.editorTypeExpenseTab.isEnabled = canSwitchType
         updateEditorTypeTabs()
         binding.editorParentSelector.text = if (editorParent.isBlank()) "None (Top level) ▾" else "$editorParent ▾"
 
