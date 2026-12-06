@@ -53,4 +53,23 @@ class CategoryIconAutoDetectTest {
         val parsedFamily = OnlineIconSearchHelper.parseEmojiFamilyJson(emojiFamilyPayload).map { it.emoji }
         assertEquals(listOf("🎒", "👜"), parsedFamily)
     }
+
+    @Test
+    fun categoryEditorIncomeTabSavesIntoIncomeCategoriesOnly() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+
+        val intent = android.content.Intent(context, CategoryManagerActivity::class.java)
+            .putExtra(CategoryManagerActivity.EXTRA_OPEN_CREATE, true)
+        val controller = org.robolectric.Robolectric.buildActivity(CategoryManagerActivity::class.java, intent).setup()
+        val activity = controller.get()
+
+        activity.findViewById<android.view.View>(R.id.editor_type_income_tab).performClick()
+        activity.findViewById<android.widget.EditText>(R.id.editor_name_input).setText("Consulting Income")
+        activity.findViewById<android.view.View>(R.id.editor_save_button).performClick()
+
+        assertTrue(CategoryIconHelper.loadOrderedCategories(context, "Income").contains("Consulting Income"))
+        assertFalse(CategoryIconHelper.loadOrderedCategories(context, "Expense").contains("Consulting Income"))
+        controller.pause().stop().destroy()
+    }
 }
