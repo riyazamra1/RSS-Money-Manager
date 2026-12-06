@@ -163,3 +163,27 @@ Continue RSS Money Manager from the latest repository state. First read docs/HAN
 - Do not share the earlier run #305 APK as a current build. Build and verify a new artifact from the latest approved integration state.
 - Keep Money Manager OTP delivery on `RESEND_API_KEY_RSSAPPS_NET`; never alter generic `RESEND_API_KEY` used by RSSAPPS.CV.
 - Test registration, login and reset-password independently, including delivery failure, wrong/expired/reused OTP, cooldown/rate limits, Terms consent, and legacy-account preservation.
+
+
+## Latest continuation checkpoint — 2026-12-06 14:xx UTC
+
+### PR cleanup and integration status
+- PR #8 (Use RSS Core as the only Money Manager OTP authority) was closed as superseded. Its server-authoritative OTP changes are already in current main through later merged work. Do not merge or revive its historical branch.
+- PR #9 (Fix RSS Core registration OTP terms consent) was closed as superseded. Current main already requires explicit Terms & Privacy consent, passes `terms_accepted: true` only after acceptance, preserves consent on registration resend, uses OTP-only authentication, and rejects RSS Core account-lookup/network errors as registration evidence. PR #9's historical branch contains obsolete local-password code and must not be merged.
+- PR #27 Release 1.2 remains merged and is the current integration baseline.
+- No Neon database has been added or configured for RSS Money Manager. Room remains local/offline persistence; Google Drive backup and RSS Core account/auth services remain separate.
+
+### Latest main-branch Android validation
+- Main commit: `3f83bb1ed0ad2c8756425393119495dcce9cc966`.
+- Workflow run #366: https://github.com/riyazamra1/RSS-Money-Manager/actions/runs/47629803877 — completed successfully.
+- Android unit tests passed on retry after one initial transient/failing test attempt; the workflow then built and verified the APK.
+- Stable Android signing secrets were detected; the signing configuration validation and APK publication steps succeeded.
+- Release: https://github.com/riyazamra1/RSS-Money-Manager/releases/tag/debug-366
+- APK artifact: `RSS-Money-Manager-debug-APK-3f83bb1ed0ad2c8756425393119495dcce9cc966`, SHA-256 `830b57459f306e210811385f4e7d283329e2786ad76310701cbf58aced3b4251`.
+- Unit-test report artifact: `rss-money-manager-unit-test-reports`, SHA-256 `eb5a45cce4ed32279b015e51c87e6a633ec8cb58f03a73869d7f44daa3ceef72`.
+- This is CI/build evidence, not a real-device acceptance test. Google Drive OAuth sign-in and real RSS Core OTP email delivery still require device/inbox verification.
+
+### Remaining product backlog (not represented by PR #8 or #9)
+- Requirements sections 3.7–3.9 and 5 still identify savings-goal contribution workflow, complete reports/statistics, debt tracking, full More-screen search/settings behavior, structured Room migration, and verified cloud synchronization/account data isolation as incomplete or not fully verified.
+- Do not start Neon or another external database. Before remote transaction sync, define the data contract, account isolation, conflict resolution, encryption, retry/offline behavior and deletion propagation.
+- Prioritize one bounded feature at a time, add tests, and update REQUIREMENTS.md and this handoff only after source/CI evidence exists.
