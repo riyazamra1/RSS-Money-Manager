@@ -146,8 +146,9 @@ class TransactionAdapter(
             root.gravity = if (gridMode) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
             root.minimumHeight = dp(if (gridMode) 168 else 68)
             // Grid cards have a fixed height so short and long descriptions align evenly.
-            root.layoutParams = root.layoutParams?.apply {
-                height = if (gridMode) dp(168) else ViewGroup.LayoutParams.WRAP_CONTENT
+            root.layoutParams?.let { params ->
+                params.height = if (gridMode) dp(168) else ViewGroup.LayoutParams.WRAP_CONTENT
+                root.layoutParams = params
             }
             root.setPadding(dp(12), dp(if (gridMode) 14 else 10), dp(12), dp(if (gridMode) 14 else 10))
 
