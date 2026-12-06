@@ -3,9 +3,14 @@ package com.riyaz.rssmoneymanager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Locale
 import java.util.TimeZone
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class ReportAggregationTest {
     private val utc = TimeZone.getTimeZone("UTC")
 
