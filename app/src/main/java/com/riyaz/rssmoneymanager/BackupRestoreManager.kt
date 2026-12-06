@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -14,6 +15,7 @@ import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
@@ -526,6 +528,10 @@ object BackupRestoreManager {
                 put("recurring", tx.recurring)
                 put("timestampMillis", tx.date)
                 put("items", runCatching { JSONArray(tx.itemsJson) }.getOrDefault(JSONArray()))
+                val receiptFile = tx.photoPath.takeIf { it.isNotBlank() }?.let(::File)
+                if (receiptFile != null && receiptFile.isFile && receiptFile.length() in 1..(5L * 1024L * 1024L)) {
+                    put("photoDataBase64", Base64.encodeToString(receiptFile.readBytes(), Base64.NO_WRAP))
+                }
                 if (tx.walletSplitsJson.isNotBlank()) {
                     put("walletSplitsJson", tx.walletSplitsJson)
                 }
@@ -561,12 +567,30 @@ object BackupRestoreManager {
                             memo = obj.optString("memo", ""),
                             recurring = obj.optBoolean("recurring", false),
                             itemsJson = itemsArr.toString(),
-                            walletSplitsJson = rawSplitsJson
+                            walletSplitsJson = rawSplitsJson,
+                            photoPath = restoreReceiptPhoto(context, obj.optString("photoDataBase64"))
                         )
                     )
                 }
             }
         }
+    }
+
+    private fun restoreReceiptPhoto(context: Context, encodedPhoto: String): String {
+        if (encodedPhoto.isBlank()) return ""
+        return runCatching {
+            val bytes = Base64.decode(encodedPhoto, Base64.DEFAULT)
+            require(bytes.isNotEmpty() && bytes.size <= 5 * 1024 * 1024) {
+                "Receipt photo backup is empty or exceeds the 5 MB limit."
+            }
+            val directory = File(context.filesDir, "receipt_photos")
+            check(directory.exists() || directory.mkdirs()) {
+                "Could not create receipt photo storage during restore."
+            }
+            val destination = File(directory, "receipt_${UUID.randomUUID()}.img")
+            destination.writeBytes(bytes)
+            destination.absolutePath
+        }.getOrDefault("")
     }
 
     private fun deriveRmmSecretKey(): SecretKey {
