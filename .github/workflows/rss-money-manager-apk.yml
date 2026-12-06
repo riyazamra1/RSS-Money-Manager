@@ -87,7 +87,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload Gradle diagnostics
+      - name: Publish APK as a GitHub repository release\n        if: success()\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: |\n          set -euo pipefail\n          APK="app/build/outputs/apk/debug/app-debug.apk"\n          TAG="debug-${GITHUB_RUN_NUMBER}"\n          TITLE="RSS Money Manager Build ${GITHUB_RUN_NUMBER}"\n          NOTES="Automatic APK release from commit ${GITHUB_SHA}. Download this APK directly from the repository for in-app updates."\n          if gh release view "$TAG" >/dev/null 2>&1; then\n            gh release upload "$TAG" "$APK" --clobber\n            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"\n          else\n            gh release create "$TAG" "$APK" --prerelease --title "$TITLE" --notes "$NOTES"\n          fi\n\n      - name: Upload Gradle diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
