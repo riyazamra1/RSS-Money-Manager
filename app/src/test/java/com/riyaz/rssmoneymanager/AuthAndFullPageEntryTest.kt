@@ -457,5 +457,24 @@ class AuthAndFullPageEntryTest {
 
         controller.pause().stop().destroy()
     }
+
+    @Test
+    fun serverVerifiedReturningLoginMarksRestoredLocalAccountVerified() {
+        val store = AuthAccountStore(context)
+        val restored = store.restoreOrSyncAccount(
+            email = "legacy.customer@example.com",
+            displayName = "Legacy Customer",
+            password = "devicePass123",
+            verified = false
+        )
+        assertFalse(restored.verified)
+
+        // The caller invokes recordReturningSignIn only after RSS Core verifies login OTP.
+        val signedIn = store.recordReturningSignIn("legacy.customer@example.com")
+        assertNotNull(signedIn)
+        assertTrue(signedIn!!.verified)
+        assertTrue(store.isSignedIn())
+    }
+
 }
 
