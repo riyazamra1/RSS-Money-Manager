@@ -83,4 +83,18 @@ class ThemeManagerTest {
 
         controller.pause().stop().destroy()
     }
+
+    @Test
+    fun settingsSystemAppearanceSelectionPersistsWithoutLeavingSettingsFlow() {
+        val context = RuntimeEnvironment.getApplication()
+        ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_DARK)
+
+        val controller = Robolectric.buildActivity(RssKitMenuActivity::class.java).setup()
+        val activity = controller.get()
+        activity.findViewById<View>(R.id.theme_system).performClick()
+
+        assertEquals(ThemeManager.APPEARANCE_SYSTEM, ThemeManager.getAppearanceMode(context))
+        assertEquals(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, AppCompatDelegate.getDefaultNightMode())
+        controller.pause().stop().destroy()
+    }
 }
