@@ -177,7 +177,7 @@ jobs:
             gh release upload "$TAG" "$APK" --clobber
             gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
           else
-            gh release create "$TAG" "$APK" --prerelease --title "$TITLE" --notes "$NOTES"
+            gh release create "$TAG" "$APK" --title "$TITLE" --notes "$NOTES"
           fi
 
       - name: "Upload Gradle diagnostics"
