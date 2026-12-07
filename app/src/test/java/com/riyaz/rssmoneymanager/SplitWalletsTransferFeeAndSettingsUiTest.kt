@@ -425,9 +425,9 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         }
 
         // Appearance mode controls are intentionally centralized in Mine tools.
-        assertEquals(null, activity.findViewById<View>(R.id.theme_light))
-        assertEquals(null, activity.findViewById<View>(R.id.theme_dark))
-        assertEquals(null, activity.findViewById<View>(R.id.theme_system))
+        val colorThemeRow = activity.findViewById<ViewGroup>(R.id.setting_color_theme_selector)
+        val colorThemeTitle = ((colorThemeRow.getChildAt(0) as ViewGroup).getChildAt(0) as TextView)
+        assertEquals("Color Theme", colorThemeTitle.text.toString())
 
         // Slide menu icon opens GlobalSlideMenu dialog from Settings screen
         activity.findViewById<View>(R.id.open_menu_from_settings).performClick()
