@@ -12,8 +12,8 @@ import androidx.recyclerview.widget.RecyclerView
 
 class TransactionSwipeCallback(
     private val context: Context,
-    private val onSwipeRightToEdit: (position: Int) -> Unit,
-    private val onSwipeLeftToDelete: (position: Int) -> Unit
+    private val onSwipeLeftToEdit: (position: Int) -> Unit,
+    private val onSwipeRightToDelete: (position: Int) -> Unit
 ) : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
 
     private val density = context.resources.displayMetrics.density
@@ -37,10 +37,10 @@ class TransactionSwipeCallback(
     override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
         val position = viewHolder.bindingAdapterPosition
         if (position != RecyclerView.NO_POSITION) {
-            if (direction == ItemTouchHelper.RIGHT) {
-                onSwipeRightToEdit(position)
-            } else if (direction == ItemTouchHelper.LEFT) {
-                onSwipeLeftToDelete(position)
+            if (direction == ItemTouchHelper.LEFT) {
+                onSwipeLeftToEdit(position)
+            } else if (direction == ItemTouchHelper.RIGHT) {
+                onSwipeRightToDelete(position)
             }
         }
     }
@@ -59,14 +59,14 @@ class TransactionSwipeCallback(
             val cornerRadius = 20f * density
             val bottomInset = 8f * density
 
-            val isRightSwipe = dX > 0f
-            bgPaint.color = if (isRightSwipe) {
+            val isEditSwipe = dX < 0f
+            bgPaint.color = if (isEditSwipe) {
                 ContextCompat.getColor(context, R.color.rss_income) // Green for Edit
             } else {
                 ContextCompat.getColor(context, R.color.rss_expense) // Red for Delete
             }
 
-            val bgRect = if (isRightSwipe) {
+            val bgRect = if (!isEditSwipe) {
                 RectF(
                     itemView.left.toFloat(),
                     itemView.top.toFloat(),
@@ -84,12 +84,12 @@ class TransactionSwipeCallback(
 
             if (bgRect.width() > 4f * density) {
                 c.drawRoundRect(bgRect, cornerRadius, cornerRadius, bgPaint)
-                val label = if (isRightSwipe) "✏️ Edit" else "🗑 Delete"
+                val label = if (isEditSwipe) "✏️ Edit" else "🗑 Delete"
                 val textWidth = textPaint.measureText(label)
                 val pad = 20f * density
                 if (bgRect.width() > textWidth + pad * 1.5f) {
                     val textY = bgRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-                    val textX = if (isRightSwipe) {
+                    val textX = if (!isEditSwipe) {
                         bgRect.left + pad
                     } else {
                         bgRect.right - pad - textWidth
