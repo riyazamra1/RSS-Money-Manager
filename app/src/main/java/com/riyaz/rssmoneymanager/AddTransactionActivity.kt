@@ -281,7 +281,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 if (kotlin.math.abs(dx) >= threshold &&
                     kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f
                 ) {
-                    val types = listOf("Income", "Transfer", "Expense")
+                    val types = listOf("Income", "Expense", "Transfer")
                     val current = types.indexOf(selectedType).coerceAtLeast(0)
                     val next = if (dx < 0f) {
                         (current + 1).coerceAtMost(types.lastIndex)
@@ -289,8 +289,7 @@ class AddTransactionActivity : AppCompatActivity() {
                         (current - 1).coerceAtLeast(0)
                     }
                     if (next != current) {
-                        selectedType = types[next]
-                        updateTypeUi()
+                        selectTransactionType(types[next], animate = true)
                     }
                     return true
                 }
@@ -316,18 +315,9 @@ class AddTransactionActivity : AppCompatActivity() {
         }
         updateOperatorUi()
 
-        binding.tabIncome.setOnClickListener {
-            selectedType = "Income"
-            updateTypeUi()
-        }
-        binding.tabExpense.setOnClickListener {
-            selectedType = "Expense"
-            updateTypeUi()
-        }
-        binding.tabTransfer.setOnClickListener {
-            selectedType = "Transfer"
-            updateTypeUi()
-        }
+        binding.tabIncome.setOnClickListener { selectTransactionType("Income") }
+        binding.tabExpense.setOnClickListener { selectTransactionType("Expense") }
+        binding.tabTransfer.setOnClickListener { selectTransactionType("Transfer") }
     }
 
     private fun setupCategoryAndWalletDropdowns() {
@@ -1957,6 +1947,46 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private fun renderWalletChips() {
         updateDropdownLabels()
+    }
+
+    /**
+     * Switches type without recreating the form, preserving all entered values and
+     * draft selections while animating the existing form container.
+     */
+    private fun selectTransactionType(type: String, animate: Boolean = true) {
+        val types = listOf("Income", "Expense", "Transfer")
+        if (type !in types || type == selectedType) return
+
+        val previousIndex = types.indexOf(selectedType).coerceAtLeast(0)
+        val nextIndex = types.indexOf(type)
+        val direction = if (nextIndex > previousIndex) 1f else -1f
+        selectedType = type
+
+        val form = binding.entryFormScrollView
+        form.animate().cancel()
+        if (!animate || !form.isLaidOut || form.width == 0) {
+            form.translationX = 0f
+            form.alpha = 1f
+            updateTypeUi()
+            return
+        }
+
+        val travel = (form.width * 0.08f).coerceAtLeast(dp(24).toFloat())
+        form.animate()
+            .translationX(-direction * travel)
+            .alpha(0.72f)
+            .setDuration(100L)
+            .withEndAction {
+                updateTypeUi()
+                form.translationX = direction * travel
+                form.animate()
+                    .translationX(0f)
+                    .alpha(1f)
+                    .setDuration(190L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .start()
+            }
+            .start()
     }
 
     private fun updateTypeUi() {
