@@ -116,9 +116,6 @@
         android:layout_height="48dp"
         android:background="@color/rss_surface"
         android:orientation="horizontal">
-
-
-
         <LinearLayout
             android:id="@+id/tab_income"
             android:layout_width="0dp"
