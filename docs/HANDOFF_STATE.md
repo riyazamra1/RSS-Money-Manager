@@ -245,3 +245,23 @@ Continue RSS Money Manager from the latest repository state. First read docs/HAN
 - Release version is incremented to 1.5; local fallback versionCode is 420 and CI continues to use the monotonically increasing Actions run number.
 - PR/CI/device status must be recorded after the new branch's Android workflow completes. No device test is claimed.
 - PR #35 is an older one-commit-ahead/4-commit-behind branch with review findings. Its fixed-width chip/toggle finding is obsolete after PR #38 removed the history filter row; its daily-header performance finding is addressed by this cache change. Close PR #35 as superseded after confirming the new PR contains the current-main fix.
+
+
+## Latest continuation checkpoint — 2026-12-07 14:25 Asia/Colombo
+
+### Main branch / Android CI evidence
+- Current main commit: `c483664c2a04288c0dfa77f54cc20df9a6a5143e` (merge of PR #42, splash-routing regression-test update).
+- Android workflow run #434: https://github.com/riyazamra1/RSS-Money-Manager/actions/runs/47787916673 — completed successfully on main.
+- Job #146522657152 completed with success. The unit-test step, debug APK builds (GitHub and Play variants), APK artifact upload, signed Play App Bundle build/upload, and GitHub Release publication all completed successfully.
+- GitHub Release: https://github.com/riyazamra1/RSS-Money-Manager/releases/tag/debug-434 — RSS Money Manager Build 434, version 1.5.
+- Release APK asset: `app-debug.apk`, size 11,732,532 bytes, SHA-256 `aabc21a4be356acb3267f00ebc3f8d0fe9af6a8d2e24e5811d4c496bf5cd5ca0`.
+- Actions APK artifact: `RSS-Money-Manager-debug-APK-c483664c2a04288c0dfa77f54cc20df9a6a5143e`, artifact ID 16045982757, size 10,492,876 bytes, SHA-256 digest `8257734c2ea69d2027d04fecc88385e87800850e384e9daa73db7d63bdd4842a`; expires 2026-12-21.
+- Play AAB artifact: `RSS-Money-Manager-Google-Play-AAB-c483664c2a04288c0dfa77f54cc20df9a6a5143e`, artifact ID 16045038784, size 7,410,889 bytes, SHA-256 digest `8c8a1292b69415e6ab9cef7a6ba44175f89de336677b5d82cb8e46e5c5d8c0f8`; expires 2026-12-21.
+- Unit-test report artifact ID 16045623499, size 91,192 bytes, digest `720ce220328ad9f040aa6a2a05f6829f7a410eb1c6c7084bd28fcc3a16a91dc5`; expires 2026-12-14.
+- PR #42 is merged and contains test expectations/setup only; it does not change production code. No open PRs were found in the current repository query.
+
+### Acceptance still outstanding
+- CI success does not establish physical-device installation/runtime acceptance.
+- Real-device registration, existing-account login and forgot-password OTP delivery through the deployed RSS Core Worker remain unverified in this checkpoint.
+- Google Drive OAuth, backup upload and restore still require real-device/network acceptance.
+- Continue with a bounded, testable feature from REQUIREMENTS.md; do not mark these external/device acceptance items complete without direct evidence.
