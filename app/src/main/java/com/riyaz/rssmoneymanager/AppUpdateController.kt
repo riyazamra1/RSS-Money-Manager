@@ -81,8 +81,8 @@ class AppUpdateController(context: Context) {
 
                     when {
                         release.buildNumber > BuildConfig.VERSION_CODE -> {
-                            onStatusChanged?.invoke("Update found. Downloading build ${release.buildNumber} automatically…")
-                            startAutomaticDownload(activity, release)
+                            onStatusChanged?.invoke("A new update is available. Review the details and choose Update Now or Later.")
+                            showReleaseDetailsScreen(activity, release, updateAvailable = true)
                         }
                         release.buildNumber == BuildConfig.VERSION_CODE -> {
                             onStatusChanged?.invoke("RSS Money Manager is up to date (Build ${BuildConfig.VERSION_CODE}).")
@@ -141,7 +141,7 @@ class AppUpdateController(context: Context) {
                     }
                     info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
                         info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE) -> {
-                        onStatusChanged?.invoke("A Google Play update is available. Starting in-app update…")
+                        onStatusChanged?.invoke("A Google Play update is available. Review the Google Play confirmation to continue.")
                         startPlayImmediateUpdate(activity, info)
                     }
                     manualCheck -> {
@@ -189,7 +189,6 @@ class AppUpdateController(context: Context) {
 
     private fun startAutomaticDownload(activity: Activity, release: ApkRelease) {
         if (downloadInProgress) return
-        showReleaseDetailsScreen(activity, release, updateAvailable = true)
         val existing = pendingApkFile()
         if (existing?.exists() == true && prefs.getInt(KEY_PENDING_BUILD, 0) == release.buildNumber) {
             prefs.edit().putBoolean(KEY_INSTALLER_LAUNCHED, false).apply()
@@ -279,6 +278,8 @@ class AppUpdateController(context: Context) {
     }
 
     private fun launchPendingInstallIfReady(activity: Activity, force: Boolean = false) {
+        // Never launch a previously downloaded APK unless the user explicitly chose Update Now.
+        if (!prefs.getBoolean(KEY_UPDATE_ACCEPTED, false)) return
         val path = prefs.getString(KEY_PENDING_APK_PATH, null) ?: return
         val build = prefs.getInt(KEY_PENDING_BUILD, 0)
         if (BuildConfig.VERSION_CODE >= build && build > 0) {
@@ -335,6 +336,7 @@ class AppUpdateController(context: Context) {
             .remove(KEY_PENDING_BUILD)
             .remove(KEY_INSTALLER_LAUNCHED)
             .remove(KEY_UNKNOWN_SOURCE_SETTINGS_OPENED)
+            .remove(KEY_UPDATE_ACCEPTED)
             .apply()
     }
 
@@ -398,6 +400,12 @@ class AppUpdateController(context: Context) {
             val nextHeading = Regex("(?m)^##\\s+").find(section)?.range?.first ?: section.length
             val notes = section.substring(0, nextHeading).lineSequence()
                 .filterNot { it.startsWith("Commit:", ignoreCase = true) }
+                .filterNot { it.startsWith("Merge pull request", ignoreCase = true) }
+                .filterNot { it.startsWith("Merge branch", ignoreCase = true) }
+                .filterNot { it.startsWith("Merge remote-tracking branch", ignoreCase = true) }
+                .filterNot { it.startsWith("by ", ignoreCase = true) }
+                .filterNot { it.contains("refs/heads/", ignoreCase = true) }
+                .filterNot { it.contains("pull request #", ignoreCase = true) }
                 .joinToString("\n").trim()
             return notes.ifBlank { "No release notes were provided for this build." }
         }
@@ -407,8 +415,14 @@ class AppUpdateController(context: Context) {
             .filterNot { it.startsWith("Commit:", ignoreCase = true) }
             .filterNot { it.startsWith("Automatic APK release", ignoreCase = true) }
             .filterNot { it.contains("Download this APK directly", ignoreCase = true) }
+            .filterNot { it.startsWith("Merge pull request", ignoreCase = true) }
+            .filterNot { it.startsWith("Merge branch", ignoreCase = true) }
+            .filterNot { it.startsWith("Merge remote-tracking branch", ignoreCase = true) }
+            .filterNot { it.startsWith("by ", ignoreCase = true) }
+            .filterNot { it.contains("refs/heads/", ignoreCase = true) }
+            .filterNot { it.contains("pull request #", ignoreCase = true) }
             .joinToString("\n").trim()
-        return cleaned.ifBlank { "No release notes were provided for this build." }
+        return cleaned.ifBlank { "This release includes stability improvements and refinements to the app experience." }
     }
 
     private fun shouldShowWhatsNew(release: ApkRelease): Boolean =
@@ -487,7 +501,7 @@ class AppUpdateController(context: Context) {
 
         val intro = TextView(activity).apply {
             text = if (updateAvailable) {
-                "New improvements are available for your finance workspace. The app will download the update automatically."
+                "A new version is available. Review the improvements below. Nothing will download or install unless you tap Update Now."
             } else {
                 "Your app has been updated. Here are the improvements included in this version."
             }
@@ -544,7 +558,7 @@ class AppUpdateController(context: Context) {
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val status = TextView(activity).apply {
-            text = if (updateAvailable) "Downloading update automatically…" else "Installed successfully"
+            text = if (updateAvailable) "Update not started — waiting for your confirmation." else "Installed successfully"
             textSize = 12f
             setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
             setPadding(0, dp(activity, 10), 0, dp(activity, 8))
@@ -552,28 +566,76 @@ class AppUpdateController(context: Context) {
         releaseStatusView = status
         page.addView(status)
 
-        val action = TextView(activity).apply {
-            text = if (updateAvailable) "Continue" else "Let's Explore"
-            textSize = 15f
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(activity, 16).toFloat()
-                setColor(Color.parseColor("#1677B8"))
+        if (updateAvailable) {
+            val actions = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
-            setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                if (!updateAvailable) prefs.edit().putInt(KEY_LAST_SEEN_WHATS_NEW_BUILD, release.buildNumber).apply()
-                dialog.dismiss()
+            val later = TextView(activity).apply {
+                text = "Later"
+                textSize = 15f
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(activity, 16).toFloat()
+                    setColor(ContextCompat.getColor(activity, R.color.rss_surface))
+                    setStroke(dp(activity, 1), ContextCompat.getColor(activity, R.color.rss_card_border))
+                }
+                setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { dialog.dismiss() }
             }
+            val updateNow = TextView(activity).apply {
+                text = "Update Now"
+                textSize = 15f
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(activity, 16).toFloat()
+                    setColor(Color.parseColor("#1677B8"))
+                }
+                setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    prefs.edit().putBoolean(KEY_UPDATE_ACCEPTED, true).apply()
+                    dialog.dismiss()
+                    startAutomaticDownload(activity, release)
+                }
+            }
+            actions.addView(later, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                marginEnd = dp(activity, 8)
+            })
+            actions.addView(updateNow, LinearLayout.LayoutParams(0, -2, 1f))
+            page.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(activity, 4) })
+        } else {
+            val action = TextView(activity).apply {
+                text = "Let's Explore"
+                textSize = 15f
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(activity, 16).toFloat()
+                    setColor(Color.parseColor("#1677B8"))
+                }
+                setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    prefs.edit().putInt(KEY_LAST_SEEN_WHATS_NEW_BUILD, release.buildNumber).apply()
+                    dialog.dismiss()
+                }
+            }
+            page.addView(action, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(activity, 4) })
         }
-        page.addView(action, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(activity, 4) })
 
         dialog.setContentView(page)
         dialog.setCancelable(true)
+        dialog.setCanceledOnTouchOutside(true)
         dialog.setOnDismissListener {
             if (!updateAvailable) {
                 prefs.edit().putInt(KEY_LAST_SEEN_WHATS_NEW_BUILD, release.buildNumber).apply()
@@ -614,6 +676,7 @@ class AppUpdateController(context: Context) {
         private const val KEY_PENDING_APK_PATH = "pending_apk_path"
         private const val KEY_PENDING_BUILD = "pending_build"
         private const val KEY_INSTALLER_LAUNCHED = "installer_launched"
+        private const val KEY_UPDATE_ACCEPTED = "update_accepted"
         private const val KEY_UNKNOWN_SOURCE_SETTINGS_OPENED = "unknown_source_settings_opened"
         private const val RELEASES_API = "https://api.github.com/repos/riyazamra1/RSS-Money-Manager/releases?per_page=20"
         private const val RELEASE_DOWNLOAD_PREFIX = "https://github.com/riyazamra1/RSS-Money-Manager/releases/"
