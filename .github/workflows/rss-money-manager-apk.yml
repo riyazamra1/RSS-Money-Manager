@@ -229,7 +229,7 @@ jobs:
           VERSION_NAME="$(grep -Eo 'versionName = "[^"]+"' app/build.gradle.kts | head -n1 | cut -d '"' -f2)"
           CHANGELOG="$(awk -v marker="## [$VERSION_NAME]" 'index($0, marker) == 1 {found=1; next} found && /^## / {exit} found {print}' CHANGELOG.md)"
           if [ -z "$CHANGELOG" ]; then
-            CHANGELOG="$(git log -1 --pretty=%s)"
+            CHANGELOG="This release includes stability improvements and refinements to RSS Money Manager."
           fi
           NOTES="$(printf "Version: %s\nBuild: %s\n\n## What's New\n%s\n\nCommit: %s" "$VERSION_NAME" "$GITHUB_RUN_NUMBER" "$CHANGELOG" "$GITHUB_SHA")"
           if gh release view "$TAG" >/dev/null 2>&1; then
