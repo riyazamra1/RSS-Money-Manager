@@ -218,6 +218,7 @@ class MainActivity : AppCompatActivity() {
         setupBottomNavigation()
         setupSlideDrawer()
         setupHomeControls()
+        setupStickyHomeSummary()
         setupReportsControls()
         setupAccountsControls()
         setupMineControls()
@@ -527,6 +528,32 @@ class MainActivity : AppCompatActivity() {
         binding.slideFooterVersion.text = "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
     }
 
+    /**
+     * Keeps the three-part balance summary visible once it reaches the top edge
+     * of the transaction feed. Its scale follows scroll progress for a smooth
+     * compacting effect and returns to full size when scrolling back to the top.
+     */
+    private fun setupStickyHomeSummary() {
+        val scroll = binding.homeScreen
+        val summary = binding.homeHeroBalanceCard
+        val stickyTop = dp(8).toFloat()
+        val compactDistance = dp(88).toFloat()
+
+        scroll.setOnScrollChangeListener { _, scrollY, _, _, _ ->
+            if (summary.height == 0) return@setOnScrollChangeListener
+
+            val summaryTop = summary.top.toFloat()
+            val pinThreshold = summaryTop - stickyTop
+            val compactProgress = ((scrollY - pinThreshold) / compactDistance).coerceIn(0f, 1f)
+            summary.pivotX = summary.width / 2f
+            summary.pivotY = 0f
+            summary.scaleX = 1f - (0.4f * compactProgress)
+            summary.scaleY = 1f - (0.4f * compactProgress)
+            summary.translationY = (scrollY - summaryTop + stickyTop).coerceAtLeast(0f)
+            summary.elevation = if (compactProgress > 0f) dp(12).toFloat() else dp(0).toFloat()
+        }
+    }
+
     private fun setupTransactionsRecyclerView() {
         transactionAdapter = TransactionAdapter(
             formatAmount = ::formatMinor,
@@ -550,7 +577,12 @@ class MainActivity : AppCompatActivity() {
             itemAnimator = null
             // MUST be false inside ScrollView with wrap_content height so new items immediately re-measure & appear
             setHasFixedSize(false)
-            setItemViewCacheSize(24)
+            setItemViewCacheSize(32)
+            recycledViewPool.setMaxRecycledViews(0, 32)
+            (layoutManager as? LinearLayoutManager)?.apply {
+                isItemPrefetchEnabled = true
+                initialPrefetchItemCount = 12
+            }
         }
         transactionAdapter.setGridMode(historyViewMode == "grid")
         swipeToDeleteCallback = TransactionSwipeCallback(
@@ -1131,8 +1163,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun createHistoryLayoutManager(): androidx.recyclerview.widget.RecyclerView.LayoutManager {
-        if (historyViewMode != "grid") return LinearLayoutManager(this)
+        if (historyViewMode != "grid") {
+            return LinearLayoutManager(this).apply {
+                isItemPrefetchEnabled = true
+                initialPrefetchItemCount = 12
+            }
+        }
         return GridLayoutManager(this, 3).apply {
+            isItemPrefetchEnabled = true
+            initialPrefetchItemCount = 12
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int {
                     if (::transactionDateHeaderDecoration.isInitialized &&
