@@ -424,6 +424,11 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
             assertEquals(View.VISIBLE, icon!!.visibility)
         }
 
+        // Appearance mode controls are intentionally centralized in Mine tools.
+        assertEquals(null, activity.findViewById<View>(R.id.theme_light))
+        assertEquals(null, activity.findViewById<View>(R.id.theme_dark))
+        assertEquals(null, activity.findViewById<View>(R.id.theme_system))
+
         // Slide menu icon opens GlobalSlideMenu dialog from Settings screen
         activity.findViewById<View>(R.id.open_menu_from_settings).performClick()
         ShadowLooper.idleMainLooper()
