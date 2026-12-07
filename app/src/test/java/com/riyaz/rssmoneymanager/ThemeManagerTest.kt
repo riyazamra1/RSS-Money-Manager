@@ -89,7 +89,8 @@ class ThemeManagerTest {
     @Test
     fun systemAppearanceSelectionLivesInMineToolsAndPersists() {
         val context = RuntimeEnvironment.getApplication()
-        ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_LIGHT)
+        // Set System before launch so the test does not trigger an AppCompat recreation.
+        ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_SYSTEM)
 
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
