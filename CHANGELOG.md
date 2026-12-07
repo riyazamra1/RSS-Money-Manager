@@ -1,6 +1,10 @@
-## Version 1.5
-- Cache transaction day keys and daily income/expense totals against the RecyclerView's immutable list snapshot.
-- Remove repeated full-history scans and date formatter allocations from transaction header drawing.
+## [1.5] - 2026-12-08
+
+- Browse transaction history grouped by date, with daily income and expense totals.
+- Swipe smoothly between Income, Expense and Transfer when adding a transaction.
+- Switch the From and To wallets quickly on the transfer screen.
+- Enjoy a steadier home summary and smoother transaction history scrolling.
+- Improved dark-mode stability and reduced unnecessary screen refreshes.
 
 # RSS Money Manager — What's New
 
