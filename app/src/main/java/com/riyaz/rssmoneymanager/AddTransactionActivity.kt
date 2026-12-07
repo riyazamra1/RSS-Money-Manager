@@ -374,6 +374,15 @@ class AddTransactionActivity : AppCompatActivity() {
                 .show()
         }
 
+        binding.entrySwapWalletsButton.setOnClickListener {
+            val previousFromWallet = selectedFromWallet
+            selectedFromWallet = selectedToWallet
+            selectedToWallet = previousFromWallet
+            refreshAutoTransferFeeCategory()
+            updateDropdownLabels()
+            renderWalletChips()
+        }
+
         binding.entryToWalletDropdown.setOnClickListener {
             val wallets = loadWallets()
             val labels = wallets.map { formatWalletWithBalance(it) }.toTypedArray()
