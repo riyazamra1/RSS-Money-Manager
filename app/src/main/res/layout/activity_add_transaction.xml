@@ -241,16 +241,31 @@
                     android:paddingEnd="14dp">
 
                     <TextView
-                        android:id="@+id/entry_date_time_chip"
+                        android:id="@+id/entry_date_picker_button"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:clickable="true"
+                        android:contentDescription="Choose transaction date; time picker follows"
                         android:focusable="true"
                         android:gravity="center_vertical"
-                        android:text="11/28/2026    9:28 PM"
+                        android:text="12/07/2026"
                         android:textColor="@color/rss_text"
                         android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/entry_time_picker_button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:clickable="true"
+                        android:contentDescription="Choose transaction time"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:paddingStart="12dp"
+                        android:text="11:43 PM"
+                        android:textColor="@color/rss_blue"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/entry_recurring_chip"
@@ -912,20 +927,11 @@
                             android:visibility="gone" />
 
                         <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="18dp"
-                            android:text="To wallet"
-                            android:textColor="@color/rss_text"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <TextView
                             android:id="@+id/entry_swap_wallets_button"
                             android:layout_width="44dp"
                             android:layout_height="38dp"
                             android:layout_gravity="center_horizontal"
-                            android:layout_marginTop="6dp"
+                            android:layout_marginTop="8dp"
                             android:layout_marginBottom="2dp"
                             android:background="@drawable/circle_icon_bg"
                             android:clickable="true"
@@ -935,6 +941,15 @@
                             android:text="⇅"
                             android:textColor="@color/rss_blue"
                             android:textSize="25sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="To wallet"
+                            android:textColor="@color/rss_text"
+                            android:textSize="15sp"
                             android:textStyle="bold" />
 
                         <LinearLayout
@@ -977,34 +992,28 @@
                         <!-- Fee Row with Toggle Switch -->
                         <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
+                            android:layout_height="48dp"
                             android:layout_marginTop="18dp"
                             android:gravity="center_vertical"
                             android:orientation="horizontal">
 
-                            <LinearLayout
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Fee"
+                                android:textColor="@color/rss_text"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/entry_fee_summary_text"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
                                 android:layout_weight="1"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Fee"
-                                    android:textColor="@color/rss_text"
-                                    android:textSize="15sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/entry_fee_summary_text"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:text="Rs 0"
-                                    android:textColor="@color/rss_muted"
-                                    android:textSize="15sp" />
-                            </LinearLayout>
+                                android:text="Rs 0"
+                                android:textColor="@color/rss_muted"
+                                android:textSize="15sp" />
 
                             <androidx.appcompat.widget.SwitchCompat
                                 android:id="@+id/entry_fee_switch"

@@ -114,6 +114,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var transactionAdapter: TransactionAdapter
     private lateinit var transactionDateHeaderDecoration: TransactionDateHeaderDecoration
     internal lateinit var swipeToDeleteCallback: TransactionSwipeCallback
+    private lateinit var transactionItemTouchHelper: ItemTouchHelper
 
     private lateinit var trendChartView: TrendLineChartView
     private lateinit var pieChartView: CategoryPieChartView
@@ -575,10 +576,7 @@ class MainActivity : AppCompatActivity() {
             formatAmount = ::formatMinor,
             isAmountHidden = { false },
             onTransactionClick = { transaction ->
-                val intent = Intent(this, AddTransactionActivity::class.java).apply {
-                    putExtra(AddTransactionActivity.EXTRA_TRANSACTION_ID, transaction.id)
-                }
-                startActivity(intent)
+                showTransactionActionSheet(transaction)
             },
             onTransactionLongClick = { transaction ->
                 showTransactionActionSheet(transaction)
@@ -603,7 +601,7 @@ class MainActivity : AppCompatActivity() {
         transactionAdapter.setGridMode(historyViewMode == "grid")
         swipeToDeleteCallback = TransactionSwipeCallback(
             context = this,
-            onSwipeRightToEdit = { position ->
+            onSwipeLeftToEdit = { position ->
                 val swiped = transactionAdapter.getTransactionAt(position)
                 if (swiped == null) {
                     transactionAdapter.notifyItemChanged(position)
@@ -611,7 +609,7 @@ class MainActivity : AppCompatActivity() {
                     confirmSwipeEditTransaction(swiped, position)
                 }
             },
-            onSwipeLeftToDelete = { position ->
+            onSwipeRightToDelete = { position ->
                 val swiped = transactionAdapter.getTransactionAt(position)
                 if (swiped == null) {
                     transactionAdapter.notifyItemChanged(position)
@@ -620,7 +618,8 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         )
-        ItemTouchHelper(swipeToDeleteCallback).attachToRecyclerView(binding.transactionsRecyclerView)
+        transactionItemTouchHelper = ItemTouchHelper(swipeToDeleteCallback)
+        transactionItemTouchHelper.attachToRecyclerView(binding.transactionsRecyclerView)
     }
 
     private fun showTransactionActionSheet(transaction: Transaction) {
@@ -915,18 +914,35 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Edit Transaction")
             .setMessage("Do you want to edit \"$label\" ($amountLabel)?")
             .setNegativeButton("Cancel") { _, _ ->
-                transactionAdapter.notifyItemChanged(adapterPosition)
+                restoreSwipedTransactionRow(adapterPosition)
             }
             .setOnCancelListener {
-                transactionAdapter.notifyItemChanged(adapterPosition)
+                restoreSwipedTransactionRow(adapterPosition)
             }
             .setPositiveButton("Edit") { _, _ ->
-                transactionAdapter.notifyItemChanged(adapterPosition)
+                restoreSwipedTransactionRow(adapterPosition)
                 if (transaction.id > 0L) {
                     openAddTransactionPage(transaction.id)
                 }
             }
             .show()
+    }
+
+    private fun restoreSwipedTransactionRow(adapterPosition: Int) {
+        val recycler = binding.transactionsRecyclerView
+        // Reattach ItemTouchHelper to clear its completed swipe/recovery state,
+        // then explicitly restore the row so Cancel never leaves it translated.
+        transactionItemTouchHelper.attachToRecyclerView(null)
+        transactionItemTouchHelper.attachToRecyclerView(recycler)
+        recycler.post {
+            transactionAdapter.notifyItemChanged(adapterPosition)
+            recycler.findViewHolderForAdapterPosition(adapterPosition)?.itemView?.let { row ->
+                row.animate().cancel()
+                row.translationX = 0f
+                row.translationY = 0f
+                row.alpha = 1f
+            }
+        }
     }
 
     private fun confirmDeleteTransactionDirect(transaction: Transaction) {
