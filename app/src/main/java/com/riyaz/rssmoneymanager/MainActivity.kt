@@ -601,7 +601,7 @@ class MainActivity : AppCompatActivity() {
         transactionAdapter.setGridMode(historyViewMode == "grid")
         swipeToDeleteCallback = TransactionSwipeCallback(
             context = this,
-            onSwipeRightToEdit = { position ->
+            onSwipeLeftToEdit = { position ->
                 val swiped = transactionAdapter.getTransactionAt(position)
                 if (swiped == null) {
                     transactionAdapter.notifyItemChanged(position)
@@ -609,7 +609,7 @@ class MainActivity : AppCompatActivity() {
                     confirmSwipeEditTransaction(swiped, position)
                 }
             },
-            onSwipeLeftToDelete = { position ->
+            onSwipeRightToDelete = { position ->
                 val swiped = transactionAdapter.getTransactionAt(position)
                 if (swiped == null) {
                     transactionAdapter.notifyItemChanged(position)
