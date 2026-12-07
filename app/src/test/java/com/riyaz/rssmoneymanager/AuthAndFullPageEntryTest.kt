@@ -245,7 +245,7 @@ class AuthAndFullPageEntryTest {
 
     @Test
     fun splashRoutesToOnboardingThenAuthThenMain() {
-        // 1. Fresh install -> stays on splash before 2800ms, then routes to OnboardingActivity
+        // 1. Fresh install -> stays on splash before 2800ms, then routes to AuthActivity in register mode
         val splash1 = Robolectric.buildActivity(SplashActivity::class.java).setup().get()
         assertNotNull(
             splash1.findViewById<ImageView>(R.id.splash_footer_brand_logo)
@@ -260,7 +260,8 @@ class AuthAndFullPageEntryTest {
         ShadowLooper.idleMainLooper(SplashActivity.SPLASH_DURATION_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         val next1 = shadowOf(splash1).nextStartedActivity
         assertNotNull(next1)
-        assertEquals(OnboardingActivity::class.java.name, next1.component?.className)
+        assertEquals(AuthActivity::class.java.name, next1.component?.className)
+        assertEquals(AuthActivity.MODE_REGISTER, next1.getStringExtra(AuthActivity.EXTRA_INITIAL_MODE))
 
         // 2. Onboarding completed, not signed in -> AuthActivity
         val store = AuthAccountStore(context)
@@ -271,10 +272,11 @@ class AuthAndFullPageEntryTest {
         assertNotNull(next2)
         assertEquals(AuthActivity::class.java.name, next2.component?.className)
 
-        // 3. Signed in -> MainActivity
+        // 3. Signed in with the post-registration feature tour completed -> MainActivity
         store.registerPendingAccount("Riyaz", "riyaz@example.com", "secret123")
         store.markAccountVerifiedAndSignIn("riyaz@example.com")
         CurrencyManager.setFirstTimeWorkspaceSetupCompleted(context, true)
+        store.setFeatureTourCompleted(true)
         val splash3 = Robolectric.buildActivity(SplashActivity::class.java).setup().get()
         ShadowLooper.idleMainLooper(SplashActivity.SPLASH_DURATION_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         val next3 = shadowOf(splash3).nextStartedActivity
