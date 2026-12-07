@@ -9,8 +9,16 @@
         <item name="colorPrimaryContainer">@color/rss_gold_soft</item>
         <item name="colorOnPrimary">#1E1F22</item>
         <item name="colorSurface">@color/rss_surface</item>
+        <item name="materialAlertDialogTheme">@style/RssAlertDialogTheme</item>
         <item name="android:windowBackground">@color/rss_surface_soft</item>
         <item name="android:colorBackground">@color/rss_surface_soft</item>
+    </style>
+
+    <style name="RssAlertDialogTheme" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorPrimary">@color/rss_text</item>
+        <item name="colorOnPrimary">@color/rss_surface</item>
+        <item name="android:textColorPrimary">@color/rss_text</item>
+        <item name="android:textColorSecondary">@color/rss_muted</item>
     </style>
 
     <style name="AppTheme" parent="Base.AppTheme" />
