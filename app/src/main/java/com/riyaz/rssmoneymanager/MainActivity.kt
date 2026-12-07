@@ -1441,8 +1441,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupMineControls() {
         binding.appearanceDarkSwitch.setOnCheckedChangeListener { _, isChecked ->
-            if (!isUpdatingAppearanceUi) {
-                val targetMode = if (isChecked) ThemeManager.APPEARANCE_DARK else ThemeManager.APPEARANCE_LIGHT
+            if (isUpdatingAppearanceUi) return@setOnCheckedChangeListener
+
+            val targetMode = if (isChecked) ThemeManager.APPEARANCE_DARK else ThemeManager.APPEARANCE_LIGHT
+            // A Switch can emit a delayed/programmatic checked-state callback while an
+            // AppCompat DayNight recreation is restoring the view hierarchy. Never let
+            // that stale callback overwrite the user's already-persisted appearance.
+            if (ThemeManager.getAppearanceMode(this) != targetMode) {
                 applyAppearanceChange(targetMode)
             }
         }
