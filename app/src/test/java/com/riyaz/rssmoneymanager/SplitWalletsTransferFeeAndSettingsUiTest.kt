@@ -426,8 +426,10 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
 
         // Appearance mode controls are intentionally centralized in Mine tools.
         val colorThemeRow = activity.findViewById<ViewGroup>(R.id.setting_color_theme_selector)
-        val colorThemeTitle = ((colorThemeRow.getChildAt(0) as ViewGroup).getChildAt(0) as TextView)
-        assertEquals("Color Theme", colorThemeTitle.text.toString())
+        assertNotNull("Color theme selector should remain in Settings", colorThemeRow)
+        val colorThemeLabels = ArrayList<View>()
+        colorThemeRow.findViewsWithText(colorThemeLabels, "Color Theme", View.FIND_VIEWS_WITH_TEXT)
+        assertTrue("Settings should label the palette selector as Color Theme", colorThemeLabels.isNotEmpty())
 
         // Slide menu icon opens GlobalSlideMenu dialog from Settings screen
         activity.findViewById<View>(R.id.open_menu_from_settings).performClick()
