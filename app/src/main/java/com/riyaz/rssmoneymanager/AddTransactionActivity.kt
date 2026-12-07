@@ -1964,6 +1964,8 @@ class AddTransactionActivity : AppCompatActivity() {
 
         val form = binding.entryFormScrollView
         form.animate().cancel()
+        form.translationX = 0f
+        form.alpha = 1f
         if (!animate || !form.isLaidOut || form.width == 0) {
             form.translationX = 0f
             form.alpha = 1f
