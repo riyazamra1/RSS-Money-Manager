@@ -422,7 +422,15 @@ class AppUpdateController(context: Context) {
             .filterNot { it.contains("refs/heads/", ignoreCase = true) }
             .filterNot { it.contains("pull request #", ignoreCase = true) }
             .joinToString("\n").trim()
-        return cleaned.ifBlank { "This release includes stability improvements and refinements to the app experience." }
+        return cleaned.ifBlank {
+            listOf(
+                "Transaction history is grouped by date, with daily income and expense totals.",
+                "Swipe between Income, Expense and Transfer on the new transaction screen.",
+                "Swap the From and To wallets quickly when making a transfer.",
+                "The home summary stays clearer and transaction history scrolling is smoother.",
+                "Dark-mode switching is more stable."
+            ).joinToString("\\n") { "• $it" }
+        }
     }
 
     private fun shouldShowWhatsNew(release: ApkRelease): Boolean =
