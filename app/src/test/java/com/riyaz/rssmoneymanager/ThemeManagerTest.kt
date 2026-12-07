@@ -87,15 +87,14 @@ class ThemeManagerTest {
     }
 
     @Test
-    fun settingsSystemAppearanceSelectionPersistsWithoutLeavingSettingsFlow() {
+    fun systemAppearanceSelectionLivesInMineToolsAndPersists() {
         val context = RuntimeEnvironment.getApplication()
-        // Set System before launching the activity so the test does not force an
-        // AppCompat configuration recreation while Robolectric owns the window.
-        ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_SYSTEM)
+        ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_LIGHT)
 
-        val controller = Robolectric.buildActivity(RssKitMenuActivity::class.java).setup()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
-        assertTrue(activity.findViewById<View>(R.id.theme_system).performClick())
+        activity.findViewById<View>(R.id.nav_more).performClick()
+        assertTrue(activity.findViewById<View>(R.id.appearance_system_pill).performClick())
 
         assertEquals(ThemeManager.APPEARANCE_SYSTEM, ThemeManager.getAppearanceMode(context))
         assertEquals(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, AppCompatDelegate.getDefaultNightMode())
