@@ -43,6 +43,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -218,6 +219,7 @@ class MainActivity : AppCompatActivity() {
         setupBottomNavigation()
         setupSlideDrawer()
         setupHomeControls()
+        setupStickyHomeSummary()
         setupReportsControls()
         setupAccountsControls()
         setupMineControls()
@@ -527,6 +529,47 @@ class MainActivity : AppCompatActivity() {
         binding.slideFooterVersion.text = "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
     }
 
+    /**
+     * Keeps the three-part balance summary visible once it reaches the top edge
+     * of the transaction feed. Its scale follows scroll progress for a smooth
+     * compacting effect and returns to full size when scrolling back to the top.
+     */
+    private fun setupStickyHomeSummary() {
+        val scroll = binding.homeScreen
+        val recycler = binding.transactionsRecyclerView
+        val summary = binding.homeHeroBalanceCard
+        val stickyTop = dp(8).toFloat()
+        val compactDistance = dp(88).toFloat()
+
+        fun updateSummary(outerScrollY: Int, historyScrollY: Int) {
+            if (summary.height == 0) return
+
+            val summaryTop = summary.top.toFloat()
+            val pinThreshold = summaryTop - stickyTop
+            val pageProgress = ((outerScrollY - pinThreshold) / compactDistance).coerceIn(0f, 1f)
+            val historyProgress = (historyScrollY / compactDistance).coerceIn(0f, 1f)
+            val compactProgress = maxOf(pageProgress, historyProgress)
+
+            summary.pivotX = summary.width / 2f
+            summary.pivotY = 0f
+            summary.scaleX = 1f - (0.4f * compactProgress)
+            summary.scaleY = 1f - (0.4f * compactProgress)
+            // The outer page scroll pins the card to the top; the history list scroll
+            // keeps the card in place above the list while compacting it.
+            summary.translationY = (outerScrollY - summaryTop + stickyTop).coerceAtLeast(0f)
+            summary.elevation = if (compactProgress > 0f) dp(12).toFloat() else dp(0).toFloat()
+        }
+
+        scroll.setOnScrollChangeListener { _, scrollY, _, _, _ ->
+            updateSummary(scrollY, recycler.computeVerticalScrollOffset())
+        }
+        recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                updateSummary(scroll.scrollY, recyclerView.computeVerticalScrollOffset())
+            }
+        })
+    }
+
     private fun setupTransactionsRecyclerView() {
         transactionAdapter = TransactionAdapter(
             formatAmount = ::formatMinor,
@@ -550,7 +593,12 @@ class MainActivity : AppCompatActivity() {
             itemAnimator = null
             // MUST be false inside ScrollView with wrap_content height so new items immediately re-measure & appear
             setHasFixedSize(false)
-            setItemViewCacheSize(24)
+            setItemViewCacheSize(32)
+            recycledViewPool.setMaxRecycledViews(0, 32)
+            (layoutManager as? LinearLayoutManager)?.apply {
+                isItemPrefetchEnabled = true
+                initialPrefetchItemCount = 12
+            }
         }
         transactionAdapter.setGridMode(historyViewMode == "grid")
         swipeToDeleteCallback = TransactionSwipeCallback(
@@ -1046,7 +1094,6 @@ class MainActivity : AppCompatActivity() {
         binding.menuButton.setOnClickListener { startActivity(Intent(this, RssKitMenuActivity::class.java)) }
         binding.homeSearchButton.setOnClickListener { openFullSearchScreen() }
         binding.homeVisibilityToggle.setOnClickListener { toggleAmountVisibility() }
-        binding.homeThemeToggle.setOnClickListener { toggleLightDarkAppearance() }
         binding.homePeriodSelector.setOnClickListener { showPeriodPicker() }
         binding.homePeriodPrev.setOnClickListener { stepPeriod(-1) }
         binding.homePeriodNext.setOnClickListener { stepPeriod(+1) }
@@ -1131,8 +1178,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun createHistoryLayoutManager(): androidx.recyclerview.widget.RecyclerView.LayoutManager {
-        if (historyViewMode != "grid") return LinearLayoutManager(this)
+        if (historyViewMode != "grid") {
+            return LinearLayoutManager(this).apply {
+                isItemPrefetchEnabled = true
+                initialPrefetchItemCount = 12
+            }
+        }
         return GridLayoutManager(this, 3).apply {
+            isItemPrefetchEnabled = true
+            initialPrefetchItemCount = 12
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int {
                     if (::transactionDateHeaderDecoration.isInitialized &&
@@ -1491,11 +1545,6 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun toggleLightDarkAppearance() {
-        val next = if (ThemeManager.isDarkActive(this)) ThemeManager.APPEARANCE_LIGHT else ThemeManager.APPEARANCE_DARK
-        applyAppearanceChange(next)
-    }
-
     private fun applyAppearanceChange(mode: String) {
         if (ThemeManager.getAppearanceMode(this) == mode) {
             updateAppearanceControls()
@@ -1566,10 +1615,6 @@ class MainActivity : AppCompatActivity() {
         val mode = ThemeManager.getAppearanceMode(this)
         val colorTheme = ThemeManager.getColorTheme(this)
         val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
-
-        binding.homeThemeToggle.setImageResource(if (isDark) R.drawable.ic_sun else R.drawable.ic_moon)
-        binding.homeThemeToggle.contentDescription =
-            if (isDark) "Switch to light appearance" else "Switch to dark appearance"
 
         isUpdatingAppearanceUi = true
         binding.appearanceDarkSwitch.isChecked = isDark

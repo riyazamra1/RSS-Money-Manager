@@ -712,7 +712,7 @@
                 </LinearLayout>
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
 
-                <!-- Theme (Light / Dark / System + Color Theme) -->
+                <!-- Color theme selection; appearance mode is controlled in Mine tools. -->
                 <LinearLayout
                     android:id="@+id/setting_color_theme_selector"
                     android:layout_width="match_parent"
@@ -733,7 +733,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Theme"
+                            android:text="Color Theme"
                             android:textColor="@color/rss_text"
                             android:textSize="17sp" />
                         <TextView
@@ -752,56 +752,7 @@
                         android:textColor="@color/rss_muted"
                         android:textSize="22sp" />
                 </LinearLayout>
-
-                <!-- Quick Appearance Pills inside Theme -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp"
-                    android:paddingBottom="12dp">
-                    <TextView
-                        android:id="@+id/theme_light"
-                        android:layout_width="0dp"
-                        android:layout_height="34dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/soft_pill"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="☀️ Light"
-                        android:textColor="@color/rss_text"
-                        android:textSize="12sp" />
-                    <TextView
-                        android:id="@+id/theme_dark"
-                        android:layout_width="0dp"
-                        android:layout_height="34dp"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/soft_pill"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="🌙 Dark"
-                        android:textColor="@color/rss_text"
-                        android:textSize="12sp" />
-                    <TextView
-                        android:id="@+id/theme_system"
-                        android:layout_width="0dp"
-                        android:layout_height="34dp"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/soft_pill"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="📱 System"
-                        android:textColor="@color/rss_text"
-                        android:textSize="12sp" />
-                </LinearLayout>
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/rss_card_border" />
-
                 <!-- Income/Expense colors settings -->
                 <LinearLayout
                     android:id="@+id/cfg_income_expense_colors_row"
