@@ -359,9 +359,6 @@ class RssKitMenuActivity : AppCompatActivity() {
         }
 
         binding.settingColorThemeSelector.setOnClickListener { showColorThemeDialog() }
-        binding.themeSystem.setOnClickListener { saveAppearance(ThemeManager.APPEARANCE_SYSTEM) }
-        binding.themeLight.setOnClickListener { saveAppearance(ThemeManager.APPEARANCE_LIGHT) }
-        binding.themeDark.setOnClickListener { saveAppearance(ThemeManager.APPEARANCE_DARK) }
 
         binding.cfgIncomeExpenseColorsRow.setOnClickListener {
             val options = arrayOf("Green/Red", "Blue/Orange", "Emerald/Crimson")
@@ -729,12 +726,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         binding.cfgSmartReminderValue.text = "Fire remind notification at $reminderTime"
 
         val colorTheme = ThemeManager.getColorTheme(this)
-        val appearance = ThemeManager.getAppearanceMode(this)
-        val appearanceLabel = ThemeManager.getAppearanceLabel(this)
-        binding.cfgThemeValue.text = "$appearanceLabel • ${colorTheme.displayName}"
-        binding.themeLight.text = if (appearance == ThemeManager.APPEARANCE_LIGHT) "☀️ Light ✓" else "☀️ Light"
-        binding.themeDark.text = if (appearance == ThemeManager.APPEARANCE_DARK) "🌙 Dark ✓" else "🌙 Dark"
-        binding.themeSystem.text = if (appearance == ThemeManager.APPEARANCE_SYSTEM) "📱 System ✓" else "📱 System"
+        binding.cfgThemeValue.text = colorTheme.displayName
 
         binding.cfgIncomeExpenseColorsValue.text = prefs.getString(KEY_INCOME_EXPENSE_COLORS, "Green/Red") ?: "Green/Red"
         binding.cfgKeyboardZeroValue.text = prefs.getString(KEY_KEYBOARD_ZERO, "2 digits - 00") ?: "2 digits - 00"
@@ -806,15 +798,6 @@ class RssKitMenuActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun saveAppearance(mode: String) {
-        if (ThemeManager.getAppearanceMode(this) == mode) {
-            refreshAllSettingsValues()
-            return
-        }
-        // setDefaultNightMode recreates AppCompat activities. Do not touch the old
-        // binding after requesting the mode change; the recreated activity refreshes it.
-        ThemeManager.setAppearanceMode(this, mode)
-    }
 
     private fun openMain(screen: String) {
         val intent = Intent(this, MainActivity::class.java).apply {
