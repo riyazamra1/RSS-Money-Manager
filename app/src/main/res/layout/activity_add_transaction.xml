@@ -116,7 +116,6 @@
         android:layout_height="48dp"
         android:background="@color/rss_surface"
         android:orientation="horizontal">
-
         <LinearLayout
             android:id="@+id/tab_income"
             android:layout_width="0dp"
@@ -142,33 +141,6 @@
                 android:layout_height="2dp"
                 android:visibility="gone" />
         </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/tab_transfer"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/tab_transfer_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Transfer"
-                android:textColor="@color/rss_text"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <View
-                android:id="@+id/tab_transfer_indicator"
-                android:layout_width="match_parent"
-                android:layout_height="2dp"
-                android:visibility="gone" />
-        </LinearLayout>
-
         <LinearLayout
             android:id="@+id/tab_expense"
             android:layout_width="0dp"
@@ -195,6 +167,31 @@
                 android:layout_height="2dp"
                 android:visibility="gone" />
         </LinearLayout>
+        <LinearLayout
+            android:id="@+id/tab_transfer"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tab_transfer_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Transfer"
+                android:textColor="@color/rss_text"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/tab_transfer_indicator"
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 
     <View
@@ -210,6 +207,7 @@
         android:background="@color/rss_surface">
 
         <ScrollView
+            android:id="@+id/entry_form_scroll_view"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:fillViewport="true">
