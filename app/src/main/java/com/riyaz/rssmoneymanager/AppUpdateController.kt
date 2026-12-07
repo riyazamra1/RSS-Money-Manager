@@ -429,7 +429,7 @@ class AppUpdateController(context: Context) {
                 "Swap the From and To wallets quickly when making a transfer.",
                 "The home summary stays clearer and transaction history scrolling is smoother.",
                 "Dark-mode switching is more stable."
-            ).joinToString("\\n") { "• $it" }
+            ).joinToString("\n") { "• $it" }
         }
     }
 
