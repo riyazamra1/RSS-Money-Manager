@@ -150,6 +150,7 @@ class TransactionAdapter(
                 params.height = if (gridMode) dp(168) else ViewGroup.LayoutParams.WRAP_CONTENT
                 root.layoutParams = params
             }
+            root.setBackgroundColor(android.graphics.Color.TRANSPARENT)
             root.setPadding(dp(12), dp(if (gridMode) 14 else 10), dp(12), dp(if (gridMode) 14 else 10))
 
             (binding.transactionIconBadge.layoutParams as? LinearLayout.LayoutParams)?.let { params ->

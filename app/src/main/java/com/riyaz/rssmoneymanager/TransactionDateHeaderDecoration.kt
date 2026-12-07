@@ -62,10 +62,17 @@ class TransactionDateHeaderDecoration(
         return position == 0 || cachedDayKeys[position] != cachedDayKeys[position - 1]
     }
 
+    fun isLastTransactionOfDay(position: Int): Boolean {
+        ensureSummaryCache()
+        if (position !in cachedDayKeys.indices) return false
+        return position == cachedDayKeys.lastIndex || cachedDayKeys[position] != cachedDayKeys[position + 1]
+    }
+
     override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
         val position = parent.getChildAdapterPosition(view)
         val dp = parent.resources.displayMetrics.density
-        outRect.top = if (isFirstTransactionOfDay(position)) (headerHeightDp * dp).toInt() else (6 * dp).toInt()
+        outRect.top = if (isFirstTransactionOfDay(position)) (headerHeightDp * dp).toInt() else 0
+        outRect.bottom = if (isLastTransactionOfDay(position)) (10 * dp).toInt() else 0
     }
 
     override fun onDraw(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
@@ -74,7 +81,6 @@ class TransactionDateHeaderDecoration(
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ContextCompat.getColor(parent.context, R.color.rss_text)
             textSize = 11f * parent.resources.displayMetrics.scaledDensity
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         }
         val dayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ContextCompat.getColor(parent.context, R.color.rss_text)
@@ -99,30 +105,60 @@ class TransactionDateHeaderDecoration(
         val width = parent.width - parent.paddingLeft - parent.paddingRight
         val headerHeight = headerHeightDp * dp
 
+        // Paint one continuous rounded container behind every transaction belonging to a day.
+        // Each transaction remains independently clickable/swipeable inside the shared day card.
+        data class VisibleDay(var firstChild: View, var lastChild: View, var firstPosition: Int, var lastPosition: Int)
+        val visibleDays = LinkedHashMap<String, VisibleDay>()
         for (index in 0 until parent.childCount) {
             val child = parent.getChildAt(index)
             val position = parent.getChildAdapterPosition(child)
-            if (position == RecyclerView.NO_POSITION || !isFirstTransactionOfDay(position)) continue
-            val transaction = adapter.getTransactionAt(position) ?: continue
-            val date = Date(transaction.date)
-            val top = child.top - headerHeight + 5f * dp
-            val bottom = child.top - 4f * dp
+            if (position == RecyclerView.NO_POSITION || position !in cachedDayKeys.indices) continue
+            val key = cachedDayKeys[position]
+            val existing = visibleDays[key]
+            if (existing == null) {
+                visibleDays[key] = VisibleDay(child, child, position, position)
+            } else {
+                existing.lastChild = child
+                existing.lastPosition = position
+            }
+        }
+
+        for ((key, day) in visibleDays) {
+            val beginsDay = isFirstTransactionOfDay(day.firstPosition)
+            val endsDay = isLastTransactionOfDay(day.lastPosition)
+            val top = if (beginsDay) day.firstChild.top - headerHeight + 5f * dp else day.firstChild.top.toFloat()
+            val bottom = day.lastChild.bottom + if (endsDay) 6f * dp else 0f
             val left = parent.paddingLeft.toFloat()
             val right = (parent.paddingLeft + width).toFloat()
-            canvas.drawRoundRect(RectF(left, top, right, bottom), 12f * dp, 12f * dp, backgroundPaint)
+            val radius = 12f * dp
+            val rect = RectF(left, top, right, bottom)
+            if (beginsDay && endsDay) {
+                canvas.drawRoundRect(rect, radius, radius, backgroundPaint)
+            } else if (beginsDay) {
+                canvas.drawRoundRect(rect, radius, radius, backgroundPaint)
+                canvas.drawRect(left, bottom - radius, right, bottom, backgroundPaint)
+            } else if (endsDay) {
+                canvas.drawRoundRect(rect, radius, radius, backgroundPaint)
+                canvas.drawRect(left, top, right, top + radius, backgroundPaint)
+            } else {
+                canvas.drawRect(rect, backgroundPaint)
+            }
 
-            val x = left + 14f * dp
-            canvas.drawText(dayNumberFormat.format(date), x, top + 42f * dp, dayPaint)
-            val dateX = x + 48f * dp
-            canvas.drawText(weekdayFormat.format(date), dateX, top + 25f * dp, mutedPaint)
-            canvas.drawText(monthYearFormat.format(date), dateX, top + 43f * dp, textPaint)
-
-            val totals = cachedDailyTotals[dayKey(transaction.date)] ?: DailyTotals(0L, 0L)
-            val totalX = right - 14f * dp
-            incomePaint.textAlign = Paint.Align.RIGHT
-            expensePaint.textAlign = Paint.Align.RIGHT
-            canvas.drawText("Income: ${formatAmount(totals.income)}", totalX, top + 25f * dp, incomePaint)
-            canvas.drawText("Expenses: ${formatAmount(totals.expenses)}", totalX, top + 43f * dp, expensePaint)
+            if (beginsDay) {
+                val transaction = adapter.getTransactionAt(day.firstPosition) ?: continue
+                val date = Date(transaction.date)
+                val x = left + 14f * dp
+                canvas.drawText(dayNumberFormat.format(date), x, top + 42f * dp, dayPaint)
+                val dateX = x + 48f * dp
+                canvas.drawText(weekdayFormat.format(date), dateX, top + 25f * dp, mutedPaint)
+                canvas.drawText(monthYearFormat.format(date), dateX, top + 43f * dp, textPaint)
+                val totals = cachedDailyTotals[key] ?: DailyTotals(0L, 0L)
+                val totalX = right - 14f * dp
+                incomePaint.textAlign = Paint.Align.RIGHT
+                expensePaint.textAlign = Paint.Align.RIGHT
+                canvas.drawText("Income: ${formatAmount(totals.income)}", totalX, top + 25f * dp, incomePaint)
+                canvas.drawText("Expenses: ${formatAmount(totals.expenses)}", totalX, top + 43f * dp, expensePaint)
+            }
         }
     }
 
