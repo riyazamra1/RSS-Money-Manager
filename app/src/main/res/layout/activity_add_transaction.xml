@@ -922,6 +922,23 @@
                             android:textSize="15sp"
                             android:textStyle="bold" />
 
+                        <TextView
+                            android:id="@+id/entry_swap_wallets_button"
+                            android:layout_width="44dp"
+                            android:layout_height="38dp"
+                            android:layout_gravity="center_horizontal"
+                            android:layout_marginTop="6dp"
+                            android:layout_marginBottom="2dp"
+                            android:background="@drawable/circle_icon_bg"
+                            android:clickable="true"
+                            android:contentDescription="Swap from and to wallets"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="⇅"
+                            android:textColor="@color/rss_blue"
+                            android:textSize="25sp"
+                            android:textStyle="bold" />
+
                         <LinearLayout
                             android:id="@+id/entry_to_wallet_dropdown"
                             android:layout_width="match_parent"
