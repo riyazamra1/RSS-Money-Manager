@@ -1078,7 +1078,6 @@ class MainActivity : AppCompatActivity() {
         binding.menuButton.setOnClickListener { startActivity(Intent(this, RssKitMenuActivity::class.java)) }
         binding.homeSearchButton.setOnClickListener { openFullSearchScreen() }
         binding.homeVisibilityToggle.setOnClickListener { toggleAmountVisibility() }
-        binding.homeThemeToggle.setOnClickListener { toggleLightDarkAppearance() }
         binding.homePeriodSelector.setOnClickListener { showPeriodPicker() }
         binding.homePeriodPrev.setOnClickListener { stepPeriod(-1) }
         binding.homePeriodNext.setOnClickListener { stepPeriod(+1) }
@@ -1530,11 +1529,6 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun toggleLightDarkAppearance() {
-        val next = if (ThemeManager.isDarkActive(this)) ThemeManager.APPEARANCE_LIGHT else ThemeManager.APPEARANCE_DARK
-        applyAppearanceChange(next)
-    }
-
     private fun applyAppearanceChange(mode: String) {
         if (ThemeManager.getAppearanceMode(this) == mode) {
             updateAppearanceControls()
@@ -1605,10 +1599,6 @@ class MainActivity : AppCompatActivity() {
         val mode = ThemeManager.getAppearanceMode(this)
         val colorTheme = ThemeManager.getColorTheme(this)
         val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
-
-        binding.homeThemeToggle.setImageResource(if (isDark) R.drawable.ic_sun else R.drawable.ic_moon)
-        binding.homeThemeToggle.contentDescription =
-            if (isDark) "Switch to light appearance" else "Switch to dark appearance"
 
         isUpdatingAppearanceUi = true
         binding.appearanceDarkSwitch.isChecked = isDark
