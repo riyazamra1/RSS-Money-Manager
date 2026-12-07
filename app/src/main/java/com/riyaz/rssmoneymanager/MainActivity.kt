@@ -535,23 +535,38 @@ class MainActivity : AppCompatActivity() {
      */
     private fun setupStickyHomeSummary() {
         val scroll = binding.homeScreen
+        val recycler = binding.transactionsRecyclerView
         val summary = binding.homeHeroBalanceCard
         val stickyTop = dp(8).toFloat()
         val compactDistance = dp(88).toFloat()
 
-        scroll.setOnScrollChangeListener { _, scrollY, _, _, _ ->
-            if (summary.height == 0) return@setOnScrollChangeListener
+        fun updateSummary(outerScrollY: Int, historyScrollY: Int) {
+            if (summary.height == 0) return
 
             val summaryTop = summary.top.toFloat()
             val pinThreshold = summaryTop - stickyTop
-            val compactProgress = ((scrollY - pinThreshold) / compactDistance).coerceIn(0f, 1f)
+            val pageProgress = ((outerScrollY - pinThreshold) / compactDistance).coerceIn(0f, 1f)
+            val historyProgress = (historyScrollY / compactDistance).coerceIn(0f, 1f)
+            val compactProgress = maxOf(pageProgress, historyProgress)
+
             summary.pivotX = summary.width / 2f
             summary.pivotY = 0f
             summary.scaleX = 1f - (0.4f * compactProgress)
             summary.scaleY = 1f - (0.4f * compactProgress)
-            summary.translationY = (scrollY - summaryTop + stickyTop).coerceAtLeast(0f)
+            // The outer page scroll pins the card to the top; the history list scroll
+            // keeps the card in place above the list while compacting it.
+            summary.translationY = (outerScrollY - summaryTop + stickyTop).coerceAtLeast(0f)
             summary.elevation = if (compactProgress > 0f) dp(12).toFloat() else dp(0).toFloat()
         }
+
+        scroll.setOnScrollChangeListener { _, scrollY, _, _, _ ->
+            updateSummary(scrollY, recycler.computeVerticalScrollOffset())
+        }
+        recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                updateSummary(scroll.scrollY, recyclerView.computeVerticalScrollOffset())
+            }
+        })
     }
 
     private fun setupTransactionsRecyclerView() {
