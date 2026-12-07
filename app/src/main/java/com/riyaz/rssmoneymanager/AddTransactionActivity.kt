@@ -75,7 +75,7 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private var editTransactionId: Long = 0L
     private var selectedType: String = "Expense"
-    private var selectedCategory: String = "Dining"
+    private var selectedCategory: String = ""
     private var selectedWallet: String = "Cash"
     private var selectedFromWallet: String = "Cash"
     private var selectedToWallet: String = "Bank card"
@@ -176,7 +176,7 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryCurrencyPrefix.text = cur.symbol
         binding.entryFeeSummaryText.text = "${cur.symbol} 0"
 
-        selectedCategory = loadCategories().firstOrNull() ?: "Dining"
+        selectedCategory = ""
         val wallets = loadWallets()
         val prefilledWallet = intent.getStringExtra("extra_wallet_name")?.trim().orEmpty()
         selectedWallet = wallets.firstOrNull { it.equals(prefilledWallet, true) } ?: wallets.firstOrNull() ?: "Cash"
@@ -248,9 +248,15 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun updateDropdownLabels() {
-        val badge = CategoryIconHelper.badgeForCategory(selectedCategory, this, selectedType)
-        binding.entryCategorySelectedText.text =
-            "${badge.emoji}  ${CategoryIconHelper.formatCategoryWithParent(this, selectedCategory)}"
+        if (selectedCategory.isBlank()) {
+            binding.entryCategorySelectedText.text = "Select Category"
+            binding.entryCategorySelectedText.setTextColor(ContextCompat.getColor(this, R.color.rss_muted))
+        } else {
+            val badge = CategoryIconHelper.badgeForCategory(selectedCategory, this, selectedType)
+            binding.entryCategorySelectedText.text =
+                "${badge.emoji}  ${CategoryIconHelper.formatCategoryWithParent(this, selectedCategory)}"
+            binding.entryCategorySelectedText.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
+        }
         binding.entryWalletSelectedText.text = if (isSplitWalletMode && splitDrafts.isNotEmpty()) {
             splitDrafts.joinToString(" + ") { it.wallet }
         } else {
@@ -668,17 +674,28 @@ class AddTransactionActivity : AppCompatActivity() {
         updateDateTimeChip()
         updateRecurringChip()
 
-        binding.entryDateTimeChip.setOnClickListener {
+        binding.entryDatePickerButton.setOnClickListener {
             val cal = Calendar.getInstance().apply { timeInMillis = selectedTimestampMillis }
-            DatePickerDialog(this, { _, y, m, d ->
-                cal.set(y, m, d)
-                TimePickerDialog(this, { _, h, min ->
-                    cal.set(Calendar.HOUR_OF_DAY, h)
-                    cal.set(Calendar.MINUTE, min)
+            DatePickerDialog(this, { _, year, month, day ->
+                cal.set(Calendar.YEAR, year)
+                cal.set(Calendar.MONTH, month)
+                cal.set(Calendar.DAY_OF_MONTH, day)
+                TimePickerDialog(this, { _, hour, minute ->
+                    cal.set(Calendar.HOUR_OF_DAY, hour)
+                    cal.set(Calendar.MINUTE, minute)
                     selectedTimestampMillis = cal.timeInMillis
                     updateDateTimeChip()
                 }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false).show()
             }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+        }
+        binding.entryTimePickerButton.setOnClickListener {
+            val cal = Calendar.getInstance().apply { timeInMillis = selectedTimestampMillis }
+            TimePickerDialog(this, { _, hour, minute ->
+                cal.set(Calendar.HOUR_OF_DAY, hour)
+                cal.set(Calendar.MINUTE, minute)
+                selectedTimestampMillis = cal.timeInMillis
+                updateDateTimeChip()
+            }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false).show()
         }
 
         val openRecSheet = View.OnClickListener {
@@ -2053,8 +2070,10 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun updateDateTimeChip() {
-        val formatted = SimpleDateFormat("MM/dd/yyyy    h:mm a", Locale.US).format(Date(selectedTimestampMillis))
-        binding.entryDateTimeChip.text = formatted
+        val date = SimpleDateFormat("MM/dd/yyyy", Locale.US).format(Date(selectedTimestampMillis))
+        val time = SimpleDateFormat("h:mm a", Locale.US).format(Date(selectedTimestampMillis))
+        binding.entryDatePickerButton.text = date
+        binding.entryTimePickerButton.text = time
     }
 
     private fun updateRecurringChip() {
