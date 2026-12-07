@@ -243,8 +243,8 @@ class TransactionDatabaseTest {
         val holder = recyclerView.findViewHolderForAdapterPosition(0)
         assertNotNull(holder)
 
-        // 1. Swipe LEFT -> confirmation dialog appears; database must still contain the item before confirmation
-        activity.swipeToDeleteCallback.onSwiped(holder!!, androidx.recyclerview.widget.ItemTouchHelper.LEFT)
+        // 1. Swipe RIGHT -> delete confirmation appears; LEFT is reserved for edit.
+        activity.swipeToDeleteCallback.onSwiped(holder!!, androidx.recyclerview.widget.ItemTouchHelper.RIGHT)
         org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val cancelDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
@@ -257,8 +257,8 @@ class TransactionDatabaseTest {
         org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertEquals(1, appDao.getTransactionCount())
 
-        // 2. Swipe LEFT -> confirm Delete -> item is deleted from AppDatabase
-        activity.swipeToDeleteCallback.onSwiped(holder, androidx.recyclerview.widget.ItemTouchHelper.LEFT)
+        // 2. Swipe RIGHT -> confirm Delete -> item is deleted from AppDatabase
+        activity.swipeToDeleteCallback.onSwiped(holder, androidx.recyclerview.widget.ItemTouchHelper.RIGHT)
         org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val confirmDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
