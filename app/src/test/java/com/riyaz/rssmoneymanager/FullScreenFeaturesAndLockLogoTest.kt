@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
 import org.junit.Assert.assertEquals
@@ -16,6 +17,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowAlertDialog
 
 @RunWith(RobolectricTestRunner::class)
 class FullScreenFeaturesAndLockLogoTest {
@@ -28,6 +30,7 @@ class FullScreenFeaturesAndLockLogoTest {
         appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("money_manager_debts", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("money_manager_recurring", Context.MODE_PRIVATE).edit().clear().apply()
+        appContext.getSharedPreferences("rss_auth_accounts", Context.MODE_PRIVATE).edit().clear().apply()
     }
 
     @Test
@@ -136,6 +139,26 @@ class FullScreenFeaturesAndLockLogoTest {
     }
 
     @Test
+    fun forgotPinRecoveryLocksEmailToTheDeviceRegisteredAccount() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val accountStore = AuthAccountStore(activity)
+        accountStore.restoreOrSyncAccount("User@Example.com", "Example User", verified = true)
+        accountStore.markAccountVerifiedAndSignIn("user@example.com")
+
+        val recoveryMethod = MainActivity::class.java.getDeclaredMethod("startForgotPinRecovery")
+        recoveryMethod.isAccessible = true
+        recoveryMethod.invoke(activity)
+
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull("PIN recovery dialog should open for a signed-in device account", dialog)
+        val emailField = findEditText(dialog.window!!.decorView)
+        assertNotNull("Recovery email input should be present", emailField)
+        assertEquals("user@example.com", emailField!!.text.toString())
+        assertTrue("Recovery email must be disabled to bind OTP to the device account", !emailField.isEnabled)
+        dialog.dismiss()
+    }
+
+    @Test
     fun goalsDebtRecurringAndBudgetsOpenFullScreenWithIconAndColorPickers() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val root = activity.findViewById<ViewGroup>(android.R.id.content)
@@ -213,6 +236,17 @@ class FullScreenFeaturesAndLockLogoTest {
         assertNotNull("Template editor must open full-screen", templateEditor)
         assertNotNull(templateEditor.findViewWithTag<View>("icon_color_picker_color_section"))
         assertNotNull(templateEditor.findViewWithTag<View>("icon_color_picker_icon_section"))
+    }
+
+    private fun findEditText(root: View): EditText? {
+        if (root is EditText) return root
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val found = findEditText(root.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
     }
 
     private fun findTextViewByText(root: View, target: String): TextView? {
