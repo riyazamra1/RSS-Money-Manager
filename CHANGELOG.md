@@ -5,6 +5,7 @@
 - Switch the From and To wallets quickly on the transfer screen.
 - Enjoy a steadier home summary and smoother transaction history scrolling.
 - Improved dark-mode stability and reduced unnecessary screen refreshes.
+- Update prompts now display the actual features and fixes published for each release.
 
 # RSS Money Manager — What's New
 

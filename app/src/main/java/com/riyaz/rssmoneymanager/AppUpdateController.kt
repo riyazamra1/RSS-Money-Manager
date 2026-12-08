@@ -607,13 +607,8 @@ class AppUpdateController(context: Context) {
         return cleaned.ifBlank { defaultWhatsNewNotes() }
     }
 
-    private fun defaultWhatsNewNotes(): String = listOf(
-        "Transaction history is grouped by date, with daily income and expense totals.",
-        "Swipe between Income, Expense and Transfer on the new transaction screen.",
-        "Swap the From and To wallets quickly when making a transfer.",
-        "The home summary stays clearer and transaction history scrolling is smoother.",
-        "Dark-mode switching is more stable."
-    ).joinToString("\n") { "• $it" }
+    private fun defaultWhatsNewNotes(): String =
+        "Release notes were not published for this build. Please check the release page for details."
 
     private fun shouldShowWhatsNew(release: ApkRelease): Boolean =
         release.buildNumber == BuildConfig.VERSION_CODE &&
@@ -710,12 +705,11 @@ class AppUpdateController(context: Context) {
             .map { it.trim().removePrefix("-").removePrefix("*").trim() }
             .filter { it.isNotBlank() && !it.startsWith("#") }
             .toList()
-        val fallback = listOf(
-            "Day-by-day transaction history with daily income and expense totals",
-            "Improved appearance, colour preferences and security settings",
-            "A clearer full-screen update and What's New experience"
-        )
-        val details = if (notes.isEmpty() || notes.all { it.contains("No release notes", true) }) fallback else notes
+        // Never display a generic feature list: every update must show its own
+        // published release notes, or clearly state that the publisher omitted them.
+        val details = notes
+            .filterNot { it.contains("Release notes were not published", ignoreCase = true) }
+            .ifEmpty { listOf("Release notes were not published for this build. Please check the release page for details.") }
         details.forEachIndexed { index, detail ->
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
