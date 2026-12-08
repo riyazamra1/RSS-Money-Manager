@@ -254,16 +254,27 @@ object PinLockOverlay {
             val rowLayout = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(-1, dp(60))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(66))
             }
             rowKeys.forEach { key ->
                 val keyView = TextView(context).apply {
                     text = key
-                    textSize = if (key == "⌫" || key == "👆") 25f else 29f
+                    textSize = if (key == "⌫" || key == "👆") 23f else 27f
                     gravity = Gravity.CENTER
+                    setTypeface(typeface, Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(22).toFloat()
+                        setColor(ContextCompat.getColor(context, R.color.rss_surface))
+                        setStroke(dp(1), ContextCompat.getColor(context, R.color.rss_card_border))
+                    }
+                    elevation = dp(2).toFloat()
                     layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
                         gravity = Gravity.CENTER
+                        marginStart = dp(5)
+                        marginEnd = dp(5)
+                        topMargin = dp(3)
+                        bottomMargin = dp(3)
                     }
                     if (key.isNotEmpty()) {
                         isClickable = true

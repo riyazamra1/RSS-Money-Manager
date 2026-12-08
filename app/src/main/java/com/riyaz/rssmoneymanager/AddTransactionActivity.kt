@@ -112,7 +112,7 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private var categoryViewMode: String = "GRID"
     private val photoPickerLauncher =
-        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 binding.entryPhotoStatus.text = "Saving receipt photo…"
                 binding.entryPhotoStatus.visibility = View.VISIBLE
@@ -1014,16 +1014,9 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun setupPhotoPicker() {
-        binding.entryPhotoButton.setOnClickListener {
-            photoPickerLauncher.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-            )
-        }
-        binding.entryAttachPhotoCard.setOnClickListener {
-            photoPickerLauncher.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-            )
-        }
+        val openImagePicker = { photoPickerLauncher.launch(arrayOf("image/*")) }
+        binding.entryPhotoButton.setOnClickListener { openImagePicker() }
+        binding.entryAttachPhotoCard.setOnClickListener { openImagePicker() }
     }
 
     private fun persistReceiptPhoto(uri: Uri): String {
@@ -1070,6 +1063,13 @@ class AddTransactionActivity : AppCompatActivity() {
             "No receipt photo attached"
         }
         binding.entryPhotoStatus.visibility = View.VISIBLE
+        binding.entryPhotoPreview.visibility = if (available) View.VISIBLE else View.GONE
+        if (available) {
+            binding.entryPhotoPreview.setImageURI(Uri.fromFile(File(attachedPhotoPath)))
+            binding.entryPhotoPreview.contentDescription = "Attached receipt photo preview"
+        } else {
+            binding.entryPhotoPreview.setImageDrawable(null)
+        }
         binding.entryPhotoStatusBadge.text = if (available) "✓ Saved" else "No Photo"
         binding.entryPhotoStatusBadge.setTextColor(
             ContextCompat.getColor(this, if (available) R.color.rss_income else R.color.rss_muted)

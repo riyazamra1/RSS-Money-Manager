@@ -553,8 +553,10 @@ class MainActivity : AppCompatActivity() {
 
             summary.pivotX = summary.width / 2f
             summary.pivotY = 0f
-            summary.scaleX = 1f - (0.4f * compactProgress)
-            summary.scaleY = 1f - (0.4f * compactProgress)
+            // Keep the balance card edge-to-edge while compacting only its height.
+            // A horizontal scale makes the card look detached/narrow during scrolling.
+            summary.scaleX = 1f
+            summary.scaleY = 1f - (0.38f * compactProgress)
             // The outer page scroll pins the card to the top; the history list scroll
             // keeps the card in place above the list while compacting it.
             summary.translationY = (outerScrollY - summaryTop + stickyTop).coerceAtLeast(0f)
