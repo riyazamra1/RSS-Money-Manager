@@ -2,6 +2,8 @@ package com.riyaz.rssmoneymanager
 
 import android.app.Activity
 import android.app.Dialog
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -12,9 +14,11 @@ import android.os.Build
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -43,6 +47,9 @@ class AppUpdateController(context: Context) {
     private var playUpdateManager: AppUpdateManager? = null
     private var releaseDetailsDialog: Dialog? = null
     private var releaseStatusView: TextView? = null
+    private var downloadProgressDialog: Dialog? = null
+    private var downloadProgressLabel: TextView? = null
+    private var downloadProgressBar: ProgressBar? = null
 
     fun isAutoUpdateEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_UPDATE_ENABLED, true)
 
@@ -200,8 +207,30 @@ class AppUpdateController(context: Context) {
         }
 
         downloadInProgress = true
+        showDownloadProgressDialog(activity, release)
+        showDownloadNotification(0, "Preparing download…", ongoing = true)
         Thread {
-            val result = runCatching { downloadAndVerify(release) }
+            val result = runCatching {
+                downloadAndVerify(release) { percent, downloaded, total ->
+                    val detail = if (total > 0L) {
+                        "${percent}% • ${formatBytes(downloaded)} / ${formatBytes(total)}"
+                    } else {
+                        "${formatBytes(downloaded)} downloaded"
+                    }
+                    activity.runOnUiThread {
+                        if (!activity.isFinishing && !activity.isDestroyed) {
+                            downloadProgressLabel?.text = "Downloading update…\n$detail"
+                            if (total > 0L) {
+                                downloadProgressBar?.isIndeterminate = false
+                                downloadProgressBar?.progress = percent
+                            } else {
+                                downloadProgressBar?.isIndeterminate = true
+                            }
+                        }
+                    }
+                    showDownloadNotification(percent, detail, ongoing = true, total = total)
+                }
+            }
             activity.runOnUiThread {
                 downloadInProgress = false
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
@@ -212,14 +241,17 @@ class AppUpdateController(context: Context) {
                         .putBoolean(KEY_INSTALLER_LAUNCHED, false)
                         .apply()
                     onStatusChanged?.invoke("Update downloaded and verified. Opening Android installer…")
-                    releaseStatusView?.text = "Download complete. Opening Android's secure installer…"
-                    releaseDetailsDialog?.dismiss()
-                    releaseDetailsDialog = null
+                    downloadProgressLabel?.text = "Download complete and verified. Opening Android's secure installer…"
+                    showDownloadNotification(100, "Download complete • Verified", ongoing = false, total = 1L)
+                    downloadProgressDialog?.dismiss()
+                    downloadProgressDialog = null
                     launchPendingInstallIfReady(activity, force = true)
                 }.onFailure { error ->
                     val message = "Automatic update download failed: ${error.localizedMessage ?: "download error"}"
                     onStatusChanged?.invoke(message)
-                    releaseStatusView?.text = message
+                    downloadProgressLabel?.text = message
+                    showDownloadNotification(0, "Download failed • Tap Check for updates to retry", ongoing = false)
+                    downloadProgressBar?.visibility = android.view.View.GONE
                     if (prefs.getBoolean(KEY_AUTO_UPDATE_ENABLED, true)) {
                         showInfo(activity, "Automatic Update Failed", error.localizedMessage ?: "Please check your internet connection and try again.")
                     }
@@ -228,7 +260,93 @@ class AppUpdateController(context: Context) {
         }.start()
     }
 
-    private fun downloadAndVerify(release: ApkRelease): File {
+    private fun showDownloadProgressDialog(activity: Activity, release: ApkRelease) {
+        val dialog = Dialog(activity)
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(activity, 24), dp(activity, 24), dp(activity, 24), dp(activity, 24))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(activity, 22).toFloat()
+                setColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            }
+        }
+        val title = TextView(activity).apply {
+            text = "Downloading RSS Money Manager"
+            textSize = 18f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            gravity = Gravity.CENTER
+        }
+        val label = TextView(activity).apply {
+            text = "Preparing Build ${release.buildNumber}…"
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(activity, 12), 0, dp(activity, 16))
+        }
+        val progress = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            isIndeterminate = true
+            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 8))
+        }
+        val note = TextView(activity).apply {
+            text = "The APK is being downloaded and SHA-256 verified."
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(activity, 12), 0, 0)
+        }
+        content.addView(title)
+        content.addView(label)
+        content.addView(progress)
+        content.addView(note)
+        dialog.setContentView(content)
+        dialog.setCancelable(false)
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(dp(activity, 320), ViewGroup.LayoutParams.WRAP_CONTENT)
+        downloadProgressDialog = dialog
+        downloadProgressLabel = label
+        downloadProgressBar = progress
+    }
+
+    private fun showDownloadNotification(percent: Int, detail: String, ongoing: Boolean, total: Long = 0L) {
+        val manager = ContextCompat.getSystemService(appContext, NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(UPDATE_CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "RSS Money Manager APK download progress"
+                }
+            )
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(appContext, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val builder = NotificationCompat.Builder(appContext, UPDATE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_nav_mine)
+            .setContentTitle("RSS Money Manager update")
+            .setContentText(detail)
+            .setOnlyAlertOnce(true)
+            .setOngoing(ongoing)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+        if (ongoing && total > 0L) builder.setProgress(100, percent.coerceIn(0, 100), false)
+        else if (ongoing) builder.setProgress(0, 0, true)
+        else builder.setProgress(0, 0, false)
+        manager.notify(UPDATE_NOTIFICATION_ID, builder.build())
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes < 1024L) return "$bytes B"
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return String.format(java.util.Locale.getDefault(), "%.1f KB", kb)
+        return String.format(java.util.Locale.getDefault(), "%.1f MB", kb / 1024.0)
+    }
+
+    private fun downloadAndVerify(release: ApkRelease, onProgress: (Int, Long, Long) -> Unit): File {
         val folder = File(appContext.cacheDir, "app-updates").apply { mkdirs() }
         val target = File(folder, "rss-money-manager-${release.buildNumber}.apk")
         val temporary = File(folder, "update-${release.buildNumber}.part")
@@ -244,18 +362,29 @@ class AppUpdateController(context: Context) {
             val status = connection.responseCode
             if (status !in 200..299) throw IllegalStateException("APK server returned HTTP $status")
             val digest = MessageDigest.getInstance("SHA-256")
+            val contentLength = connection.contentLengthLong
             connection.inputStream.use { input ->
                 temporary.outputStream().buffered().use { output ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var total = 0L
+                    var downloaded = 0L
+                    var lastReportedPercent = -1
+                    onProgress(0, 0L, contentLength)
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
-                        total += count
-                        if (total > MAX_APK_BYTES) throw IllegalStateException("APK exceeds the permitted size")
+                        downloaded += count
+                        if (downloaded > MAX_APK_BYTES) throw IllegalStateException("APK exceeds the permitted size")
                         digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
+                        val percent = if (contentLength > 0L) {
+                            ((downloaded * 100L) / contentLength).toInt().coerceIn(0, 100)
+                        } else 0
+                        if (contentLength <= 0L || percent != lastReportedPercent) {
+                            onProgress(percent, downloaded, contentLength)
+                            lastReportedPercent = percent
+                        }
                     }
+                    onProgress(100, downloaded, contentLength)
                 }
             }
             val expected = release.sha256
@@ -692,6 +821,8 @@ class AppUpdateController(context: Context) {
         private const val PLAY_STORE_PACKAGE = "com.android.vending"
         private const val PLAY_UPDATE_REQUEST_CODE = 7401
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+        private const val UPDATE_CHANNEL_ID = "rss_app_updates"
+        private const val UPDATE_NOTIFICATION_ID = 7402
         private const val MAX_APK_BYTES = 250L * 1024L * 1024L
     }
 }
