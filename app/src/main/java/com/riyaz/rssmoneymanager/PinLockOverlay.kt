@@ -117,7 +117,7 @@ object PinLockOverlay {
             val closeBtn = TextView(context).apply {
                 text = "✕"
                 textSize = 22f
-                setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                setTextColor(Color.parseColor("#667085"))
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
                 isClickable = true
@@ -173,7 +173,7 @@ object PinLockOverlay {
             text = titleText
             textSize = 21f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+            setTextColor(Color.parseColor("#111827"))
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
                 gravity = Gravity.CENTER
@@ -184,7 +184,7 @@ object PinLockOverlay {
         val statusView = TextView(context).apply {
             text = subtitleText
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+            setTextColor(Color.parseColor("#667085"))
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, dp(10))
             visibility = if (subtitleText.isBlank()) View.GONE else View.VISIBLE
@@ -301,7 +301,7 @@ object PinLockOverlay {
         val bioHint = TextView(context).apply {
             text = if (allowBiometric) "Tap fingerprint icon for Biometric Unlock" else ""
             textSize = 12f
-            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+            setTextColor(Color.parseColor("#667085"))
             gravity = Gravity.CENTER
             visibility = if (allowBiometric) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
@@ -337,11 +337,11 @@ object PinLockOverlay {
                     textSize = if (key == "⌫" || key == "👆") 23f else 27f
                     gravity = Gravity.CENTER
                     setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                    setTextColor(Color.parseColor("#111827"))
                     background = GradientDrawable().apply {
                         cornerRadius = dp(22).toFloat()
-                        setColor(ContextCompat.getColor(context, R.color.rss_surface))
-                        setStroke(dp(1), ContextCompat.getColor(context, R.color.rss_card_border))
+                        setColor(Color.WHITE)
+                        setStroke(dp(1), Color.parseColor("#E5EAF3"))
                     }
                     elevation = dp(2).toFloat()
                     layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
@@ -375,7 +375,7 @@ object PinLockOverlay {
                                                 entered.clear()
                                                 updateDots()
                                                 statusView.text = err
-                                                statusView.setTextColor(ContextCompat.getColor(context, R.color.rss_expense))
+                                                statusView.setTextColor(Color.parseColor("#D92D20"))
                                             }
                                         )
                                     }
@@ -395,7 +395,7 @@ object PinLockOverlay {
                 text = "FORGET PIN"
                 textSize = 14f
                 setTypeface(typeface, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                setTextColor(Color.parseColor("#111827"))
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 isClickable = true
