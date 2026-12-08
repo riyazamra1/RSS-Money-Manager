@@ -553,13 +553,14 @@ class MainActivity : AppCompatActivity() {
      */
     private fun setupStickyHomeSummary() {
         val scroll = binding.homeScreen
-        val recycler = binding.transactionsRecyclerView
         val summary = binding.homeHeroBalanceCard
         val stickyTop = dp(8).toFloat()
         val compactDistance = dp(88).toFloat()
         val compactHeight = dp(116)
         val stickyElevation = dp(12).toFloat()
 
+        // The card's XML hierarchy is: header, balance amount, divider, stats row.
+        // Keep the three financial values visible throughout the compact transition.
         val headerRow = summary.getChildAt(0) as ViewGroup
         val balanceLabel = headerRow.getChildAt(0) as TextView
         val visibilityToggle = headerRow.getChildAt(1) as ImageView
@@ -578,32 +579,30 @@ class MainActivity : AppCompatActivity() {
         fun lerp(start: Float, end: Float, progress: Float): Float =
             start + (end - start) * progress
 
-        fun updateSummary(outerScrollY: Int, historyScrollY: Int) {
-            if (summary.height == 0) return
+        fun updateSummary(scrollY: Int) {
+            if (summary.height <= 0) return
             if (expandedHeight == 0) expandedHeight = summary.height
 
+            // summary.top is in the ScrollView content coordinate system, the same
+            // coordinate system used by scrollY. This keeps the card pinned without
+            // translating it before it reaches the top edge.
             val summaryTop = summary.top.toFloat()
             val pinThreshold = (summaryTop - stickyTop).coerceAtLeast(0f)
-            val pageProgress = ((outerScrollY - pinThreshold) / compactDistance).coerceIn(0f, 1f)
-            val historyProgress = (historyScrollY / compactDistance).coerceIn(0f, 1f)
-            val rawProgress = maxOf(pageProgress, historyProgress)
-
-            // Smoothstep easing keeps the height and typography changes continuous.
+            val rawProgress = ((scrollY - pinThreshold) / compactDistance).coerceIn(0f, 1f)
             val progress = rawProgress * rawProgress * (3f - 2f * rawProgress)
-            val targetCompactHeight = minOf(compactHeight, expandedHeight)
+
+            // Change the actual layout height. Do not scale the card or its contents.
             val targetHeight = lerp(
                 expandedHeight.toFloat(),
-                targetCompactHeight.toFloat(),
+                minOf(compactHeight, expandedHeight).toFloat(),
                 progress
             ).toInt().coerceAtLeast(1)
-
-            val params = summary.layoutParams
-            if (params.height != targetHeight) {
-                params.height = targetHeight
-                summary.layoutParams = params
+            val cardParams = summary.layoutParams
+            if (cardParams.height != targetHeight) {
+                cardParams.height = targetHeight
+                summary.layoutParams = cardParams
             }
 
-            // Keep the card's real dimensions: do not scale text, icons or controls.
             summary.scaleX = 1f
             summary.scaleY = 1f
             balanceLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(13f, 11f, progress))
@@ -637,33 +636,29 @@ class MainActivity : AppCompatActivity() {
             }
 
             listOf(expenseAmount, incomeAmount).forEach { amount ->
-                val amountLayoutParams = amount.layoutParams as LinearLayout.LayoutParams
+                val amountParamsForStat = amount.layoutParams as LinearLayout.LayoutParams
                 val topMargin = lerp(dp(2).toFloat(), 0f, progress).toInt()
-                if (amountLayoutParams.topMargin != topMargin) {
-                    amountLayoutParams.topMargin = topMargin
-                    amount.layoutParams = amountLayoutParams
+                if (amountParamsForStat.topMargin != topMargin) {
+                    amountParamsForStat.topMargin = topMargin
+                    amount.layoutParams = amountParamsForStat
                 }
             }
 
-            // Keep the card's top edge fixed while the content below it reflows.
-            summary.translationY = (outerScrollY - summaryTop + stickyTop).coerceAtLeast(0f)
+            // Pin the card at the top while the content below it reflows upward.
+            summary.translationY = (scrollY - summaryTop + stickyTop).coerceAtLeast(0f)
             summary.elevation = stickyElevation * progress
         }
 
+        // The RecyclerView is nestedScrollingEnabled=false inside this ScrollView,
+        // so the ScrollView is the single source of truth for vertical movement.
         scroll.setOnScrollChangeListener { _, scrollY, _, _, _ ->
-            updateSummary(scrollY, recycler.computeVerticalScrollOffset())
+            updateSummary(scrollY)
         }
-        recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                updateSummary(scroll.scrollY, recyclerView.computeVerticalScrollOffset())
-            }
-        })
 
-        // Capture the expanded measured height before the first scroll transition.
         summary.post {
             if (!isFinishing && !isDestroyed) {
                 expandedHeight = summary.height
-                updateSummary(scroll.scrollY, recycler.computeVerticalScrollOffset())
+                updateSummary(scroll.scrollY)
             }
         }
     }
