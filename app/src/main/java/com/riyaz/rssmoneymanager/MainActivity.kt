@@ -543,8 +543,8 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * Pins the balance summary to the top edge while the home feed scrolls.
-     * A short eased scale/elevation transition makes the sticky state feel
-     * continuous in both scroll directions without abruptly resizing the card.
+     * The card's real height, typography, spacing, and vertical padding are
+     * reduced together so every balance metric remains visible when compact.
      */
     private fun setupStickyHomeSummary() {
         val scroll = binding.homeScreen
@@ -570,6 +570,8 @@ class MainActivity : AppCompatActivity() {
         val incomeAmount = incomeColumn.getChildAt(1) as TextView
 
         var expandedHeight = 0
+        val expandedPaddingTop = summary.paddingTop
+        val expandedPaddingBottom = summary.paddingBottom
 
         fun lerp(start: Float, end: Float, progress: Float): Float =
             start + (end - start) * progress
@@ -598,6 +600,23 @@ class MainActivity : AppCompatActivity() {
 
             summary.scaleX = 1f
             summary.scaleY = 1f
+
+            // The surface drawable contributes 16dp of vertical padding on
+            // each side. Leaving it unchanged clips the metrics in a 116dp
+            // compact card, so interpolate the actual padding as well.
+            val compactPaddingTop = dp(4)
+            val compactPaddingBottom = dp(4)
+            val verticalPaddingTop = lerp(expandedPaddingTop.toFloat(), compactPaddingTop.toFloat(), progress).toInt()
+            val verticalPaddingBottom = lerp(expandedPaddingBottom.toFloat(), compactPaddingBottom.toFloat(), progress).toInt()
+            if (summary.paddingTop != verticalPaddingTop || summary.paddingBottom != verticalPaddingBottom) {
+                summary.setPadding(
+                    summary.paddingLeft,
+                    verticalPaddingTop,
+                    summary.paddingRight,
+                    verticalPaddingBottom
+                )
+            }
+
             balanceLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(13f, 11f, progress))
             balanceAmount.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(32f, 24f, progress))
             expenseLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(12f, 10f, progress))
