@@ -1,6 +1,5 @@
 package com.riyaz.rssmoneymanager
 
-import android.content.Context
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
