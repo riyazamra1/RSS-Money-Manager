@@ -200,6 +200,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        isSessionUnlocked = savedInstanceState?.getBoolean(KEY_SESSION_UNLOCKED, false) ?: false
         CategoryIconHelper.init(this)
         _binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -326,6 +327,9 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_CURRENT_TAB, currentTab)
+        // A theme switch recreates this Activity; it is not a real app-background event.
+        // Preserve the authenticated in-memory session so the PIN overlay is not shown again.
+        outState.putBoolean(KEY_SESSION_UNLOCKED, isSessionUnlocked)
     }
 
     override fun onResume() {
@@ -3708,5 +3712,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PHOTO_REQUEST = 7001
         private const val KEY_CURRENT_TAB = "current_tab"
+        private const val KEY_SESSION_UNLOCKED = "session_unlocked"
     }
 }
