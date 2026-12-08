@@ -1841,6 +1841,131 @@ class MainActivity : AppCompatActivity() {
         binding.mineCurrencyBadge.text = "$emailPrefix${cur.code} (${cur.symbol}) • $themeName • $appearance"
     }
 
+    private fun startForgotPinRecovery() {
+        val account = AuthAccountStore(this)
+        val boundEmail = account.currentEmail().trim().lowercase(Locale.US)
+        if (boundEmail.isBlank() || !android.util.Patterns.EMAIL_ADDRESS.matcher(boundEmail).matches()) {
+            Snackbar.make(binding.root, "PIN recovery requires the registered email bound to this device. Sign in again if account details are missing.", Snackbar.LENGTH_LONG).show()
+            return
+        }
+        val emailInput = EditText(this).apply {
+            inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            hint = "Registered RSS Core email"
+            setText(boundEmail)
+            isEnabled = false
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Recover PIN")
+            .setMessage("RSS Core will verify ownership of your registered email before you can set a new 4-digit PIN.")
+            .setView(emailInput)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Send Code", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val email = emailInput.text.toString().trim()
+                        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+                            emailInput.error = "Enter a valid email address"
+                            return@setOnClickListener
+                        }
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                        lifecycleScope.launch {
+                            val client = RssKitAccountClient(this@MainActivity)
+                            val result = withContext(Dispatchers.IO) {
+                                client.requestOtp(email, account.currentDisplayName(), "reset_pin")
+                            }
+                            dialog.dismiss()
+                            if (!result.ok) {
+                                Snackbar.make(binding.root, result.message, Snackbar.LENGTH_LONG).show()
+                                return@launch
+                            }
+                            showPinRecoveryOtpDialog(client, email)
+                        }
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun showPinRecoveryOtpDialog(client: RssKitAccountClient, email: String) {
+        val otpInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            hint = "6-digit verification code"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Verify Email")
+            .setMessage("Enter the 6-digit code sent to $email. The code expires in 10 minutes.")
+            .setView(otpInput)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Verify", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val otp = otpInput.text.toString().trim()
+                        if (!otp.matches(Regex("\\d{6}"))) {
+                            otpInput.error = "Enter all 6 digits"
+                            return@setOnClickListener
+                        }
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                        lifecycleScope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                client.verifyOtp(email, otp, "reset_pin")
+                            }
+                            if (!result.ok || result.resetToken.isBlank()) {
+                                Snackbar.make(binding.root, result.message, Snackbar.LENGTH_LONG).show()
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                                return@launch
+                            }
+                            dialog.dismiss()
+                            showNewRecoveredPinDialog()
+                        }
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun showNewRecoveredPinDialog() {
+        val pinInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = "New 4-digit PIN"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(4))
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Set New PIN")
+            .setMessage("Email verified by RSS Core. Choose a new 4-digit PIN.")
+            .setView(pinInput)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save PIN", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val pin = pinInput.text.toString()
+                        if (!pin.matches(Regex("\\d{4}"))) {
+                            pinInput.error = "PIN must contain exactly 4 digits"
+                            return@setOnClickListener
+                        }
+                        val security = SecurityManager.getInstance(this@MainActivity)
+                        if (!security.setPin(pin)) {
+                            pinInput.error = "Unable to save PIN"
+                            return@setOnClickListener
+                        }
+                        isSessionUnlocked = true
+                        security.clearMinimized()
+                        security.clearBackgroundTimestamp()
+                        val lockRoot = binding.root as? ViewGroup
+                        lockRoot?.findViewWithTag<View>("pin_lock_overlay_root")?.let { lockOverlay ->
+                            lockRoot.removeView(lockOverlay)
+                        }
+                        dialog.dismiss()
+                        Snackbar.make(binding.root, "PIN recovered and updated successfully.", Snackbar.LENGTH_LONG).show()
+                    }
+                }
+                dialog.show()
+            }
+    }
+
     private fun checkPinProtection() {
         val security = SecurityManager.getInstance(this)
         if (!security.isPinEnabled()) return
@@ -1859,8 +1984,9 @@ class MainActivity : AppCompatActivity() {
                     isSessionUnlocked = true
                     security.clearMinimized()
                     security.clearBackgroundTimestamp()
-                }
-            ) { pin, dismiss, showError ->
+                },
+                onForgotPin = { startForgotPinRecovery() },
+                onPinEntered = { pin, dismiss, showError ->
                 if (security.verifyPin(pin)) {
                     isSessionUnlocked = true
                     security.clearMinimized()
@@ -1870,6 +1996,7 @@ class MainActivity : AppCompatActivity() {
                     showError("Incorrect PIN. Please try again.")
                 }
             }
+            )
         } else if (isSessionUnlocked) {
             // A configured delay elapsed only while the app was backgrounded; reset
             // the timer once the user returns before the selected interval expires.
@@ -2783,15 +2910,16 @@ class MainActivity : AppCompatActivity() {
                 root = root,
                 titleText = "Set 4-Digit Password",
                 subtitleText = "Protect your financial records (PIN + Biometric)",
-                cancellable = true
-            ) { pin, dismiss, _ ->
+                cancellable = true,
+                onPinEntered = { pin, dismiss, _ ->
                 sec.setPin(pin)
                 sec.setBiometricEnabled(false)
                 sec.setLockIntervalMillis(SecurityManager.LOCK_INTERVAL_IMMEDIATELY)
                 isSessionUnlocked = true
                 dismiss()
                 Snackbar.make(binding.root, "PIN lock enabled. Biometric and lock interval can be configured separately in Security settings.", Snackbar.LENGTH_LONG).show()
-            }
+                }
+            )
         } else {
             val bioStatus = if (sec.isBiometricEnabled()) "ON" else "OFF"
             val intervalLabel = sec.getLockIntervalLabel()
@@ -2831,12 +2959,13 @@ class MainActivity : AppCompatActivity() {
                                 root = root,
                                 titleText = "Enter New Password",
                                 subtitleText = "Choose a new 4-digit PIN",
-                                cancellable = true
-                            ) { newPin, dismiss, _ ->
+                                cancellable = true,
+                                onPinEntered = { newPin, dismiss, _ ->
                                 sec.setPin(newPin)
                                 dismiss()
                                 Snackbar.make(binding.root, "PIN updated!", Snackbar.LENGTH_SHORT).show()
-                            }
+                                }
+                            )
                         }
                         4 -> {
                             PinLockOverlay.show(
@@ -2849,8 +2978,8 @@ class MainActivity : AppCompatActivity() {
                                 onBiometricAuthenticated = {
                                     sec.disablePin()
                                     Snackbar.make(binding.root, "PIN & Biometric lock disabled.", Snackbar.LENGTH_SHORT).show()
-                                }
-                            ) { enteredPin, dismiss, showError ->
+                                },
+                                onPinEntered = { enteredPin, dismiss, showError ->
                                 if (sec.verifyPin(enteredPin)) {
                                     sec.disablePin()
                                     dismiss()
@@ -2858,7 +2987,8 @@ class MainActivity : AppCompatActivity() {
                                 } else {
                                     showError("Incorrect PIN.")
                                 }
-                            }
+                                }
+                            )
                         }
                     }
                 }

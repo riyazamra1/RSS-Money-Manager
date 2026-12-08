@@ -590,8 +590,8 @@ class RssKitMenuActivity : AppCompatActivity() {
             root = root,
             titleText = "Set 4-Digit PIN",
             subtitleText = "Protect RSS Money Manager with PIN & Fingerprint",
-            cancellable = true
-        ) { pin, dismiss, _ ->
+            cancellable = true,
+            onPinEntered = { pin, dismiss, _ ->
             securityManager.setPin(pin)
             if (enableBiometricAfter) {
                 securityManager.setBiometricEnabled(true)
@@ -599,7 +599,8 @@ class RssKitMenuActivity : AppCompatActivity() {
             dismiss()
             refreshAllSettingsValues()
             Snackbar.make(root, "✓ PIN protection enabled (Lock interval: ${securityManager.getLockIntervalLabel()})", Snackbar.LENGTH_LONG).show()
-        }
+            }
+        )
     }
 
     private fun showLockIntervalPickerDialog() {

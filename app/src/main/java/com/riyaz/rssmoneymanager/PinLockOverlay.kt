@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -14,6 +16,9 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Full-screen PIN Lock & Biometric Fingerprint overlay:
@@ -28,6 +33,11 @@ object PinLockOverlay {
 
     const val TAG_APP_LOGO = "pin_lock_app_logo"
     const val TAG_BIOMETRIC_BADGE = "pin_lock_biometric_badge"
+    const val TAG_COMPANY_LOGO = "pin_lock_company_logo"
+    const val TAG_DATE_VIEW = "pin_lock_date_view"
+    const val TAG_CLOCK_VIEW = "pin_lock_clock_view"
+    const val TAG_PIN_CARD = "pin_lock_pin_card"
+    const val TAG_FORGOT_PIN = "pin_lock_forgot_pin"
 
     fun show(
         context: Context,
@@ -37,7 +47,8 @@ object PinLockOverlay {
         cancellable: Boolean = false,
         allowBiometric: Boolean = false,
         onBiometricAuthenticated: (() -> Unit)? = null,
-        onPinEntered: (pin: String, dismiss: () -> Unit, showError: (String) -> Unit) -> Unit
+        onPinEntered: (pin: String, dismiss: () -> Unit, showError: (String) -> Unit) -> Unit,
+        onForgotPin: (() -> Unit)? = null
     ): View {
         val density = context.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
@@ -46,7 +57,7 @@ object PinLockOverlay {
 
         val overlay = FrameLayout(context).apply {
             tag = "pin_lock_overlay_root"
-            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+            setBackgroundColor(Color.WHITE)
             elevation = 40f
             isClickable = true
             isFocusable = true
@@ -56,10 +67,53 @@ object PinLockOverlay {
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(18), dp(18), dp(18), dp(18))
             minimumHeight = (context.resources.displayMetrics.heightPixels - dp(96)).coerceAtLeast(dp(520))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
+
+        // Screenshot-matched top date + live digital clock.
+        val dateTimeRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(14)
+                gravity = Gravity.CENTER
+            }
+        }
+        val dateView = TextView(context).apply {
+            tag = TAG_DATE_VIEW
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#667085"))
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        val clockView = TextView(context).apply {
+            tag = TAG_CLOCK_VIEW
+            textSize = 23f
+            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(Color.parseColor("#111827"))
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        dateTimeRow.addView(dateView)
+        dateTimeRow.addView(clockView)
+        container.addView(dateTimeRow)
+        val clockHandler = Handler(Looper.getMainLooper())
+        val clockUpdate = object : Runnable {
+            override fun run() {
+                val now = Date()
+                dateView.text = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now)
+                clockView.text = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now)
+                clockHandler.postDelayed(this, 1000L)
+            }
+        }
+        clockUpdate.run()
+        overlay.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) { clockHandler.removeCallbacks(clockUpdate) }
+        })
 
         if (cancellable) {
             val closeRow = LinearLayout(context).apply {
@@ -70,7 +124,7 @@ object PinLockOverlay {
             val closeBtn = TextView(context).apply {
                 text = "✕"
                 textSize = 22f
-                setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                setTextColor(Color.parseColor("#667085"))
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
                 isClickable = true
@@ -85,16 +139,29 @@ object PinLockOverlay {
         // Original crisp App Logo (no circular crop, exact aspect ratio preserved)
         val appLogo = ImageView(context).apply {
             tag = TAG_APP_LOGO
-            setImageResource(R.drawable.rss_logo)
+            setImageResource(R.drawable.rss_money_manager_full_logo_transparent)
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
             contentDescription = context.getString(R.string.app_name)
-            layoutParams = LinearLayout.LayoutParams(dp(116), dp(68)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(190), dp(96)).apply {
                 bottomMargin = dp(6)
                 gravity = Gravity.CENTER
             }
         }
         container.addView(appLogo)
+
+        val companyLogo = ImageView(context).apply {
+            tag = TAG_COMPANY_LOGO
+            setImageResource(R.drawable.img_razeen_brand_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            contentDescription = "Razeen Smart Solution"
+            layoutParams = LinearLayout.LayoutParams(dp(142), dp(42)).apply {
+                bottomMargin = dp(12)
+                gravity = Gravity.CENTER
+            }
+        }
+        container.addView(companyLogo)
 
         // Brand name under app logo
         val brandTitle = TextView(context).apply {
@@ -108,13 +175,13 @@ object PinLockOverlay {
                 gravity = Gravity.CENTER
             }
         }
-        container.addView(brandTitle)
+        // The full app logo already contains the product wordmark; avoid duplicating it.
 
         val titleView = TextView(context).apply {
             text = titleText
             textSize = 21f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+            setTextColor(Color.parseColor("#111827"))
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
                 gravity = Gravity.CENTER
@@ -125,7 +192,7 @@ object PinLockOverlay {
         val statusView = TextView(context).apply {
             text = subtitleText
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+            setTextColor(Color.parseColor("#667085"))
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, dp(10))
             visibility = if (subtitleText.isBlank()) View.GONE else View.VISIBLE
@@ -152,7 +219,24 @@ object PinLockOverlay {
             }
         }
         dotViews.forEach { dotsRow.addView(it) }
-        container.addView(dotsRow)
+        val pinCard = LinearLayout(context).apply {
+            tag = TAG_PIN_CARD
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(18), dp(22), dp(18))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat()
+                setColor(Color.WHITE)
+                setStroke(dp(1), Color.parseColor("#E5EAF3"))
+            }
+            elevation = dp(5).toFloat()
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(14)
+                gravity = Gravity.CENTER
+            }
+        }
+        pinCard.addView(dotsRow)
+        container.addView(pinCard)
 
         fun updateDots() {
             val activeColor = ContextCompat.getColor(context, R.color.rss_blue)
@@ -192,7 +276,7 @@ object PinLockOverlay {
                     }
                 )
                 val info = BiometricPrompt.PromptInfo.Builder()
-                    .setTitle("Unlock RSS Money Manager")
+                    .setTitle("PIN UNLOCK")
                     .setSubtitle("Use your fingerprint or biometric credential")
                     .setNegativeButtonText("Use PIN")
                     .build()
@@ -226,7 +310,7 @@ object PinLockOverlay {
         val bioHint = TextView(context).apply {
             text = if (allowBiometric) "Tap fingerprint icon for Biometric Unlock" else ""
             textSize = 12f
-            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+            setTextColor(Color.parseColor("#667085"))
             gravity = Gravity.CENTER
             visibility = if (allowBiometric) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
@@ -254,7 +338,7 @@ object PinLockOverlay {
             val rowLayout = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(-1, dp(66))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(72))
             }
             rowKeys.forEach { key ->
                 val keyView = TextView(context).apply {
@@ -262,11 +346,11 @@ object PinLockOverlay {
                     textSize = if (key == "⌫" || key == "👆") 23f else 27f
                     gravity = Gravity.CENTER
                     setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                    setTextColor(Color.parseColor("#111827"))
                     background = GradientDrawable().apply {
                         cornerRadius = dp(22).toFloat()
-                        setColor(ContextCompat.getColor(context, R.color.rss_surface))
-                        setStroke(dp(1), ContextCompat.getColor(context, R.color.rss_card_border))
+                        setColor(Color.WHITE)
+                        setStroke(dp(1), Color.parseColor("#E5EAF3"))
                     }
                     elevation = dp(2).toFloat()
                     layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
@@ -300,7 +384,7 @@ object PinLockOverlay {
                                                 entered.clear()
                                                 updateDots()
                                                 statusView.text = err
-                                                statusView.setTextColor(ContextCompat.getColor(context, R.color.rss_expense))
+                                                statusView.setTextColor(Color.parseColor("#D92D20"))
                                             }
                                         )
                                     }
@@ -314,6 +398,27 @@ object PinLockOverlay {
             keypad.addView(rowLayout)
         }
         container.addView(keypad)
+
+        if (onForgotPin != null) {
+            val forgotPin = TextView(context).apply {
+                tag = TAG_FORGOT_PIN
+                text = "FORGET PIN"
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(Color.parseColor("#111827"))
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Recover forgotten PIN using RSS Core email verification"
+                layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                    gravity = Gravity.CENTER
+                    topMargin = dp(4)
+                }
+                setOnClickListener { onForgotPin.invoke() }
+            }
+            container.addView(forgotPin)
+        }
 
         val scroll = android.widget.ScrollView(context).apply {
             isFillViewport = true
