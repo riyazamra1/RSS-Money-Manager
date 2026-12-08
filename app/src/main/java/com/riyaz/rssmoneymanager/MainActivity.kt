@@ -1996,6 +1996,7 @@ class MainActivity : AppCompatActivity() {
                     showError("Incorrect PIN. Please try again.")
                 }
             }
+            )
         } else if (isSessionUnlocked) {
             // A configured delay elapsed only while the app was backgrounded; reset
             // the timer once the user returns before the selected interval expires.
@@ -2918,7 +2919,7 @@ class MainActivity : AppCompatActivity() {
                 dismiss()
                 Snackbar.make(binding.root, "PIN lock enabled. Biometric and lock interval can be configured separately in Security settings.", Snackbar.LENGTH_LONG).show()
                 }
-            }
+            )
         } else {
             val bioStatus = if (sec.isBiometricEnabled()) "ON" else "OFF"
             val intervalLabel = sec.getLockIntervalLabel()
