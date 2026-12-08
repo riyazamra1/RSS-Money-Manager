@@ -381,3 +381,34 @@ See docs/HANDOFF_STATE.md for the dated branch, PR, CI, artifact, RSS Core deplo
 - Keep transfers excluded from daily Income/Expense totals and preserve local-calendar-day grouping.
 - Release version: 1.5. CI versionCode uses the monotonic GitHub Actions run number; local fallback is 420.
 - Validation is pending until the dedicated PR's Android unit-test and APK workflow completes.
+
+
+## 19. PIN lock screen — mandatory exact reference match — 2026-12-08
+
+**User-approved reference screenshot is the visual source of truth.** The PIN lock screen must reproduce the screenshot the user supplied. “Inspired by”, “similar to”, or a newly interpreted redesign is not acceptable. Do not invent, add, remove, rearrange or restyle elements.
+
+### Required visual content and assets
+- White screen background, matching the supplied reference.
+- Preserve the reference's exact visual hierarchy, element order, alignment, relative sizing, spacing, margins, proportions, card dimensions, corner radii, shadows, colors and typography. Do not substitute a generic centered layout.
+- Show the date and live digital clock in the same positions and visual treatment as the reference.
+- Use the original RSS Money Manager full logo from `app/src/main/res/drawable/rss_money_manager_full_logo_transparent.jpeg` (resource: `R.drawable.rss_money_manager_full_logo_transparent`).
+- Show the Razeen Smart Solution company logo as it appears in the reference (resource currently identified as `R.drawable.img_razeen_brand_logo`).
+- Both supplied logos are immutable brand assets: do not redraw, recreate, crop, recolor, stretch, distort, add effects to, or replace them. Preserve their aspect ratios.
+- Show the four PIN indicators and numeric keypad exactly as pictured, including the reference's key sizes, spacing and bottom-row controls.
+- The fingerprint/biometric affordance, delete/backspace control and **FORGET PIN** action must appear in the reference's exact positions and styles. Do not add a second/duplicate fingerprint control, extra hint, extra title/brand label, close control, or decorative element unless it is visibly present in the supplied screenshot.
+- The biometric prompt title must be **PIN UNLOCK**, as specified by the reference.
+
+### Behavior — preserve the approved appearance
+- PIN entry, delete/backspace, biometric authentication and error feedback must work without shifting or redesigning the reference layout.
+- **FORGET PIN** must perform real RSS Core email OTP recovery, bound to the account registered/signed in on the device. The flow must request OTP, verify the purpose-bound OTP with RSS Core, and only then allow the user to set a new four-digit local PIN. No local bypass, fake success, or alternate unbound email is allowed.
+- Preserve the supplied screen's visual appearance in both app Light and Dark appearance settings; the lock screen itself remains as shown in the reference.
+
+### Acceptance gates — all required
+1. Compare an emulator/device screenshot against the user's original reference at the same display size and density. Check every visible element and its relative geometry; a test that only checks that views/tags exist is insufficient.
+2. Verify both original logo assets are used unchanged and are not clipped or distorted.
+3. Verify keypad entry, delete, incorrect PIN feedback, biometric prompt and real RSS Core Forgot PIN recovery.
+4. Verify layout on the target screen without unintended scrolling, clipping, overlap or theme-driven color changes.
+5. Attach before/after screenshots or equivalent visual comparison evidence to the PR.
+6. Do not mark the lock screen complete, merge its PR, or announce it as matching until visual comparison and functional tests pass.
+
+**Current implementation is not accepted merely because it contains a white background, date/clock, logo views, PIN dots, keypad or callbacks.** Rework it against the original screenshot; do not treat the current implementation as the reference. If the original screenshot is not available in the active implementation workspace, retrieve it from the user's supplied project conversation attachment before coding. Do not guess missing visual details.
