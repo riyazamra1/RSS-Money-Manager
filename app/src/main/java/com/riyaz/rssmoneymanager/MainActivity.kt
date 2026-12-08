@@ -548,49 +548,110 @@ class MainActivity : AppCompatActivity() {
      */
     private fun setupStickyHomeSummary() {
         val scroll = binding.homeScreen
-        val recycler = binding.transactionsRecyclerView
         val summary = binding.homeHeroBalanceCard
         val stickyTop = dp(8).toFloat()
         val compactDistance = dp(88).toFloat()
-        val compactScale = 0.94f
+        val compactHeight = dp(116)
         val stickyElevation = dp(12).toFloat()
 
-        fun updateSummary(outerScrollY: Int, historyScrollY: Int) {
-            if (summary.height == 0) return
+        // XML order: header, net balance amount, divider, then Expenses/Income.
+        // These fields remain present and readable in both expanded and compact states.
+        val headerRow = summary.getChildAt(0) as ViewGroup
+        val balanceLabel = headerRow.getChildAt(0) as TextView
+        val visibilityToggle = headerRow.getChildAt(1) as ImageView
+        val balanceAmount = summary.findViewById<TextView>(R.id.balance_text)
+        val divider = summary.getChildAt(2)
+        val statsRow = summary.getChildAt(3) as ViewGroup
+        val expenseColumn = statsRow.getChildAt(0) as ViewGroup
+        val incomeColumn = statsRow.getChildAt(1) as ViewGroup
+        val expenseLabel = expenseColumn.getChildAt(0) as TextView
+        val expenseAmount = expenseColumn.getChildAt(1) as TextView
+        val incomeLabel = incomeColumn.getChildAt(0) as TextView
+        val incomeAmount = incomeColumn.getChildAt(1) as TextView
 
+        var expandedHeight = 0
+
+        fun lerp(start: Float, end: Float, progress: Float): Float =
+            start + (end - start) * progress
+
+        fun updateSummary(scrollY: Int) {
+            if (summary.height <= 0) return
+            if (expandedHeight == 0) expandedHeight = summary.height
+
+            // Both summary.top and ScrollView.scrollY use content coordinates.
             val summaryTop = summary.top.toFloat()
             val pinThreshold = (summaryTop - stickyTop).coerceAtLeast(0f)
-            val pageProgress = ((outerScrollY - pinThreshold) / compactDistance).coerceIn(0f, 1f)
-            val historyProgress = (historyScrollY / compactDistance).coerceIn(0f, 1f)
-            val rawProgress = maxOf(pageProgress, historyProgress)
+            val rawProgress = ((scrollY - pinThreshold) / compactDistance).coerceIn(0f, 1f)
+            val progress = rawProgress * rawProgress * (3f - 2f * rawProgress)
 
-            // Smoothstep easing avoids a linear, mechanical-looking size change.
-            val easedProgress = rawProgress * rawProgress * (3f - 2f * rawProgress)
-            val scale = 1f - ((1f - compactScale) * easedProgress)
-
-            summary.pivotX = summary.width / 2f
-            summary.pivotY = 0f
-            summary.scaleX = scale
-            summary.scaleY = scale
-
-            // Keep the card's top edge fixed at the sticky inset after it reaches it.
-            summary.translationY = (outerScrollY - summaryTop + stickyTop).coerceAtLeast(0f)
-            summary.elevation = stickyElevation * easedProgress
-        }
-
-        scroll.setOnScrollChangeListener { _, scrollY, _, _, _ ->
-            updateSummary(scrollY, recycler.computeVerticalScrollOffset())
-        }
-        recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                updateSummary(scroll.scrollY, recyclerView.computeVerticalScrollOffset())
+            // Animate actual layout height instead of visually squashing the whole card.
+            val targetHeight = lerp(
+                expandedHeight.toFloat(),
+                minOf(compactHeight, expandedHeight).toFloat(),
+                progress
+            ).toInt().coerceAtLeast(1)
+            val cardParams = summary.layoutParams
+            if (cardParams.height != targetHeight) {
+                cardParams.height = targetHeight
+                summary.layoutParams = cardParams
             }
-        })
 
-        // Apply the correct initial state after the first layout pass.
+            summary.scaleX = 1f
+            summary.scaleY = 1f
+            balanceLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(13f, 11f, progress))
+            balanceAmount.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(32f, 24f, progress))
+            expenseLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(12f, 10f, progress))
+            incomeLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(12f, 10f, progress))
+            expenseAmount.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(17f, 13f, progress))
+            incomeAmount.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(17f, 13f, progress))
+
+            val toggleParams = visibilityToggle.layoutParams
+            val toggleSize = lerp(dp(36).toFloat(), dp(30).toFloat(), progress).toInt()
+            if (toggleParams.width != toggleSize || toggleParams.height != toggleSize) {
+                toggleParams.width = toggleSize
+                toggleParams.height = toggleSize
+                visibilityToggle.layoutParams = toggleParams
+            }
+
+            val amountParams = balanceAmount.layoutParams as LinearLayout.LayoutParams
+            val amountTopMargin = lerp(dp(4).toFloat(), dp(1).toFloat(), progress).toInt()
+            if (amountParams.topMargin != amountTopMargin) {
+                amountParams.topMargin = amountTopMargin
+                balanceAmount.layoutParams = amountParams
+            }
+
+            val dividerParams = divider.layoutParams as LinearLayout.LayoutParams
+            val dividerMargin = lerp(dp(14).toFloat(), dp(6).toFloat(), progress).toInt()
+            if (dividerParams.topMargin != dividerMargin || dividerParams.bottomMargin != dividerMargin) {
+                dividerParams.topMargin = dividerMargin
+                dividerParams.bottomMargin = dividerMargin
+                divider.layoutParams = dividerParams
+            }
+
+            listOf(expenseAmount, incomeAmount).forEach { amount ->
+                val params = amount.layoutParams as LinearLayout.LayoutParams
+                val topMargin = lerp(dp(2).toFloat(), 0f, progress).toInt()
+                if (params.topMargin != topMargin) {
+                    params.topMargin = topMargin
+                    amount.layoutParams = params
+                }
+            }
+
+            // Keep the card pinned while the transaction content moves underneath it.
+            summary.translationY = (scrollY - summaryTop + stickyTop).coerceAtLeast(0f)
+            summary.elevation = stickyElevation * progress
+        }
+
+        // RecyclerView is nestedScrollingEnabled=false inside this ScrollView; the
+        // parent ScrollView therefore owns vertical scrolling and viewport height.
+        scroll.setOnScrollChangeListener { _, scrollY, _, _, _ ->
+            updateSummary(scrollY)
+        }
+
         summary.post {
             if (!isFinishing && !isDestroyed) {
-                updateSummary(scroll.scrollY, recycler.computeVerticalScrollOffset())
+                expandedHeight = summary.height
+                updateSummary(scroll.scrollY)
             }
         }
     }
