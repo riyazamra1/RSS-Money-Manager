@@ -18,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 class FullScreenFeaturesAndLockLogoTest {
@@ -149,13 +150,13 @@ class FullScreenFeaturesAndLockLogoTest {
         recoveryMethod.isAccessible = true
         recoveryMethod.invoke(activity)
 
-        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        val dialog = ShadowDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
         assertNotNull("PIN recovery dialog should open for a signed-in device account", dialog)
-        val emailField = findEditText(dialog.window!!.decorView)
+        val emailField = findEditText(dialog!!.window!!.decorView)
         assertNotNull("Recovery email input should be present", emailField)
         assertEquals("user@example.com", emailField!!.text.toString())
         assertTrue("Recovery email must be disabled to bind OTP to the device account", !emailField.isEnabled)
-        dialog.dismiss()
+        dialog!!.dismiss()
     }
 
     @Test
