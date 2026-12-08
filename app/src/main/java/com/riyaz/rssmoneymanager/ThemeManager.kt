@@ -110,10 +110,12 @@ object ThemeManager {
             APPEARANCE_SYSTEM -> APPEARANCE_SYSTEM
             else -> APPEARANCE_LIGHT
         }
+        // Persist the selected mode before AppCompat recreates active activities.
+        // This prevents a recreated Activity from reading a stale appearance value.
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_APPEARANCE_MODE, normalized)
-            .apply()
+            .commit()
         applyNightMode(normalized)
     }
 
@@ -212,8 +214,8 @@ object ThemeManager {
             APPEARANCE_SYSTEM -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
             else -> AppCompatDelegate.MODE_NIGHT_NO
         }
-        if (AppCompatDelegate.getDefaultNightMode() != nightMode) {
-            AppCompatDelegate.setDefaultNightMode(nightMode)
-        }
+        // Always synchronize AppCompat's process-wide delegate with the saved
+        // preference. Another Activity or library may have changed the delegate.
+        AppCompatDelegate.setDefaultNightMode(nightMode)
     }
 }
