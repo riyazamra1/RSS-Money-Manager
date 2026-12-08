@@ -15,6 +15,23 @@ class FastScrollRecyclerView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : RecyclerView(context, attrs, defStyleAttr) {
 
+    /**
+     * Small transaction feeds (including the common 14-row case) expand fully inside
+     * the dashboard's parent ScrollView, so the parent can scroll through every row.
+     * Larger feeds keep RecyclerView's bounded viewport to avoid measuring hundreds
+     * or thousands of row views at once and retain efficient recycling.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val count = adapter?.itemCount ?: 0
+        val expandedMeasure = count in 1..100
+        val measuredHeightSpec = if (expandedMeasure) {
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        } else {
+            heightMeasureSpec
+        }
+        super.onMeasure(widthMeasureSpec, measuredHeightSpec)
+    }
+
     override fun fling(velocityX: Int, velocityY: Int): Boolean {
         val maxVelocity = ViewConfiguration.get(context).scaledMaximumFlingVelocity
         val boostedY = (velocityY * 1.12f).toInt().coerceIn(-maxVelocity, maxVelocity)
