@@ -600,7 +600,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             refreshAllSettingsValues()
             Snackbar.make(root, "✓ PIN protection enabled (Lock interval: ${securityManager.getLockIntervalLabel()})", Snackbar.LENGTH_LONG).show()
             }
-        }
+        )
     }
 
     private fun showLockIntervalPickerDialog() {
