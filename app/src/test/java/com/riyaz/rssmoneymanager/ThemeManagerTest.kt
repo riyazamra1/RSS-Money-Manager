@@ -60,6 +60,24 @@ class ThemeManagerTest {
     }
 
     @Test
+    fun selectingSavedDarkModeResynchronizesAppCompatDelegate() {
+        val context = RuntimeEnvironment.getApplication()
+        ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_DARK)
+        assertEquals(
+            ThemeManager.APPEARANCE_DARK,
+            context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE)
+                .getString("theme_mode", null)
+        )
+
+        // Simulate another component changing the process-wide delegate.
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
+        ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_DARK)
+
+        assertEquals(AppCompatDelegate.MODE_NIGHT_YES, AppCompatDelegate.getDefaultNightMode())
+        assertTrue(ThemeManager.isDarkActive(context))
+    }
+
+    @Test
     fun colorThemesPersistAndUpdateMainActivitySwatches() {
         val context = RuntimeEnvironment.getApplication()
         assertEquals(6, ThemeManager.AVAILABLE_THEMES.size)
