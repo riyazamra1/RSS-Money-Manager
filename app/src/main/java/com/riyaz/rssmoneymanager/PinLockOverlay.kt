@@ -33,6 +33,11 @@ object PinLockOverlay {
 
     const val TAG_APP_LOGO = "pin_lock_app_logo"
     const val TAG_BIOMETRIC_BADGE = "pin_lock_biometric_badge"
+    const val TAG_COMPANY_LOGO = "pin_lock_company_logo"
+    const val TAG_DATE_VIEW = "pin_lock_date_view"
+    const val TAG_CLOCK_VIEW = "pin_lock_clock_view"
+    const val TAG_PIN_CARD = "pin_lock_pin_card"
+    const val TAG_FORGOT_PIN = "pin_lock_forgot_pin"
 
     fun show(
         context: Context,
@@ -77,6 +82,7 @@ object PinLockOverlay {
             }
         }
         val dateView = TextView(context).apply {
+            tag = TAG_DATE_VIEW
             textSize = 13f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.parseColor("#667085"))
@@ -84,6 +90,7 @@ object PinLockOverlay {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         val clockView = TextView(context).apply {
+            tag = TAG_CLOCK_VIEW
             textSize = 23f
             setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
             setTextColor(Color.parseColor("#111827"))
@@ -144,6 +151,7 @@ object PinLockOverlay {
         container.addView(appLogo)
 
         val companyLogo = ImageView(context).apply {
+            tag = TAG_COMPANY_LOGO
             setImageResource(R.drawable.img_razeen_brand_logo)
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
@@ -212,6 +220,7 @@ object PinLockOverlay {
         }
         dotViews.forEach { dotsRow.addView(it) }
         val pinCard = LinearLayout(context).apply {
+            tag = TAG_PIN_CARD
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(22), dp(18), dp(22), dp(18))
@@ -392,6 +401,7 @@ object PinLockOverlay {
 
         if (onForgotPin != null) {
             val forgotPin = TextView(context).apply {
+                tag = TAG_FORGOT_PIN
                 text = "FORGET PIN"
                 textSize = 14f
                 setTypeface(typeface, Typeface.BOLD)
