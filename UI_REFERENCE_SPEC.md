@@ -85,3 +85,14 @@ When the user repeatedly describes an entry, learn the preferred category withou
 - Total must not be manually editable.
 - Empty Items must not consume visible dashboard space.
 - Build must pass before an APK is announced as ready.
+
+
+## PIN lock screen — exact screenshot reproduction (mandatory)
+
+The user's supplied PIN lock-screen screenshot is the sole visual authority. Reproduce it exactly; do not redesign it or add assumed UI. Match element order, positions, proportions, spacing, sizes, colors, typography, rounded cards and shadows. The reference includes a white background, date/live clock, both original RSS Money Manager and Razeen Smart Solution logos, four PIN indicators, numeric keypad, fingerprint and delete controls, and **FORGET PIN**. The biometric prompt title is **PIN UNLOCK**.
+
+Use `R.drawable.rss_money_manager_full_logo_transparent` backed by `app/src/main/res/drawable/rss_money_manager_full_logo_transparent.jpeg` and `R.drawable.img_razeen_brand_logo`. Preserve both assets exactly and maintain aspect ratio; never redraw, crop, recolor, stretch, distort or replace them.
+
+Do not introduce duplicate fingerprint controls, extra hint text, additional brand/title labels, a close button, decorative badges or other elements unless they are visible in the supplied reference. PIN, delete, biometric and recovery interactions must work without changing the approved visual design. Forgot PIN is a real RSS Core purpose-bound email OTP recovery flow; successful OTP verification is required before setting a new four-digit PIN.
+
+A structural unit test is not visual acceptance. Capture the implemented screen at the reference's display size/density and compare it directly with the supplied screenshot. Verify geometry, both logos, no clipping/overlap/scrolling, keypad interactions, biometric prompt and end-to-end recovery. Do not merge or call this screen complete until the comparison evidence and tests pass. If the screenshot is unavailable in the coding workspace, retrieve the user's original attachment; never fill gaps by guessing.
