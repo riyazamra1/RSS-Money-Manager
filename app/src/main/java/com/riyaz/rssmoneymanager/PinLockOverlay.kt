@@ -261,7 +261,7 @@ object PinLockOverlay {
                     text = key
                     textSize = if (key == "⌫" || key == "👆") 23f else 27f
                     gravity = Gravity.CENTER
-                    setTypeface(typeface, Typeface.MEDIUM)
+                    setTypeface(typeface, Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(context, R.color.rss_text))
                     background = GradientDrawable().apply {
                         cornerRadius = dp(22).toFloat()
