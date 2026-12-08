@@ -1151,6 +1151,16 @@
                     android:textStyle="bold"
                     android:visibility="gone" />
 
+                <ImageView
+                    android:id="@+id/entry_photo_preview"
+                    android:layout_width="match_parent"
+                    android:layout_height="160dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/surface_card"
+                    android:contentDescription="Attached receipt photo preview"
+                    android:scaleType="centerCrop"
+                    android:visibility="gone" />
+
                 <!-- Dedicated Non-Occluded Receipt Photo Attachment Card -->
                 <LinearLayout
                     android:id="@+id/entry_attach_photo_card"
