@@ -227,9 +227,10 @@ jobs:
           TAG="debug-${GITHUB_RUN_NUMBER}"
           TITLE="RSS Money Manager Build ${GITHUB_RUN_NUMBER}"
           VERSION_NAME="$(grep -Eo 'versionName = "[^"]+"' app/build.gradle.kts | head -n1 | cut -d '"' -f2)"
-          CHANGELOG="$(awk -v marker="## [$VERSION_NAME]" 'index($0, marker) == 1 {found=1; next} found && /^## / {exit} found {print}' CHANGELOG.md)"
+          CHANGELOG="$(awk -v marker="## [$VERSION_NAME]" 'index($0, marker) == 1 {found=1; next} found && /^## / {exit} found {print}' CHANGELOG.md | sed '/^[[:space:]]*$/d')"
           if [ -z "$CHANGELOG" ]; then
-            CHANGELOG="This release includes stability improvements and refinements to RSS Money Manager."
+            echo "::error::CHANGELOG.md has no feature notes for version $VERSION_NAME. Refusing to publish an update with generic or empty release notes."
+            exit 1
           fi
           NOTES="$(printf "Version: %s\nBuild: %s\n\n## What's New\n%s\n\nCommit: %s" "$VERSION_NAME" "$GITHUB_RUN_NUMBER" "$CHANGELOG" "$GITHUB_SHA")"
           if gh release view "$TAG" >/dev/null 2>&1; then
