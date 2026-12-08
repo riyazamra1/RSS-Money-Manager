@@ -78,6 +78,24 @@ class ThemeManagerTest {
     }
 
     @Test
+    fun mainActivityUsesDarkNightResourcesWhenDarkIsSaved() {
+        val context = RuntimeEnvironment.getApplication()
+        ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_DARK)
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val nightMask = activity.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK
+
+        assertEquals(android.content.res.Configuration.UI_MODE_NIGHT_YES, nightMask)
+        assertEquals(
+            android.graphics.Color.parseColor("#1A1D24"),
+            androidx.core.content.ContextCompat.getColor(activity, R.color.rss_surface)
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun colorThemesPersistAndUpdateMainActivitySwatches() {
         val context = RuntimeEnvironment.getApplication()
         assertEquals(6, ThemeManager.AVAILABLE_THEMES.size)
