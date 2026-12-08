@@ -1843,10 +1843,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun startForgotPinRecovery() {
         val account = AuthAccountStore(this)
+        val boundEmail = account.currentEmail().trim().lowercase(Locale.US)
+        if (boundEmail.isBlank() || !android.util.Patterns.EMAIL_ADDRESS.matcher(boundEmail).matches()) {
+            Snackbar.make(binding.root, "PIN recovery requires the registered email bound to this device. Sign in again if account details are missing.", Snackbar.LENGTH_LONG).show()
+            return
+        }
         val emailInput = EditText(this).apply {
             inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
             hint = "Registered RSS Core email"
-            setText(account.currentEmail())
+            setText(boundEmail)
+            isEnabled = false
         }
         MaterialAlertDialogBuilder(this)
             .setTitle("Recover PIN")
@@ -1906,11 +1912,12 @@ class MainActivity : AppCompatActivity() {
                             val result = withContext(Dispatchers.IO) {
                                 client.verifyOtp(email, otp, "reset_pin")
                             }
-                            dialog.dismiss()
                             if (!result.ok || result.resetToken.isBlank()) {
                                 Snackbar.make(binding.root, result.message, Snackbar.LENGTH_LONG).show()
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                                 return@launch
                             }
+                            dialog.dismiss()
                             showNewRecoveredPinDialog()
                         }
                     }
@@ -1974,8 +1981,8 @@ class MainActivity : AppCompatActivity() {
                     security.clearMinimized()
                     security.clearBackgroundTimestamp()
                 },
-                onForgotPin = { startForgotPinRecovery() }
-            ) { pin, dismiss, showError ->
+                onForgotPin = { startForgotPinRecovery() },
+                onPinEntered = { pin, dismiss, showError ->
                 if (security.verifyPin(pin)) {
                     isSessionUnlocked = true
                     security.clearMinimized()
@@ -2898,14 +2905,15 @@ class MainActivity : AppCompatActivity() {
                 root = root,
                 titleText = "Set 4-Digit Password",
                 subtitleText = "Protect your financial records (PIN + Biometric)",
-                cancellable = true
-            ) { pin, dismiss, _ ->
+                cancellable = true,
+                onPinEntered = { pin, dismiss, _ ->
                 sec.setPin(pin)
                 sec.setBiometricEnabled(false)
                 sec.setLockIntervalMillis(SecurityManager.LOCK_INTERVAL_IMMEDIATELY)
                 isSessionUnlocked = true
                 dismiss()
                 Snackbar.make(binding.root, "PIN lock enabled. Biometric and lock interval can be configured separately in Security settings.", Snackbar.LENGTH_LONG).show()
+                }
             }
         } else {
             val bioStatus = if (sec.isBiometricEnabled()) "ON" else "OFF"
@@ -2946,11 +2954,12 @@ class MainActivity : AppCompatActivity() {
                                 root = root,
                                 titleText = "Enter New Password",
                                 subtitleText = "Choose a new 4-digit PIN",
-                                cancellable = true
-                            ) { newPin, dismiss, _ ->
+                                cancellable = true,
+                                onPinEntered = { newPin, dismiss, _ ->
                                 sec.setPin(newPin)
                                 dismiss()
                                 Snackbar.make(binding.root, "PIN updated!", Snackbar.LENGTH_SHORT).show()
+                                }
                             }
                         }
                         4 -> {
@@ -2964,14 +2973,15 @@ class MainActivity : AppCompatActivity() {
                                 onBiometricAuthenticated = {
                                     sec.disablePin()
                                     Snackbar.make(binding.root, "PIN & Biometric lock disabled.", Snackbar.LENGTH_SHORT).show()
-                                }
-                            ) { enteredPin, dismiss, showError ->
+                                },
+                                onPinEntered = { enteredPin, dismiss, showError ->
                                 if (sec.verifyPin(enteredPin)) {
                                     sec.disablePin()
                                     dismiss()
                                     Snackbar.make(binding.root, "PIN & Biometric lock disabled.", Snackbar.LENGTH_SHORT).show()
                                 } else {
                                     showError("Incorrect PIN.")
+                                }
                                 }
                             }
                         }
