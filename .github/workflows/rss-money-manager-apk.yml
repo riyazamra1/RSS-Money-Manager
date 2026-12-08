@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -227,6 +229,16 @@ jobs:
           TAG="debug-${GITHUB_RUN_NUMBER}"
           TITLE="RSS Money Manager Build ${GITHUB_RUN_NUMBER}"
           VERSION_NAME="$(grep -Eo 'versionName = "[^"]+"' app/build.gradle.kts | head -n1 | cut -d '"' -f2)"
+          LAST_RELEASE_TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          if [ -n "$LAST_RELEASE_TAG" ]; then
+            if ! git rev-parse -q --verify "refs/tags/$LAST_RELEASE_TAG" >/dev/null; then
+              git fetch --force origin "refs/tags/$LAST_RELEASE_TAG:refs/tags/$LAST_RELEASE_TAG"
+            fi
+            if git diff --quiet "$LAST_RELEASE_TAG" HEAD -- CHANGELOG.md; then
+              echo "::error::CHANGELOG.md has not changed since $LAST_RELEASE_TAG. Add the actual features and fixes for this build before publishing another APK update."
+              exit 1
+            fi
+          fi
           CHANGELOG="$(awk -v marker="## [$VERSION_NAME]" 'index($0, marker) == 1 {found=1; next} found && /^## / {exit} found {print}' CHANGELOG.md | sed '/^[[:space:]]*$/d')"
           if [ -z "$CHANGELOG" ]; then
             echo "::error::CHANGELOG.md has no feature notes for version $VERSION_NAME. Refusing to publish an update with generic or empty release notes."
