@@ -91,6 +91,7 @@ class FullScreenFeaturesAndLockLogoTest {
         val root = activity.findViewById<ViewGroup>(android.R.id.content)
 
         var capturedPin = ""
+        var forgotPinTapped = false
         val overlay = PinLockOverlay.show(
             context = activity,
             root = root,
@@ -98,11 +99,23 @@ class FullScreenFeaturesAndLockLogoTest {
             subtitleText = "Unlock with PIN or Biometric",
             cancellable = true,
             allowBiometric = true,
-            onBiometricAuthenticated = {}
-        ) { pin, dismiss, _ ->
-            capturedPin = pin
-            dismiss()
-        }
+            onBiometricAuthenticated = {},
+            onPinEntered = { pin, dismiss, _ ->
+                capturedPin = pin
+                dismiss()
+            },
+            onForgotPin = { forgotPinTapped = true }
+        )
+
+        assertEquals(Color.WHITE, (overlay.background as android.graphics.drawable.ColorDrawable).color)
+        assertNotNull("Top date must be visible", overlay.findViewWithTag<View>(PinLockOverlay.TAG_DATE_VIEW))
+        assertNotNull("Live digital clock must be visible", overlay.findViewWithTag<View>(PinLockOverlay.TAG_CLOCK_VIEW))
+        assertNotNull("Razeen Smart Solution brand logo must be shown", overlay.findViewWithTag<View>(PinLockOverlay.TAG_COMPANY_LOGO))
+        assertNotNull("PIN dots must be in the rounded card", overlay.findViewWithTag<View>(PinLockOverlay.TAG_PIN_CARD))
+        val forgotPin = overlay.findViewWithTag<TextView>(PinLockOverlay.TAG_FORGOT_PIN)
+        assertNotNull("FORGET PIN action must be visible", forgotPin)
+        forgotPin!!.performClick()
+        assertTrue("FORGET PIN must invoke the recovery callback", forgotPinTapped)
 
         val logo = overlay.findViewWithTag<View>(PinLockOverlay.TAG_APP_LOGO)
         assertNotNull("PIN & Biometric lock screen must show app logo", logo)
