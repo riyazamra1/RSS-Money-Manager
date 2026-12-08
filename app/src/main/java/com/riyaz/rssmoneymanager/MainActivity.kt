@@ -531,9 +531,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Keeps the three-part balance summary visible once it reaches the top edge
-     * of the transaction feed. Its scale follows scroll progress for a smooth
-     * compacting effect and returns to full size when scrolling back to the top.
+     * Pins the balance summary to the top edge while the home feed scrolls.
+     * A short eased scale/elevation transition makes the sticky state feel
+     * continuous in both scroll directions without abruptly resizing the card.
      */
     private fun setupStickyHomeSummary() {
         val scroll = binding.homeScreen
@@ -541,26 +541,30 @@ class MainActivity : AppCompatActivity() {
         val summary = binding.homeHeroBalanceCard
         val stickyTop = dp(8).toFloat()
         val compactDistance = dp(88).toFloat()
+        val compactScale = 0.94f
+        val stickyElevation = dp(12).toFloat()
 
         fun updateSummary(outerScrollY: Int, historyScrollY: Int) {
             if (summary.height == 0) return
 
             val summaryTop = summary.top.toFloat()
-            val pinThreshold = summaryTop - stickyTop
+            val pinThreshold = (summaryTop - stickyTop).coerceAtLeast(0f)
             val pageProgress = ((outerScrollY - pinThreshold) / compactDistance).coerceIn(0f, 1f)
             val historyProgress = (historyScrollY / compactDistance).coerceIn(0f, 1f)
-            val compactProgress = maxOf(pageProgress, historyProgress)
+            val rawProgress = maxOf(pageProgress, historyProgress)
+
+            // Smoothstep easing avoids a linear, mechanical-looking size change.
+            val easedProgress = rawProgress * rawProgress * (3f - 2f * rawProgress)
+            val scale = 1f - ((1f - compactScale) * easedProgress)
 
             summary.pivotX = summary.width / 2f
             summary.pivotY = 0f
-            // Preserve the balance card's full size while it pins at the top.
-            // Scaling its content makes the card look squeezed and harms readability.
-            summary.scaleX = 1f
-            summary.scaleY = 1f
-            // The outer page scroll pins the card to the top; the history list scroll
-            // keeps the card in place above the list while compacting it.
+            summary.scaleX = scale
+            summary.scaleY = scale
+
+            // Keep the card's top edge fixed at the sticky inset after it reaches it.
             summary.translationY = (outerScrollY - summaryTop + stickyTop).coerceAtLeast(0f)
-            summary.elevation = if (compactProgress > 0f) dp(12).toFloat() else dp(0).toFloat()
+            summary.elevation = stickyElevation * easedProgress
         }
 
         scroll.setOnScrollChangeListener { _, scrollY, _, _, _ ->
@@ -571,6 +575,13 @@ class MainActivity : AppCompatActivity() {
                 updateSummary(scroll.scrollY, recyclerView.computeVerticalScrollOffset())
             }
         })
+
+        // Apply the correct initial state after the first layout pass.
+        summary.post {
+            if (!isFinishing && !isDestroyed) {
+                updateSummary(scroll.scrollY, recycler.computeVerticalScrollOffset())
+            }
+        }
     }
 
     private fun setupTransactionsRecyclerView() {
