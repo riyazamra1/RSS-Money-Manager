@@ -1573,6 +1573,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyAppearanceChange(mode: String) {
         if (ThemeManager.getAppearanceMode(this) == mode) {
+            // The saved preference and AppCompat's active configuration can drift
+            // apart after process/activity restoration. Re-apply even when the user
+            // selects the already-saved mode so the control can recover the UI.
+            ThemeManager.applySavedAppearance(this)
             updateAppearanceControls()
             return
         }
