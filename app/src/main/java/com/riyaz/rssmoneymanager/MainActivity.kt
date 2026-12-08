@@ -553,10 +553,10 @@ class MainActivity : AppCompatActivity() {
 
             summary.pivotX = summary.width / 2f
             summary.pivotY = 0f
-            // Keep the balance card edge-to-edge while compacting only its height.
-            // A horizontal scale makes the card look detached/narrow during scrolling.
+            // Preserve the balance card's full size while it pins at the top.
+            // Scaling its content makes the card look squeezed and harms readability.
             summary.scaleX = 1f
-            summary.scaleY = 1f - (0.38f * compactProgress)
+            summary.scaleY = 1f
             // The outer page scroll pins the card to the top; the history list scroll
             // keeps the card in place above the list while compacting it.
             summary.translationY = (outerScrollY - summaryTop + stickyTop).coerceAtLeast(0f)
@@ -1111,6 +1111,14 @@ class MainActivity : AppCompatActivity() {
     private fun setupHomeControls() {
         binding.menuButton.setOnClickListener { startActivity(Intent(this, RssKitMenuActivity::class.java)) }
         binding.homeSearchButton.setOnClickListener { openFullSearchScreen() }
+        binding.homeAppearanceToggle.setOnClickListener {
+            val targetMode = if (ThemeManager.isDarkActive(this)) {
+                ThemeManager.APPEARANCE_LIGHT
+            } else {
+                ThemeManager.APPEARANCE_DARK
+            }
+            applyAppearanceChange(targetMode)
+        }
         binding.homeVisibilityToggle.setOnClickListener { toggleAmountVisibility() }
         binding.homePeriodSelector.setOnClickListener { showPeriodPicker() }
         binding.homePeriodPrev.setOnClickListener { stepPeriod(-1) }
@@ -1645,6 +1653,12 @@ class MainActivity : AppCompatActivity() {
         isUpdatingAppearanceUi = false
 
         binding.appearanceModeLabel.text = if (isDark) "🌙  Dark Appearance" else "☀️  Light Appearance"
+        binding.homeAppearanceToggle.text = if (isDark) "🌙" else "☀️"
+        binding.homeAppearanceToggle.contentDescription = if (isDark) {
+            "Switch to light appearance"
+        } else {
+            "Switch to dark appearance"
+        }
 
         val pills = listOf(
             ThemeManager.APPEARANCE_LIGHT to binding.appearanceLightPill,
