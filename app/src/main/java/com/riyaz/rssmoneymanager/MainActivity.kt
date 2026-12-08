@@ -2965,7 +2965,7 @@ class MainActivity : AppCompatActivity() {
                                 dismiss()
                                 Snackbar.make(binding.root, "PIN updated!", Snackbar.LENGTH_SHORT).show()
                                 }
-                            }
+                            )
                         }
                         4 -> {
                             PinLockOverlay.show(
@@ -2988,7 +2988,7 @@ class MainActivity : AppCompatActivity() {
                                     showError("Incorrect PIN.")
                                 }
                                 }
-                            }
+                            )
                         }
                     }
                 }
