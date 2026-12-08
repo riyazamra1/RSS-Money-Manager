@@ -1954,6 +1954,10 @@ class MainActivity : AppCompatActivity() {
                         isSessionUnlocked = true
                         security.clearMinimized()
                         security.clearBackgroundTimestamp()
+                        val lockRoot = binding.root as? ViewGroup
+                        lockRoot?.findViewWithTag<View>("pin_lock_overlay_root")?.let { lockOverlay ->
+                            lockRoot.removeView(lockOverlay)
+                        }
                         dialog.dismiss()
                         Snackbar.make(binding.root, "PIN recovered and updated successfully.", Snackbar.LENGTH_LONG).show()
                     }
