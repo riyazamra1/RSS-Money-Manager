@@ -50,6 +50,10 @@ class AppUpdateController(context: Context) {
     private var downloadProgressDialog: Dialog? = null
     private var downloadProgressLabel: TextView? = null
     private var downloadProgressBar: ProgressBar? = null
+    private var activeDownloadRelease: ApkRelease? = null
+    @Volatile private var latestDownloadPercent: Int = 0
+    @Volatile private var latestDownloadDetail: String = "Preparing download…"
+    private var onDownloadProgressChanged: ((Boolean, Int) -> Unit)? = null
 
     fun isAutoUpdateEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_UPDATE_ENABLED, true)
 
@@ -57,12 +61,26 @@ class AppUpdateController(context: Context) {
         prefs.edit().putBoolean(KEY_AUTO_UPDATE_ENABLED, enabled).apply()
     }
 
-    fun startListening(statusCallback: ((String) -> Unit)? = null) {
+    fun startListening(
+        statusCallback: ((String) -> Unit)? = null,
+        downloadProgressCallback: ((Boolean, Int) -> Unit)? = null
+    ) {
         onStatusChanged = statusCallback
+        onDownloadProgressChanged = downloadProgressCallback
+        onDownloadProgressChanged?.invoke(downloadInProgress, latestDownloadPercent)
+    }
+
+    /** Reopen the live download screen without starting or restarting the transfer. */
+    fun openDownloadProgressScreen(activity: Activity) {
+        val release = activeDownloadRelease ?: return
+        if (!downloadInProgress || activity.isFinishing || activity.isDestroyed) return
+        if (downloadProgressDialog?.isShowing == true) return
+        showDownloadProgressDialog(activity, release)
     }
 
     fun stopListening() {
         onStatusChanged = null
+        onDownloadProgressChanged = null
     }
 
     fun checkForUpdates(activity: Activity, manualCheck: Boolean = false) {
@@ -207,6 +225,10 @@ class AppUpdateController(context: Context) {
         }
 
         downloadInProgress = true
+        activeDownloadRelease = release
+        latestDownloadPercent = 0
+        latestDownloadDetail = "Preparing download…"
+        onDownloadProgressChanged?.invoke(true, 0)
         showDownloadProgressDialog(activity, release)
         showDownloadNotification(0, "Preparing download…", ongoing = true)
         Thread {
@@ -217,8 +239,11 @@ class AppUpdateController(context: Context) {
                     } else {
                         "${formatBytes(downloaded)} downloaded"
                     }
+                    latestDownloadPercent = percent.coerceIn(0, 100)
+                    latestDownloadDetail = detail
                     activity.runOnUiThread {
                         if (!activity.isFinishing && !activity.isDestroyed) {
+                            onDownloadProgressChanged?.invoke(true, latestDownloadPercent)
                             downloadProgressLabel?.text = "Downloading update…\n$detail"
                             if (total > 0L) {
                                 downloadProgressBar?.isIndeterminate = false
@@ -233,6 +258,8 @@ class AppUpdateController(context: Context) {
             }
             activity.runOnUiThread {
                 downloadInProgress = false
+                activeDownloadRelease = null
+                onDownloadProgressChanged?.invoke(false, 0)
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 result.onSuccess { apk ->
                     prefs.edit()
@@ -279,7 +306,7 @@ class AppUpdateController(context: Context) {
             gravity = Gravity.CENTER
         }
         val label = TextView(activity).apply {
-            text = "Preparing Build ${release.buildNumber}…"
+            text = "Downloading update…\n$latestDownloadDetail"
             textSize = 14f
             setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
             gravity = Gravity.CENTER
@@ -287,7 +314,8 @@ class AppUpdateController(context: Context) {
         }
         val progress = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
-            isIndeterminate = true
+            isIndeterminate = latestDownloadPercent == 0
+            progress = latestDownloadPercent
             layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 8))
         }
         val note = TextView(activity).apply {
@@ -301,6 +329,22 @@ class AppUpdateController(context: Context) {
         content.addView(label)
         content.addView(progress)
         content.addView(note)
+        val backgroundButton = TextView(activity).apply {
+            text = "Download in Background"
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            gravity = Gravity.CENTER
+            setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 4))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                // Dismiss only the screen. The transfer and system notification continue.
+                dialog.dismiss()
+                if (downloadProgressDialog === dialog) downloadProgressDialog = null
+            }
+        }
+        content.addView(backgroundButton)
         dialog.setContentView(content)
         dialog.setCancelable(false)
         dialog.setCanceledOnTouchOutside(false)
@@ -310,6 +354,15 @@ class AppUpdateController(context: Context) {
         downloadProgressDialog = dialog
         downloadProgressLabel = label
         downloadProgressBar = progress
+        if (latestDownloadPercent > 0) {
+            progress.isIndeterminate = false
+            progress.progress = latestDownloadPercent
+        }
+        label.text = if (downloadInProgress) {
+            "Downloading update…\n$latestDownloadDetail"
+        } else {
+            "Preparing Build ${release.buildNumber}…"
+        }
     }
 
     private fun showDownloadNotification(percent: Int, detail: String, ongoing: Boolean, total: Long = 0L) {

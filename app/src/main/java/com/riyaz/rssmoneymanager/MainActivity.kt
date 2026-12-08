@@ -200,13 +200,21 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        isSessionUnlocked = savedInstanceState?.getBoolean(KEY_SESSION_UNLOCKED, false) ?: false
         CategoryIconHelper.init(this)
         _binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         RssDynamicPricing.refresh(this)
 
         appUpdateController = AppUpdateController(this)
-        appUpdateController.startListening()
+        appUpdateController.startListening(
+            downloadProgressCallback = { downloading, percent ->
+                binding.homeDownloadProgressContainer.visibility =
+                    if (downloading) View.VISIBLE else View.GONE
+                binding.homeDownloadProgress.setProgressCompat(percent.coerceIn(0, 100), true)
+                binding.homeDownloadProgressText.text = percent.coerceIn(0, 100).toString()
+            }
+        )
         // Check releases on startup; when enabled, show an update prompt. Android always confirms APK installation.
         appUpdateController.checkForUpdates(this, manualCheck = false)
 
@@ -319,6 +327,9 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_CURRENT_TAB, currentTab)
+        // A theme switch recreates this Activity; it is not a real app-background event.
+        // Preserve the authenticated in-memory session so the PIN overlay is not shown again.
+        outState.putBoolean(KEY_SESSION_UNLOCKED, isSessionUnlocked)
     }
 
     override fun onResume() {
@@ -1122,6 +1133,9 @@ class MainActivity : AppCompatActivity() {
     private fun setupHomeControls() {
         binding.menuButton.setOnClickListener { startActivity(Intent(this, RssKitMenuActivity::class.java)) }
         binding.homeSearchButton.setOnClickListener { openFullSearchScreen() }
+        binding.homeDownloadProgressContainer.setOnClickListener {
+            appUpdateController.openDownloadProgressScreen(this)
+        }
         binding.homeAppearanceToggle.setOnClickListener {
             val targetMode = if (ThemeManager.isDarkActive(this)) {
                 ThemeManager.APPEARANCE_LIGHT
@@ -1668,7 +1682,7 @@ class MainActivity : AppCompatActivity() {
         isUpdatingAppearanceUi = false
 
         binding.appearanceModeLabel.text = if (isDark) "🌙  Dark Appearance" else "☀️  Light Appearance"
-        binding.homeAppearanceToggle.text = if (isDark) "☾ Dark" else "☀ Light"
+        binding.homeAppearanceToggle.text = if (isDark) "☀" else "☾"
         binding.homeAppearanceToggle.setTextColor(colorTheme.onAccent)
         binding.homeAppearanceToggle.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -3698,5 +3712,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PHOTO_REQUEST = 7001
         private const val KEY_CURRENT_TAB = "current_tab"
+        private const val KEY_SESSION_UNLOCKED = "session_unlocked"
     }
 }
