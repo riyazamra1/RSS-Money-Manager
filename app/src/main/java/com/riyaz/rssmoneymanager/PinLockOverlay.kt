@@ -37,7 +37,8 @@ object PinLockOverlay {
         cancellable: Boolean = false,
         allowBiometric: Boolean = false,
         onBiometricAuthenticated: (() -> Unit)? = null,
-        onPinEntered: (pin: String, dismiss: () -> Unit, showError: (String) -> Unit) -> Unit
+        onPinEntered: (pin: String, dismiss: () -> Unit, showError: (String) -> Unit) -> Unit,
+        onForgotPin: (() -> Unit)? = null
     ): View {
         val density = context.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
@@ -314,6 +315,26 @@ object PinLockOverlay {
             keypad.addView(rowLayout)
         }
         container.addView(keypad)
+
+        if (onForgotPin != null) {
+            val forgotPin = TextView(context).apply {
+                text = "FORGET PIN"
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Recover forgotten PIN using RSS Core email verification"
+                layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                    gravity = Gravity.CENTER
+                    topMargin = dp(4)
+                }
+                setOnClickListener { onForgotPin.invoke() }
+            }
+            container.addView(forgotPin)
+        }
 
         val scroll = android.widget.ScrollView(context).apply {
             isFillViewport = true
