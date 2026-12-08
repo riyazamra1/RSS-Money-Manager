@@ -1653,7 +1653,7 @@ class MainActivity : AppCompatActivity() {
         isUpdatingAppearanceUi = false
 
         binding.appearanceModeLabel.text = if (isDark) "🌙  Dark Appearance" else "☀️  Light Appearance"
-        binding.homeAppearanceToggle.text = if (isDark) "☾" else "☀"
+        binding.homeAppearanceToggle.text = if (isDark) "☾ Dark" else "☀ Light"
         binding.homeAppearanceToggle.setTextColor(colorTheme.onAccent)
         binding.homeAppearanceToggle.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
