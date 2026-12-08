@@ -738,6 +738,16 @@ class AppUpdateController(context: Context) {
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(activity, android.Manifest.permission.POST_NOTIFICATIONS) !=
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) {
+                        @Suppress("DEPRECATION")
+                        activity.requestPermissions(
+                            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                            UPDATE_NOTIFICATION_PERMISSION_REQUEST_CODE
+                        )
+                    }
                     prefs.edit().putBoolean(KEY_UPDATE_ACCEPTED, true).apply()
                     dialog.dismiss()
                     startAutomaticDownload(activity, release)
@@ -823,6 +833,7 @@ class AppUpdateController(context: Context) {
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
         private const val UPDATE_CHANNEL_ID = "rss_app_updates"
         private const val UPDATE_NOTIFICATION_ID = 7402
+        private const val UPDATE_NOTIFICATION_PERMISSION_REQUEST_CODE = 7403
         private const val MAX_APK_BYTES = 250L * 1024L * 1024L
     }
 }
