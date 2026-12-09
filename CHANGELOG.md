@@ -4,6 +4,7 @@
 - Swipe smoothly between Income, Expense and Transfer when adding a transaction.
 - Switch the From and To wallets quickly on the transfer screen.
 - Enjoy a steadier home summary and smoother transaction history scrolling.
+- Keep the Net Cash Balance, Income and Expenses visible in the compact sticky balance card while scrolling.
 - Improved dark-mode stability and reduced unnecessary screen refreshes.
 - Update prompts now display the actual features and fixes published for each release.
 
