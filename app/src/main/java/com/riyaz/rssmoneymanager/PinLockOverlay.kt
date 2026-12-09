@@ -20,17 +20,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Full-screen PIN Lock & Biometric Fingerprint overlay:
- * - Perfectly centered vertically and horizontally across all devices and screen sizes
- * - Original crisp RSS Money Manager app logo (no circular crop) + brand label at the top
- * - Lock title ("Enter Password" / "Set 4-Digit PIN") & status text
- * - 4 circular PIN status dots
- * - Centered blue circular Biometric Fingerprint / Lock badge
- * - Clean 3x4 numeric keypad with biometric key and backspace
- */
+/** PIN screen recreated from the user's supplied visual reference. */
 object PinLockOverlay {
-
     const val TAG_APP_LOGO = "pin_lock_app_logo"
     const val TAG_BIOMETRIC_BADGE = "pin_lock_biometric_badge"
     const val TAG_COMPANY_LOGO = "pin_lock_company_logo"
@@ -51,104 +42,250 @@ object PinLockOverlay {
         onForgotPin: (() -> Unit)? = null
     ): View {
         val density = context.resources.displayMetrics.density
-        fun dp(v: Int) = (v * density).toInt()
-
+        fun dp(value: Int) = (value * density).toInt()
         val entered = StringBuilder()
 
         val overlay = FrameLayout(context).apply {
             tag = "pin_lock_overlay_root"
             setBackgroundColor(Color.WHITE)
-            elevation = 40f
             isClickable = true
             isFocusable = true
         }
-
-        // Centered container box
-        val container = LinearLayout(context).apply {
+        val card = LinearLayout(context).apply {
+            tag = TAG_PIN_CARD
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            minimumHeight = (context.resources.displayMetrics.heightPixels - dp(96)).coerceAtLeast(dp(520))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22), dp(22), dp(22), dp(12))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(28).toFloat()
+            }
+            elevation = dp(12).toFloat()
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            ).apply {
+                leftMargin = dp(22)
+                rightMargin = dp(22)
+            }
         }
 
-        // Screenshot-matched top date + live digital clock.
-        val dateTimeRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = dp(14)
+        fun textView(text: String, size: Float, color: Int = Color.BLACK, bold: Boolean = false): TextView =
+            TextView(context).apply {
+                this.text = text
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
             }
-        }
-        val dateView = TextView(context).apply {
+
+        val dateView = textView("", 16f, Color.BLACK).apply {
             tag = TAG_DATE_VIEW
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#667085"))
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        val clockView = TextView(context).apply {
+        val clockView = textView("", 44f, Color.BLACK, true).apply {
             tag = TAG_CLOCK_VIEW
-            textSize = 23f
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.parseColor("#111827"))
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            includeFontPadding = true
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
         }
-        dateTimeRow.addView(dateView)
-        dateTimeRow.addView(clockView)
-        container.addView(dateTimeRow)
-        val clockHandler = Handler(Looper.getMainLooper())
-        val clockUpdate = object : Runnable {
+        card.addView(dateView)
+        card.addView(clockView)
+
+        val handler = Handler(Looper.getMainLooper())
+        val clockRunnable = object : Runnable {
             override fun run() {
                 val now = Date()
-                dateView.text = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now)
+                dateView.text = SimpleDateFormat("EEEE, MMMM dd", Locale.getDefault()).format(now)
                 clockView.text = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now)
-                clockHandler.postDelayed(this, 1000L)
+                handler.postDelayed(this, 1000L)
             }
         }
-        clockUpdate.run()
+        clockRunnable.run()
         overlay.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
-            override fun onViewDetachedFromWindow(v: View) { clockHandler.removeCallbacks(clockUpdate) }
+            override fun onViewDetachedFromWindow(v: View) { handler.removeCallbacks(clockRunnable) }
         })
 
         if (cancellable) {
-            val closeRow = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.END
-                layoutParams = LinearLayout.LayoutParams(-1, -2)
-            }
-            val closeBtn = TextView(context).apply {
-                text = "✕"
-                textSize = 22f
-                setTextColor(Color.parseColor("#667085"))
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            val close = textView("×", 24f, Color.BLACK).apply {
                 isClickable = true
-                isFocusable = true
                 contentDescription = "Close lock screen"
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { gravity = Gravity.END }
                 setOnClickListener { root.removeView(overlay) }
             }
-            closeRow.addView(closeBtn)
-            container.addView(closeRow)
+            card.addView(close)
         }
 
-        // Original crisp App Logo (no circular crop, exact aspect ratio preserved)
         val appLogo = ImageView(context).apply {
             tag = TAG_APP_LOGO
             setImageResource(R.drawable.rss_money_manager_full_logo_transparent)
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
             contentDescription = context.getString(R.string.app_name)
-            layoutParams = LinearLayout.LayoutParams(dp(190), dp(96)).apply {
-                bottomMargin = dp(6)
+            layoutParams = LinearLayout.LayoutParams(dp(250), dp(92)).apply {
                 gravity = Gravity.CENTER
+                bottomMargin = dp(8)
             }
         }
-        container.addView(appLogo)
+        card.addView(appLogo)
+
+        val dotsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) }
+        }
+        val dots = List(4) { index ->
+            View(context).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply {
+                    if (index != 0) marginStart = dp(22)
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.WHITE)
+                    setStroke(dp(1), Color.parseColor("#E5E5E5"))
+                }
+                elevation = dp(3).toFloat()
+            }
+        }
+        dots.forEach(dotsRow::addView)
+        card.addView(dotsRow)
+
+        val statusView = textView("🔐 Enter 4 Digits Pin or Use Biometrics", 12f, Color.BLACK).apply {
+            tag = "pin_lock_status_view"
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+        }
+        if (subtitleText.isNotBlank() && titleText != "Enter Password") statusView.text = subtitleText
+        card.addView(statusView)
+
+        fun updateDots() {
+            dots.forEachIndexed { index, dot ->
+                dot.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.WHITE)
+                    setStroke(dp(1), if (index < entered.length) Color.parseColor("#111111") else Color.parseColor("#E5E5E5"))
+                }
+            }
+        }
+
+        fun triggerBiometricPrompt() {
+            if (!allowBiometric || onBiometricAuthenticated == null) return
+            val activity = context as? AppCompatActivity ?: return
+            runCatching {
+                val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
+                    object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                            super.onAuthenticationSucceeded(result)
+                            root.removeView(overlay)
+                            onBiometricAuthenticated()
+                        }
+                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                            super.onAuthenticationError(errorCode, errString)
+                            if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
+                                errorCode != BiometricPrompt.ERROR_USER_CANCELED) {
+                                statusView.text = errString.toString()
+                            }
+                        }
+                    })
+                prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
+                    .setTitle("PIN UNLOCK")
+                    .setSubtitle("Use your fingerprint or biometric credential")
+                    .setNegativeButtonText("Use PIN")
+                    .build())
+            }
+        }
+
+        val keypad = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        val keys = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("finger", "0", "delete"))
+        keys.forEachIndexed { rowIndex, row ->
+            val rowLayout = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(-1, dp(if (rowIndex == 3) 76 else 72))
+            }
+            row.forEach { key ->
+                val cell = FrameLayout(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
+                        marginStart = dp(4); marginEnd = dp(4)
+                    }
+                }
+                val keyView: View = when (key) {
+                    "finger" -> FrameLayout(context).apply {
+                        tag = TAG_BIOMETRIC_BADGE
+                        background = GradientDrawable().apply {
+                            setColor(Color.WHITE); cornerRadius = dp(18).toFloat()
+                            setStroke(dp(1), Color.parseColor("#E0E0E0"))
+                        }
+                        elevation = dp(3).toFloat()
+                        addView(ImageView(context).apply {
+                            setImageResource(R.drawable.ic_fingerprint_white)
+                            layoutParams = FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER)
+                            contentDescription = "Unlock with fingerprint"
+                        })
+                        isClickable = true
+                        setOnClickListener { triggerBiometricPrompt() }
+                    }
+                    "delete" -> TextView(context).apply {
+                        text = "❌"
+                        textSize = 28f
+                        gravity = Gravity.CENTER
+                        background = GradientDrawable().apply {
+                            setColor(Color.WHITE); cornerRadius = dp(18).toFloat()
+                            setStroke(dp(1), Color.parseColor("#E0E0E0"))
+                        }
+                        elevation = dp(3).toFloat()
+                        isClickable = true
+                        contentDescription = "Delete PIN digit"
+                        setOnClickListener {
+                            if (entered.isNotEmpty()) { entered.deleteCharAt(entered.length - 1); updateDots() }
+                        }
+                    }
+                    else -> textView(key, 44f, Color.BLACK).apply {
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener {
+                            if (entered.length < 4) {
+                                entered.append(key)
+                                updateDots()
+                                if (entered.length == 4) {
+                                    onPinEntered(entered.toString(), { root.removeView(overlay) }, { error ->
+                                        entered.clear()
+                                        updateDots()
+                                        statusView.text = error
+                                        statusView.setTextColor(Color.parseColor("#D92D20"))
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
+                cell.addView(keyView, FrameLayout.LayoutParams(
+                    if (key == "finger" || key == "delete") dp(76) else -1,
+                    if (key == "finger" || key == "delete") dp(76) else -1,
+                    Gravity.CENTER
+                ))
+                rowLayout.addView(cell)
+            }
+            keypad.addView(rowLayout)
+        }
+        card.addView(keypad)
+
+        if (onForgotPin != null) {
+            val forgot = textView("FORGET PIN", 12f, Color.BLACK).apply {
+                tag = TAG_FORGOT_PIN
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Recover forgotten PIN using RSS Core email verification"
+                layoutParams = LinearLayout.LayoutParams(-1, dp(36))
+                setOnClickListener { onForgotPin.invoke() }
+            }
+            card.addView(forgot)
+        }
 
         val companyLogo = ImageView(context).apply {
             tag = TAG_COMPANY_LOGO
@@ -156,282 +293,16 @@ object PinLockOverlay {
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
             contentDescription = "Razeen Smart Solution"
-            layoutParams = LinearLayout.LayoutParams(dp(142), dp(42)).apply {
-                bottomMargin = dp(12)
+            layoutParams = LinearLayout.LayoutParams(dp(116), dp(30)).apply {
                 gravity = Gravity.CENTER
+                topMargin = dp(2)
             }
         }
-        container.addView(companyLogo)
+        card.addView(companyLogo)
 
-        // Brand name under app logo
-        val brandTitle = TextView(context).apply {
-            text = context.getString(R.string.app_name)
-            textSize = 14f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.rss_blue))
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-                bottomMargin = dp(10)
-                gravity = Gravity.CENTER
-            }
-        }
-        // The full app logo already contains the product wordmark; avoid duplicating it.
-
-        val titleView = TextView(context).apply {
-            text = titleText
-            textSize = 21f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#111827"))
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-                gravity = Gravity.CENTER
-            }
-        }
-        container.addView(titleView)
-
-        val statusView = TextView(context).apply {
-            text = subtitleText
-            textSize = 13f
-            setTextColor(Color.parseColor("#667085"))
-            gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(10))
-            visibility = if (subtitleText.isBlank()) View.GONE else View.VISIBLE
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-                gravity = Gravity.CENTER
-            }
-        }
-        container.addView(statusView)
-
-        // 4 circular PIN dots
-        val dotsRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-                bottomMargin = dp(16)
-                gravity = Gravity.CENTER
-            }
-        }
-        val dotViews = List(4) { idx ->
-            View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply {
-                    marginStart = if (idx == 0) 0 else dp(18)
-                }
-            }
-        }
-        dotViews.forEach { dotsRow.addView(it) }
-        val pinCard = LinearLayout(context).apply {
-            tag = TAG_PIN_CARD
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(22), dp(18), dp(22), dp(18))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(24).toFloat()
-                setColor(Color.WHITE)
-                setStroke(dp(1), Color.parseColor("#E5EAF3"))
-            }
-            elevation = dp(5).toFloat()
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = dp(14)
-                gravity = Gravity.CENTER
-            }
-        }
-        pinCard.addView(dotsRow)
-        container.addView(pinCard)
-
-        fun updateDots() {
-            val activeColor = ContextCompat.getColor(context, R.color.rss_blue)
-            val emptyColor = Color.parseColor("#DCE3F0")
-            dotViews.forEachIndexed { idx, dot ->
-                dot.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(if (idx < entered.length) activeColor else emptyColor)
-                }
-            }
-        }
-        updateDots()
-
-        fun triggerBiometricPrompt() {
-            if (!allowBiometric || onBiometricAuthenticated == null) return
-            val activity = context as? AppCompatActivity ?: return
-            runCatching {
-                val executor = ContextCompat.getMainExecutor(activity)
-                val prompt = BiometricPrompt(
-                    activity,
-                    executor,
-                    object : BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                            super.onAuthenticationSucceeded(result)
-                            root.removeView(overlay)
-                            onBiometricAuthenticated()
-                        }
-
-                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                            super.onAuthenticationError(errorCode, errString)
-                            if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
-                                errorCode != BiometricPrompt.ERROR_USER_CANCELED
-                            ) {
-                                statusView.text = errString.toString()
-                            }
-                        }
-                    }
-                )
-                val info = BiometricPrompt.PromptInfo.Builder()
-                    .setTitle("PIN UNLOCK")
-                    .setSubtitle("Use your fingerprint or biometric credential")
-                    .setNegativeButtonText("Use PIN")
-                    .build()
-                prompt.authenticate(info)
-            }
-        }
-
-        // Centered blue circular fingerprint/biometric badge
-        val badge = FrameLayout(context).apply {
-            tag = TAG_BIOMETRIC_BADGE
-            layoutParams = LinearLayout.LayoutParams(dp(50), dp(50)).apply {
-                bottomMargin = dp(4)
-                gravity = Gravity.CENTER
-            }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(ContextCompat.getColor(context, R.color.rss_blue))
-            }
-            isClickable = true
-            isFocusable = true
-            contentDescription = "Unlock with biometric fingerprint"
-            setOnClickListener { triggerBiometricPrompt() }
-            addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_fingerprint_white)
-                layoutParams = FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER)
-                contentDescription = "Biometric fingerprint icon"
-            })
-        }
-        container.addView(badge)
-
-        val bioHint = TextView(context).apply {
-            text = if (allowBiometric) "Tap fingerprint icon for Biometric Unlock" else ""
-            textSize = 12f
-            setTextColor(Color.parseColor("#667085"))
-            gravity = Gravity.CENTER
-            visibility = if (allowBiometric) View.VISIBLE else View.GONE
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-                bottomMargin = dp(8)
-                gravity = Gravity.CENTER
-            }
-        }
-        container.addView(bioHint)
-
-        // 3x4 clean numeric keypad centered
-        val keypad = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                gravity = Gravity.CENTER
-            }
-        }
-        val rows = listOf(
-            listOf("1", "2", "3"),
-            listOf("4", "5", "6"),
-            listOf("7", "8", "9"),
-            listOf(if (allowBiometric) "👆" else "", "0", "⌫")
-        )
-        rows.forEach { rowKeys ->
-            val rowLayout = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(-1, dp(72))
-            }
-            rowKeys.forEach { key ->
-                val keyView = TextView(context).apply {
-                    text = key
-                    textSize = if (key == "⌫" || key == "👆") 23f else 27f
-                    gravity = Gravity.CENTER
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(Color.parseColor("#111827"))
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(22).toFloat()
-                        setColor(Color.WHITE)
-                        setStroke(dp(1), Color.parseColor("#E5EAF3"))
-                    }
-                    elevation = dp(2).toFloat()
-                    layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
-                        gravity = Gravity.CENTER
-                        marginStart = dp(5)
-                        marginEnd = dp(5)
-                        topMargin = dp(3)
-                        bottomMargin = dp(3)
-                    }
-                    if (key.isNotEmpty()) {
-                        isClickable = true
-                        isFocusable = true
-                        setOnClickListener {
-                            when {
-                                key == "👆" -> triggerBiometricPrompt()
-                                key == "⌫" -> {
-                                    if (entered.isNotEmpty()) {
-                                        entered.deleteCharAt(entered.length - 1)
-                                        updateDots()
-                                    }
-                                }
-                                entered.length < 4 -> {
-                                    entered.append(key)
-                                    updateDots()
-                                    if (entered.length == 4) {
-                                        val pin = entered.toString()
-                                        onPinEntered(
-                                            pin,
-                                            { root.removeView(overlay) },
-                                            { err ->
-                                                entered.clear()
-                                                updateDots()
-                                                statusView.text = err
-                                                statusView.setTextColor(Color.parseColor("#D92D20"))
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                rowLayout.addView(keyView)
-            }
-            keypad.addView(rowLayout)
-        }
-        container.addView(keypad)
-
-        if (onForgotPin != null) {
-            val forgotPin = TextView(context).apply {
-                tag = TAG_FORGOT_PIN
-                text = "FORGET PIN"
-                textSize = 14f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(Color.parseColor("#111827"))
-                gravity = Gravity.CENTER
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                isClickable = true
-                isFocusable = true
-                contentDescription = "Recover forgotten PIN using RSS Core email verification"
-                layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-                    gravity = Gravity.CENTER
-                    topMargin = dp(4)
-                }
-                setOnClickListener { onForgotPin.invoke() }
-            }
-            container.addView(forgotPin)
-        }
-
-        val scroll = android.widget.ScrollView(context).apply {
-            isFillViewport = true
-            clipToPadding = false
-            isVerticalScrollBarEnabled = false
-            addView(container, ViewGroup.LayoutParams(-1, -2))
-        }
-        overlay.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        overlay.addView(card)
         root.addView(overlay, ViewGroup.LayoutParams(-1, -1))
-
-        if (allowBiometric) {
-            overlay.post { triggerBiometricPrompt() }
-        }
+        if (allowBiometric) overlay.post { triggerBiometricPrompt() }
         return overlay
     }
 }
