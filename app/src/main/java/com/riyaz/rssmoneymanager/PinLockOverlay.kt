@@ -224,6 +224,7 @@ object PinLockOverlay {
                         elevation = dp(3).toFloat()
                         addView(ImageView(context).apply {
                             setImageResource(R.drawable.ic_fingerprint_white)
+                            setColorFilter(Color.parseColor("#F59E0B"))
                             layoutParams = FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER)
                             contentDescription = "Unlock with fingerprint"
                         })
