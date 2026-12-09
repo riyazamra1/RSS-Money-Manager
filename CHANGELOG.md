@@ -7,6 +7,7 @@
 - Keep the Net Cash Balance, Income and Expenses visible in the compact sticky balance card while scrolling.
 - Improved dark-mode stability and reduced unnecessary screen refreshes.
 - Update prompts now display the actual features and fixes published for each release.
+- Recreated the PIN lock screen layout from the supplied reference, including the bottom-centered Razeen Smart Solution logo and fingerprint/delete keypad controls.
 
 # RSS Money Manager — What's New
 
