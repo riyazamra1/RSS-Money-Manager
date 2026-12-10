@@ -317,7 +317,7 @@ object PinLockOverlay {
             gravity = Gravity.CENTER_HORIZONTAL
         }
         content.addView(card)
-        scroll.addView(content, ScrollView.LayoutParams(
+        scroll.addView(content, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
