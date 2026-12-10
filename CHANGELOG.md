@@ -1,3 +1,9 @@
+## [1.7] - 2026-12-10
+
+- Redesign PIN lock-screen surfaces in native Android UI with a cool-neutral card palette, blue PIN indicators and improved keypad styling.
+- Fix fingerprint button contrast so the biometric affordance remains visible after the initial prompt.
+- Keep the lock screen composed from native views and the repository's original logo resources; no reference screenshot is embedded.
+
 ## [1.6] - 2026-12-09
 
 - Adapted the PIN lock card, clock, logo, PIN indicators and keypad sizing for compact-height devices.
