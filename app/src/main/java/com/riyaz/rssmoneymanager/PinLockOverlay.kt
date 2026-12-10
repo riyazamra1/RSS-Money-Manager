@@ -43,7 +43,17 @@ object PinLockOverlay {
         onForgotPin: (() -> Unit)? = null
     ): View {
         val density = context.resources.displayMetrics.density
+        val availableHeightDp = context.resources.displayMetrics.heightPixels / density
+        val compact = availableHeightDp < 740f
         fun dp(value: Int) = (value * density).toInt()
+        val cardInset = if (compact) 14 else 22
+        val cardPadding = if (compact) 14 else 22
+        val logoWidth = if (compact) 210 else 250
+        val logoHeight = if (compact) 70 else 92
+        val pinDotSize = if (compact) 34 else 42
+        val pinDotGap = if (compact) 14 else 22
+        val keyRowHeight = if (compact) 56 else 72
+        val utilityKeySize = if (compact) 58 else 76
         val entered = StringBuilder()
 
         val overlay = FrameLayout(context).apply {
@@ -56,7 +66,7 @@ object PinLockOverlay {
             tag = TAG_PIN_CARD
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(22), dp(22), dp(22), dp(12))
+            setPadding(dp(cardPadding), dp(cardPadding), dp(cardPadding), dp(if (compact) 8 else 12))
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = dp(28).toFloat()
@@ -66,8 +76,8 @@ object PinLockOverlay {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                leftMargin = dp(22)
-                rightMargin = dp(22)
+                leftMargin = dp(cardInset)
+                rightMargin = dp(cardInset)
                 topMargin = dp(12)
                 bottomMargin = dp(12)
             }
@@ -86,7 +96,7 @@ object PinLockOverlay {
             tag = TAG_DATE_VIEW
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        val clockView = textView("", 44f, Color.BLACK, true).apply {
+        val clockView = textView("", if (compact) 34f else 44f, Color.BLACK, true).apply {
             tag = TAG_CLOCK_VIEW
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             includeFontPadding = true
@@ -126,22 +136,32 @@ object PinLockOverlay {
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
             contentDescription = context.getString(R.string.app_name)
-            layoutParams = LinearLayout.LayoutParams(dp(250), dp(92)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(logoWidth), dp(logoHeight)).apply {
                 gravity = Gravity.CENTER
-                bottomMargin = dp(8)
+                bottomMargin = dp(if (compact) 2 else 8)
             }
         }
         card.addView(appLogo)
 
+        val lockTitle = textView(titleText.uppercase(Locale.getDefault()), if (compact) 15f else 17f, Color.parseColor("#111827"), true).apply {
+            tag = "pin_lock_title"
+            contentDescription = titleText
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(2)
+                bottomMargin = dp(if (compact) 4 else 8)
+            }
+        }
+        card.addView(lockTitle)
+
         val dotsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(if (compact) 38 else 48)).apply { bottomMargin = dp(if (compact) 4 else 8) }
         }
         val dots = List(4) { index ->
             View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply {
-                    if (index != 0) marginStart = dp(22)
+                layoutParams = LinearLayout.LayoutParams(dp(pinDotSize), dp(pinDotSize)).apply {
+                    if (index != 0) marginStart = dp(pinDotGap)
                 }
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -154,11 +174,14 @@ object PinLockOverlay {
         dots.forEach(dotsRow::addView)
         card.addView(dotsRow)
 
-        val statusView = textView("🔐 Enter 4 Digits Pin or Use Biometrics", 12f, Color.BLACK).apply {
+        val statusView = textView(
+            subtitleText.ifBlank { "🔐 Enter 4 digits PIN or use biometrics" },
+            if (compact) 11f else 12f,
+            Color.parseColor("#4B5563")
+        ).apply {
             tag = "pin_lock_status_view"
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (compact) 4 else 8) }
         }
-        if (subtitleText.isNotBlank() && titleText != "Enter Password") statusView.text = subtitleText
         card.addView(statusView)
 
         fun updateDots() {
@@ -208,7 +231,7 @@ object PinLockOverlay {
             val rowLayout = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(-1, dp(if (rowIndex == 3) 76 else 72))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(if (rowIndex == 3) utilityKeySize else keyRowHeight))
             }
             row.forEach { key ->
                 val cell = FrameLayout(context).apply {
@@ -227,7 +250,7 @@ object PinLockOverlay {
                         addView(ImageView(context).apply {
                             setImageResource(R.drawable.ic_fingerprint_white)
                             setColorFilter(Color.parseColor("#F59E0B"))
-                            layoutParams = FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER)
+                            layoutParams = FrameLayout.LayoutParams(dp(if (compact) 38 else 48), dp(if (compact) 38 else 48), Gravity.CENTER)
                             contentDescription = "Unlock with fingerprint"
                         })
                         isClickable = true
