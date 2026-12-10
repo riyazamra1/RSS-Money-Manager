@@ -1,5 +1,7 @@
 ## [1.6] - 2026-12-09
 
+- Adapted the PIN lock card, clock, logo, PIN indicators and keypad sizing for compact-height devices.
+- Added the explicit ENTER PASSWORD title, accessible keypad digit labels, and a visible fallback message when biometric setup is unavailable.
 - Recreated the PIN unlock screen using the repository's original RSS Money Manager and Razeen Smart Solution logo assets.
 - Added the bottom-centered company logo to the PIN card and refreshed the clock, PIN dots, keypad, fingerprint, delete, and Forgot PIN presentation.
 - Kept PIN entry, biometric authentication, and RSS Core Forgot PIN recovery callbacks connected.
