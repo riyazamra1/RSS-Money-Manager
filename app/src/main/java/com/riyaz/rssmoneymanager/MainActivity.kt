@@ -334,12 +334,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        val security = SecurityManager.getInstance(this)
-        if (security.isPinEnabled()) {
-            window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        } else {
-            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        // Keep Android screenshots and screen recording enabled, including on the PIN lock screen.
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         checkPinProtection()
         if (::appUpdateController.isInitialized) appUpdateController.onResume(this)
         CategoryIconHelper.reloadFromPrefs(this)
