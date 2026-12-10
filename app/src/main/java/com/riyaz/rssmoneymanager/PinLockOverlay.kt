@@ -21,7 +21,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** PIN screen recreated from the user's supplied visual reference. */
+/** Native Kotlin PIN lock screen UI; the reference guides styling only and is never embedded. */
 object PinLockOverlay {
     const val TAG_APP_LOGO = "pin_lock_app_logo"
     const val TAG_BIOMETRIC_BADGE = "pin_lock_biometric_badge"
@@ -58,7 +58,7 @@ object PinLockOverlay {
 
         val overlay = FrameLayout(context).apply {
             tag = "pin_lock_overlay_root"
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#F5F7FA"))
             isClickable = true
             isFocusable = true
         }
@@ -70,6 +70,7 @@ object PinLockOverlay {
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = dp(28).toFloat()
+                setStroke(dp(1), Color.parseColor("#E8ECF2"))
             }
             elevation = dp(12).toFloat()
             layoutParams = LinearLayout.LayoutParams(
@@ -165,8 +166,8 @@ object PinLockOverlay {
                 }
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(Color.WHITE)
-                    setStroke(dp(1), Color.parseColor("#E5E5E5"))
+                    setColor(Color.parseColor("#F8FAFC"))
+                    setStroke(dp(1), Color.parseColor("#DCE3EB"))
                 }
                 elevation = dp(3).toFloat()
             }
@@ -189,7 +190,7 @@ object PinLockOverlay {
                 dot.background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(Color.WHITE)
-                    setStroke(dp(1), if (index < entered.length) Color.parseColor("#111111") else Color.parseColor("#E5E5E5"))
+                    setStroke(dp(2), if (index < entered.length) Color.parseColor("#1D4ED8") else Color.parseColor("#DCE3EB"))
                 }
             }
         }
@@ -246,13 +247,13 @@ object PinLockOverlay {
                     "finger" -> FrameLayout(context).apply {
                         tag = TAG_BIOMETRIC_BADGE
                         background = GradientDrawable().apply {
-                            setColor(Color.WHITE); cornerRadius = dp(18).toFloat()
-                            setStroke(dp(1), Color.parseColor("#E0E0E0"))
+                            setColor(Color.parseColor("#1F2937")); cornerRadius = dp(18).toFloat()
+                            setStroke(dp(1), Color.parseColor("#1F2937"))
                         }
                         elevation = dp(3).toFloat()
                         addView(ImageView(context).apply {
                             setImageResource(R.drawable.ic_fingerprint_white)
-                            setColorFilter(Color.parseColor("#F59E0B"))
+                            setColorFilter(Color.WHITE)
                             layoutParams = FrameLayout.LayoutParams(dp(if (compact) 38 else 48), dp(if (compact) 38 else 48), Gravity.CENTER)
                             contentDescription = "Unlock with fingerprint"
                         })
@@ -260,12 +261,13 @@ object PinLockOverlay {
                         setOnClickListener { triggerBiometricPrompt() }
                     }
                     "delete" -> TextView(context).apply {
-                        text = "❌"
-                        textSize = 28f
+                        text = "⌫"
+                        textSize = 30f
+                        setTextColor(Color.parseColor("#475569"))
                         gravity = Gravity.CENTER
                         background = GradientDrawable().apply {
-                            setColor(Color.WHITE); cornerRadius = dp(18).toFloat()
-                            setStroke(dp(1), Color.parseColor("#E0E0E0"))
+                            setColor(Color.parseColor("#F1F5F9")); cornerRadius = dp(18).toFloat()
+                            setStroke(dp(1), Color.parseColor("#DCE3EB"))
                         }
                         elevation = dp(3).toFloat()
                         isClickable = true
@@ -276,9 +278,9 @@ object PinLockOverlay {
                     }
                     else -> textView(key, if (compact) 34f else 44f, Color.BLACK, true).apply {
                         background = GradientDrawable().apply {
-                            setColor(Color.WHITE)
+                            setColor(Color.parseColor("#F8FAFC"))
                             cornerRadius = dp(if (compact) 14 else 18).toFloat()
-                            setStroke(dp(1), Color.parseColor("#E5E7EB"))
+                            setStroke(dp(1), Color.parseColor("#DCE3EB"))
                         }
                         elevation = dp(2).toFloat()
                         isClickable = true
