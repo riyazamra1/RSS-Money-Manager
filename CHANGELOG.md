@@ -1,3 +1,9 @@
+## [1.6] - 2026-12-09
+
+- Recreated the PIN unlock screen using the repository's original RSS Money Manager and Razeen Smart Solution logo assets.
+- Added the bottom-centered company logo to the PIN card and refreshed the clock, PIN dots, keypad, fingerprint, delete, and Forgot PIN presentation.
+- Kept PIN entry, biometric authentication, and RSS Core Forgot PIN recovery callbacks connected.
+
 ## [1.5] - 2026-12-08
 
 - Browse transaction history grouped by date, with daily income and expense totals.
