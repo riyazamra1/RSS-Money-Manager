@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricPrompt
@@ -61,13 +62,14 @@ object PinLockOverlay {
                 cornerRadius = dp(28).toFloat()
             }
             elevation = dp(12).toFloat()
-            layoutParams = FrameLayout.LayoutParams(
+            layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
+                ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 leftMargin = dp(22)
                 rightMargin = dp(22)
+                topMargin = dp(12)
+                bottomMargin = dp(12)
             }
         }
 
@@ -301,7 +303,29 @@ object PinLockOverlay {
         }
         card.addView(companyLogo)
 
-        overlay.addView(card)
+        // Keep the lock screen vertically centered on normal displays while allowing
+        // scrolling on short screens / landscape / devices with large system insets.
+        val scroll = ScrollView(context).apply {
+            tag = "pin_lock_scroll_container"
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(0, dp(8), 0, dp(8))
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        content.addView(card)
+        scroll.addView(content, ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        overlay.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        scroll.post {
+            content.minimumHeight = (scroll.height - dp(16)).coerceAtLeast(0)
+            content.gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
+        }
         root.addView(overlay, ViewGroup.LayoutParams(-1, -1))
         if (allowBiometric) overlay.post { triggerBiometricPrompt() }
         return overlay
