@@ -218,6 +218,9 @@ object PinLockOverlay {
                     .setSubtitle("Use your fingerprint or biometric credential")
                     .setNegativeButtonText("Use PIN")
                     .build())
+            }.onFailure {
+                statusView.text = "Biometrics unavailable. Please enter your PIN."
+                statusView.setTextColor(Color.parseColor("#B45309"))
             }
         }
 
@@ -271,9 +274,16 @@ object PinLockOverlay {
                             if (entered.isNotEmpty()) { entered.deleteCharAt(entered.length - 1); updateDots() }
                         }
                     }
-                    else -> textView(key, 44f, Color.BLACK).apply {
+                    else -> textView(key, if (compact) 34f else 44f, Color.BLACK, true).apply {
+                        background = GradientDrawable().apply {
+                            setColor(Color.WHITE)
+                            cornerRadius = dp(if (compact) 14 else 18).toFloat()
+                            setStroke(dp(1), Color.parseColor("#E5E7EB"))
+                        }
+                        elevation = dp(2).toFloat()
                         isClickable = true
                         isFocusable = true
+                        contentDescription = "Enter PIN digit $key"
                         setOnClickListener {
                             if (entered.length < 4) {
                                 entered.append(key)
@@ -291,8 +301,8 @@ object PinLockOverlay {
                     }
                 }
                 cell.addView(keyView, FrameLayout.LayoutParams(
-                    if (key == "finger" || key == "delete") dp(76) else -1,
-                    if (key == "finger" || key == "delete") dp(76) else -1,
+                    if (key == "finger" || key == "delete") dp(utilityKeySize) else -1,
+                    if (key == "finger" || key == "delete") dp(utilityKeySize) else -1,
                     Gravity.CENTER
                 ))
                 rowLayout.addView(cell)
