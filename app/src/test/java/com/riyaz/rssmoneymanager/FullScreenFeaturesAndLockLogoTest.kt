@@ -111,7 +111,7 @@ class FullScreenFeaturesAndLockLogoTest {
             onForgotPin = { forgotPinTapped = true }
         )
 
-        assertEquals(Color.parseColor("#F5F7FA"), (overlay.background as android.graphics.drawable.ColorDrawable).color)
+        assertEquals(Color.WHITE, (overlay.background as android.graphics.drawable.ColorDrawable).color)
         assertNotNull("Top date must be visible", overlay.findViewWithTag<View>(PinLockOverlay.TAG_DATE_VIEW))
         assertNotNull("Live digital clock must be visible", overlay.findViewWithTag<View>(PinLockOverlay.TAG_CLOCK_VIEW))
         assertNotNull("Razeen Smart Solution brand logo must be shown", overlay.findViewWithTag<View>(PinLockOverlay.TAG_COMPANY_LOGO))
