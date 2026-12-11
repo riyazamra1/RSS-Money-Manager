@@ -1,3 +1,10 @@
+## [1.8] - 2026-12-11
+
+- Recreate the PIN lock screen and biometric panel to closely match the provided visual reference.
+- Refine date/time scale, RSS Money Manager logo placement, four PIN indicators, black numeric keypad, orange/white fingerprint key, and red delete control.
+- Add branded biometric unlock panel with PIN UNLOCK action and Razeen Smart Solution logo.
+- Enable screenshot capture while the PIN lock screen is displayed.
+
 ## [1.7] - 2026-12-10
 
 - Redesign PIN lock-screen surfaces in native Android UI with a cool-neutral card palette, blue PIN indicators and improved keypad styling.
