@@ -260,6 +260,9 @@ object PinLockOverlay {
                             if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
                                 errorCode != BiometricPrompt.ERROR_USER_CANCELED) {
                                 statusView.text = errString.toString()
+                            } else {
+                                (biometricPanel?.parent as? ViewGroup)?.removeView(biometricPanel)
+                                biometricPanel = null
                             }
                         }
                     })
@@ -413,7 +416,6 @@ object PinLockOverlay {
             content.gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
         }
         root.addView(overlay, ViewGroup.LayoutParams(-1, -1))
-        if (allowBiometric) overlay.post { triggerBiometricPrompt() }
         return overlay
     }
 }
