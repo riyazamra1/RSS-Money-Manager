@@ -46,19 +46,19 @@ object PinLockOverlay {
         val availableHeightDp = context.resources.displayMetrics.heightPixels / density
         val compact = availableHeightDp < 740f
         fun dp(value: Int) = (value * density).toInt()
-        val cardInset = if (compact) 14 else 22
-        val cardPadding = if (compact) 14 else 22
-        val logoWidth = if (compact) 210 else 250
-        val logoHeight = if (compact) 70 else 92
-        val pinDotSize = if (compact) 34 else 42
-        val pinDotGap = if (compact) 14 else 22
-        val keyRowHeight = if (compact) 56 else 72
-        val utilityKeySize = if (compact) 58 else 76
+        val cardInset = 0
+        val cardPadding = if (compact) 18 else 22
+        val logoWidth = if (compact) 230 else 270
+        val logoHeight = if (compact) 78 else 96
+        val pinDotSize = if (compact) 36 else 42
+        val pinDotGap = if (compact) 18 else 22
+        val keyRowHeight = if (compact) 54 else 62
+        val utilityKeySize = if (compact) 62 else 72
         val entered = StringBuilder()
 
         val overlay = FrameLayout(context).apply {
             tag = "pin_lock_overlay_root"
-            setBackgroundColor(Color.parseColor("#F5F7FA"))
+            setBackgroundColor(Color.WHITE)
             isClickable = true
             isFocusable = true
         }
@@ -69,18 +69,18 @@ object PinLockOverlay {
             setPadding(dp(cardPadding), dp(cardPadding), dp(cardPadding), dp(if (compact) 8 else 12))
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
-                cornerRadius = dp(28).toFloat()
-                setStroke(dp(1), Color.parseColor("#E8ECF2"))
+                cornerRadius = dp(0).toFloat()
+                setStroke(0, Color.WHITE)
             }
-            elevation = dp(12).toFloat()
+            elevation = 0f
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 leftMargin = dp(cardInset)
                 rightMargin = dp(cardInset)
-                topMargin = dp(12)
-                bottomMargin = dp(12)
+                topMargin = dp(8)
+                bottomMargin = dp(4)
             }
         }
 
@@ -97,7 +97,7 @@ object PinLockOverlay {
             tag = TAG_DATE_VIEW
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        val clockView = textView("", if (compact) 34f else 44f, Color.BLACK, true).apply {
+        val clockView = textView("", if (compact) 42f else 56f, Color.BLACK, true).apply {
             tag = TAG_CLOCK_VIEW
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             includeFontPadding = true
@@ -195,6 +195,55 @@ object PinLockOverlay {
             }
         }
 
+        var activeBiometricPrompt: BiometricPrompt? = null
+        var biometricPanel: View? = null
+
+        fun showBiometricPanel() {
+            if (biometricPanel?.parent != null) return
+            val panel = LinearLayout(context).apply {
+                tag = "pin_lock_biometric_panel"
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(22), dp(16), dp(22), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadii = floatArrayOf(dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), 0f, 0f, 0f, 0f)
+                }
+                elevation = dp(18).toFloat()
+            }
+            panel.addView(ImageView(context).apply {
+                setImageResource(R.drawable.rss_money_manager_full_logo_transparent)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = context.getString(R.string.app_name)
+                layoutParams = LinearLayout.LayoutParams(dp(180), dp(66)).apply { gravity = Gravity.CENTER }
+            })
+            panel.addView(textView("UNLOCK WITH BIOMETRIC", 16f, Color.BLACK, true).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, dp(42))
+            })
+            panel.addView(textView("TOUCH THE FINGERPRINT SENSOR", 14f, Color.BLACK).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, dp(74))
+            })
+            panel.addView(textView("PIN UNLOCK", 18f, Color.BLUE, true).apply {
+                tag = "pin_lock_biometric_pin_unlock"
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(-1, dp(54))
+                setOnClickListener {
+                    activeBiometricPrompt?.cancelAuthentication()
+                    (panel.parent as? ViewGroup)?.removeView(panel)
+                    biometricPanel = null
+                }
+            })
+            panel.addView(ImageView(context).apply {
+                setImageResource(R.drawable.img_razeen_brand_logo)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "Razeen Smart Solution"
+                layoutParams = LinearLayout.LayoutParams(dp(130), dp(34)).apply { gravity = Gravity.CENTER }
+            })
+            biometricPanel = panel
+            overlay.addView(panel, FrameLayout.LayoutParams(-1, dp(330), Gravity.BOTTOM))
+        }
+
         fun triggerBiometricPrompt() {
             if (!allowBiometric || onBiometricAuthenticated == null) return
             val activity = context as? AppCompatActivity ?: return
@@ -214,6 +263,8 @@ object PinLockOverlay {
                             }
                         }
                     })
+                activeBiometricPrompt = prompt
+                showBiometricPanel()
                 prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
                     .setTitle("PIN UNLOCK")
                     .setSubtitle("Use your fingerprint or biometric credential")
@@ -247,13 +298,13 @@ object PinLockOverlay {
                     "finger" -> FrameLayout(context).apply {
                         tag = TAG_BIOMETRIC_BADGE
                         background = GradientDrawable().apply {
-                            setColor(Color.parseColor("#1F2937")); cornerRadius = dp(18).toFloat()
-                            setStroke(dp(1), Color.parseColor("#1F2937"))
+                            setColor(Color.WHITE); cornerRadius = dp(20).toFloat()
+                            setStroke(dp(1), Color.parseColor("#E5E7EB"))
                         }
                         elevation = dp(3).toFloat()
                         addView(ImageView(context).apply {
                             setImageResource(R.drawable.ic_fingerprint_white)
-                            setColorFilter(Color.WHITE)
+                            setColorFilter(Color.parseColor("#E89B22"))
                             layoutParams = FrameLayout.LayoutParams(dp(if (compact) 38 else 48), dp(if (compact) 38 else 48), Gravity.CENTER)
                             contentDescription = "Unlock with fingerprint"
                         })
@@ -261,13 +312,13 @@ object PinLockOverlay {
                         setOnClickListener { triggerBiometricPrompt() }
                     }
                     "delete" -> TextView(context).apply {
-                        text = "⌫"
-                        textSize = 30f
-                        setTextColor(Color.parseColor("#475569"))
+                        text = "✕"
+                        textSize = 38f
+                        setTextColor(Color.parseColor("#EF4444"))
                         gravity = Gravity.CENTER
                         background = GradientDrawable().apply {
-                            setColor(Color.parseColor("#F1F5F9")); cornerRadius = dp(18).toFloat()
-                            setStroke(dp(1), Color.parseColor("#DCE3EB"))
+                            setColor(Color.WHITE); cornerRadius = dp(18).toFloat()
+                            setStroke(dp(1), Color.parseColor("#D1D5DB"))
                         }
                         elevation = dp(3).toFloat()
                         isClickable = true
@@ -276,13 +327,13 @@ object PinLockOverlay {
                             if (entered.isNotEmpty()) { entered.deleteCharAt(entered.length - 1); updateDots() }
                         }
                     }
-                    else -> textView(key, if (compact) 34f else 44f, Color.BLACK, true).apply {
+                    else -> textView(key, if (compact) 50f else 60f, Color.BLACK, true).apply {
                         background = GradientDrawable().apply {
-                            setColor(Color.parseColor("#F8FAFC"))
-                            cornerRadius = dp(if (compact) 14 else 18).toFloat()
-                            setStroke(dp(1), Color.parseColor("#DCE3EB"))
+                            setColor(Color.TRANSPARENT)
+                            cornerRadius = dp(0).toFloat()
+                            setStroke(0, Color.TRANSPARENT)
                         }
-                        elevation = dp(2).toFloat()
+                        elevation = 0f
                         isClickable = true
                         isFocusable = true
                         contentDescription = "Enter PIN digit $key"
@@ -331,7 +382,7 @@ object PinLockOverlay {
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
             contentDescription = "Razeen Smart Solution"
-            layoutParams = LinearLayout.LayoutParams(dp(116), dp(30)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(150), dp(42)).apply {
                 gravity = Gravity.CENTER
                 topMargin = dp(2)
             }
