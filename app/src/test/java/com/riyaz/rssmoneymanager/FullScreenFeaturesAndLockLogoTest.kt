@@ -36,7 +36,7 @@ class FullScreenFeaturesAndLockLogoTest {
 
     @Test
     fun lockScreenKeypadRowsAreEqualAndBiometricStageHasUncoveredPinFallback() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val controller = Robolectric.buildActivity(android.app.Activity::class.java).setup()
         val activity = controller.get()
         try {
             val root = activity.findViewById<ViewGroup>(android.R.id.content)
@@ -189,7 +189,7 @@ class FullScreenFeaturesAndLockLogoTest {
 
     @Test
     fun fingerprintPromptShowsReferenceScreenBrandingAndPinFallback() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val controller = Robolectric.buildActivity(android.app.Activity::class.java).setup()
         val activity = controller.get()
         try {
             val root = activity.findViewById<ViewGroup>(android.R.id.content)
