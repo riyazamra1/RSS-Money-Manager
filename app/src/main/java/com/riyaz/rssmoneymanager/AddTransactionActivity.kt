@@ -2070,7 +2070,7 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun updateDateTimeChip() {
-        val date = SimpleDateFormat("MM/dd/yyyy", Locale.US).format(Date(selectedTimestampMillis))
+        val date = SimpleDateFormat("dd-MMM-yyyy", Locale.US).format(Date(selectedTimestampMillis))
         val time = SimpleDateFormat("h:mm a", Locale.US).format(Date(selectedTimestampMillis))
         binding.entryDatePickerButton.text = date
         binding.entryTimePickerButton.text = time

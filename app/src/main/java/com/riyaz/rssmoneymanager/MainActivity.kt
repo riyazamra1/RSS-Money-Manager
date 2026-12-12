@@ -41,7 +41,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.ItemTouchHelper
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -97,7 +96,6 @@ class MainActivity : AppCompatActivity() {
 
     private var currentSearchQuery = ""
     private var historySortDescending = true
-    private var historyViewMode = "list"
     private var periodFilterState = PeriodFilterState(PeriodMode.ALL)
     private val selectedPeriod: String get() = periodFilterState.displayTitle()
     private var reportTrendType = "Expense"
@@ -682,10 +680,12 @@ class MainActivity : AppCompatActivity() {
                 showTransactionActionSheet(transaction)
             }
         )
-        historyViewMode = prefs.getString("transaction_history_view_mode", "list") ?: "list"
         transactionDateHeaderDecoration = TransactionDateHeaderDecoration(transactionAdapter, ::formatMinor)
         binding.transactionsRecyclerView.apply {
-            layoutManager = createHistoryLayoutManager()
+            layoutManager = LinearLayoutManager(this@MainActivity).apply {
+                isItemPrefetchEnabled = true
+                initialPrefetchItemCount = 12
+            }
             addItemDecoration(transactionDateHeaderDecoration)
             adapter = transactionAdapter
             itemAnimator = null
@@ -698,7 +698,6 @@ class MainActivity : AppCompatActivity() {
                 initialPrefetchItemCount = 12
             }
         }
-        transactionAdapter.setGridMode(historyViewMode == "grid")
         swipeToDeleteCallback = TransactionSwipeCallback(
             context = this,
             onSwipeLeftToEdit = { position ->
@@ -1299,50 +1298,10 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putBoolean("transaction_history_sort_newest", historySortDescending).apply()
             renderTransactions()
         }
-        binding.historyViewToggle.setOnClickListener {
-            setHistoryViewMode(if (historyViewMode == "grid") "list" else "grid")
-        }
     }
 
-    private fun createHistoryLayoutManager(): androidx.recyclerview.widget.RecyclerView.LayoutManager {
-        if (historyViewMode != "grid") {
-            return LinearLayoutManager(this).apply {
-                isItemPrefetchEnabled = true
-                initialPrefetchItemCount = 12
-            }
-        }
-        return GridLayoutManager(this, 3).apply {
-            isItemPrefetchEnabled = true
-            initialPrefetchItemCount = 12
-            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                override fun getSpanSize(position: Int): Int {
-                    if (::transactionDateHeaderDecoration.isInitialized &&
-                        transactionDateHeaderDecoration.isFirstTransactionOfDay(position)
-                    ) return 3
-
-                    // When the final row would contain only one transaction, let that card
-                    // occupy all three columns instead of leaving two empty grid cells.
-                    val itemCount = transactionAdapter.itemCount
-                    val isSingleCardFinalRow = itemCount > 0 &&
-                        itemCount % 3 == 1 &&
-                        position == itemCount - 1
-                    return if (isSingleCardFinalRow) 3 else 1
-                }
-            }
-        }
-    }
-    private fun setHistoryViewMode(mode: String) {
-        historyViewMode = if (mode.equals("grid", true)) "grid" else "list"
-        prefs.edit().putString("transaction_history_view_mode", historyViewMode).apply()
-        binding.transactionsRecyclerView.layoutManager = createHistoryLayoutManager()
-        transactionAdapter.setGridMode(historyViewMode == "grid")
-        binding.historyViewToggle.text = if (historyViewMode == "grid") "☷ List" else "▦ Grid"
-        renderTransactions()
-    }
-
-    private fun updateHistoryFilterControls() {
+    private fun updateHistorySortControl() {
         binding.historySortFilter.text = if (historySortDescending) "↓ Newest" else "↑ Oldest"
-        binding.historyViewToggle.text = if (historyViewMode == "grid") "☷ List" else "▦ Grid"
     }
 
     private fun updateHomeViewModeUi() {
@@ -2175,7 +2134,7 @@ class MainActivity : AppCompatActivity() {
         binding.transactionCount.text = "${sorted.size} transaction${if (sorted.size == 1) "" else "s"}"
         binding.transactionsEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
         binding.transactionsRecyclerView.visibility = if (sorted.isEmpty()) View.GONE else View.VISIBLE
-        updateHistoryFilterControls()
+        updateHistorySortControl()
         transactionAdapter.submitList(ArrayList(sorted)) {
             binding.transactionsRecyclerView.requestLayout()
             (binding.transactionsRecyclerView.parent as? View)?.requestLayout()

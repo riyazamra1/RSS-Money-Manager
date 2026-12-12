@@ -14,8 +14,6 @@ import java.util.Locale
 
 /**
  * Draws a compact day summary above the first transaction for each local calendar day.
- * The same decoration works in list and grid modes; the first item of each day spans
- * the full grid width so the date summary remains aligned with its transactions.
  */
 class TransactionDateHeaderDecoration(
     private val adapter: TransactionAdapter,

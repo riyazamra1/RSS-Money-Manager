@@ -742,7 +742,6 @@
                             android:id="@+id/history_sort_filter"
                             android:layout_width="wrap_content"
                             android:layout_height="34dp"
-                            android:layout_marginEnd="6dp"
                             android:background="@drawable/soft_pill"
                             android:clickable="true"
                             android:focusable="true"
@@ -754,20 +753,6 @@
                             android:textSize="12sp"
                             android:textStyle="bold" />
 
-                        <TextView
-                            android:id="@+id/history_view_toggle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="34dp"
-                            android:background="@drawable/yellow_pill"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingStart="14dp"
-                            android:paddingEnd="14dp"
-                            android:text="▦ Grid"
-                            android:textColor="@color/rss_navy"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
                     </LinearLayout>
 
                     <!-- Transactions List -->
