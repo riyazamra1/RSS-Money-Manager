@@ -47,13 +47,13 @@ object PinLockOverlay {
         val compact = availableHeightDp < 740f
         fun dp(value: Int) = (value * density).toInt()
         val cardInset = 0
-        val cardPadding = if (compact) 18 else 22
+        val cardPadding = if (compact) 14 else 18
         val logoWidth = if (compact) 230 else 270
         val logoHeight = if (compact) 78 else 96
-        val pinDotSize = if (compact) 36 else 42
-        val pinDotGap = if (compact) 18 else 22
+        val pinDotSize = if (compact) 34 else 38
+        val pinDotGap = if (compact) 16 else 20
         val keyRowHeight = if (compact) 54 else 62
-        val utilityKeySize = if (compact) 62 else 72
+        val utilityKeySize = keyRowHeight
         val entered = StringBuilder()
 
         val overlay = FrameLayout(context).apply {
@@ -66,7 +66,7 @@ object PinLockOverlay {
             tag = TAG_PIN_CARD
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(cardPadding), dp(cardPadding), dp(cardPadding), dp(if (compact) 8 else 12))
+            setPadding(dp(cardPadding), 0, dp(cardPadding), dp(if (compact) 4 else 8))
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = dp(0).toFloat()
@@ -79,8 +79,8 @@ object PinLockOverlay {
             ).apply {
                 leftMargin = dp(cardInset)
                 rightMargin = dp(cardInset)
-                topMargin = dp(8)
-                bottomMargin = dp(4)
+                topMargin = dp(0)
+                bottomMargin = dp(0)
             }
         }
 
@@ -101,7 +101,7 @@ object PinLockOverlay {
             tag = TAG_CLOCK_VIEW
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             includeFontPadding = true
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (compact) 0 else 2) }
         }
         card.addView(dateView)
         card.addView(clockView)
@@ -139,7 +139,7 @@ object PinLockOverlay {
             contentDescription = context.getString(R.string.app_name)
             layoutParams = LinearLayout.LayoutParams(dp(logoWidth), dp(logoHeight)).apply {
                 gravity = Gravity.CENTER
-                bottomMargin = dp(if (compact) 2 else 8)
+                bottomMargin = dp(if (compact) 4 else 8)
             }
         }
         card.addView(appLogo)
@@ -157,7 +157,7 @@ object PinLockOverlay {
         val dotsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, dp(if (compact) 38 else 48)).apply { bottomMargin = dp(if (compact) 4 else 8) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(if (compact) 36 else 42)).apply { bottomMargin = dp(if (compact) 2 else 6) }
         }
         val dots = List(4) { index ->
             View(context).apply {
@@ -181,7 +181,7 @@ object PinLockOverlay {
             Color.parseColor("#4B5563")
         ).apply {
             tag = "pin_lock_status_view"
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (compact) 4 else 8) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (compact) 2 else 6) }
         }
         card.addView(statusView)
 
@@ -197,6 +197,7 @@ object PinLockOverlay {
 
         var activeBiometricPrompt: BiometricPrompt? = null
         var biometricPanel: View? = null
+        var startBiometricAuthentication: (() -> Unit)? = null
 
         fun showBiometricPanel() {
             if (biometricPanel?.parent != null) return
@@ -255,11 +256,15 @@ object PinLockOverlay {
             biometricContent.addView(ImageView(context).apply {
                 setImageResource(R.drawable.ic_fingerprint_white)
                 setColorFilter(Color.parseColor("#E89B22"))
-                contentDescription = "Fingerprint authentication"
+                tag = "pin_lock_biometric_fingerprint_action"
+                contentDescription = "Tap to authenticate with fingerprint"
+                isClickable = true
+                isFocusable = true
                 layoutParams = LinearLayout.LayoutParams(dp(112), dp(112)).apply {
                     gravity = Gravity.CENTER
                     bottomMargin = dp(28)
                 }
+                setOnClickListener { startBiometricAuthentication?.invoke() }
             })
             biometricContent.addView(textView("PIN UNLOCK", 18f, Color.WHITE, true).apply {
                 tag = "pin_lock_biometric_pin_unlock"
@@ -295,7 +300,7 @@ object PinLockOverlay {
             panel.addView(companyLogo, FrameLayout.LayoutParams(
                 dp(150), dp(42), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             ).apply {
-                bottomMargin = dp(if (compact) 18 else 24)
+                bottomMargin = dp(if (compact) 8 else 12)
             })
 
             val biometricClockHandler = Handler(Looper.getMainLooper())
@@ -342,7 +347,6 @@ object PinLockOverlay {
                         }
                     })
                 activeBiometricPrompt = prompt
-                showBiometricPanel()
                 prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
                     .setTitle("PIN UNLOCK")
                     .setSubtitle("Use your fingerprint or biometric credential")
@@ -353,8 +357,10 @@ object PinLockOverlay {
                 statusView.setTextColor(Color.parseColor("#B45309"))
             }
         }
+        startBiometricAuthentication = { triggerBiometricPrompt() }
 
         val keypad = LinearLayout(context).apply {
+            tag = "pin_lock_keypad"
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(-1, -2)
@@ -362,11 +368,12 @@ object PinLockOverlay {
         val keys = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("finger", "0", "delete"))
         keys.forEachIndexed { rowIndex, row ->
             val rowLayout = LinearLayout(context).apply {
+                tag = "pin_lock_keypad_row_$rowIndex"
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(-1, dp(if (rowIndex == 3) utilityKeySize else keyRowHeight)).apply {
-                topMargin = dp(if (compact) 3 else 6)
-                bottomMargin = dp(if (compact) 3 else 6)
+                topMargin = dp(if (compact) 2 else 4)
+                bottomMargin = dp(if (compact) 2 else 4)
             }
             }
             row.forEach { key ->
@@ -390,7 +397,7 @@ object PinLockOverlay {
                             contentDescription = "Unlock with fingerprint"
                         })
                         isClickable = true
-                        setOnClickListener { triggerBiometricPrompt() }
+                        setOnClickListener { showBiometricPanel() }
                     }
                     "delete" -> TextView(context).apply {
                         text = "✕"
@@ -464,7 +471,7 @@ object PinLockOverlay {
             tag = "pin_lock_scroll_container"
             isFillViewport = true
             clipToPadding = false
-            setPadding(0, dp(4), 0, dp(if (compact) 58 else 66))
+            setPadding(0, dp((availableHeightDp * 0.055f).toInt()), 0, dp(if (compact) 76 else 88))
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
         val content = LinearLayout(context).apply {
@@ -478,7 +485,7 @@ object PinLockOverlay {
         ))
         overlay.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         scroll.post {
-            content.minimumHeight = (scroll.height - dp(16)).coerceAtLeast(0)
+            content.minimumHeight = (scroll.height - dp(12)).coerceAtLeast(0)
             content.gravity = Gravity.CENTER_HORIZONTAL
         }
         val companyLogo = ImageView(context).apply {
@@ -488,7 +495,7 @@ object PinLockOverlay {
             adjustViewBounds = true
             contentDescription = "Razeen Smart Solution"
             layoutParams = FrameLayout.LayoutParams(dp(150), dp(42), Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = dp(if (compact) 18 else 24)
+                bottomMargin = dp(if (compact) 6 else 8)
             }
         }
         overlay.addView(companyLogo)
