@@ -1,3 +1,8 @@
+## [1.12] - 2026-12-12
+
+- Show new transaction dates in day-month-year format.
+- Keep transaction history cards full-width and remove the Grid view option.
+
 ## [1.11] - 2026-12-12
 
 - Reposition lock screen date and clock in a controlled top inset instead of shifting the entire screen group.

@@ -196,7 +196,8 @@ class TransactionDatabaseTest {
         // Confirm its remaining controls are present and both transaction types stay visible.
         assertNotNull(activity.findViewById<android.view.View>(R.id.transaction_count))
         assertNotNull(activity.findViewById<android.view.View>(R.id.history_sort_filter))
-        assertNotNull(activity.findViewById<android.view.View>(R.id.history_view_toggle))
+        assertEquals(0, activity.resources.getIdentifier("history_view_toggle", "id", activity.packageName))
+        assertEquals(recyclerView.width, firstHolder.itemView.width)
         assertEquals(2, recyclerView.adapter?.itemCount)
 
         appDao.deleteAllTransactions()

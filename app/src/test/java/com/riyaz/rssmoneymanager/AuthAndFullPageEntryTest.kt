@@ -384,6 +384,17 @@ class AuthAndFullPageEntryTest {
     }
 
     @Test
+    fun newTransactionDateUsesDayMonthYearDisplay() {
+        val controller = Robolectric.buildActivity(AddTransactionActivity::class.java).setup()
+        val activity = controller.get()
+        val dateText = activity.findViewById<TextView>(R.id.entry_date_picker_button).text.toString()
+
+        assertTrue(dateText.matches(Regex("""\d{2}-[A-Z][a-z]{2}-\d{4}""")))
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun loginPageShowsOriginalLogoWithoutCircleFrame() {
         val controller = Robolectric.buildActivity(AuthActivity::class.java).setup()
         val activity = controller.get()
