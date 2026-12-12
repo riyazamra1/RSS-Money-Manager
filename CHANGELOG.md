@@ -1,3 +1,10 @@
+## [1.11] - 2026-12-12
+
+- Reposition lock screen date and clock in a controlled top inset instead of shifting the entire screen group.
+- Use consistent keypad row heights and spacing, including matching fingerprint and delete key dimensions.
+- Anchor Razeen Smart Solution branding closer to the actual bottom footer edge.
+- Show the branded fingerprint screen unobscured first; launch the secure Android biometric sheet only when the fingerprint graphic is tapped. PIN UNLOCK returns to the PIN keypad.
+
 ## [1.10] - 2026-12-12
 
 - Rework the fingerprint unlock screen into a dedicated full-screen stage.
