@@ -197,6 +197,7 @@ object PinLockOverlay {
 
         var activeBiometricPrompt: BiometricPrompt? = null
         var biometricPanel: View? = null
+        var startBiometricAuthentication: (() -> Unit)? = null
 
         fun showBiometricPanel() {
             if (biometricPanel?.parent != null) return
@@ -255,11 +256,14 @@ object PinLockOverlay {
             biometricContent.addView(ImageView(context).apply {
                 setImageResource(R.drawable.ic_fingerprint_white)
                 setColorFilter(Color.parseColor("#E89B22"))
-                contentDescription = "Fingerprint authentication"
+                contentDescription = "Tap to authenticate with fingerprint"
+                isClickable = true
+                isFocusable = true
                 layoutParams = LinearLayout.LayoutParams(dp(112), dp(112)).apply {
                     gravity = Gravity.CENTER
                     bottomMargin = dp(28)
                 }
+                setOnClickListener { startBiometricAuthentication?.invoke() }
             })
             biometricContent.addView(textView("PIN UNLOCK", 18f, Color.WHITE, true).apply {
                 tag = "pin_lock_biometric_pin_unlock"
@@ -342,7 +346,6 @@ object PinLockOverlay {
                         }
                     })
                 activeBiometricPrompt = prompt
-                showBiometricPanel()
                 prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
                     .setTitle("PIN UNLOCK")
                     .setSubtitle("Use your fingerprint or biometric credential")
@@ -353,6 +356,7 @@ object PinLockOverlay {
                 statusView.setTextColor(Color.parseColor("#B45309"))
             }
         }
+        startBiometricAuthentication = { triggerBiometricPrompt() }
 
         val keypad = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -390,7 +394,7 @@ object PinLockOverlay {
                             contentDescription = "Unlock with fingerprint"
                         })
                         isClickable = true
-                        setOnClickListener { triggerBiometricPrompt() }
+                        setOnClickListener { showBiometricPanel() }
                     }
                     "delete" -> TextView(context).apply {
                         text = "✕"
