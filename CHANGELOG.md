@@ -1,3 +1,10 @@
+## [1.9] - 2026-12-12
+
+- Refine PIN screen vertical positioning: move date and clock higher and balance keypad row spacing consistently.
+- Keep Razeen Smart Solution logo anchored in the screen footer, separate from PIN-entry content.
+- Improve the full-screen biometric unlock layout with a clearly visible PIN UNLOCK fallback action.
+- Preserve screenshot-enabled behavior and original RSS Money Manager/Razeen branding.
+
 ## [1.8] - 2026-12-11
 
 - Recreate the PIN lock screen and biometric panel to closely match the provided visual reference.
