@@ -492,7 +492,7 @@ object PinLockOverlay {
             adjustViewBounds = true
             contentDescription = "Razeen Smart Solution"
             layoutParams = FrameLayout.LayoutParams(dp(150), dp(42), Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = dp(if (compact) 18 else 24)
+                bottomMargin = dp(if (compact) 6 else 8)
             }
         }
         overlay.addView(companyLogo)
