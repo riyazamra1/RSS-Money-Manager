@@ -256,6 +256,7 @@ object PinLockOverlay {
             biometricContent.addView(ImageView(context).apply {
                 setImageResource(R.drawable.ic_fingerprint_white)
                 setColorFilter(Color.parseColor("#E89B22"))
+                tag = "pin_lock_biometric_fingerprint_action"
                 contentDescription = "Tap to authenticate with fingerprint"
                 isClickable = true
                 isFocusable = true
@@ -359,6 +360,7 @@ object PinLockOverlay {
         startBiometricAuthentication = { triggerBiometricPrompt() }
 
         val keypad = LinearLayout(context).apply {
+            tag = "pin_lock_keypad"
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(-1, -2)
@@ -366,6 +368,7 @@ object PinLockOverlay {
         val keys = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("finger", "0", "delete"))
         keys.forEachIndexed { rowIndex, row ->
             val rowLayout = LinearLayout(context).apply {
+                tag = "pin_lock_keypad_row_$rowIndex"
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(-1, dp(if (rowIndex == 3) utilityKeySize else keyRowHeight)).apply {
