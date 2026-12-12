@@ -145,6 +145,30 @@ class FullScreenFeaturesAndLockLogoTest {
     }
 
     @Test
+    fun fingerprintPromptShowsReferenceScreenBrandingAndPinFallback() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val root = activity.findViewById<ViewGroup>(android.R.id.content)
+        val overlay = PinLockOverlay.show(
+            context = activity,
+            root = root,
+            allowBiometric = true,
+            onBiometricAuthenticated = {},
+            onPinEntered = { _, _, _ -> }
+        )
+
+        overlay.findViewWithTag<View>(PinLockOverlay.TAG_BIOMETRIC_BADGE).performClick()
+        ShadowLooper.idleMainLooper()
+
+        val biometricPanel = overlay.findViewWithTag<View>("pin_lock_biometric_panel")
+        assertNotNull("Fingerprint unlock must open its dedicated full-screen stage", biometricPanel)
+        assertNotNull(biometricPanel!!.findViewWithTag<View>("pin_lock_biometric_date"))
+        assertNotNull(biometricPanel.findViewWithTag<View>("pin_lock_biometric_clock"))
+        assertNotNull(biometricPanel.findViewWithTag<View>("pin_lock_biometric_app_logo"))
+        assertNotNull(biometricPanel.findViewWithTag<View>("pin_lock_biometric_company_logo"))
+        assertNotNull(biometricPanel.findViewWithTag<View>("pin_lock_biometric_pin_unlock"))
+    }
+
+    @Test
     fun forgotPinRecoveryLocksEmailToTheDeviceRegisteredAccount() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val accountStore = AuthAccountStore(activity)

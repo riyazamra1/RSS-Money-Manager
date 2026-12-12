@@ -200,53 +200,121 @@ object PinLockOverlay {
 
         fun showBiometricPanel() {
             if (biometricPanel?.parent != null) return
-            val panel = LinearLayout(context).apply {
+
+            // Full-screen biometric stage: date/clock at the top, RSS branding and
+            // fingerprint action centered, and Razeen Smart Solution fixed at footer.
+            val panel = FrameLayout(context).apply {
                 tag = "pin_lock_biometric_panel"
+                setBackgroundColor(Color.WHITE)
+                isClickable = true
+                isFocusable = true
+            }
+
+            val dateTime = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+            }
+            val biometricDate = textView(
+                SimpleDateFormat("EEEE, MMMM dd", Locale.getDefault()).format(Date()),
+                16f,
+                Color.BLACK
+            ).apply {
+                tag = "pin_lock_biometric_date"
+            }
+            val biometricClock = textView(
+                SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date()),
+                44f,
+                Color.BLACK,
+                true
+            ).apply {
+                tag = "pin_lock_biometric_clock"
+            }
+            dateTime.addView(biometricDate, LinearLayout.LayoutParams(-1, -2))
+            dateTime.addView(biometricClock, LinearLayout.LayoutParams(-1, -2))
+            panel.addView(dateTime, FrameLayout.LayoutParams(
+                -1, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                topMargin = dp(if (compact) 28 else 42)
+            })
+
+            val biometricContent = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(28), dp(30), dp(28), dp(26))
-                background = GradientDrawable().apply {
-                    setColor(Color.WHITE)
-                    cornerRadii = floatArrayOf(dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), 0f, 0f, 0f, 0f)
-                }
-                elevation = 0f
+                setPadding(dp(28), dp(12), dp(28), dp(12))
             }
-            panel.addView(ImageView(context).apply {
+            biometricContent.addView(ImageView(context).apply {
+                tag = "pin_lock_biometric_app_logo"
                 setImageResource(R.drawable.rss_money_manager_full_logo_transparent)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 contentDescription = context.getString(R.string.app_name)
-                layoutParams = LinearLayout.LayoutParams(dp(250), dp(88)).apply { gravity = Gravity.CENTER; bottomMargin = dp(28) }
+                layoutParams = LinearLayout.LayoutParams(dp(250), dp(88)).apply {
+                    gravity = Gravity.CENTER
+                    bottomMargin = dp(24)
+                }
             })
-            panel.addView(textView("UNLOCK WITH FINGERPRINT", 20f, Color.parseColor("#111827"), true).apply {
-                layoutParams = LinearLayout.LayoutParams(-1, dp(54))
-            })
-            panel.addView(ImageView(context).apply {
+            biometricContent.addView(ImageView(context).apply {
                 setImageResource(R.drawable.ic_fingerprint_white)
                 setColorFilter(Color.parseColor("#E89B22"))
-                contentDescription = "Fingerprint unlock"
-                layoutParams = LinearLayout.LayoutParams(dp(112), dp(112)).apply { gravity = Gravity.CENTER; topMargin = dp(18); bottomMargin = dp(26) }
+                contentDescription = "Fingerprint authentication"
+                layoutParams = LinearLayout.LayoutParams(dp(112), dp(112)).apply {
+                    gravity = Gravity.CENTER
+                    bottomMargin = dp(28)
+                }
             })
-            panel.addView(textView("Touch your device fingerprint sensor", 15f, Color.parseColor("#4B5563")).apply {
-                layoutParams = LinearLayout.LayoutParams(-1, dp(46))
-            })
-            panel.addView(textView("PIN UNLOCK", 18f, Color.WHITE, true).apply {
+            biometricContent.addView(textView("PIN UNLOCK", 18f, Color.WHITE, true).apply {
                 tag = "pin_lock_biometric_pin_unlock"
                 isClickable = true
                 isFocusable = true
-                background = GradientDrawable().apply { setColor(Color.parseColor("#2563EB")); cornerRadius = dp(14).toFloat() }
-                layoutParams = LinearLayout.LayoutParams(-1, dp(58)).apply { topMargin = dp(24) }
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#2563EB"))
+                    cornerRadius = dp(14).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(-1, dp(58)).apply {
+                    topMargin = dp(8)
+                }
                 setOnClickListener {
                     activeBiometricPrompt?.cancelAuthentication()
                     (panel.parent as? ViewGroup)?.removeView(panel)
                     biometricPanel = null
                 }
             })
-            panel.addView(ImageView(context).apply {
+            panel.addView(biometricContent, FrameLayout.LayoutParams(
+                -1, -2, Gravity.CENTER
+            ).apply {
+                topMargin = dp(76)
+                bottomMargin = dp(82)
+            })
+
+            val companyLogo = ImageView(context).apply {
+                tag = "pin_lock_biometric_company_logo"
                 setImageResource(R.drawable.img_razeen_brand_logo)
                 scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
                 contentDescription = "Razeen Smart Solution"
-                layoutParams = LinearLayout.LayoutParams(dp(150), dp(44)).apply { gravity = Gravity.CENTER; topMargin = dp(30) }
+            }
+            panel.addView(companyLogo, FrameLayout.LayoutParams(
+                dp(150), dp(42), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                bottomMargin = dp(if (compact) 18 else 24)
             })
+
+            val biometricClockHandler = Handler(Looper.getMainLooper())
+            val biometricClockRunnable = object : Runnable {
+                override fun run() {
+                    val now = Date()
+                    biometricDate.text = SimpleDateFormat("EEEE, MMMM dd", Locale.getDefault()).format(now)
+                    biometricClock.text = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now)
+                    biometricClockHandler.postDelayed(this, 1000L)
+                }
+            }
+            biometricClockRunnable.run()
+            panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+                override fun onViewDetachedFromWindow(v: View) {
+                    biometricClockHandler.removeCallbacks(biometricClockRunnable)
+                }
+            })
+
             biometricPanel = panel
             overlay.addView(panel, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         }

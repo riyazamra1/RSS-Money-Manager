@@ -1,3 +1,10 @@
+## [1.10] - 2026-12-12
+
+- Rework the fingerprint unlock screen into a dedicated full-screen stage.
+- Keep date and live clock at the top, RSS Money Manager logo and fingerprint action centered, and Razeen Smart Solution logo anchored at the footer.
+- Preserve the native biometric authentication flow and blue PIN UNLOCK fallback action.
+- Add a regression test for biometric screen structure and branded elements.
+
 ## [1.9] - 2026-12-12
 
 - Refine PIN screen vertical positioning: move date and clock higher and balance keypad row spacing consistently.
