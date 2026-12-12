@@ -35,6 +35,40 @@ class FullScreenFeaturesAndLockLogoTest {
     }
 
     @Test
+    fun lockScreenKeypadRowsAreEqualAndBiometricStageHasUncoveredPinFallback() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val root = activity.findViewById<ViewGroup>(android.R.id.content)
+        val overlay = PinLockOverlay.show(
+            context = activity,
+            root = root,
+            allowBiometric = true,
+            onBiometricAuthenticated = {},
+            onPinEntered = { _, _, _ -> }
+        )
+
+        val keypad = overlay.findViewWithTag<ViewGroup>("pin_lock_keypad")
+        assertNotNull("PIN keypad must exist", keypad)
+        assertEquals("Keypad must use four evenly sized rows", 4, keypad!!.childCount)
+        val rowHeights = (0 until keypad.childCount).map {
+            (keypad.getChildAt(it).layoutParams as ViewGroup.MarginLayoutParams).height
+        }
+        assertTrue("All keypad rows must have equal height", rowHeights.distinct().size == 1)
+
+        overlay.findViewWithTag<View>(PinLockOverlay.TAG_BIOMETRIC_BADGE).performClick()
+        ShadowLooper.idleMainLooper()
+        val biometricPanel = overlay.findViewWithTag<ViewGroup>("pin_lock_biometric_panel")
+        assertNotNull("Branded biometric stage should open before system prompt", biometricPanel)
+        assertNotNull("Fingerprint action should be available on the custom stage",
+            biometricPanel!!.findViewWithTag<View>("pin_lock_biometric_fingerprint_action"))
+        val pinUnlock = biometricPanel.findViewWithTag<View>("pin_lock_biometric_pin_unlock")
+        assertNotNull("PIN UNLOCK fallback must be visible", pinUnlock)
+        pinUnlock!!.performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals("PIN UNLOCK should return to keypad stage", null,
+            overlay.findViewWithTag<View>("pin_lock_biometric_panel"))
+    }
+
+    @Test
     fun debtRecurringAndTemplatePersistIconAndColor() {
         val customColor = Color.parseColor("#EC4899")
 
