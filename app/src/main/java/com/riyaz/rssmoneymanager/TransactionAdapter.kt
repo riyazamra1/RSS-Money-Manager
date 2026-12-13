@@ -83,6 +83,7 @@ class TransactionAdapter(
                     }
                 }
                 if (transaction.recurring) append(" • 🔁")
+                if (transaction.id < 0L) append(" • Upcoming")
             }
             binding.transactionSubtitle.text = subtitle
 
@@ -120,11 +121,16 @@ class TransactionAdapter(
 
             binding.root.contentDescription =
                 "${binding.transactionDescription.text}, $subtitle, ${binding.transactionAmount.text}, ${binding.transactionDate.text}"
-            binding.root.setOnClickListener { onTransactionClick(transaction) }
-            binding.root.setOnLongClickListener { view ->
-                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                onTransactionLongClick(transaction)
-                true
+            if (transaction.id < 0L) {
+                binding.root.setOnClickListener(null)
+                binding.root.setOnLongClickListener(null)
+            } else {
+                binding.root.setOnClickListener { onTransactionClick(transaction) }
+                binding.root.setOnLongClickListener { view ->
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    onTransactionLongClick(transaction)
+                    true
+                }
             }
         }
 
