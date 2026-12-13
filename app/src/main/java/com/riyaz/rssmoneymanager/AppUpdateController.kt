@@ -281,12 +281,13 @@ class AppUpdateController(context: Context) {
                         ?: "Preparing download…"
                     onDownloadProgressChanged?.invoke(true, percent)
                 } else if (info.state.isFinished) {
+                    prefs.edit().remove(KEY_ACTIVE_DOWNLOAD_BUILD).apply()
                     downloadInProgress = false
                     activeDownloadRelease = null
                     onDownloadProgressChanged?.invoke(false, 0)
                     if (info.state == WorkInfo.State.SUCCEEDED) {
                         if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                            launchPendingInstallIfReady(activity, force = true)
+                            launchPendingInstallIfReady(activity)
                         }
                     } else if (info.state == WorkInfo.State.FAILED) {
                         val message = info.outputData.getString(AppUpdateDownloadWorker.KEY_ERROR)
@@ -403,7 +404,7 @@ class AppUpdateController(context: Context) {
             layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 8))
         }
         val note = TextView(activity).apply {
-            text = "The APK is being downloaded and SHA-256 verified."
+            text = "Download continues in the background, even if you close the app. You can cancel it any time."
             textSize = 12f
             setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
             gravity = Gravity.CENTER
