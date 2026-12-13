@@ -19,6 +19,7 @@ import android.widget.TextView
 import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
@@ -81,9 +82,10 @@ class AppUpdateController(context: Context) {
             showDownloadProgressDialog(activity, current)
             return
         }
+        val owner = activity as? LifecycleOwner ?: return
         WorkManager.getInstance(appContext)
             .getWorkInfosForUniqueWorkLiveData(AppUpdateDownloadWorker.UNIQUE_WORK_NAME)
-            .observe(activity) { infos ->
+            .observe(owner) { infos ->
                 val info = infos.firstOrNull {
                     it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING
                 } ?: return@observe
@@ -314,7 +316,7 @@ class AppUpdateController(context: Context) {
                     activeDownloadRelease = null
                     onDownloadProgressChanged?.invoke(false, 0)
                     if (info.state == WorkInfo.State.SUCCEEDED) {
-                        if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                             launchPendingInstallIfReady(activity)
                         }
                     } else if (info.state == WorkInfo.State.FAILED) {
