@@ -150,7 +150,7 @@ class AppUpdateDownloadWorker(
             .setOngoing(ongoing)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setProgress(100, percent.coerceIn(0, 100), percent == 0)
-            .addAction(0, "Cancel", cancelPendingIntent)
+            .addAction(R.drawable.ic_nav_mine, "Cancel", cancelPendingIntent)
             .build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(
@@ -195,7 +195,7 @@ class AppUpdateDownloadWorker(
             .setOngoing(false)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(openPendingIntent)
-            .addAction(0, "Install", openPendingIntent)
+            .addAction(R.drawable.ic_nav_mine, "Install", openPendingIntent)
             .build()
         val manager = ContextCompat.getSystemService(applicationContext, NotificationManager::class.java)
         manager?.notify(INSTALL_NOTIFICATION_ID, notification)
