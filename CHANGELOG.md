@@ -1,3 +1,8 @@
+## [1.15] - 2026-12-14
+
+- Open a transaction in a near-full-height mini detail screen with structured form-style fields and complete transaction information.
+- Keep receipt viewing and the existing edit, duplicate, template, and delete actions available from transaction details.
+
 ## [1.14] - 2026-12-14
 
 - Expand transaction detail sheets to a half-screen view with key transaction metadata and receipt-image deletion.
