@@ -808,36 +808,62 @@ class MainActivity : AppCompatActivity() {
         })
         container.addView(headerRow)
 
-        val detailLines = buildList {
-            add("Type: ${transaction.type}")
-            if (transaction.wallet.isNotBlank()) add("Wallet: ${transaction.wallet}")
-            if (transaction.count > 1L) add("Quantity: ${transaction.count}")
-            if (transaction.recurring) add("Recurring: Yes")
-            if (transaction.memo.isNotBlank()) add("Note: ${transaction.memo}")
-            if (transaction.itemsJson.isNotBlank() && transaction.itemsJson != "[]") {
-                runCatching {
-                    val items = JSONArray(transaction.itemsJson)
-                    if (items.length() > 0) add("Items: " + (0 until items.length()).mapNotNull { index ->
-                        items.optJSONObject(index)?.let { item ->
-                            val name = item.optString("name").trim()
-                            val qty = item.optLong("quantity", 1L)
-                            name.takeIf { it.isNotBlank() }?.let { "$it ×$qty" }
-                        }
-                    }.joinToString(", "))
-                }
-            }
+        // Mini transaction screen: each field is presented like a compact form row,
+        // rather than a single text dump. This keeps the complete record readable.
+        val detailCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.surface_card)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
         }
-        container.addView(TextView(this).apply {
-            text = detailLines.joinToString("\n")
-            textSize = 13f
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
-            setPadding(dp(12), dp(10), dp(12), dp(14))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat()
-                setColor(ContextCompat.getColor(this@MainActivity, R.color.rss_surface_soft))
+        fun addDetailField(title: String, value: String) {
+            if (value.isBlank()) return
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(11), 0, dp(11))
             }
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
-        })
+            row.addView(TextView(this).apply {
+                text = title
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+                layoutParams = LinearLayout.LayoutParams(dp(112), -2)
+            })
+            row.addView(TextView(this).apply {
+                text = value
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            detailCard.addView(row)
+            detailCard.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, dp(1))
+                setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.rss_card_border))
+            })
+        }
+        addDetailField("Transaction", transaction.type)
+        addDetailField("Category", catLabel)
+        addDetailField("Wallet", walletLabel)
+        addDetailField("Date & time", dateStr)
+        addDetailField("Quantity", if (transaction.count > 1L) transaction.count.toString() else "")
+        addDetailField("Unit amount", if (transaction.count > 1L) formatMinor(transaction.unitMinor) else "")
+        addDetailField("Recurring", if (transaction.recurring) "Yes" else "")
+        addDetailField("Note", transaction.memo)
+        if (transaction.itemsJson.isNotBlank() && transaction.itemsJson != "[]") {
+            val itemLines = runCatching {
+                val items = JSONArray(transaction.itemsJson)
+                (0 until items.length()).mapNotNull { index ->
+                    items.optJSONObject(index)?.let { item ->
+                        val name = item.optString("name").trim()
+                        val qty = item.optLong("quantity", 1L)
+                        name.takeIf { it.isNotBlank() }?.let { "$it  ×  $qty" }
+                    }
+                }.joinToString("\n")
+            }.getOrDefault("")
+            addDetailField("Items", itemLines)
+        }
+        container.addView(detailCard)
 
         val receiptFile = transaction.photoPath.takeIf { it.isNotBlank() }?.let(::File)
         if (receiptFile != null && receiptFile.isFile) {
@@ -978,12 +1004,24 @@ class MainActivity : AppCompatActivity() {
 
         }
         if (showActions && transaction.id > 0L) container.addView(actionsRow)
-        sheet.setContentView(container)
+        // Present this as a near full-height mini screen, with its own scroll
+        // viewport and a fixed top offset. It is intentionally not a half-sheet.
+        val detailScroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(container, ViewGroup.LayoutParams(-1, -2))
+        }
+        sheet.setContentView(detailScroll)
         sheet.setOnShowListener {
+            sheet.window?.setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels - dp(64)).coerceAtLeast(dp(520))
+            )
             sheet.behavior.apply {
                 isFitToContents = false
-                halfExpandedRatio = 0.5f
-                state = BottomSheetBehavior.STATE_HALF_EXPANDED
+                expandedOffset = dp(64)
+                skipCollapsed = true
+                state = BottomSheetBehavior.STATE_EXPANDED
             }
         }
         sheet.show()
