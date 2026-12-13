@@ -1630,7 +1630,7 @@ object FeatureScreensOverlay {
                         isClickable = true
                         setOnClickListener {
                             onExecuteSchedule(s)
-                            s.nextDueDateMillis = recManager.calculateNextDate(s.nextDueDateMillis, s.frequency)
+                            s.nextDueDateMillis = RecurringSchedulePreview.nextDate(s, s.nextDueDateMillis)
                             recManager.update(s)
                             refreshList()
                             onScheduleChanged()
