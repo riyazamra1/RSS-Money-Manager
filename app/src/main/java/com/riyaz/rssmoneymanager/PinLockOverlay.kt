@@ -76,7 +76,7 @@ object PinLockOverlay {
             elevation = 0f
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.MATCH_PARENT
             ).apply {
                 leftMargin = 0
                 rightMargin = 0
@@ -104,8 +104,13 @@ object PinLockOverlay {
             includeFontPadding = true
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (compact) 0 else 2) }
         }
-        card.addView(dateView)
-        card.addView(clockView)
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        header.addView(dateView)
+        header.addView(clockView)
 
         val handler = Handler(Looper.getMainLooper())
         val clockRunnable = object : Runnable {
@@ -129,7 +134,7 @@ object PinLockOverlay {
                 layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { gravity = Gravity.END }
                 setOnClickListener { root.removeView(overlay) }
             }
-            card.addView(close)
+            header.addView(close)
         }
 
         val appLogo = ImageView(context).apply {
@@ -143,7 +148,8 @@ object PinLockOverlay {
                 bottomMargin = dp(if (compact) 4 else 8)
             }
         }
-        card.addView(appLogo)
+        header.addView(appLogo)
+        card.addView(header)
 
         val dotsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -164,7 +170,12 @@ object PinLockOverlay {
             }
         }
         dots.forEach(dotsRow::addView)
-        card.addView(dotsRow)
+        val pinContent = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)
+        }
+        pinContent.addView(dotsRow)
 
         val statusView = textView(
             subtitleText.ifBlank { "🔐 Enter 4 Digits Pin or Use Biometrics" },
@@ -174,7 +185,7 @@ object PinLockOverlay {
             tag = "pin_lock_status_view"
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (compact) 4 else 8) }
         }
-        card.addView(statusView)
+        pinContent.addView(statusView)
 
         fun updateDots() {
             dots.forEachIndexed { index, dot ->
@@ -315,7 +326,12 @@ object PinLockOverlay {
             }
             keypad.addView(rowLayout)
         }
-        card.addView(keypad)
+        pinContent.addView(keypad)
+        val pinArea = FrameLayout(context).apply {
+            tag = "pin_lock_centered_pin_area"
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
+        pinArea.addView(pinContent)
 
         if (onForgotPin != null) {
             val forgot = textView("FORGET PIN", 12f, Color.BLACK).apply {
@@ -328,7 +344,7 @@ object PinLockOverlay {
                 }
                 setOnClickListener { onForgotPin.invoke() }
             }
-            card.addView(forgot)
+            pinContent.addView(forgot)
         }
 
         val companyLogo = ImageView(context).apply {
@@ -353,16 +369,20 @@ object PinLockOverlay {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
-        content.addView(card)
+        card.addView(pinArea)
+        content.addView(card, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         scroll.addView(content, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.MATCH_PARENT
         ))
         overlay.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         overlay.addView(companyLogo)
         scroll.post {
             content.minimumHeight = scroll.height.coerceAtLeast(0)
-            content.gravity = Gravity.CENTER
+            content.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         }
         val activity = context as? AppCompatActivity
         val window = activity?.window
