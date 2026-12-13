@@ -53,9 +53,10 @@ object PinLockOverlay {
         val cardPadding = if (compact) 14 else 18
         val logoWidth = if (compact) 230 else 270
         val logoHeight = if (compact) 78 else 96
-        val pinDotSize = if (compact) 34 else 38
-        val pinDotGap = if (compact) 16 else 20
-        val keyRowHeight = if (compact) 54 else 66
+        val pinDotSize = if (compact) 38 else 42
+        val pinDotGap = if (compact) 14 else 18
+        val keyRowHeight = if (compact) 56 else 68
+        val keyCellWidth = if (compact) 76 else 84
         val utilityKeySize = keyRowHeight
         val entered = StringBuilder()
 
@@ -147,7 +148,7 @@ object PinLockOverlay {
         val dotsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, dp(if (compact) 36 else 42)).apply { bottomMargin = dp(if (compact) 2 else 6) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(if (compact) 40 else 46)).apply { bottomMargin = dp(if (compact) 2 else 6) }
         }
         val dots = List(4) { index ->
             View(context).apply {
@@ -241,15 +242,15 @@ object PinLockOverlay {
                 tag = "pin_lock_keypad_row_$rowIndex"
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(-1, dp(if (rowIndex == 3) utilityKeySize else keyRowHeight)).apply {
+                layoutParams = LinearLayout.LayoutParams(-2, dp(if (rowIndex == 3) utilityKeySize else keyRowHeight)).apply {
                 topMargin = dp(if (compact) 2 else 4)
                 bottomMargin = dp(if (compact) 2 else 4)
             }
             }
             row.forEach { key ->
                 val cell = FrameLayout(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
-                        marginStart = dp(4); marginEnd = dp(4)
+                    layoutParams = LinearLayout.LayoutParams(dp(keyCellWidth), -1).apply {
+                        marginStart = dp(3); marginEnd = dp(3)
                     }
                 }
                 val keyView: View = when (key) {
@@ -279,7 +280,7 @@ object PinLockOverlay {
                             if (entered.isNotEmpty()) { entered.deleteCharAt(entered.length - 1); updateDots() }
                         }
                     }
-                    else -> textView(key, if (compact) 50f else 60f, Color.BLACK, true).apply {
+                    else -> textView(key, if (compact) 56f else 64f, Color.BLACK, false).apply {
                         background = GradientDrawable().apply {
                             setColor(Color.TRANSPARENT)
                             cornerRadius = dp(0).toFloat()
