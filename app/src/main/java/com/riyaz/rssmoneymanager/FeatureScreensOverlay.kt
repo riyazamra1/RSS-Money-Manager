@@ -1215,7 +1215,8 @@ object FeatureScreensOverlay {
         walletNames: List<String>,
         formatMinor: (Long) -> String,
         parseMinor: (String) -> Long,
-        onExecuteSchedule: (RecurringSchedule) -> Unit
+        onExecuteSchedule: (RecurringSchedule) -> Unit,
+        onScheduleChanged: () -> Unit = {}
     ) {
         fun dp(v: Int) = IconColorPickerHelper.dp(context, v)
         val recManager = RecurringTransactionManager.getInstance(context)
@@ -1275,6 +1276,7 @@ object FeatureScreensOverlay {
                     if (existing != null) {
                         recManager.delete(existing.id)
                         refreshList()
+                        onScheduleChanged()
                     }
                     activeOverlays.lastOrNull()?.let { top ->
                         activeOverlays.remove(top)
@@ -1310,7 +1312,7 @@ object FeatureScreensOverlay {
 
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Description"))
             val descInput = IconColorPickerHelper.styledEditText(
-                context, "e.g., Monthly Rent, Internet Bill, Salary", existing?.description ?: ""
+                context, "Short description", existing?.description ?: ""
             )
             formCard.addView(descInput)
 
@@ -1534,6 +1536,7 @@ object FeatureScreensOverlay {
                         recManager.update(existing)
                     }
                     refreshList()
+                    onScheduleChanged()
                     editor.dismiss()
                     Snackbar.make(root, "Saved recurring schedule \"$d\"!", Snackbar.LENGTH_SHORT).show()
                 }
@@ -1627,9 +1630,10 @@ object FeatureScreensOverlay {
                         isClickable = true
                         setOnClickListener {
                             onExecuteSchedule(s)
-                            s.nextDueDateMillis = recManager.calculateNextDate(s.nextDueDateMillis, s.frequency)
+                            s.nextDueDateMillis = RecurringSchedulePreview.nextDate(s, s.nextDueDateMillis)
                             recManager.update(s)
                             refreshList()
+                            onScheduleChanged()
                         }
                     })
                     actions.addView(TextView(context).apply {
@@ -1638,7 +1642,7 @@ object FeatureScreensOverlay {
                         setTextColor(ContextCompat.getColor(context, R.color.rss_text))
                         setPadding(dp(12), dp(6), dp(8), dp(6))
                         isClickable = true
-                        setOnClickListener { recManager.toggleActive(s.id); refreshList() }
+                        setOnClickListener { recManager.toggleActive(s.id); refreshList(); onScheduleChanged() }
                     })
                     actions.addView(TextView(context).apply {
                         text = "Edit"

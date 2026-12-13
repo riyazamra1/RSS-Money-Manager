@@ -28,6 +28,16 @@ class TransactionSwipeCallback(
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
 
+    override fun getMovementFlags(
+        recyclerView: RecyclerView,
+        viewHolder: RecyclerView.ViewHolder
+    ): Int {
+        val position = viewHolder.bindingAdapterPosition
+        val transaction = (recyclerView.adapter as? TransactionAdapter)?.getTransactionAt(position)
+        if (transaction?.id?.let { it < 0L } == true) return 0
+        return super.getMovementFlags(recyclerView, viewHolder)
+    }
+
     override fun onMove(
         recyclerView: RecyclerView,
         viewHolder: RecyclerView.ViewHolder,

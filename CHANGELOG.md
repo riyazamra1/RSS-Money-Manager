@@ -1,5 +1,9 @@
 ## [1.13] - 2026-12-13
 
+- Add a date and execution-time picker to recurring schedules, defaulting new schedules to the current date and time.
+- Save and restore recurring schedule memo text and use that memo when a scheduled transaction is created.
+- Replace recurring schedule category and wallet popups with full-screen selection pages.
+- Add the future recurring transaction display preference and its explanatory text.
 - Keep the lock-screen date and clock at the top and the Razeen Smart Solution logo anchored at the bottom.
 - Center only the PIN indicators, prompt, keypad, and Forgot PIN action in the flexible middle area; keep the header branding full-size and fixed.
 - Improve PIN indicator and keypad alignment, slightly enlarge the digits, and use regular-weight numbers.
@@ -79,7 +83,6 @@
 - Improved dark-mode stability and reduced unnecessary screen refreshes.
 - Update prompts now display the actual features and fixes published for each release.
 - Recreated the PIN lock screen layout from the supplied reference, including the bottom-centered Razeen Smart Solution logo and fingerprint/delete keypad controls.
-
 
 # RSS Money Manager — What's New
 
