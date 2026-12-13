@@ -351,7 +351,7 @@ object PinLockOverlay {
         }
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.CENTER
         }
         content.addView(card)
         scroll.addView(content, ViewGroup.LayoutParams(
@@ -362,7 +362,7 @@ object PinLockOverlay {
         overlay.addView(companyLogo)
         scroll.post {
             content.minimumHeight = scroll.height.coerceAtLeast(0)
-            content.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            content.gravity = Gravity.CENTER
         }
         val activity = context as? AppCompatActivity
         val window = activity?.window
