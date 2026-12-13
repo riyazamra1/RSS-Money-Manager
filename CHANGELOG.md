@@ -65,6 +65,12 @@
 - Update prompts now display the actual features and fixes published for each release.
 - Recreated the PIN lock screen layout from the supplied reference, including the bottom-centered Razeen Smart Solution logo and fingerprint/delete keypad controls.
 
+## [1.12] - 2026-12-13
+
+- Keep APK updates downloading through a persistent foreground WorkManager task, even after the app is dismissed or its Activity is closed.
+- Show download progress in the app and Android notification, with a Cancel Download action available from both places.
+- Verify the downloaded APK before saving it and notify the user when it is ready; tapping Install opens Android's package installer for approval.
+
 # RSS Money Manager — What's New
 
 Release notes are published with each signed APK and displayed in the app's update screen.
