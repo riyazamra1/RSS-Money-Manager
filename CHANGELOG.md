@@ -9,6 +9,11 @@
 
 ## [1.11] - 2026-12-13
 
+- Position the date and clock at the top of the lock screen, with the RSS Money Manager logo directly below.
+- Anchor the Razeen Smart Solution logo at the bottom edge of the full-screen lock overlay.
+- Remove the fingerprint and delete-key card backgrounds, borders, and elevation while preserving their icons and actions.
+- Add regression coverage for lock-screen logo order, footer anchoring, and transparent utility controls.
+
 - Make the PIN lock screen full-screen with system bars hidden and no outer card margins.
 - Launch Android's native biometric prompt automatically when fingerprint unlock is available, with a simple PIN fallback and no intermediate fingerprint redirect screen.
 - Add regression coverage for direct biometric prompting and PIN fallback.
