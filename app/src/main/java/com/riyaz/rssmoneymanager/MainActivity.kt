@@ -3119,7 +3119,7 @@ class MainActivity : AppCompatActivity() {
                     description = "${s.description} (Recurring)",
                     category = s.category,
                     wallet = s.wallet,
-                    memo = "Auto-generated",
+                    memo = s.memo.ifBlank { "Auto-generated" },
                     items = emptyList(),
                     recurring = true,
                     timestampMillis = System.currentTimeMillis()
