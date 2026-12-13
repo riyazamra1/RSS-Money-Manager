@@ -547,6 +547,12 @@ class MainActivity : AppCompatActivity() {
         val compactDistance = dp(88).toFloat()
         val compactHeight = dp(116)
         val stickyElevation = dp(12).toFloat()
+        val scrollContent = scroll.getChildAt(0) as? ViewGroup
+        scroll.clipChildren = false
+        scroll.clipToPadding = false
+        scrollContent?.clipChildren = false
+        scrollContent?.clipToPadding = false
+        summary.elevation = stickyElevation
 
         // XML order: header, net balance amount, divider, then Expenses/Income.
         // These fields remain present and readable in both expanded and compact states.
@@ -652,7 +658,6 @@ class MainActivity : AppCompatActivity() {
 
             // Keep the card pinned while the transaction content moves underneath it.
             summary.translationY = (scrollY - summaryTop + stickyTop).coerceAtLeast(0f)
-            summary.elevation = stickyElevation * progress
         }
 
         // RecyclerView is nestedScrollingEnabled=false inside this ScrollView; the
