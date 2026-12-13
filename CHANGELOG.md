@@ -7,7 +7,11 @@
 - Show new transaction dates in day-month-year format.
 - Keep transaction history cards full-width and remove the Grid view option.
 
-## [1.11] - 2026-12-12
+## [1.11] - 2026-12-13
+
+- Make the PIN lock screen full-screen with system bars hidden and no outer card margins.
+- Launch Android's native biometric prompt automatically when fingerprint unlock is available, with a simple PIN fallback and no intermediate fingerprint redirect screen.
+- Add regression coverage for direct biometric prompting and PIN fallback.
 
 - Refine the PIN lock screen with a rounded, elevated card, balanced keypad spacing, and improved compact-screen layout.
 - Replace the full-screen biometric stage with a bottom-anchored biometric popup containing the app logo, fingerprint action, PIN UNLOCK fallback, and Razeen Smart Solution branding.
