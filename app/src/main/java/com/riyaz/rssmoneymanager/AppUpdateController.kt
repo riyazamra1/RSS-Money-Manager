@@ -333,7 +333,7 @@ class AppUpdateController(context: Context) {
         val owner = activity as? LifecycleOwner ?: return
         WorkManager.getInstance(appContext)
             .getWorkInfosForUniqueWorkLiveData(AppUpdateDownloadWorker.UNIQUE_WORK_NAME)
-            .observe(activity) { infos ->
+            .observe(owner) { infos ->
                 val info = infos.firstOrNull() ?: return@observe
                 when (info.state) {
                     WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED -> {
