@@ -3137,7 +3137,8 @@ class MainActivity : AppCompatActivity() {
                 persistState()
                 refreshAllScreens()
                 Snackbar.make(binding.root, "Recurring transaction created!", Snackbar.LENGTH_SHORT).show()
-            }
+            },
+            onScheduleChanged = { refreshAllScreens() }
         )
     }
 
