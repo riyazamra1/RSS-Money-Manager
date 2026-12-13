@@ -25,7 +25,9 @@ data class RecurringSchedule(
     var monthlyMode: String = RecurringSpec.MONTHLY_SAME_DAY,
     var endType: String = RecurringSpec.END_FOREVER,
     var untilMillis: Long = 0L,
-    var timesCount: Int = 12
+    var timesCount: Int = 12,
+    var memo: String = "",
+    var showFutureTransactions: Boolean = false
 ) {
     fun weeklyDaysSet(): Set<Int> = weeklyDaysCsv
         .split(",")
@@ -118,7 +120,9 @@ class RecurringTransactionManager(private val context: Context) {
                         monthlyMode = obj.optString("monthlyMode", RecurringSpec.MONTHLY_SAME_DAY),
                         endType = obj.optString("endType", RecurringSpec.END_FOREVER),
                         untilMillis = obj.optLong("untilMillis", 0L),
-                        timesCount = obj.optInt("timesCount", 12).coerceAtLeast(1)
+                        timesCount = obj.optInt("timesCount", 12).coerceAtLeast(1),
+                        memo = obj.optString("memo", ""),
+                        showFutureTransactions = obj.optBoolean("showFutureTransactions", false)
                     )
                 )
             }
@@ -150,6 +154,8 @@ class RecurringTransactionManager(private val context: Context) {
                 put("endType", s.endType)
                 if (s.untilMillis > 0L) put("untilMillis", s.untilMillis)
                 put("timesCount", s.timesCount.coerceAtLeast(1))
+                put("memo", s.memo)
+                put("showFutureTransactions", s.showFutureTransactions)
             })
         }
         prefs.edit().putString(KEY_SCHEDULES, array.toString()).apply()
