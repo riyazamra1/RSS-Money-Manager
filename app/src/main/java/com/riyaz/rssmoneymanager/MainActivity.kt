@@ -45,6 +45,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.riyaz.rssmoneymanager.databinding.ActivityMainBinding
@@ -807,6 +808,37 @@ class MainActivity : AppCompatActivity() {
         })
         container.addView(headerRow)
 
+        val detailLines = buildList {
+            add("Type: ${transaction.type}")
+            if (transaction.wallet.isNotBlank()) add("Wallet: ${transaction.wallet}")
+            if (transaction.count > 1L) add("Quantity: ${transaction.count}")
+            if (transaction.recurring) add("Recurring: Yes")
+            if (transaction.memo.isNotBlank()) add("Note: ${transaction.memo}")
+            if (transaction.itemsJson.isNotBlank() && transaction.itemsJson != "[]") {
+                runCatching {
+                    val items = JSONArray(transaction.itemsJson)
+                    if (items.length() > 0) add("Items: " + (0 until items.length()).mapNotNull { index ->
+                        items.optJSONObject(index)?.let { item ->
+                            val name = item.optString("name").trim()
+                            val qty = item.optLong("quantity", 1L)
+                            name.takeIf { it.isNotBlank() }?.let { "$it ×$qty" }
+                        }
+                    }.joinToString(", "))
+                }
+            }
+        }
+        container.addView(TextView(this).apply {
+            text = detailLines.joinToString("\n")
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+            setPadding(dp(12), dp(10), dp(12), dp(14))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(ContextCompat.getColor(this@MainActivity, R.color.rss_surface_soft))
+            }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+        })
+
         val receiptFile = transaction.photoPath.takeIf { it.isNotBlank() }?.let(::File)
         if (receiptFile != null && receiptFile.isFile) {
             container.addView(TextView(this).apply {
@@ -832,6 +864,16 @@ class MainActivity : AppCompatActivity() {
                     MaterialAlertDialogBuilder(this@MainActivity)
                         .setTitle("Receipt photo")
                         .setView(image)
+                        .setNegativeButton("Delete image") { _, _ ->
+                            MaterialAlertDialogBuilder(this@MainActivity)
+                                .setTitle("Delete attached image?")
+                                .setMessage("This removes only the receipt image. The transaction remains unchanged.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Delete") { _, _ ->
+                                    deleteTransactionAttachment(transaction, receiptFile)
+                                }
+                                .show()
+                        }
                         .setPositiveButton("Close", null)
                         .show()
                 }
@@ -937,7 +979,25 @@ class MainActivity : AppCompatActivity() {
         }
         if (showActions && transaction.id > 0L) container.addView(actionsRow)
         sheet.setContentView(container)
+        sheet.setOnShowListener {
+            sheet.behavior.apply {
+                isFitToContents = false
+                halfExpandedRatio = 0.5f
+                state = BottomSheetBehavior.STATE_HALF_EXPANDED
+            }
+        }
         sheet.show()
+    }
+
+    private fun deleteTransactionAttachment(transaction: Transaction, receiptFile: File) {
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                if (transaction.id > 0L) transactionRepository.update(transaction.copy(photoPath = ""))
+                receiptFile.delete()
+            }
+            reloadTransactionsFromRoomImmediately()
+            Snackbar.make(binding.root, "Receipt image deleted", Snackbar.LENGTH_SHORT).show()
+        }
     }
 
     private fun confirmSaveTransactionAsTemplate(transaction: Transaction) {

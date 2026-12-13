@@ -1,3 +1,10 @@
+## [1.14] - 2026-12-14
+
+- Expand transaction detail sheets to a half-screen view with key transaction metadata and receipt-image deletion.
+- Allow receipt images to be removed while editing a transaction without deleting the transaction itself.
+- Enable horizontal swipe navigation between category and savings-goal tabs; keep category management aligned to Grid and Tree view modes.
+- Smooth screen and tab transition animations.
+
 ## [1.13] - 2026-12-13
 
 - Separate transaction tap-to-view from long-press actions; swipe left confirms edit and swipe right confirms delete, with row-position recovery on every dialog dismissal.
