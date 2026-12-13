@@ -2,6 +2,7 @@ package com.riyaz.rssmoneymanager
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -58,6 +59,52 @@ class FullScreenFeaturesAndLockLogoTest {
             assertNotNull("PIN keypad remains available", overlay.findViewWithTag<View>("pin_lock_keypad"))
         } finally {
             ShadowLooper.idleMainLooper()
+            controller.pause().stop()
+            ShadowLooper.idleMainLooper()
+            controller.destroy()
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun lockScreenPlacesClockAtTopBrandAtBottomAndKeepsUtilityKeysPlain() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            val root = activity.findViewById<ViewGroup>(android.R.id.content)
+            val overlay = PinLockOverlay.show(
+                context = activity,
+                root = root,
+                allowBiometric = false,
+                onPinEntered = { _, _, _ -> }
+            ) as ViewGroup
+
+            val date = overlay.findViewWithTag<View>(PinLockOverlay.TAG_DATE_VIEW)
+            val clock = overlay.findViewWithTag<View>(PinLockOverlay.TAG_CLOCK_VIEW)
+            val appLogo = overlay.findViewWithTag<View>(PinLockOverlay.TAG_APP_LOGO)
+            val companyLogo = overlay.findViewWithTag<ImageView>(PinLockOverlay.TAG_COMPANY_LOGO)
+            val pinContent = overlay.findViewWithTag<ViewGroup>(PinLockOverlay.TAG_PIN_CARD)
+            assertNotNull(date)
+            assertNotNull(clock)
+            assertNotNull(appLogo)
+            assertNotNull(companyLogo)
+            assertNotNull(pinContent)
+            assertTrue("Company logo must be anchored directly to the bottom overlay", companyLogo!!.parent === overlay)
+            val companyParams = companyLogo.layoutParams as android.widget.FrameLayout.LayoutParams
+            assertTrue("Company logo must use bottom gravity", (companyParams.gravity and android.view.Gravity.BOTTOM) != 0)
+            assertEquals("Clock must be above the Money Manager logo", 1, pinContent!!.indexOfChild(clock))
+            assertEquals("Money Manager logo must follow the clock near the top", 2, pinContent.indexOfChild(appLogo))
+            assertEquals(Color.TRANSPARENT, (pinContent.background as ColorDrawable).color)
+
+            val fingerprint = overlay.findViewWithTag<View>(PinLockOverlay.TAG_BIOMETRIC_BADGE)
+            val delete = findTextViewByText(overlay, "✕")
+            assertNotNull(fingerprint)
+            assertNotNull(delete)
+            assertEquals("Fingerprint control must have no card background", Color.TRANSPARENT,
+                (fingerprint!!.background as ColorDrawable).color)
+            assertEquals("Delete control must have no card background", Color.TRANSPARENT,
+                (delete!!.background as ColorDrawable).color)
+        } finally {
             controller.pause().stop()
             ShadowLooper.idleMainLooper()
             controller.destroy()

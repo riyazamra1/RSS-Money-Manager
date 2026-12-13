@@ -71,7 +71,7 @@ object PinLockOverlay {
             gravity = Gravity.CENTER_HORIZONTAL
             contentDescription = titleText
             setPadding(dp(cardPadding), dp(if (compact) 10 else 14), dp(cardPadding), dp(if (compact) 10 else 14))
-            background = GradientDrawable().apply { setColor(Color.WHITE) }
+            setBackgroundColor(Color.TRANSPARENT)
             elevation = 0f
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -255,11 +255,8 @@ object PinLockOverlay {
                 val keyView: View = when (key) {
                     "finger" -> FrameLayout(context).apply {
                         tag = TAG_BIOMETRIC_BADGE
-                        background = GradientDrawable().apply {
-                            setColor(Color.WHITE); cornerRadius = dp(20).toFloat()
-                            setStroke(dp(1), Color.parseColor("#E5E7EB"))
-                        }
-                        elevation = dp(3).toFloat()
+                        setBackgroundColor(Color.TRANSPARENT)
+                        elevation = 0f
                         addView(ImageView(context).apply {
                             setImageResource(R.drawable.ic_fingerprint_white)
                             setColorFilter(Color.parseColor("#E89B22"))
@@ -271,14 +268,11 @@ object PinLockOverlay {
                     }
                     "delete" -> TextView(context).apply {
                         text = "✕"
-                        textSize = 38f
+                        textSize = 34f
                         setTextColor(Color.parseColor("#EF4444"))
                         gravity = Gravity.CENTER
-                        background = GradientDrawable().apply {
-                            setColor(Color.WHITE); cornerRadius = dp(18).toFloat()
-                            setStroke(dp(1), Color.parseColor("#D1D5DB"))
-                        }
-                        elevation = dp(3).toFloat()
+                        setBackgroundColor(Color.TRANSPARENT)
+                        elevation = 0f
                         isClickable = true
                         contentDescription = "Delete PIN digit"
                         setOnClickListener {
@@ -336,28 +330,27 @@ object PinLockOverlay {
             card.addView(forgot)
         }
 
-        card.addView(ImageView(context).apply {
+        val companyLogo = ImageView(context).apply {
             tag = TAG_COMPANY_LOGO
             setImageResource(R.drawable.img_razeen_brand_logo)
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
             contentDescription = "Razeen Smart Solution"
-            layoutParams = LinearLayout.LayoutParams(dp(150), dp(42)).apply {
-                gravity = Gravity.CENTER
-                topMargin = dp(4)
+            layoutParams = FrameLayout.LayoutParams(dp(150), dp(42), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = dp(10)
             }
-        })
+        }
 
         val scroll = ScrollView(context).apply {
             tag = "pin_lock_scroll_container"
             isFillViewport = true
             clipToPadding = false
-            setPadding(0, 0, 0, 0)
+            setPadding(0, dp(12), 0, dp(58))
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         }
         content.addView(card)
         scroll.addView(content, ViewGroup.LayoutParams(
@@ -365,9 +358,10 @@ object PinLockOverlay {
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         overlay.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        overlay.addView(companyLogo)
         scroll.post {
             content.minimumHeight = scroll.height.coerceAtLeast(0)
-            content.gravity = Gravity.CENTER
+            content.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         }
         val activity = context as? AppCompatActivity
         val window = activity?.window
