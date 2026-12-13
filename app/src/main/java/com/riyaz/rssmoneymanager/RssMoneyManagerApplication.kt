@@ -5,6 +5,8 @@ import android.app.Application
 import android.database.sqlite.SQLiteDatabaseLockedException
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.util.Log
+import androidx.work.Configuration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,7 +15,12 @@ import org.json.JSONArray
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-class RssMoneyManagerApplication : Application() {
+class RssMoneyManagerApplication : Application(), Configuration.Provider {
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setMinimumLoggingLevel(if (BuildConfig.DEBUG) Log.DEBUG else Log.INFO)
+            .build()
+
     private val executor = Executors.newSingleThreadExecutor()
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val restoring = AtomicBoolean(false)
