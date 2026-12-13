@@ -124,14 +124,6 @@ class AppUpdateDownloadWorker(
         }
     }
 
-    override fun onStopped() {
-        val build = inputData.getInt(KEY_BUILD, 0)
-        if (build > 0) {
-            File(applicationContext.filesDir, "app-updates/update-$build.part").delete()
-        }
-        super.onStopped()
-    }
-
     private suspend fun createForegroundInfo(percent: Int, detail: String, ongoing: Boolean): ForegroundInfo {
         ensureNotificationChannel()
         val cancelIntent = Intent(applicationContext, AppUpdateCancelReceiver::class.java)
