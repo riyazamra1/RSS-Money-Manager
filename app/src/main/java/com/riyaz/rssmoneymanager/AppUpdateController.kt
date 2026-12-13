@@ -115,6 +115,12 @@ class AppUpdateController(context: Context) {
 
     fun checkForUpdates(activity: Activity, manualCheck: Boolean = false) {
         if (!manualCheck && !isAutoUpdateEnabled()) return
+        if (!manualCheck) {
+            val now = System.currentTimeMillis()
+            val lastCheck = prefs.getLong(KEY_LAST_AUTO_CHECK_AT, 0L)
+            if (now - lastCheck < AUTO_CHECK_INTERVAL_MS) return
+            prefs.edit().putLong(KEY_LAST_AUTO_CHECK_AT, now).apply()
+        }
         if (manualCheck) onStatusChanged?.invoke("Checking for RSS Money Manager updates…")
 
         if (usesPlayUpdateChannel()) {
@@ -137,7 +143,9 @@ class AppUpdateController(context: Context) {
                     when {
                         release.buildNumber > BuildConfig.VERSION_CODE -> {
                             onStatusChanged?.invoke("A new update is available. Review the details and choose Update Now or Later.")
-                            showReleaseDetailsScreen(activity, release, updateAvailable = true)
+                            if (!isUpdatePromptSnoozed(release)) {
+                                showReleaseDetailsScreen(activity, release, updateAvailable = true)
+                            }
                         }
                         release.buildNumber == BuildConfig.VERSION_CODE -> {
                             onStatusChanged?.invoke("RSS Money Manager is up to date (Build ${BuildConfig.VERSION_CODE}).")
@@ -167,6 +175,14 @@ class AppUpdateController(context: Context) {
             observeExistingDownload(activity)
             launchPendingInstallIfReady(activity)
         }
+        // Re-check when the app returns to the foreground; the persisted throttle avoids duplicate requests.
+        checkForUpdates(activity, manualCheck = false)
+    }
+
+    private fun isUpdatePromptSnoozed(release: ApkRelease): Boolean {
+        val snoozedBuild = prefs.getInt(KEY_LATER_BUILD, 0)
+        val snoozedUntil = prefs.getLong(KEY_LATER_UNTIL, 0L)
+        return snoozedBuild == release.buildNumber && System.currentTimeMillis() < snoozedUntil
     }
 
     private fun usesPlayUpdateChannel(): Boolean =
@@ -812,7 +828,13 @@ class AppUpdateController(context: Context) {
                 setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14))
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { dialog.dismiss() }
+                setOnClickListener {
+                    prefs.edit()
+                        .putInt(KEY_LATER_BUILD, release.buildNumber)
+                        .putLong(KEY_LATER_UNTIL, System.currentTimeMillis() + UPDATE_LATER_SNOOZE_MS)
+                        .apply()
+                    dialog.dismiss()
+                }
             }
             val updateNow = TextView(activity).apply {
                 text = "Update Now"
@@ -909,6 +931,11 @@ class AppUpdateController(context: Context) {
     companion object {
         private const val PREFS_NAME = "rss_app_updates"
         private const val KEY_AUTO_UPDATE_ENABLED = "auto_update_enabled"
+        private const val KEY_LAST_AUTO_CHECK_AT = "last_auto_update_check_at"
+        private const val KEY_LATER_BUILD = "update_later_build"
+        private const val KEY_LATER_UNTIL = "update_later_until"
+        private const val AUTO_CHECK_INTERVAL_MS = 30L * 60L * 1000L
+        private const val UPDATE_LATER_SNOOZE_MS = 24L * 60L * 60L * 1000L
         private const val KEY_LAST_SEEN_WHATS_NEW_BUILD = "last_seen_whats_new_build"
         private const val KEY_PENDING_APK_PATH = "pending_apk_path"
         private const val KEY_PENDING_BUILD = "pending_build"

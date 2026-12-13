@@ -214,8 +214,7 @@ class MainActivity : AppCompatActivity() {
                 binding.homeDownloadProgressText.text = percent.coerceIn(0, 100).toString()
             }
         )
-        // Check releases on startup; when enabled, show an update prompt. Android always confirms APK installation.
-        appUpdateController.checkForUpdates(this, manualCheck = false)
+        // Automatic release checks run from onResume for cold starts and foreground returns.
 
         // Schedule or cancel periodic RSS Core & Google Drive auto-sync
         RssCoreSyncManager.scheduleOrCancelPeriodicAutoSync(this)

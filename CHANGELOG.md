@@ -1,3 +1,11 @@
+## [1.16] - 2026-12-14
+
+- Check for published updates automatically when the app opens and returns to the foreground, with a 30-minute request throttle.
+- Keep update discovery and release notes inside the app, with Update Now and Later choices.
+- Snooze a deferred update for 24 hours instead of repeatedly reopening the same prompt.
+- Continue APK downloads in the background, verify the downloaded package, and use Android's secure package installer.
+- Expand transaction details into a near-full-height mini transaction screen with structured transaction fields.
+
 ## [1.14] - 2026-12-14
 
 - Expand transaction detail sheets to a half-screen view with key transaction metadata and receipt-image deletion.
