@@ -92,8 +92,12 @@ class FullScreenFeaturesAndLockLogoTest {
             assertTrue("Company logo must be anchored directly to the bottom overlay", companyLogo!!.parent === overlay)
             val companyParams = companyLogo.layoutParams as android.widget.FrameLayout.LayoutParams
             assertTrue("Company logo must use bottom gravity", (companyParams.gravity and android.view.Gravity.BOTTOM) != 0)
-            assertEquals("Clock must be above the Money Manager logo", 1, pinContent!!.indexOfChild(clock))
-            assertEquals("Money Manager logo must follow the clock near the top", 2, pinContent.indexOfChild(appLogo))
+            val header = pinContent!!.getChildAt(0) as? ViewGroup
+            assertNotNull("Date and clock must remain in the top header", header)
+            assertEquals("Clock must follow the date in the top header", 1, header!!.indexOfChild(clock))
+            assertEquals("Money Manager logo must follow the clock near the top", 2, header.indexOfChild(appLogo))
+            assertNotNull("PIN entry area must be independently centered below the header",
+                pinContent.findViewWithTag<View>("pin_lock_centered_pin_area"))
             assertEquals(Color.TRANSPARENT, (pinContent.background as ColorDrawable).color)
 
             val fingerprint = overlay.findViewWithTag<View>(PinLockOverlay.TAG_BIOMETRIC_BADGE)
