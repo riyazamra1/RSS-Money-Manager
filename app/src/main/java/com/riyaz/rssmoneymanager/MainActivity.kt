@@ -577,11 +577,17 @@ class MainActivity : AppCompatActivity() {
             start + (end - start) * progress
 
         fun updateSummary(scrollY: Int) {
+            val summaryTop = summary.top.toFloat()
+            // Apply pinning even before the first layout pass assigns the card a height.
+            summary.translationY = if (summaryTop <= stickyTop && scrollY == 0) {
+                0f
+            } else {
+                (scrollY - summaryTop + stickyTop).coerceAtLeast(0f)
+            }
             if (summary.height <= 0) return
             if (expandedHeight == 0) expandedHeight = summary.height
 
             // Both summary.top and ScrollView.scrollY use content coordinates.
-            val summaryTop = summary.top.toFloat()
             val pinThreshold = (summaryTop - stickyTop).coerceAtLeast(0f)
             val rawProgress = ((scrollY - pinThreshold) / compactDistance).coerceIn(0f, 1f)
             val progress = rawProgress * rawProgress * (3f - 2f * rawProgress)
@@ -655,15 +661,15 @@ class MainActivity : AppCompatActivity() {
                     amount.layoutParams = params
                 }
             }
-
-            // Keep the card pinned while the transaction content moves underneath it.
-            summary.translationY = (scrollY - summaryTop + stickyTop).coerceAtLeast(0f)
         }
 
         // RecyclerView is nestedScrollingEnabled=false inside this ScrollView; the
         // parent ScrollView therefore owns vertical scrolling and viewport height.
         scroll.setOnScrollChangeListener { _, scrollY, _, _, _ ->
             updateSummary(scrollY)
+        }
+        scroll.viewTreeObserver.addOnGlobalLayoutListener {
+            updateSummary(scroll.scrollY)
         }
 
         summary.post {

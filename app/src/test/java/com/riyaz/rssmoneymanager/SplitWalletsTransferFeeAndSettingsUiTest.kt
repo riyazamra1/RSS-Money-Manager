@@ -416,7 +416,12 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
             scroll.scrollTo(0, scrollPosition)
             ShadowLooper.idleMainLooper()
             val visibleTop = summary.top + summary.translationY - scroll.scrollY
-            assertEquals(stickyTop, visibleTop.roundToInt())
+            assertEquals(
+                "Summary should stay pinned at scrollY=${scroll.scrollY}, top=${summary.top}, " +
+                    "translationY=${summary.translationY}",
+                stickyTop,
+                visibleTop.roundToInt()
+            )
             assertTrue("Pinned summary must draw above transaction history", summary.elevation > 0f)
         }
 
