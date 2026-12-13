@@ -1,3 +1,7 @@
+## [1.13] - 2026-12-13
+
+- Ensure automated APK releases are published as public stable releases so the in-app updater can discover them.
+
 ## [1.12] - 2026-12-12
 
 - Show new transaction dates in day-month-year format.
