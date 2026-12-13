@@ -286,9 +286,10 @@ class AppUpdateController(context: Context) {
 
     /** Observe WorkManager rather than an Activity-owned thread; the worker survives Activity/app dismissal. */
     private fun observeExistingDownload(activity: Activity) {
+        val owner = activity as? LifecycleOwner ?: return
         WorkManager.getInstance(appContext)
             .getWorkInfosForUniqueWorkLiveData(AppUpdateDownloadWorker.UNIQUE_WORK_NAME)
-            .observe(activity) { infos ->
+            .observe(owner) { infos ->
                 val info = infos.firstOrNull() ?: return@observe
                 val build = info.inputData.getInt(AppUpdateDownloadWorker.KEY_BUILD, 0)
                 val url = info.inputData.getString(AppUpdateDownloadWorker.KEY_URL).orEmpty()
@@ -329,6 +330,7 @@ class AppUpdateController(context: Context) {
     }
 
     private fun observeDownloadWork(activity: Activity, release: ApkRelease) {
+        val owner = activity as? LifecycleOwner ?: return
         WorkManager.getInstance(appContext)
             .getWorkInfosForUniqueWorkLiveData(AppUpdateDownloadWorker.UNIQUE_WORK_NAME)
             .observe(activity) { infos ->
@@ -354,7 +356,7 @@ class AppUpdateController(context: Context) {
                         downloadProgressDialog?.dismiss()
                         downloadProgressDialog = null
                         onStatusChanged?.invoke("Update downloaded and verified. Tap Install in the notification or continue here.")
-                        if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                             launchPendingInstallIfReady(activity)
                         }
                     }
