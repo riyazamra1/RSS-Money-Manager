@@ -89,8 +89,8 @@ class AppUpdateController(context: Context) {
                 val info = infos.firstOrNull {
                     it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING
                 } ?: return@observe
-                val url = info.inputData.getString(AppUpdateDownloadWorker.KEY_URL).orEmpty()
-                val build = info.inputData.getInt(AppUpdateDownloadWorker.KEY_BUILD, 0)
+                val url = prefs.getString(KEY_ACTIVE_DOWNLOAD_URL, "").orEmpty()
+                val build = prefs.getInt(KEY_ACTIVE_DOWNLOAD_BUILD, 0)
                 if (url.isBlank() || build <= 0 || downloadProgressDialog?.isShowing == true) return@observe
                 val release = ApkRelease(
                     versionName = BuildConfig.VERSION_NAME,
@@ -98,7 +98,7 @@ class AppUpdateController(context: Context) {
                     notes = "",
                     downloadUrl = url,
                     releaseUrl = "",
-                    sha256 = info.inputData.getString(AppUpdateDownloadWorker.KEY_SHA256)
+                    sha256 = prefs.getString(KEY_ACTIVE_DOWNLOAD_SHA256, null)
                 )
                 activeDownloadRelease = release
                 downloadInProgress = true
@@ -268,6 +268,8 @@ class AppUpdateController(context: Context) {
 
         prefs.edit()
             .putInt(KEY_ACTIVE_DOWNLOAD_BUILD, release.buildNumber)
+            .putString(KEY_ACTIVE_DOWNLOAD_URL, release.downloadUrl)
+            .putString(KEY_ACTIVE_DOWNLOAD_SHA256, release.sha256)
             .putBoolean(KEY_UPDATE_ACCEPTED, true)
             .apply()
         downloadInProgress = true
@@ -291,8 +293,8 @@ class AppUpdateController(context: Context) {
             .getWorkInfosForUniqueWorkLiveData(AppUpdateDownloadWorker.UNIQUE_WORK_NAME)
             .observe(owner) { infos ->
                 val info = infos.firstOrNull() ?: return@observe
-                val build = info.inputData.getInt(AppUpdateDownloadWorker.KEY_BUILD, 0)
-                val url = info.inputData.getString(AppUpdateDownloadWorker.KEY_URL).orEmpty()
+                val build = prefs.getInt(KEY_ACTIVE_DOWNLOAD_BUILD, 0)
+                val url = prefs.getString(KEY_ACTIVE_DOWNLOAD_URL, "").orEmpty()
                 if (build > 0 && url.isNotBlank() &&
                     (info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.RUNNING)
                 ) {
@@ -302,7 +304,7 @@ class AppUpdateController(context: Context) {
                         notes = "",
                         downloadUrl = url,
                         releaseUrl = "",
-                        sha256 = info.inputData.getString(AppUpdateDownloadWorker.KEY_SHA256)
+                        sha256 = prefs.getString(KEY_ACTIVE_DOWNLOAD_SHA256, null)
                     )
                     activeDownloadRelease = release
                     downloadInProgress = true
@@ -312,7 +314,7 @@ class AppUpdateController(context: Context) {
                         ?: "Preparing download…"
                     onDownloadProgressChanged?.invoke(true, percent)
                 } else if (info.state.isFinished) {
-                    prefs.edit().remove(KEY_ACTIVE_DOWNLOAD_BUILD).apply()
+                    prefs.edit().remove(KEY_ACTIVE_DOWNLOAD_BUILD).remove(KEY_ACTIVE_DOWNLOAD_URL).remove(KEY_ACTIVE_DOWNLOAD_SHA256).apply()
                     downloadInProgress = false
                     activeDownloadRelease = null
                     onDownloadProgressChanged?.invoke(false, 0)
@@ -363,7 +365,7 @@ class AppUpdateController(context: Context) {
                     WorkInfo.State.FAILED -> {
                         downloadInProgress = false
                         activeDownloadRelease = null
-                        prefs.edit().remove(KEY_ACTIVE_DOWNLOAD_BUILD).remove(KEY_UPDATE_ACCEPTED).apply()
+                        prefs.edit().remove(KEY_ACTIVE_DOWNLOAD_BUILD).remove(KEY_ACTIVE_DOWNLOAD_URL).remove(KEY_ACTIVE_DOWNLOAD_SHA256).remove(KEY_UPDATE_ACCEPTED).apply()
                         onDownloadProgressChanged?.invoke(false, 0)
                         val message = info.outputData.getString(AppUpdateDownloadWorker.KEY_ERROR)
                             ?: "APK download failed. Please try again."
@@ -394,6 +396,8 @@ class AppUpdateController(context: Context) {
         }
         prefs.edit()
             .remove(KEY_ACTIVE_DOWNLOAD_BUILD)
+            .remove(KEY_ACTIVE_DOWNLOAD_URL)
+            .remove(KEY_ACTIVE_DOWNLOAD_SHA256)
             .remove(KEY_UPDATE_ACCEPTED)
             .apply()
         downloadInProgress = false
@@ -911,6 +915,9 @@ class AppUpdateController(context: Context) {
         private const val KEY_INSTALLER_LAUNCHED = "installer_launched"
         private const val KEY_UPDATE_ACCEPTED = "update_accepted"
         private const val KEY_ACTIVE_DOWNLOAD_BUILD = "active_download_build"
+        private const val KEY_ACTIVE_DOWNLOAD_URL = "active_download_url"
+        private const val KEY_ACTIVE_DOWNLOAD_SHA256 = "active_download_sha256"
+        private const val UPDATE_NOTIFICATION_ID = 7402
         private const val KEY_UNKNOWN_SOURCE_SETTINGS_OPENED = "unknown_source_settings_opened"
         private const val RELEASES_API = "https://api.github.com/repos/riyazamra1/RSS-Money-Manager/releases?per_page=20"
         private const val RELEASE_DOWNLOAD_PREFIX = "https://github.com/riyazamra1/RSS-Money-Manager/releases/"
