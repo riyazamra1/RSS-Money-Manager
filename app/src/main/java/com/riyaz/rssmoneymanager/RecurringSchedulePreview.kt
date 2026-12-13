@@ -50,6 +50,9 @@ object RecurringSchedulePreview {
         return result
     }
 
+    fun nextDate(schedule: RecurringSchedule, fromMillis: Long): Long =
+        nextOccurrence(schedule, fromMillis, schedule.nextDueDateMillis)
+
     private fun nextOccurrence(schedule: RecurringSchedule, fromMillis: Long, anchorMillis: Long): Long {
         val step = schedule.interval.coerceAtLeast(1)
         val from = Calendar.getInstance().apply { timeInMillis = fromMillis }
