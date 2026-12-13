@@ -2,8 +2,6 @@ package com.riyaz.rssmoneymanager
 
 import android.app.Activity
 import android.app.Dialog
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -18,9 +16,15 @@ import android.widget.ProgressBar
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.play.core.appupdate.AppUpdateManager
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
@@ -31,7 +35,6 @@ import org.json.JSONArray
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 
 /**
  * Automatic in-place updates:
@@ -72,10 +75,37 @@ class AppUpdateController(context: Context) {
 
     /** Reopen the live download screen without starting or restarting the transfer. */
     fun openDownloadProgressScreen(activity: Activity) {
-        val release = activeDownloadRelease ?: return
-        if (!downloadInProgress || activity.isFinishing || activity.isDestroyed) return
+        if (activity.isFinishing || activity.isDestroyed) return
         if (downloadProgressDialog?.isShowing == true) return
-        showDownloadProgressDialog(activity, release)
+        val current = activeDownloadRelease
+        if (current != null && downloadInProgress) {
+            showDownloadProgressDialog(activity, current)
+            return
+        }
+        val owner = activity as? LifecycleOwner ?: return
+        WorkManager.getInstance(appContext)
+            .getWorkInfosForUniqueWorkLiveData(AppUpdateDownloadWorker.UNIQUE_WORK_NAME)
+            .observe(owner) { infos ->
+                val info = infos.firstOrNull {
+                    it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING
+                } ?: return@observe
+                val url = prefs.getString(KEY_ACTIVE_DOWNLOAD_URL, "").orEmpty()
+                val build = prefs.getInt(KEY_ACTIVE_DOWNLOAD_BUILD, 0)
+                if (url.isBlank() || build <= 0 || downloadProgressDialog?.isShowing == true) return@observe
+                val release = ApkRelease(
+                    versionName = BuildConfig.VERSION_NAME,
+                    buildNumber = build,
+                    notes = "",
+                    downloadUrl = url,
+                    releaseUrl = "",
+                    sha256 = prefs.getString(KEY_ACTIVE_DOWNLOAD_SHA256, null)
+                )
+                activeDownloadRelease = release
+                downloadInProgress = true
+                latestDownloadPercent = info.progress.getInt(AppUpdateDownloadWorker.KEY_PERCENT, 0)
+                latestDownloadDetail = info.progress.getString(AppUpdateDownloadWorker.KEY_DETAIL) ?: "Preparing download…"
+                showDownloadProgressDialog(activity, release)
+            }
     }
 
     fun stopListening() {
@@ -134,6 +164,7 @@ class AppUpdateController(context: Context) {
         if (usesPlayUpdateChannel()) {
             resumePlayStoreUpdate(activity)
         } else {
+            observeExistingDownload(activity)
             launchPendingInstallIfReady(activity)
         }
     }
@@ -224,67 +255,157 @@ class AppUpdateController(context: Context) {
             return
         }
 
+        val request = OneTimeWorkRequestBuilder<AppUpdateDownloadWorker>()
+            .setInputData(
+                workDataOf(
+                    AppUpdateDownloadWorker.KEY_URL to release.downloadUrl,
+                    AppUpdateDownloadWorker.KEY_BUILD to release.buildNumber,
+                    AppUpdateDownloadWorker.KEY_SHA256 to release.sha256
+                )
+            )
+            .addTag(AppUpdateDownloadWorker.UNIQUE_WORK_NAME)
+            .build()
+
+        prefs.edit()
+            .putInt(KEY_ACTIVE_DOWNLOAD_BUILD, release.buildNumber)
+            .putString(KEY_ACTIVE_DOWNLOAD_URL, release.downloadUrl)
+            .putString(KEY_ACTIVE_DOWNLOAD_SHA256, release.sha256)
+            .putBoolean(KEY_UPDATE_ACCEPTED, true)
+            .apply()
         downloadInProgress = true
         activeDownloadRelease = release
         latestDownloadPercent = 0
         latestDownloadDetail = "Preparing download…"
         onDownloadProgressChanged?.invoke(true, 0)
         showDownloadProgressDialog(activity, release)
-        showDownloadNotification(0, "Preparing download…", ongoing = true)
-        Thread {
-            val result = runCatching {
-                downloadAndVerify(release) { percent, downloaded, total ->
-                    val detail = if (total > 0L) {
-                        "${percent}% • ${formatBytes(downloaded)} / ${formatBytes(total)}"
-                    } else {
-                        "${formatBytes(downloaded)} downloaded"
+        WorkManager.getInstance(appContext).enqueueUniqueWork(
+            AppUpdateDownloadWorker.UNIQUE_WORK_NAME,
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+        observeDownloadWork(activity, release)
+    }
+
+    /** Observe WorkManager rather than an Activity-owned thread; the worker survives Activity/app dismissal. */
+    private fun observeExistingDownload(activity: Activity) {
+        val owner = activity as? LifecycleOwner ?: return
+        WorkManager.getInstance(appContext)
+            .getWorkInfosForUniqueWorkLiveData(AppUpdateDownloadWorker.UNIQUE_WORK_NAME)
+            .observe(owner) { infos ->
+                val info = infos.firstOrNull() ?: return@observe
+                val build = prefs.getInt(KEY_ACTIVE_DOWNLOAD_BUILD, 0)
+                val url = prefs.getString(KEY_ACTIVE_DOWNLOAD_URL, "").orEmpty()
+                if (build > 0 && url.isNotBlank() &&
+                    (info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.RUNNING)
+                ) {
+                    val release = ApkRelease(
+                        versionName = BuildConfig.VERSION_NAME,
+                        buildNumber = build,
+                        notes = "",
+                        downloadUrl = url,
+                        releaseUrl = "",
+                        sha256 = prefs.getString(KEY_ACTIVE_DOWNLOAD_SHA256, null)
+                    )
+                    activeDownloadRelease = release
+                    downloadInProgress = true
+                    val percent = info.progress.getInt(AppUpdateDownloadWorker.KEY_PERCENT, 0)
+                    latestDownloadPercent = percent
+                    latestDownloadDetail = info.progress.getString(AppUpdateDownloadWorker.KEY_DETAIL)
+                        ?: "Preparing download…"
+                    onDownloadProgressChanged?.invoke(true, percent)
+                } else if (info.state.isFinished) {
+                    prefs.edit().remove(KEY_ACTIVE_DOWNLOAD_BUILD).remove(KEY_ACTIVE_DOWNLOAD_URL).remove(KEY_ACTIVE_DOWNLOAD_SHA256).apply()
+                    downloadInProgress = false
+                    activeDownloadRelease = null
+                    onDownloadProgressChanged?.invoke(false, 0)
+                    if (info.state == WorkInfo.State.SUCCEEDED) {
+                        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                            launchPendingInstallIfReady(activity)
+                        }
+                    } else if (info.state == WorkInfo.State.FAILED) {
+                        val message = info.outputData.getString(AppUpdateDownloadWorker.KEY_ERROR)
+                            ?: "APK download failed. Please try again."
+                        onStatusChanged?.invoke(message)
                     }
-                    latestDownloadPercent = percent.coerceIn(0, 100)
-                    latestDownloadDetail = detail
-                    activity.runOnUiThread {
-                        if (!activity.isFinishing && !activity.isDestroyed) {
-                            onDownloadProgressChanged?.invoke(true, latestDownloadPercent)
-                            downloadProgressLabel?.text = "Downloading update…\n$detail"
-                            if (total > 0L) {
-                                downloadProgressBar?.isIndeterminate = false
-                                downloadProgressBar?.progress = percent
-                            } else {
-                                downloadProgressBar?.isIndeterminate = true
-                            }
+                }
+            }
+    }
+
+    private fun observeDownloadWork(activity: Activity, release: ApkRelease) {
+        val owner = activity as? LifecycleOwner ?: return
+        WorkManager.getInstance(appContext)
+            .getWorkInfosForUniqueWorkLiveData(AppUpdateDownloadWorker.UNIQUE_WORK_NAME)
+            .observe(owner) { infos ->
+                val info = infos.firstOrNull() ?: return@observe
+                when (info.state) {
+                    WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED -> {
+                        downloadInProgress = true
+                        activeDownloadRelease = release
+                        val percent = info.progress.getInt(AppUpdateDownloadWorker.KEY_PERCENT, 0)
+                        latestDownloadPercent = percent
+                        latestDownloadDetail = info.progress.getString(AppUpdateDownloadWorker.KEY_DETAIL)
+                            ?: "Preparing download…"
+                        onDownloadProgressChanged?.invoke(true, percent)
+                        downloadProgressLabel?.text = "Downloading update…\n$latestDownloadDetail"
+                        downloadProgressBar?.isIndeterminate = percent == 0
+                        downloadProgressBar?.progress = percent
+                    }
+                    WorkInfo.State.SUCCEEDED -> {
+                        downloadInProgress = false
+                        activeDownloadRelease = null
+                        prefs.edit().remove(KEY_ACTIVE_DOWNLOAD_BUILD).apply()
+                        onDownloadProgressChanged?.invoke(false, 0)
+                        downloadProgressDialog?.dismiss()
+                        downloadProgressDialog = null
+                        onStatusChanged?.invoke("Update downloaded and verified. Tap Install in the notification or continue here.")
+                        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                            launchPendingInstallIfReady(activity)
                         }
                     }
-                    showDownloadNotification(percent, detail, ongoing = true, total = total)
-                }
-            }
-            activity.runOnUiThread {
-                downloadInProgress = false
-                activeDownloadRelease = null
-                onDownloadProgressChanged?.invoke(false, 0)
-                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                result.onSuccess { apk ->
-                    prefs.edit()
-                        .putString(KEY_PENDING_APK_PATH, apk.absolutePath)
-                        .putInt(KEY_PENDING_BUILD, release.buildNumber)
-                        .putBoolean(KEY_INSTALLER_LAUNCHED, false)
-                        .apply()
-                    onStatusChanged?.invoke("Update downloaded and verified. Opening Android installer…")
-                    downloadProgressLabel?.text = "Download complete and verified. Opening Android's secure installer…"
-                    showDownloadNotification(100, "Download complete • Verified", ongoing = false, total = 1L)
-                    downloadProgressDialog?.dismiss()
-                    downloadProgressDialog = null
-                    launchPendingInstallIfReady(activity, force = true)
-                }.onFailure { error ->
-                    val message = "Automatic update download failed: ${error.localizedMessage ?: "download error"}"
-                    onStatusChanged?.invoke(message)
-                    downloadProgressLabel?.text = message
-                    showDownloadNotification(0, "Download failed • Tap Check for updates to retry", ongoing = false)
-                    downloadProgressBar?.visibility = android.view.View.GONE
-                    if (prefs.getBoolean(KEY_AUTO_UPDATE_ENABLED, true)) {
-                        showInfo(activity, "Automatic Update Failed", error.localizedMessage ?: "Please check your internet connection and try again.")
+                    WorkInfo.State.FAILED -> {
+                        downloadInProgress = false
+                        activeDownloadRelease = null
+                        prefs.edit().remove(KEY_ACTIVE_DOWNLOAD_BUILD).remove(KEY_ACTIVE_DOWNLOAD_URL).remove(KEY_ACTIVE_DOWNLOAD_SHA256).remove(KEY_UPDATE_ACCEPTED).apply()
+                        onDownloadProgressChanged?.invoke(false, 0)
+                        val message = info.outputData.getString(AppUpdateDownloadWorker.KEY_ERROR)
+                            ?: "APK download failed. Please try again."
+                        onStatusChanged?.invoke(message)
+                        downloadProgressLabel?.text = message
+                        downloadProgressBar?.visibility = android.view.View.GONE
+                        showInfo(activity, "Update Download Failed", message)
+                    }
+                    WorkInfo.State.CANCELLED -> {
+                        downloadInProgress = false
+                        activeDownloadRelease = null
+                        prefs.edit().remove(KEY_ACTIVE_DOWNLOAD_BUILD).remove(KEY_UPDATE_ACCEPTED).apply()
+                        onDownloadProgressChanged?.invoke(false, 0)
+                        downloadProgressDialog?.dismiss()
+                        downloadProgressDialog = null
+                        onStatusChanged?.invoke("Update download cancelled.")
                     }
                 }
             }
-        }.start()
+    }
+
+    private fun cancelAutomaticDownload() {
+        WorkManager.getInstance(appContext)
+            .cancelUniqueWork(AppUpdateDownloadWorker.UNIQUE_WORK_NAME)
+        val build = prefs.getInt(KEY_ACTIVE_DOWNLOAD_BUILD, 0)
+        if (build > 0) {
+            File(appContext.filesDir, "app-updates/update-$build.part").delete()
+        }
+        prefs.edit()
+            .remove(KEY_ACTIVE_DOWNLOAD_BUILD)
+            .remove(KEY_ACTIVE_DOWNLOAD_URL)
+            .remove(KEY_ACTIVE_DOWNLOAD_SHA256)
+            .remove(KEY_UPDATE_ACCEPTED)
+            .apply()
+        downloadInProgress = false
+        activeDownloadRelease = null
+        onDownloadProgressChanged?.invoke(false, 0)
+        ContextCompat.getSystemService(appContext, android.app.NotificationManager::class.java)
+            ?.cancel(UPDATE_NOTIFICATION_ID)
+        onStatusChanged?.invoke("Update download cancelled.")
     }
 
     private fun showDownloadProgressDialog(activity: Activity, release: ApkRelease) {
@@ -319,7 +440,7 @@ class AppUpdateController(context: Context) {
             layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 8))
         }
         val note = TextView(activity).apply {
-            text = "The APK is being downloaded and SHA-256 verified."
+            text = "Download continues in the background, even if you close the app. You can cancel it any time."
             textSize = 12f
             setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
             gravity = Gravity.CENTER
@@ -345,6 +466,22 @@ class AppUpdateController(context: Context) {
             }
         }
         content.addView(backgroundButton)
+        val cancelButton = TextView(activity).apply {
+            text = "Cancel Download"
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#C62828"))
+            gravity = Gravity.CENTER
+            setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), 0)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                cancelAutomaticDownload()
+                dialog.dismiss()
+                if (downloadProgressDialog === dialog) downloadProgressDialog = null
+            }
+        }
+        content.addView(cancelButton)
         dialog.setContentView(content)
         dialog.setCancelable(false)
         dialog.setCanceledOnTouchOutside(false)
@@ -362,100 +499,6 @@ class AppUpdateController(context: Context) {
             "Downloading update…\n$latestDownloadDetail"
         } else {
             "Preparing Build ${release.buildNumber}…"
-        }
-    }
-
-    private fun showDownloadNotification(percent: Int, detail: String, ongoing: Boolean, total: Long = 0L) {
-        val manager = ContextCompat.getSystemService(appContext, NotificationManager::class.java) ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(UPDATE_CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "RSS Money Manager APK download progress"
-                }
-            )
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(appContext, android.Manifest.permission.POST_NOTIFICATIONS) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) return
-
-        val builder = NotificationCompat.Builder(appContext, UPDATE_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_nav_mine)
-            .setContentTitle("RSS Money Manager update")
-            .setContentText(detail)
-            .setOnlyAlertOnce(true)
-            .setOngoing(ongoing)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-        if (ongoing && total > 0L) builder.setProgress(100, percent.coerceIn(0, 100), false)
-        else if (ongoing) builder.setProgress(0, 0, true)
-        else builder.setProgress(0, 0, false)
-        manager.notify(UPDATE_NOTIFICATION_ID, builder.build())
-    }
-
-    private fun formatBytes(bytes: Long): String {
-        if (bytes < 1024L) return "$bytes B"
-        val kb = bytes / 1024.0
-        if (kb < 1024.0) return String.format(java.util.Locale.getDefault(), "%.1f KB", kb)
-        return String.format(java.util.Locale.getDefault(), "%.1f MB", kb / 1024.0)
-    }
-
-    private fun downloadAndVerify(release: ApkRelease, onProgress: (Int, Long, Long) -> Unit): File {
-        val folder = File(appContext.cacheDir, "app-updates").apply { mkdirs() }
-        val target = File(folder, "rss-money-manager-${release.buildNumber}.apk")
-        val temporary = File(folder, "update-${release.buildNumber}.part")
-        val connection = (URL(release.downloadUrl).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 20000
-            readTimeout = 60000
-            instanceFollowRedirects = true
-            requestMethod = "GET"
-            setRequestProperty("User-Agent", "RSS-Money-Manager-Android")
-            setRequestProperty("Accept", "application/octet-stream")
-        }
-        try {
-            val status = connection.responseCode
-            if (status !in 200..299) throw IllegalStateException("APK server returned HTTP $status")
-            val digest = MessageDigest.getInstance("SHA-256")
-            val contentLength = connection.contentLengthLong
-            connection.inputStream.use { input ->
-                temporary.outputStream().buffered().use { output ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var downloaded = 0L
-                    var lastReportedPercent = -1
-                    onProgress(0, 0L, contentLength)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        downloaded += count
-                        if (downloaded > MAX_APK_BYTES) throw IllegalStateException("APK exceeds the permitted size")
-                        digest.update(buffer, 0, count)
-                        output.write(buffer, 0, count)
-                        val percent = if (contentLength > 0L) {
-                            ((downloaded * 100L) / contentLength).toInt().coerceIn(0, 100)
-                        } else 0
-                        if (contentLength <= 0L || percent != lastReportedPercent) {
-                            onProgress(percent, downloaded, contentLength)
-                            lastReportedPercent = percent
-                        }
-                    }
-                    onProgress(100, downloaded, contentLength)
-                }
-            }
-            val expected = release.sha256
-            if (!expected.isNullOrBlank()) {
-                val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                if (!actual.equals(expected, ignoreCase = true)) {
-                    throw SecurityException("Downloaded APK SHA-256 verification failed")
-                }
-            }
-            if (temporary.length() <= 0L) throw IllegalStateException("Downloaded APK is empty")
-            if (target.exists()) target.delete()
-            if (!temporary.renameTo(target)) throw IllegalStateException("Could not save downloaded update")
-            return target
-        } catch (error: Throwable) {
-            temporary.delete()
-            throw error
-        } finally {
-            connection.disconnect()
         }
     }
 
@@ -871,6 +914,10 @@ class AppUpdateController(context: Context) {
         private const val KEY_PENDING_BUILD = "pending_build"
         private const val KEY_INSTALLER_LAUNCHED = "installer_launched"
         private const val KEY_UPDATE_ACCEPTED = "update_accepted"
+        private const val KEY_ACTIVE_DOWNLOAD_BUILD = "active_download_build"
+        private const val KEY_ACTIVE_DOWNLOAD_URL = "active_download_url"
+        private const val KEY_ACTIVE_DOWNLOAD_SHA256 = "active_download_sha256"
+        private const val UPDATE_NOTIFICATION_ID = 7402
         private const val KEY_UNKNOWN_SOURCE_SETTINGS_OPENED = "unknown_source_settings_opened"
         private const val RELEASES_API = "https://api.github.com/repos/riyazamra1/RSS-Money-Manager/releases?per_page=20"
         private const val RELEASE_DOWNLOAD_PREFIX = "https://github.com/riyazamra1/RSS-Money-Manager/releases/"
@@ -878,8 +925,6 @@ class AppUpdateController(context: Context) {
         private const val PLAY_STORE_PACKAGE = "com.android.vending"
         private const val PLAY_UPDATE_REQUEST_CODE = 7401
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
-        private const val UPDATE_CHANNEL_ID = "rss_app_updates"
-        private const val UPDATE_NOTIFICATION_ID = 7402
         private const val UPDATE_NOTIFICATION_PERMISSION_REQUEST_CODE = 7403
         private const val MAX_APK_BYTES = 250L * 1024L * 1024L
     }
