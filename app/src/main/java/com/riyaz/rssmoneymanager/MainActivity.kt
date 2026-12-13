@@ -2115,11 +2115,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderTransactions() {
         val query = currentSearchQuery.lowercase()
-        val source = if (dbTransactions.isNotEmpty() || recentTransactions.isEmpty()) {
+        val persistedSource = if (dbTransactions.isNotEmpty() || recentTransactions.isEmpty()) {
             dbTransactions
         } else {
             recentTransactions.map { it.toEntity() }
         }
+        // Upcoming recurring rows are virtual previews only: they are not saved to Room,
+        // do not affect balances/reports, and use negative IDs to prevent edit/delete actions.
+        val nowMillis = System.currentTimeMillis()
+        val upcomingPreviews = RecurringTransactionManager.getInstance(this).getAll()
+            .flatMap { schedule -> RecurringSchedulePreview.build(schedule, nowMillis) }
+        val source = persistedSource + upcomingPreviews
         val filtered = source.filter { t ->
             val matchesPeriod = if (isCalendarMode) {
                 val cal = Calendar.getInstance().apply { timeInMillis = t.date }
