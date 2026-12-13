@@ -9,10 +9,11 @@
 
 ## [1.11] - 2026-12-12
 
-- Reposition lock screen date and clock in a controlled top inset instead of shifting the entire screen group.
-- Use consistent keypad row heights and spacing, including matching fingerprint and delete key dimensions.
-- Anchor Razeen Smart Solution branding closer to the actual bottom footer edge.
-- Show the branded fingerprint screen unobscured first; launch the secure Android biometric sheet only when the fingerprint graphic is tapped. PIN UNLOCK returns to the PIN keypad.
+- Refine the PIN lock screen with a rounded, elevated card, balanced keypad spacing, and improved compact-screen layout.
+- Replace the full-screen biometric stage with a bottom-anchored biometric popup containing the app logo, fingerprint action, PIN UNLOCK fallback, and Razeen Smart Solution branding.
+- Keep the home balance summary pinned above transaction history during scrolling, including initial layout and subsequent scroll changes.
+- Add regression coverage for the biometric popup, PIN fallback, and sticky balance behavior at multiple scroll positions.
+- Ensure automated APK releases are published as public stable releases so the in-app updater can discover them.
 
 ## [1.10] - 2026-12-12
 
@@ -39,11 +40,11 @@
 
 - Redesign PIN lock-screen surfaces in native Android UI with a cool-neutral card palette, blue PIN indicators and improved keypad styling.
 - Fix fingerprint button contrast so the biometric affordance remains visible after the initial prompt.
-- Keep the lock screen composed from native views and the repository's original logo resources; no reference screenshot is embedded.
+- Keep the lock screen composed from the repository's original logo resources; no reference screenshot is embedded.
 
 ## [1.6] - 2026-12-09
 
-- Adapted the PIN lock card, clock, logo, PIN indicators and keypad sizing for compact-height devices.
+- Adapt the PIN lock card, clock, logo, PIN indicators and keypad sizing for compact-height devices.
 - Added the explicit ENTER PASSWORD title, accessible keypad digit labels, and a visible fallback message when biometric setup is unavailable.
 - Recreated the PIN unlock screen using the repository's original RSS Money Manager and Razeen Smart Solution logo assets.
 - Added the bottom-centered company logo to the PIN card and refreshed the clock, PIN dots, keypad, fingerprint, delete, and Forgot PIN presentation.
