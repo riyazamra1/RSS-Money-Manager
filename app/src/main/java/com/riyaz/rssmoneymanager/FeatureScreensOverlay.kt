@@ -1,6 +1,7 @@
 package com.riyaz.rssmoneymanager
 
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -16,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Switch
 import androidx.core.content.ContextCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -622,6 +624,21 @@ object FeatureScreensOverlay {
                 }
             }
             formCard.addView(currencySelector)
+
+            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Future recurring transaction"))
+            val futureSwitch = Switch(context).apply {
+                text = "On / Off"; textSize = 14f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                isChecked = showFutureTransactions
+                layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+                setOnCheckedChangeListener { _, checked -> showFutureTransactions = checked }
+            }
+            formCard.addView(futureSwitch)
+            formCard.addView(TextView(context).apply {
+                text = "Enable this option to display future recurring transactions in advance. Transactions will only be created on their scheduled dates."
+                textSize = 12f; setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                setPadding(0, dp(4), 0, dp(8))
+            })
 
             editor.content.addView(formCard)
 
@@ -1251,6 +1268,8 @@ object FeatureScreensOverlay {
                 ?: categoryNames.firstOrNull() ?: "Bills"
             var chosenWallet = existing?.wallet?.ifBlank { walletNames.firstOrNull() ?: "Cash" }
                 ?: walletNames.firstOrNull() ?: "Cash"
+            var chosenDateMillis = existing?.nextDueDateMillis ?: System.currentTimeMillis()
+            var showFutureTransactions = existing?.showFutureTransactions ?: false
 
             val defaultBadge = CategoryIconHelper.badgeForCategory(chosenCategory, context)
             var chosenIcon = existing?.icon?.ifBlank { defaultBadge.emoji } ?: "🔄"
@@ -1317,6 +1336,39 @@ object FeatureScreensOverlay {
             )
             formCard.addView(amountInput)
 
+            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Memo"))
+            val memoInput = IconColorPickerHelper.styledEditText(context, "Add a note…", existing?.memo ?: "")
+            formCard.addView(memoInput)
+
+            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Date"))
+            val dateSelector = TextView(context).apply {
+                text = SimpleDateFormat("MM/dd/yyyy • hh:mm a", Locale.getDefault()).format(Date(chosenDateMillis))
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.keypad_key_bg)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) }
+                isClickable = true
+                setOnClickListener {
+                    val cal = Calendar.getInstance().apply { timeInMillis = chosenDateMillis }
+                    DatePickerDialog(context, { _, year, month, day ->
+                        val updated = Calendar.getInstance().apply {
+                            timeInMillis = chosenDateMillis
+                            set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
+                        }
+                        TimePickerDialog(context, { _, hour, minute ->
+                            updated.set(Calendar.HOUR_OF_DAY, hour); updated.set(Calendar.MINUTE, minute)
+                            updated.set(Calendar.SECOND, 0); updated.set(Calendar.MILLISECOND, 0)
+                            chosenDateMillis = updated.timeInMillis
+                            text = SimpleDateFormat("MM/dd/yyyy • hh:mm a", Locale.getDefault()).format(Date(chosenDateMillis))
+                        }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false).show()
+                    }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                }
+            }
+            formCard.addView(dateSelector)
+
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Recurring Rule"))
             val ruleSelector = TextView(context).apply {
                 text = "${chosenSpec.summaryLabel()} ▾"
@@ -1353,15 +1405,20 @@ object FeatureScreensOverlay {
                 isClickable = true
                 setOnClickListener {
                     val opts = categoryNames.ifEmpty { listOf("Bills", "Dining", "Salary", "Other") }
-                    val idx = opts.indexOfFirst { it.equals(chosenCategory, true) }.coerceAtLeast(0)
-                    MaterialAlertDialogBuilder(context)
-                        .setTitle("Choose Category")
-                        .setSingleChoiceItems(opts.toTypedArray(), idx) { d, which ->
-                            chosenCategory = opts[which]
-                            text = "$chosenCategory ▾"
-                            refreshPreview()
-                            d.dismiss()
-                        }.show()
+                    val selector = IconColorPickerHelper.openFullScreenOverlay(context, root, activeOverlays,
+                        title = "Select Category", screenTag = "recurring_category_select_fullscreen",
+                        slideMenuKey = "recurring", elevationDp = 42f)
+                    opts.forEach { option ->
+                        selector.content.addView(TextView(context).apply {
+                            text = option; textSize = 16f
+                            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14))
+                            setBackgroundResource(R.drawable.surface_card)
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+                            isClickable = true
+                            setOnClickListener { chosenCategory = option; this@apply.text = option; refreshPreview(); selector.dismiss() }
+                        })
+                    }
                 }
             }
             formCard.addView(catSelector)
@@ -1379,15 +1436,20 @@ object FeatureScreensOverlay {
                 isClickable = true
                 setOnClickListener {
                     val opts = walletNames.ifEmpty { listOf("Cash") }
-                    val idx = opts.indexOfFirst { it.equals(chosenWallet, true) }.coerceAtLeast(0)
-                    MaterialAlertDialogBuilder(context)
-                        .setTitle("Choose Wallet")
-                        .setSingleChoiceItems(opts.toTypedArray(), idx) { d, which ->
-                            chosenWallet = opts[which]
-                            text = "$chosenWallet ▾"
-                            refreshPreview()
-                            d.dismiss()
-                        }.show()
+                    val selector = IconColorPickerHelper.openFullScreenOverlay(context, root, activeOverlays,
+                        title = "Select Wallet", screenTag = "recurring_wallet_select_fullscreen",
+                        slideMenuKey = "recurring", elevationDp = 42f)
+                    opts.forEach { option ->
+                        selector.content.addView(TextView(context).apply {
+                            text = option; textSize = 16f
+                            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14))
+                            setBackgroundResource(R.drawable.surface_card)
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+                            isClickable = true
+                            setOnClickListener { chosenWallet = option; this@apply.text = option; refreshPreview(); selector.dismiss() }
+                        })
+                    }
                 }
             }
             formCard.addView(walletSelector)
@@ -1436,7 +1498,7 @@ object FeatureScreensOverlay {
                                 category = chosenCategory,
                                 wallet = chosenWallet,
                                 frequency = chosenSpec.frequency,
-                                nextDueDateMillis = recManager.calculateNextDate(System.currentTimeMillis(), chosenSpec.frequency, chosenSpec.interval),
+                                nextDueDateMillis = chosenDateMillis,
                                 isActive = true,
                                 icon = chosenIcon,
                                 color = chosenColor,
@@ -1445,7 +1507,9 @@ object FeatureScreensOverlay {
                                 monthlyMode = chosenSpec.monthlyMode,
                                 endType = chosenSpec.endType,
                                 untilMillis = chosenSpec.untilMillis,
-                                timesCount = chosenSpec.timesCount
+                                timesCount = chosenSpec.timesCount,
+                                memo = memoInput.text.toString().trim(),
+                                showFutureTransactions = showFutureTransactions
                             )
                         )
                     } else {
@@ -1462,6 +1526,9 @@ object FeatureScreensOverlay {
                         existing.endType = chosenSpec.endType
                         existing.untilMillis = chosenSpec.untilMillis
                         existing.timesCount = chosenSpec.timesCount
+                        existing.memo = memoInput.text.toString().trim()
+                        existing.showFutureTransactions = showFutureTransactions
+                        existing.nextDueDateMillis = chosenDateMillis
                         existing.icon = chosenIcon
                         existing.color = chosenColor
                         recManager.update(existing)
