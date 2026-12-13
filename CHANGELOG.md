@@ -3,6 +3,8 @@
 - Ensure automated APK releases are published as public stable releases so the in-app updater can discover them.
 
 ## [1.12] - 2026-12-13
+- Center the PIN indicator circles and numeric keypad on the lock screen.
+- Enlarge the PIN circles and keypad digits, with keypad digits rendered in regular (non-bold) weight.
 
 - Show new transaction dates in day-month-year format.
 - Keep transaction history cards full-width and remove the Grid view option.
