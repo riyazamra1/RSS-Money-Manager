@@ -1067,7 +1067,22 @@ class AddTransactionActivity : AppCompatActivity() {
         if (available) {
             binding.entryPhotoPreview.setImageURI(Uri.fromFile(File(attachedPhotoPath)))
             binding.entryPhotoPreview.contentDescription = "Attached receipt photo preview"
+            binding.entryPhotoPreview.setOnLongClickListener {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("Delete attached image?")
+                    .setMessage("Remove this receipt image from the transaction?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        val oldPath = attachedPhotoPath
+                        attachedPhotoPath = ""
+                        // Keep the old file until the edit is saved; cancelling must preserve the original receipt.
+                        updateReceiptPhotoStatus()
+                    }
+                    .show()
+                true
+            }
         } else {
+            binding.entryPhotoPreview.setOnLongClickListener(null)
             binding.entryPhotoPreview.setImageDrawable(null)
         }
         binding.entryPhotoStatusBadge.text = if (available) "✓ Saved" else "No Photo"

@@ -119,6 +119,11 @@ object FeatureScreensOverlay {
 
         ongoingTab.setOnClickListener { selectedTab = "ONGOING"; styleTabs(); refreshList() }
         achieveTab.setOnClickListener { selectedTab = "ACHIEVE"; styleTabs(); refreshList() }
+        SwipeTabNavigator.attach(handle.content, tabCount = 2) { direction ->
+            selectedTab = if (direction > 0) "ACHIEVE" else "ONGOING"
+            styleTabs()
+            refreshList()
+        }
         styleTabs()
 
         // Summary Progress Card

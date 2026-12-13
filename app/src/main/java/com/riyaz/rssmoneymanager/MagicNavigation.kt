@@ -25,7 +25,7 @@ object MagicNavigation {
             target.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setDuration(90L)
+                .setDuration(210L)
                 .setInterpolator(DecelerateInterpolator())
                 .start()
         }

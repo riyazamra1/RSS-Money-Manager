@@ -148,11 +148,7 @@ class CategoryManagerActivity : AppCompatActivity() {
         binding.catBackButton.setOnClickListener { finish() }
         binding.catAddTopButton.setOnClickListener { openEditor(existingCategoryName = null) }
         binding.catViewModeToggle.setOnClickListener {
-            viewMode = when (viewMode) {
-                "GRID" -> "TREE"
-                "TREE" -> "LIST"
-                else -> "GRID"
-            }
+            viewMode = if (viewMode == "GRID") "TREE" else "GRID"
             updateViewToggleLabel()
             renderCategories()
         }
@@ -177,6 +173,15 @@ class CategoryManagerActivity : AppCompatActivity() {
             loadCategories()
             updateTypeTabStyles()
             renderCategories()
+        }
+        SwipeTabNavigator.attach(binding.categoryMainPage, tabCount = 2) { direction ->
+            val next = if (direction > 0) "EXPENSE" else "INCOME"
+            if (next != activeTypeTab) {
+                activeTypeTab = next
+                loadCategories()
+                updateTypeTabStyles()
+                renderCategories()
+            }
         }
         binding.catTabAll.visibility = View.GONE
         binding.catSearchInput.addTextChangedListener(object : TextWatcher {
