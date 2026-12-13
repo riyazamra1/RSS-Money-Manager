@@ -17,6 +17,9 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,7 +49,7 @@ object PinLockOverlay {
         val availableHeightDp = context.resources.displayMetrics.heightPixels / density
         val compact = availableHeightDp < 740f
         fun dp(value: Int) = (value * density).toInt()
-        val cardInset = 16
+        val cardInset = 0
         val cardPadding = if (compact) 14 else 18
         val logoWidth = if (compact) 230 else 270
         val logoHeight = if (compact) 78 else 96
@@ -68,20 +71,16 @@ object PinLockOverlay {
             gravity = Gravity.CENTER_HORIZONTAL
             contentDescription = titleText
             setPadding(dp(cardPadding), dp(if (compact) 10 else 14), dp(cardPadding), dp(if (compact) 10 else 14))
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), Color.parseColor("#EEEEEE"))
-            }
-            elevation = dp(12).toFloat()
+            background = GradientDrawable().apply { setColor(Color.WHITE) }
+            elevation = 0f
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                leftMargin = dp(cardInset)
-                rightMargin = dp(cardInset)
-                topMargin = dp(8)
-                bottomMargin = dp(8)
+                leftMargin = 0
+                rightMargin = 0
+                topMargin = 0
+                bottomMargin = 0
             }
         }
 
@@ -187,143 +186,48 @@ object PinLockOverlay {
         }
 
         var activeBiometricPrompt: BiometricPrompt? = null
-        var biometricPanel: View? = null
-        var startBiometricAuthentication: (() -> Unit)? = null
-
-        fun showBiometricPanel() {
-            if (biometricPanel?.parent != null) return
-
-            val panel = FrameLayout(context).apply {
-                tag = "pin_lock_biometric_panel"
-                setBackgroundColor(Color.TRANSPARENT)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    activeBiometricPrompt?.cancelAuthentication()
-                    (parent as? ViewGroup)?.removeView(this)
-                    biometricPanel = null
-                }
-            }
-
-            val biometricCard = LinearLayout(context).apply {
-                tag = "pin_lock_biometric_card"
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(20), dp(16), dp(20), dp(12))
-                background = GradientDrawable().apply {
-                    setColor(Color.WHITE)
-                    cornerRadius = dp(24).toFloat()
-                    setStroke(dp(1), Color.parseColor("#EEEEEE"))
-                }
-                elevation = dp(16).toFloat()
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { }
-            }
-
-            biometricCard.addView(ImageView(context).apply {
-                tag = "pin_lock_biometric_app_logo"
-                setImageResource(R.drawable.rss_money_manager_full_logo_transparent)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = context.getString(R.string.app_name)
-                layoutParams = LinearLayout.LayoutParams(dp(156), dp(56)).apply {
-                    gravity = Gravity.CENTER
-                    bottomMargin = dp(8)
-                }
-            })
-
-            biometricCard.addView(textView("UNLOCK WITH BIOMETRIC", 18f, Color.BLACK, true).apply {
-                tag = "pin_lock_biometric_title"
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                    bottomMargin = dp(30)
-                }
-            })
-
-            biometricCard.addView(textView("TOUCH THE FINGERPRINT SENSOR", 14f, Color.BLACK).apply {
-                tag = "pin_lock_biometric_fingerprint_action"
-                contentDescription = "Touch to start biometric authentication"
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(-1, dp(36)).apply {
-                    bottomMargin = dp(26)
-                }
-                setOnClickListener { startBiometricAuthentication?.invoke() }
-            })
-
-            biometricCard.addView(textView("PIN UNLOCK", 18f, Color.parseColor("#173CFF")).apply {
-                tag = "pin_lock_biometric_pin_unlock"
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(-1, dp(40)).apply {
-                    topMargin = dp(8)
-                    bottomMargin = dp(16)
-                }
-                setOnClickListener {
-                    activeBiometricPrompt?.cancelAuthentication()
-                    (panel.parent as? ViewGroup)?.removeView(panel)
-                    biometricPanel = null
-                }
-            })
-
-            val companyLogo = ImageView(context).apply {
-                tag = "pin_lock_biometric_company_logo"
-                setImageResource(R.drawable.img_razeen_brand_logo)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                adjustViewBounds = true
-                contentDescription = "Razeen Smart Solution"
-                layoutParams = LinearLayout.LayoutParams(dp(136), dp(38)).apply {
-                    gravity = Gravity.CENTER
-                }
-            }
-            biometricCard.addView(companyLogo)
-
-            biometricPanel = panel
-            panel.addView(biometricCard, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            ).apply {
-                leftMargin = dp(16)
-                rightMargin = dp(16)
-                bottomMargin = dp(12)
-            })
-            overlay.addView(panel, FrameLayout.LayoutParams(-1, -1))
-        }
+        var biometricPromptStarted = false
 
         fun triggerBiometricPrompt() {
-            if (!allowBiometric || onBiometricAuthenticated == null) return
+            if (!allowBiometric || onBiometricAuthenticated == null || biometricPromptStarted) return
             val activity = context as? AppCompatActivity ?: return
+            biometricPromptStarted = true
             runCatching {
                 val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
                     object : BiometricPrompt.AuthenticationCallback() {
                         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                             super.onAuthenticationSucceeded(result)
+                            biometricPromptStarted = false
                             root.removeView(overlay)
                             onBiometricAuthenticated()
                         }
+                        override fun onAuthenticationFailed() {
+                            super.onAuthenticationFailed()
+                            statusView.text = "Fingerprint not recognized. Try again or enter your PIN."
+                            statusView.setTextColor(Color.parseColor("#B45309"))
+                        }
                         override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                             super.onAuthenticationError(errorCode, errString)
-                            if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
-                                errorCode != BiometricPrompt.ERROR_USER_CANCELED) {
-                                statusView.text = errString.toString()
-                            } else {
-                                (biometricPanel?.parent as? ViewGroup)?.removeView(biometricPanel)
-                                biometricPanel = null
+                            biometricPromptStarted = false
+                            statusView.setTextColor(Color.BLACK)
+                            statusView.text = when (errorCode) {
+                                BiometricPrompt.ERROR_NEGATIVE_BUTTON, BiometricPrompt.ERROR_USER_CANCELED -> "Enter your PIN to unlock."
+                                else -> "Fingerprint unavailable. Enter your PIN to unlock."
                             }
                         }
                     })
                 activeBiometricPrompt = prompt
                 prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
-                    .setTitle("PIN UNLOCK")
-                    .setSubtitle("Use your fingerprint or biometric credential")
+                    .setTitle("Unlock RSS Money Manager")
+                    .setSubtitle("Touch the fingerprint sensor or use your PIN")
                     .setNegativeButtonText("Use PIN")
                     .build())
             }.onFailure {
-                statusView.text = "Biometrics unavailable. Please enter your PIN."
-                statusView.setTextColor(Color.parseColor("#B45309"))
+                biometricPromptStarted = false
+                statusView.text = "Fingerprint unavailable. Enter your PIN to unlock."
+                statusView.setTextColor(Color.BLACK)
             }
         }
-        startBiometricAuthentication = { triggerBiometricPrompt() }
 
         val keypad = LinearLayout(context).apply {
             tag = "pin_lock_keypad"
@@ -363,7 +267,7 @@ object PinLockOverlay {
                             contentDescription = "Unlock with fingerprint"
                         })
                         isClickable = true
-                        setOnClickListener { showBiometricPanel() }
+                        setOnClickListener { triggerBiometricPrompt() }
                     }
                     "delete" -> TextView(context).apply {
                         text = "✕"
@@ -448,7 +352,7 @@ object PinLockOverlay {
             tag = "pin_lock_scroll_container"
             isFillViewport = true
             clipToPadding = false
-            setPadding(0, dp((availableHeightDp * 0.04f).toInt()), 0, dp(12))
+            setPadding(0, 0, 0, 0)
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
         val content = LinearLayout(context).apply {
@@ -462,10 +366,27 @@ object PinLockOverlay {
         ))
         overlay.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         scroll.post {
-            content.minimumHeight = (scroll.height - dp((availableHeightDp * 0.04f).toInt()) - dp(12)).coerceAtLeast(0)
+            content.minimumHeight = scroll.height.coerceAtLeast(0)
             content.gravity = Gravity.CENTER
         }
+        val activity = context as? AppCompatActivity
+        val window = activity?.window
+        if (window != null) {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            WindowInsetsControllerCompat(window, overlay).hide(WindowInsetsCompat.Type.systemBars())
+        }
+        overlay.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                activeBiometricPrompt?.cancelAuthentication()
+                window?.let {
+                    WindowInsetsControllerCompat(it, overlay).show(WindowInsetsCompat.Type.systemBars())
+                    WindowCompat.setDecorFitsSystemWindows(it, true)
+                }
+            }
+        })
         root.addView(overlay, ViewGroup.LayoutParams(-1, -1))
+        if (allowBiometric && onBiometricAuthenticated != null) overlay.post { triggerBiometricPrompt() }
         return overlay
     }
 }
