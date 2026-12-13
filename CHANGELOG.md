@@ -1,6 +1,9 @@
 ## [1.13] - 2026-12-13
 
-- Ensure automated APK releases are published as public stable releases so the in-app updater can discover them.
+- Keep the lock-screen date and clock at the top and the Razeen Smart Solution logo anchored at the bottom.
+- Center only the PIN indicators, prompt, keypad, and Forgot PIN action in the flexible middle area; keep the header branding full-size and fixed.
+- Improve PIN indicator and keypad alignment, slightly enlarge the digits, and use regular-weight numbers.
+- Publish the signed debug APK as a public stable GitHub Release so the in-app updater can discover and download it.
 
 ## [1.12] - 2026-12-13
 
