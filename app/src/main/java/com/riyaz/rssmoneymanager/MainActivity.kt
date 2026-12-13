@@ -683,10 +683,10 @@ class MainActivity : AppCompatActivity() {
             formatAmount = ::formatMinor,
             isAmountHidden = { false },
             onTransactionClick = { transaction ->
-                showTransactionActionSheet(transaction)
+                showTransactionActionSheet(transaction, showActions = false)
             },
             onTransactionLongClick = { transaction ->
-                showTransactionActionSheet(transaction)
+                showTransactionActionSheet(transaction, showActions = true)
             }
         )
         transactionDateHeaderDecoration = TransactionDateHeaderDecoration(transactionAdapter, ::formatMinor)
@@ -730,7 +730,7 @@ class MainActivity : AppCompatActivity() {
         transactionItemTouchHelper.attachToRecyclerView(binding.transactionsRecyclerView)
     }
 
-    private fun showTransactionActionSheet(transaction: Transaction) {
+    private fun showTransactionActionSheet(transaction: Transaction, showActions: Boolean = true) {
         val sheet = BottomSheetDialog(this)
         val label = transaction.description.ifBlank { transaction.category.ifBlank { transaction.type } }
         val amountLabel = formatMinor(transaction.amount)
@@ -838,7 +838,7 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
-        // Colorful 3-Action Row: Edit | Duplicate | Delete
+        // Long-press only: keep the normal tap screen read-only.
         val actionsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(-1, -2)
@@ -888,6 +888,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        if (showActions && transaction.id > 0L) {
         actionsRow.addView(
             buildActionTile(
                 title = "Edit",
@@ -933,7 +934,8 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
-        container.addView(actionsRow)
+        }
+        if (showActions && transaction.id > 0L) container.addView(actionsRow)
         sheet.setContentView(container)
         sheet.show()
     }
@@ -1038,17 +1040,24 @@ class MainActivity : AppCompatActivity() {
 
     private fun restoreSwipedTransactionRow(adapterPosition: Int) {
         val recycler = binding.transactionsRecyclerView
-        // Reattach ItemTouchHelper to clear its completed swipe/recovery state,
-        // then explicitly restore the row so Cancel never leaves it translated.
+        // ItemTouchHelper keeps a recovery animation after onSwiped. Detach/reattach it
+        // and reset the holder on the next frame so both Cancel and dialog dismissal
+        // always return the row to its exact resting position.
         transactionItemTouchHelper.attachToRecyclerView(null)
         transactionItemTouchHelper.attachToRecyclerView(recycler)
         recycler.post {
-            transactionAdapter.notifyItemChanged(adapterPosition)
-            recycler.findViewHolderForAdapterPosition(adapterPosition)?.itemView?.let { row ->
-                row.animate().cancel()
-                row.translationX = 0f
-                row.translationY = 0f
-                row.alpha = 1f
+            if (adapterPosition in 0 until transactionAdapter.itemCount) {
+                transactionAdapter.notifyItemChanged(adapterPosition)
+            }
+            recycler.post {
+                recycler.findViewHolderForAdapterPosition(adapterPosition)?.itemView?.let { row ->
+                    row.animate().cancel()
+                    row.translationX = 0f
+                    row.translationY = 0f
+                    row.alpha = 1f
+                    row.isPressed = false
+                }
+                recycler.invalidateItemDecorations()
             }
         }
     }
@@ -1075,15 +1084,21 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Delete Transaction")
             .setMessage("Are you sure you want to delete \"$label\" ($amountLabel)?")
             .setNegativeButton("Cancel") { _, _ ->
-                transactionAdapter.notifyItemChanged(adapterPosition)
+                restoreSwipedTransactionRow(adapterPosition)
             }
             .setOnCancelListener {
-                transactionAdapter.notifyItemChanged(adapterPosition)
+                restoreSwipedTransactionRow(adapterPosition)
             }
             .setPositiveButton("Delete") { _, _ ->
+                restoreSwipedTransactionRow(adapterPosition)
                 deleteTransactionFromDatabase(transaction)
             }
-            .show()
+            .create().also { dialog ->
+                dialog.setOnDismissListener {
+                    restoreSwipedTransactionRow(adapterPosition)
+                }
+                dialog.show()
+            }
     }
 
     private fun deleteTransactionFromDatabase(transaction: Transaction) {
