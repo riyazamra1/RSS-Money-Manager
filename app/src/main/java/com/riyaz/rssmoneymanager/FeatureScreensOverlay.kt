@@ -625,21 +625,6 @@ object FeatureScreensOverlay {
             }
             formCard.addView(currencySelector)
 
-            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Future recurring transaction"))
-            val futureSwitch = Switch(context).apply {
-                text = "On / Off"; textSize = 14f
-                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
-                isChecked = showFutureTransactions
-                layoutParams = LinearLayout.LayoutParams(-1, dp(48))
-                setOnCheckedChangeListener { _, checked -> showFutureTransactions = checked }
-            }
-            formCard.addView(futureSwitch)
-            formCard.addView(TextView(context).apply {
-                text = "Enable this option to display future recurring transactions in advance. Transactions will only be created on their scheduled dates."
-                textSize = 12f; setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
-                setPadding(0, dp(4), 0, dp(8))
-            })
-
             editor.content.addView(formCard)
 
             val updatePreview = IconColorPickerHelper.attachLivePreviewAndPickers(
@@ -1453,6 +1438,21 @@ object FeatureScreensOverlay {
                 }
             }
             formCard.addView(walletSelector)
+
+            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Future recurring transaction"))
+            val futureSwitch = Switch(context).apply {
+                text = "On / Off"; textSize = 14f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                isChecked = showFutureTransactions
+                layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+                setOnCheckedChangeListener { _, checked -> showFutureTransactions = checked }
+            }
+            formCard.addView(futureSwitch)
+            formCard.addView(TextView(context).apply {
+                text = "Enable this option to display future recurring transactions in advance. Transactions will only be created on their scheduled dates."
+                textSize = 12f; setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                setPadding(0, dp(4), 0, dp(8))
+            })
 
             editor.content.addView(formCard)
 
