@@ -3,6 +3,8 @@
 - Ensure automated APK releases are published as public stable releases so the in-app updater can discover them.
 
 ## [1.12] - 2026-12-13
+
+- Vertically center the complete PIN lock-screen content group within the available viewport, while keeping the Razeen Smart Solution logo fixed at the bottom.
 - Center the PIN indicator circles and numeric keypad on the lock screen.
 - Enlarge the PIN circles and keypad digits, with keypad digits rendered in regular (non-bold) weight.
 
