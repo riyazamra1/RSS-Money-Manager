@@ -253,10 +253,16 @@ jobs:
           NOTES="$(printf "Version: %s\nBuild: %s\n\n## What's New\n%s\n\nCommit: %s" "$VERSION_NAME" "$GITHUB_RUN_NUMBER" "$CHANGELOG" "$GITHUB_SHA")"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
-            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --draft=false --prerelease=false
           else
             gh release create "$TAG" "$APK" --title "$TITLE" --notes "$NOTES"
           fi
+
+          # The Android updater uses the unauthenticated public Releases API and
+          # intentionally ignores drafts and prereleases. Explicitly ensure this
+          # APK release is public and eligible for in-app update discovery.
+          gh release edit "$TAG" --draft=false --prerelease=false
+          gh release view "$TAG" --json isDraft,isPrerelease --jq 'if .isDraft == false and .isPrerelease == false then "Published release is eligible for in-app updates." else error("Release is still draft/prerelease.") end'
 
       - name: "Upload Gradle diagnostics"
         if: ${{ always() }}
