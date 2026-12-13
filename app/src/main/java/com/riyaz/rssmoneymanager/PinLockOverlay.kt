@@ -46,13 +46,13 @@ object PinLockOverlay {
         val availableHeightDp = context.resources.displayMetrics.heightPixels / density
         val compact = availableHeightDp < 740f
         fun dp(value: Int) = (value * density).toInt()
-        val cardInset = 0
+        val cardInset = 16
         val cardPadding = if (compact) 14 else 18
         val logoWidth = if (compact) 230 else 270
         val logoHeight = if (compact) 78 else 96
         val pinDotSize = if (compact) 34 else 38
         val pinDotGap = if (compact) 16 else 20
-        val keyRowHeight = if (compact) 54 else 62
+        val keyRowHeight = if (compact) 54 else 66
         val utilityKeySize = keyRowHeight
         val entered = StringBuilder()
 
@@ -66,21 +66,22 @@ object PinLockOverlay {
             tag = TAG_PIN_CARD
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(cardPadding), 0, dp(cardPadding), dp(if (compact) 4 else 8))
+            contentDescription = titleText
+            setPadding(dp(cardPadding), dp(if (compact) 10 else 14), dp(cardPadding), dp(if (compact) 10 else 14))
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
-                cornerRadius = dp(0).toFloat()
-                setStroke(0, Color.WHITE)
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), Color.parseColor("#EEEEEE"))
             }
-            elevation = 0f
+            elevation = dp(12).toFloat()
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 leftMargin = dp(cardInset)
                 rightMargin = dp(cardInset)
-                topMargin = dp(0)
-                bottomMargin = dp(0)
+                topMargin = dp(8)
+                bottomMargin = dp(8)
             }
         }
 
@@ -144,16 +145,6 @@ object PinLockOverlay {
         }
         card.addView(appLogo)
 
-        val lockTitle = textView(titleText.uppercase(Locale.getDefault()), if (compact) 15f else 17f, Color.parseColor("#111827"), true).apply {
-            tag = "pin_lock_title"
-            contentDescription = titleText
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(2)
-                bottomMargin = dp(if (compact) 4 else 8)
-            }
-        }
-        card.addView(lockTitle)
-
         val dotsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -176,12 +167,12 @@ object PinLockOverlay {
         card.addView(dotsRow)
 
         val statusView = textView(
-            subtitleText.ifBlank { "🔐 Enter 4 digits PIN or use biometrics" },
-            if (compact) 11f else 12f,
-            Color.parseColor("#4B5563")
+            subtitleText.ifBlank { "🔐 Enter 4 Digits Pin or Use Biometrics" },
+            if (compact) 12f else 14f,
+            Color.BLACK
         ).apply {
             tag = "pin_lock_status_view"
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (compact) 2 else 6) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (compact) 4 else 8) }
         }
         card.addView(statusView)
 
@@ -202,92 +193,76 @@ object PinLockOverlay {
         fun showBiometricPanel() {
             if (biometricPanel?.parent != null) return
 
-            // Full-screen biometric stage: date/clock at the top, RSS branding and
-            // fingerprint action centered, and Razeen Smart Solution fixed at footer.
             val panel = FrameLayout(context).apply {
                 tag = "pin_lock_biometric_panel"
-                setBackgroundColor(Color.WHITE)
+                setBackgroundColor(Color.TRANSPARENT)
                 isClickable = true
                 isFocusable = true
+                setOnClickListener {
+                    activeBiometricPrompt?.cancelAuthentication()
+                    (parent as? ViewGroup)?.removeView(this)
+                    biometricPanel = null
+                }
             }
 
-            val dateTime = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-            }
-            val biometricDate = textView(
-                SimpleDateFormat("EEEE, MMMM dd", Locale.getDefault()).format(Date()),
-                16f,
-                Color.BLACK
-            ).apply {
-                tag = "pin_lock_biometric_date"
-            }
-            val biometricClock = textView(
-                SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date()),
-                44f,
-                Color.BLACK,
-                true
-            ).apply {
-                tag = "pin_lock_biometric_clock"
-            }
-            dateTime.addView(biometricDate, LinearLayout.LayoutParams(-1, -2))
-            dateTime.addView(biometricClock, LinearLayout.LayoutParams(-1, -2))
-            panel.addView(dateTime, FrameLayout.LayoutParams(
-                -1, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            ).apply {
-                topMargin = dp(if (compact) 28 else 42)
-            })
-
-            val biometricContent = LinearLayout(context).apply {
+            val biometricCard = LinearLayout(context).apply {
+                tag = "pin_lock_biometric_card"
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(28), dp(12), dp(28), dp(12))
+                setPadding(dp(20), dp(16), dp(20), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(24).toFloat()
+                    setStroke(dp(1), Color.parseColor("#EEEEEE"))
+                }
+                elevation = dp(16).toFloat()
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { }
             }
-            biometricContent.addView(ImageView(context).apply {
+
+            biometricCard.addView(ImageView(context).apply {
                 tag = "pin_lock_biometric_app_logo"
                 setImageResource(R.drawable.rss_money_manager_full_logo_transparent)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 contentDescription = context.getString(R.string.app_name)
-                layoutParams = LinearLayout.LayoutParams(dp(250), dp(88)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(156), dp(56)).apply {
                     gravity = Gravity.CENTER
-                    bottomMargin = dp(24)
+                    bottomMargin = dp(8)
                 }
             })
-            biometricContent.addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_fingerprint_white)
-                setColorFilter(Color.parseColor("#E89B22"))
+
+            biometricCard.addView(textView("UNLOCK WITH BIOMETRIC", 18f, Color.BLACK, true).apply {
+                tag = "pin_lock_biometric_title"
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(30)
+                }
+            })
+
+            biometricCard.addView(textView("TOUCH THE FINGERPRINT SENSOR", 14f, Color.BLACK).apply {
                 tag = "pin_lock_biometric_fingerprint_action"
-                contentDescription = "Tap to authenticate with fingerprint"
+                contentDescription = "Touch to start biometric authentication"
                 isClickable = true
                 isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(dp(112), dp(112)).apply {
-                    gravity = Gravity.CENTER
-                    bottomMargin = dp(28)
+                layoutParams = LinearLayout.LayoutParams(-1, dp(36)).apply {
+                    bottomMargin = dp(26)
                 }
                 setOnClickListener { startBiometricAuthentication?.invoke() }
             })
-            biometricContent.addView(textView("PIN UNLOCK", 18f, Color.WHITE, true).apply {
+
+            biometricCard.addView(textView("PIN UNLOCK", 18f, Color.parseColor("#173CFF")).apply {
                 tag = "pin_lock_biometric_pin_unlock"
                 isClickable = true
                 isFocusable = true
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#2563EB"))
-                    cornerRadius = dp(14).toFloat()
-                }
-                layoutParams = LinearLayout.LayoutParams(-1, dp(58)).apply {
+                layoutParams = LinearLayout.LayoutParams(-1, dp(40)).apply {
                     topMargin = dp(8)
+                    bottomMargin = dp(16)
                 }
                 setOnClickListener {
                     activeBiometricPrompt?.cancelAuthentication()
                     (panel.parent as? ViewGroup)?.removeView(panel)
                     biometricPanel = null
                 }
-            })
-            panel.addView(biometricContent, FrameLayout.LayoutParams(
-                -1, -2, Gravity.CENTER
-            ).apply {
-                topMargin = dp(76)
-                bottomMargin = dp(82)
             })
 
             val companyLogo = ImageView(context).apply {
@@ -296,32 +271,23 @@ object PinLockOverlay {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 adjustViewBounds = true
                 contentDescription = "Razeen Smart Solution"
-            }
-            panel.addView(companyLogo, FrameLayout.LayoutParams(
-                dp(150), dp(42), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            ).apply {
-                bottomMargin = dp(if (compact) 8 else 12)
-            })
-
-            val biometricClockHandler = Handler(Looper.getMainLooper())
-            val biometricClockRunnable = object : Runnable {
-                override fun run() {
-                    val now = Date()
-                    biometricDate.text = SimpleDateFormat("EEEE, MMMM dd", Locale.getDefault()).format(now)
-                    biometricClock.text = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now)
-                    biometricClockHandler.postDelayed(this, 1000L)
+                layoutParams = LinearLayout.LayoutParams(dp(136), dp(38)).apply {
+                    gravity = Gravity.CENTER
                 }
             }
-            biometricClockRunnable.run()
-            panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) = Unit
-                override fun onViewDetachedFromWindow(v: View) {
-                    biometricClockHandler.removeCallbacks(biometricClockRunnable)
-                }
-            })
+            biometricCard.addView(companyLogo)
 
             biometricPanel = panel
-            overlay.addView(panel, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+            panel.addView(biometricCard, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                leftMargin = dp(16)
+                rightMargin = dp(16)
+                bottomMargin = dp(12)
+            })
+            overlay.addView(panel, FrameLayout.LayoutParams(-1, -1))
         }
 
         fun triggerBiometricPrompt() {
@@ -458,25 +424,36 @@ object PinLockOverlay {
                 isClickable = true
                 isFocusable = true
                 contentDescription = "Recover forgotten PIN using RSS Core email verification"
-                layoutParams = LinearLayout.LayoutParams(-1, dp(36))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(36)).apply {
+                    topMargin = dp(2)
+                }
                 setOnClickListener { onForgotPin.invoke() }
             }
             card.addView(forgot)
         }
 
+        card.addView(ImageView(context).apply {
+            tag = TAG_COMPANY_LOGO
+            setImageResource(R.drawable.img_razeen_brand_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            contentDescription = "Razeen Smart Solution"
+            layoutParams = LinearLayout.LayoutParams(dp(150), dp(42)).apply {
+                gravity = Gravity.CENTER
+                topMargin = dp(4)
+            }
+        })
 
-        // Keep the lock screen vertically centered on normal displays while allowing
-        // scrolling on short screens / landscape / devices with large system insets.
         val scroll = ScrollView(context).apply {
             tag = "pin_lock_scroll_container"
             isFillViewport = true
             clipToPadding = false
-            setPadding(0, dp((availableHeightDp * 0.055f).toInt()), 0, dp(if (compact) 76 else 88))
+            setPadding(0, dp((availableHeightDp * 0.04f).toInt()), 0, dp(12))
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.CENTER
         }
         content.addView(card)
         scroll.addView(content, ViewGroup.LayoutParams(
@@ -485,22 +462,8 @@ object PinLockOverlay {
         ))
         overlay.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         scroll.post {
-            content.minimumHeight = (scroll.height - dp(12)).coerceAtLeast(0)
-            content.gravity = Gravity.CENTER_HORIZONTAL
-        }
-        val companyLogo = ImageView(context).apply {
-            tag = TAG_COMPANY_LOGO
-            setImageResource(R.drawable.img_razeen_brand_logo)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-            contentDescription = "Razeen Smart Solution"
-            layoutParams = FrameLayout.LayoutParams(dp(150), dp(42), Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = dp(if (compact) 6 else 8)
-            }
-        }
-        overlay.addView(companyLogo)
-        (companyLogo.layoutParams as FrameLayout.LayoutParams).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            content.minimumHeight = (scroll.height - dp((availableHeightDp * 0.04f).toInt()) - dp(12)).coerceAtLeast(0)
+            content.gravity = Gravity.CENTER
         }
         root.addView(overlay, ViewGroup.LayoutParams(-1, -1))
         return overlay

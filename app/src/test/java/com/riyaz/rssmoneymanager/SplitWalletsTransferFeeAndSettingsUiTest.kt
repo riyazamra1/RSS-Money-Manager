@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.widget.SwitchCompat
 import androidx.recyclerview.widget.RecyclerView
@@ -25,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowLooper
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 class SplitWalletsTransferFeeAndSettingsUiTest {
@@ -370,6 +372,58 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         val txAmountAfter = rv.getChildAt(0).findViewById<TextView>(R.id.transaction_amount).text.toString()
         assertEquals(visibleTxAmountBefore, txAmountAfter)
         assertFalse(txAmountAfter.contains("••••"))
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun balanceSummaryRemainsPinnedAboveHistoryAtDifferentScrollPositions(): Unit = runBlocking {
+        val dao = AppDatabase.getInstance(appContext).transactionDao()
+        dao.insertTransactions((0 until 40).map { index ->
+            Transaction(
+                amount = 1000L + index,
+                description = "History item $index",
+                category = "Groceries",
+                date = System.currentTimeMillis() - index * 60_000L,
+                type = "Expense",
+                wallet = "Cash"
+            )
+        })
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val scroll = activity.findViewById<ScrollView>(R.id.home_screen)
+        val summary = activity.findViewById<View>(R.id.home_hero_balance_card)
+        val display = activity.resources.displayMetrics
+        val width = display.widthPixels
+        val height = display.heightPixels
+        activity.window.decorView.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+        )
+        activity.window.decorView.layout(0, 0, width, height)
+        awaitCondition { activity.findViewById<RecyclerView>(R.id.transactions_recycler_view).adapter?.itemCount == 40 }
+        ShadowLooper.idleMainLooper()
+
+        val content = scroll.getChildAt(0)
+        val density = display.density
+        val stickyTop = (8f * density).roundToInt()
+        val pinThreshold = (summary.top - stickyTop).coerceAtLeast(0)
+        val maxScroll = (content.height - scroll.height).coerceAtLeast(0)
+        assertTrue("History must be long enough to scroll past the summary", maxScroll > pinThreshold + height / 3)
+
+        listOf(pinThreshold + height / 3, maxScroll).forEach { scrollPosition ->
+            scroll.scrollTo(0, scrollPosition)
+            ShadowLooper.idleMainLooper()
+            val visibleTop = summary.top + summary.translationY - scroll.scrollY
+            assertEquals(
+                "Summary should stay pinned at scrollY=${scroll.scrollY}, top=${summary.top}, " +
+                    "translationY=${summary.translationY}",
+                stickyTop,
+                visibleTop.roundToInt()
+            )
+            assertTrue("Pinned summary must draw above transaction history", summary.elevation > 0f)
+        }
 
         controller.pause().stop().destroy()
     }

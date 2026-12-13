@@ -547,6 +547,12 @@ class MainActivity : AppCompatActivity() {
         val compactDistance = dp(88).toFloat()
         val compactHeight = dp(116)
         val stickyElevation = dp(12).toFloat()
+        val scrollContent = scroll.getChildAt(0) as? ViewGroup
+        scroll.clipChildren = false
+        scroll.clipToPadding = false
+        scrollContent?.clipChildren = false
+        scrollContent?.clipToPadding = false
+        summary.elevation = stickyElevation
 
         // XML order: header, net balance amount, divider, then Expenses/Income.
         // These fields remain present and readable in both expanded and compact states.
@@ -571,11 +577,17 @@ class MainActivity : AppCompatActivity() {
             start + (end - start) * progress
 
         fun updateSummary(scrollY: Int) {
+            val summaryTop = summary.top.toFloat()
+            // Apply pinning even before the first layout pass assigns the card a height.
+            summary.translationY = if (summaryTop <= stickyTop && scrollY == 0) {
+                0f
+            } else {
+                (scrollY - summaryTop + stickyTop).coerceAtLeast(0f)
+            }
             if (summary.height <= 0) return
             if (expandedHeight == 0) expandedHeight = summary.height
 
             // Both summary.top and ScrollView.scrollY use content coordinates.
-            val summaryTop = summary.top.toFloat()
             val pinThreshold = (summaryTop - stickyTop).coerceAtLeast(0f)
             val rawProgress = ((scrollY - pinThreshold) / compactDistance).coerceIn(0f, 1f)
             val progress = rawProgress * rawProgress * (3f - 2f * rawProgress)
@@ -649,16 +661,13 @@ class MainActivity : AppCompatActivity() {
                     amount.layoutParams = params
                 }
             }
-
-            // Keep the card pinned while the transaction content moves underneath it.
-            summary.translationY = (scrollY - summaryTop + stickyTop).coerceAtLeast(0f)
-            summary.elevation = stickyElevation * progress
         }
 
         // RecyclerView is nestedScrollingEnabled=false inside this ScrollView; the
         // parent ScrollView therefore owns vertical scrolling and viewport height.
-        scroll.setOnScrollChangeListener { _, scrollY, _, _, _ ->
-            updateSummary(scrollY)
+        scroll.onScrollYChanged = ::updateSummary
+        scroll.viewTreeObserver.addOnGlobalLayoutListener {
+            updateSummary(scroll.scrollY)
         }
 
         summary.post {
