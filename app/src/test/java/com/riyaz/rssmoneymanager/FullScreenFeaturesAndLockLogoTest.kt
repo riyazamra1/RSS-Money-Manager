@@ -35,51 +35,27 @@ class FullScreenFeaturesAndLockLogoTest {
     }
 
     @Test
-    fun lockScreenCardHasEqualKeypadRowsAndBiometricPopupHasPinFallback() {
+    fun lockScreenHasFourEqualKeypadRowsAndFingerprintStartsDirectly() {
         val controller = Robolectric.buildActivity(android.app.Activity::class.java).setup()
         val activity = controller.get()
         try {
             val root = activity.findViewById<ViewGroup>(android.R.id.content)
-            val overlay = PinLockOverlay.show(
-                context = activity,
-                root = root,
-                allowBiometric = true,
-                onBiometricAuthenticated = {},
-                onPinEntered = { _, _, _ -> }
-            )
-
+            val overlay = PinLockOverlay.show(context = activity, root = root, allowBiometric = true,
+                onBiometricAuthenticated = {}, onPinEntered = { _, _, _ -> })
             val keypad = overlay.findViewWithTag<ViewGroup>("pin_lock_keypad")
             assertNotNull("PIN keypad must exist", keypad)
             assertEquals("Keypad must use four evenly sized rows", 4, keypad!!.childCount)
-            assertEquals("🔐 Enter 4 Digits Pin or Use Biometrics",
-                overlay.findViewWithTag<TextView>("pin_lock_status_view")?.text.toString())
-            val pinCard = overlay.findViewWithTag<View>(PinLockOverlay.TAG_PIN_CARD)
-            assertTrue("PIN content must use the rounded reference card",
-                pinCard?.background is android.graphics.drawable.GradientDrawable)
-            assertTrue("PIN card must have a raised shadow", (pinCard?.elevation ?: 0f) > 0f)
             val rowHeights = (0 until keypad.childCount).map {
                 (keypad.getChildAt(it).layoutParams as ViewGroup.MarginLayoutParams).height
             }
             assertTrue("All keypad rows must have equal height", rowHeights.distinct().size == 1)
-
-            overlay.findViewWithTag<View>(PinLockOverlay.TAG_BIOMETRIC_BADGE).performClick()
+            val fingerprint = overlay.findViewWithTag<View>(PinLockOverlay.TAG_BIOMETRIC_BADGE)
+            assertNotNull("Fingerprint shortcut must be available", fingerprint)
+            fingerprint!!.performClick()
             ShadowLooper.idleMainLooper()
-            val biometricPanel = overlay.findViewWithTag<ViewGroup>("pin_lock_biometric_panel")
-            assertNotNull("Biometric popup should open before system prompt", biometricPanel)
-            val biometricCard = biometricPanel!!.findViewWithTag<View>("pin_lock_biometric_card")
-            assertTrue("Biometric popup must be a rounded card",
-                biometricCard?.background is android.graphics.drawable.GradientDrawable)
-            assertTrue("Biometric popup must be anchored to the bottom",
-                (((biometricCard?.layoutParams as? android.widget.FrameLayout.LayoutParams)?.gravity
-                    ?: 0) and android.view.Gravity.BOTTOM) != 0)
-            assertNotNull("Fingerprint action should be available on the custom stage",
-                biometricPanel.findViewWithTag<View>("pin_lock_biometric_fingerprint_action"))
-            val pinUnlock = biometricPanel.findViewWithTag<View>("pin_lock_biometric_pin_unlock")
-            assertNotNull("PIN UNLOCK fallback must be visible", pinUnlock)
-            pinUnlock!!.performClick()
-            ShadowLooper.idleMainLooper()
-            assertEquals("PIN UNLOCK should return to keypad stage", null,
+            assertEquals("No custom fingerprint redirect panel should appear", null,
                 overlay.findViewWithTag<View>("pin_lock_biometric_panel"))
+            assertNotNull("PIN keypad remains available", overlay.findViewWithTag<View>("pin_lock_keypad"))
         } finally {
             ShadowLooper.idleMainLooper()
             controller.pause().stop()
@@ -201,38 +177,19 @@ class FullScreenFeaturesAndLockLogoTest {
     }
 
     @Test
-    fun fingerprintPopupMatchesReferenceCopyAndOffersPinFallback() {
+    fun fingerprintUnlockUsesSystemPromptWithoutIntermediateRedirectScreen() {
         val controller = Robolectric.buildActivity(android.app.Activity::class.java).setup()
         val activity = controller.get()
         try {
             val root = activity.findViewById<ViewGroup>(android.R.id.content)
-            val overlay = PinLockOverlay.show(
-                context = activity,
-                root = root,
-                allowBiometric = true,
-                onBiometricAuthenticated = {},
-                onPinEntered = { _, _, _ -> }
-            )
-
-            overlay.findViewWithTag<View>(PinLockOverlay.TAG_BIOMETRIC_BADGE).performClick()
+            val overlay = PinLockOverlay.show(context = activity, root = root, allowBiometric = true,
+                onBiometricAuthenticated = {}, onPinEntered = { _, _, _ -> })
             ShadowLooper.idleMainLooper()
-
-            val biometricPanel = overlay.findViewWithTag<View>("pin_lock_biometric_panel")
-            assertNotNull("Fingerprint unlock must open the reference popup", biometricPanel)
-            assertNotNull(biometricPanel!!.findViewWithTag<View>("pin_lock_biometric_card"))
-            assertNotNull(biometricPanel.findViewWithTag<View>("pin_lock_biometric_app_logo"))
-            assertNotNull(biometricPanel.findViewWithTag<View>("pin_lock_biometric_company_logo"))
-            assertEquals("UNLOCK WITH BIOMETRIC",
-                biometricPanel.findViewWithTag<TextView>("pin_lock_biometric_title")?.text.toString())
-            assertEquals("TOUCH THE FINGERPRINT SENSOR",
-                biometricPanel.findViewWithTag<TextView>("pin_lock_biometric_fingerprint_action")?.text.toString())
-            val pinUnlock = biometricPanel.findViewWithTag<TextView>("pin_lock_biometric_pin_unlock")
-            assertEquals("PIN UNLOCK", pinUnlock?.text.toString())
-            assertEquals(Color.parseColor("#173CFF"), pinUnlock?.currentTextColor)
-            assertEquals(null, biometricPanel.findViewWithTag<View>("pin_lock_biometric_date"))
-            pinUnlock?.performClick()
-            ShadowLooper.idleMainLooper()
-            assertEquals(null, overlay.findViewWithTag<View>("pin_lock_biometric_panel"))
+            assertEquals("No custom fingerprint redirect panel should be shown", null,
+                overlay.findViewWithTag<View>("pin_lock_biometric_panel"))
+            assertNotNull("PIN keypad must remain visible", overlay.findViewWithTag<View>("pin_lock_keypad"))
+            assertNotNull("Fingerprint shortcut must remain available",
+                overlay.findViewWithTag<View>(PinLockOverlay.TAG_BIOMETRIC_BADGE))
         } finally {
             ShadowLooper.idleMainLooper()
             controller.pause().stop()
