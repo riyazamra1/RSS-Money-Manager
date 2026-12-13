@@ -32,6 +32,8 @@ import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.UpdateAvailability
 import org.json.JSONArray
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * Automatic in-place updates:
@@ -72,10 +74,36 @@ class AppUpdateController(context: Context) {
 
     /** Reopen the live download screen without starting or restarting the transfer. */
     fun openDownloadProgressScreen(activity: Activity) {
-        val release = activeDownloadRelease ?: return
-        if (!downloadInProgress || activity.isFinishing || activity.isDestroyed) return
+        if (activity.isFinishing || activity.isDestroyed) return
         if (downloadProgressDialog?.isShowing == true) return
-        showDownloadProgressDialog(activity, release)
+        val current = activeDownloadRelease
+        if (current != null && downloadInProgress) {
+            showDownloadProgressDialog(activity, current)
+            return
+        }
+        WorkManager.getInstance(appContext)
+            .getWorkInfosForUniqueWorkLiveData(AppUpdateDownloadWorker.UNIQUE_WORK_NAME)
+            .observe(activity) { infos ->
+                val info = infos.firstOrNull {
+                    it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING
+                } ?: return@observe
+                val url = info.inputData.getString(AppUpdateDownloadWorker.KEY_URL).orEmpty()
+                val build = info.inputData.getInt(AppUpdateDownloadWorker.KEY_BUILD, 0)
+                if (url.isBlank() || build <= 0 || downloadProgressDialog?.isShowing == true) return@observe
+                val release = ApkRelease(
+                    versionName = BuildConfig.VERSION_NAME,
+                    buildNumber = build,
+                    notes = "",
+                    downloadUrl = url,
+                    releaseUrl = "",
+                    sha256 = info.inputData.getString(AppUpdateDownloadWorker.KEY_SHA256)
+                )
+                activeDownloadRelease = release
+                downloadInProgress = true
+                latestDownloadPercent = info.progress.getInt(AppUpdateDownloadWorker.KEY_PERCENT, 0)
+                latestDownloadDetail = info.progress.getString(AppUpdateDownloadWorker.KEY_DETAIL) ?: "Preparing download…"
+                showDownloadProgressDialog(activity, release)
+            }
     }
 
     fun stopListening() {
@@ -312,7 +340,7 @@ class AppUpdateController(context: Context) {
                         latestDownloadDetail = info.progress.getString(AppUpdateDownloadWorker.KEY_DETAIL)
                             ?: "Preparing download…"
                         onDownloadProgressChanged?.invoke(true, percent)
-                        downloadProgressLabel?.text = "Downloading update…\\n$latestDownloadDetail"
+                        downloadProgressLabel?.text = "Downloading update…\n$latestDownloadDetail"
                         downloadProgressBar?.isIndeterminate = percent == 0
                         downloadProgressBar?.progress = percent
                     }
@@ -325,7 +353,7 @@ class AppUpdateController(context: Context) {
                         downloadProgressDialog = null
                         onStatusChanged?.invoke("Update downloaded and verified. Tap Install in the notification or continue here.")
                         if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                            launchPendingInstallIfReady(activity, force = true)
+                            launchPendingInstallIfReady(activity)
                         }
                     }
                     WorkInfo.State.FAILED -> {
