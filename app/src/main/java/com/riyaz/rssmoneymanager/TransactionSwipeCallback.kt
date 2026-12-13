@@ -33,6 +33,7 @@ class TransactionSwipeCallback(
         viewHolder: RecyclerView.ViewHolder
     ): Int {
         val position = viewHolder.bindingAdapterPosition
+        if (position == RecyclerView.NO_POSITION) return 0
         val transaction = (recyclerView.adapter as? TransactionAdapter)?.getTransactionAt(position)
         if (transaction?.id?.let { it < 0L } == true) return 0
         return super.getMovementFlags(recyclerView, viewHolder)
@@ -46,13 +47,25 @@ class TransactionSwipeCallback(
 
     override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
         val position = viewHolder.bindingAdapterPosition
-        if (position != RecyclerView.NO_POSITION) {
-            if (direction == ItemTouchHelper.LEFT) {
-                onSwipeLeftToEdit(position)
-            } else if (direction == ItemTouchHelper.RIGHT) {
-                onSwipeRightToDelete(position)
-            }
+        if (position == RecyclerView.NO_POSITION) {
+            viewHolder.itemView.animate().cancel()
+            viewHolder.itemView.translationX = 0f
+            viewHolder.itemView.translationY = 0f
+            viewHolder.itemView.alpha = 1f
+            return
         }
+        when (direction) {
+            ItemTouchHelper.LEFT -> onSwipeLeftToEdit(position)
+            ItemTouchHelper.RIGHT -> onSwipeRightToDelete(position)
+        }
+    }
+
+    override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+        super.clearView(recyclerView, viewHolder)
+        viewHolder.itemView.animate().cancel()
+        viewHolder.itemView.translationX = 0f
+        viewHolder.itemView.translationY = 0f
+        viewHolder.itemView.alpha = 1f
     }
 
     override fun onChildDraw(

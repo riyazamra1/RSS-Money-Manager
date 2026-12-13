@@ -1,5 +1,8 @@
 ## [1.13] - 2026-12-13
 
+- Separate transaction tap-to-view from long-press actions; swipe left confirms edit and swipe right confirms delete, with row-position recovery on every dialog dismissal.
+- Keep upcoming recurring entries readable in transaction history while preventing edits and deletion of virtual preview rows.
+
 - Add a date and execution-time picker to recurring schedules, defaulting new schedules to the current date and time.
 - Save and restore recurring schedule memo text and use that memo when a scheduled transaction is created.
 - Replace recurring schedule category and wallet popups with full-screen selection pages.

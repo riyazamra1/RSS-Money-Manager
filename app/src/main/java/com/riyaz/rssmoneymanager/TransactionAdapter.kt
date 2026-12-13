@@ -121,16 +121,13 @@ class TransactionAdapter(
 
             binding.root.contentDescription =
                 "${binding.transactionDescription.text}, $subtitle, ${binding.transactionAmount.text}, ${binding.transactionDate.text}"
-            if (transaction.id < 0L) {
-                binding.root.setOnClickListener(null)
-                binding.root.setOnLongClickListener(null)
-            } else {
-                binding.root.setOnClickListener { onTransactionClick(transaction) }
-                binding.root.setOnLongClickListener { view ->
-                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    onTransactionLongClick(transaction)
-                    true
-                }
+            // Every history row, including read-only upcoming recurring previews, opens in view mode.
+            // Long-press opens the action surface; preview rows remain protected from mutations there.
+            binding.root.setOnClickListener { onTransactionClick(transaction) }
+            binding.root.setOnLongClickListener { view ->
+                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                onTransactionLongClick(transaction)
+                true
             }
         }
 
