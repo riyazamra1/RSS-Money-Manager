@@ -1035,7 +1035,12 @@ class MainActivity : AppCompatActivity() {
                     openAddTransactionPage(transaction.id)
                 }
             }
-            .show()
+            .create().also { dialog ->
+                dialog.setOnDismissListener {
+                    restoreSwipedTransactionRow(adapterPosition)
+                }
+                dialog.show()
+            }
     }
 
     private fun restoreSwipedTransactionRow(adapterPosition: Int) {
