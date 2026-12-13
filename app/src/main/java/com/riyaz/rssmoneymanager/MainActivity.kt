@@ -665,8 +665,8 @@ class MainActivity : AppCompatActivity() {
 
         // RecyclerView is nestedScrollingEnabled=false inside this ScrollView; the
         // parent ScrollView therefore owns vertical scrolling and viewport height.
-        scroll.setOnScrollChangeListener { _, scrollY, _, _, _ ->
-            updateSummary(scrollY)
+        scroll.viewTreeObserver.addOnScrollChangedListener {
+            updateSummary(scroll.scrollY)
         }
         scroll.viewTreeObserver.addOnGlobalLayoutListener {
             updateSummary(scroll.scrollY)
