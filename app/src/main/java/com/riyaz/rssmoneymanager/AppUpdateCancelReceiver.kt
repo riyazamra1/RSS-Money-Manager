@@ -26,6 +26,8 @@ class AppUpdateCancelReceiver : BroadcastReceiver() {
         const val ACTION_CANCEL_DOWNLOAD = "com.riyaz.rssmoneymanager.CANCEL_APK_DOWNLOAD"
         private const val PREFS_NAME = "rss_app_updates"
         private const val KEY_ACTIVE_DOWNLOAD_BUILD = "active_download_build"
+        private const val KEY_ACTIVE_DOWNLOAD_URL = "active_download_url"
+        private const val KEY_ACTIVE_DOWNLOAD_SHA256 = "active_download_sha256"
         private const val KEY_UPDATE_ACCEPTED = "update_accepted"
     }
 }
