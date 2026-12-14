@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Base64
 import kotlinx.coroutines.runBlocking
+import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -101,7 +102,7 @@ object BackupRestoreManager {
         val mainPrefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         val dbTransactionsArray = exportRoomTransactionsJson(context)
         val prefTransactionsArray = JSONArray(mainPrefs.getString("transactions", "[]"))
-        val transactionsArray = if (dbTransactionsArray.length() > 0) dbTransactionsArray else prefTransactionsArray
+        val transactionsArray = if (dbTransactionsArray.length() >= prefTransactionsArray.length()) dbTransactionsArray else prefTransactionsArray
 
         data.put("ownerEmail", ownerEmail)
         data.put("ownerDisplayName", ownerName)
@@ -393,7 +394,7 @@ object BackupRestoreManager {
         val mainPrefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit()
         data.optJSONArray("transactions")?.let {
             mainPrefs.putString("transactions", it.toString())
-            restoreRoomTransactionsJson(context, it)
+            restoreTransactionsToRoom(context, it)
         }
         data.optJSONArray("wallets")?.let {
             mainPrefs.putString("wallets", it.toString())
@@ -540,37 +541,56 @@ object BackupRestoreManager {
         arr
     }.getOrDefault(JSONArray())
 
-    private fun restoreRoomTransactionsJson(context: Context, arr: JSONArray) {
-        runCatching {
-            val dao = AppDatabase.getInstance(context.applicationContext).transactionDao()
-            runBlocking {
+    /**
+     * Replaces Room history atomically. Errors are surfaced to the restore caller rather than
+     * leaving balances and transaction history silently out of sync.
+     */
+    internal fun restoreTransactionsToRoom(context: Context, arr: JSONArray) {
+        val entities = ArrayList<Transaction>(arr.length())
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i)
+                ?: throw IllegalArgumentException("Transaction row " + (i + 1) + " is not a valid object.")
+            val itemsArr = obj.optJSONArray("items") ?: JSONArray()
+            val totalMinor = obj.optLong("totalMinor", obj.optLong("amount", 0L))
+            val unitMinor = obj.optLong("unitMinor", totalMinor)
+            val rawSplitsJson = obj.optString("walletSplitsJson", "").ifBlank {
+                obj.optJSONArray("walletSplits")?.toString().orEmpty()
+            }
+            val rawDate = when {
+                obj.has("timestampMillis") -> obj.optLong("timestampMillis")
+                obj.has("dateMillis") -> obj.optLong("dateMillis")
+                obj.has("timestamp") -> obj.optLong("timestamp")
+                obj.has("date") -> obj.optLong("date")
+                else -> 0L
+            }
+            val dateMillis = if (rawDate in 1L..99_999_999_999L) rawDate * 1000L else rawDate
+            require(dateMillis > 0L) { "Transaction row " + (i + 1) + " has no valid original date." }
+            entities += Transaction(
+                id = 0L,
+                amount = totalMinor,
+                description = obj.optString("description"),
+                category = obj.optString("category", "Other"),
+                date = dateMillis,
+                type = obj.optString("type", "Expense"),
+                count = obj.optLong("count", 1L).coerceAtLeast(1L),
+                unitMinor = unitMinor,
+                wallet = obj.optString("wallet", "Cash"),
+                memo = obj.optString("memo", ""),
+                recurring = obj.optBoolean("recurring", false),
+                itemsJson = itemsArr.toString(),
+                walletSplitsJson = rawSplitsJson,
+                photoPath = restoreReceiptPhoto(context, obj.optString("photoDataBase64"))
+            )
+        }
+        val database = AppDatabase.getInstance(context.applicationContext)
+        val dao = database.transactionDao()
+        runBlocking {
+            database.withTransaction {
                 dao.deleteAllTransactions()
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    val itemsArr = obj.optJSONArray("items") ?: JSONArray()
-                    val totalMinor = obj.optLong("totalMinor", obj.optLong("amount", 0L))
-                    val unitMinor = obj.optLong("unitMinor", totalMinor)
-                    val rawSplitsJson = obj.optString("walletSplitsJson", "").ifBlank {
-                        obj.optJSONArray("walletSplits")?.toString().orEmpty()
-                    }
-                    dao.insertTransaction(
-                        Transaction(
-                            id = 0L,
-                            amount = totalMinor,
-                            description = obj.optString("description"),
-                            category = obj.optString("category", "Other"),
-                            date = obj.optLong("timestampMillis", System.currentTimeMillis()),
-                            type = obj.optString("type", "Expense"),
-                            count = obj.optLong("count", 1L).coerceAtLeast(1L),
-                            unitMinor = unitMinor,
-                            wallet = obj.optString("wallet", "Cash"),
-                            memo = obj.optString("memo", ""),
-                            recurring = obj.optBoolean("recurring", false),
-                            itemsJson = itemsArr.toString(),
-                            walletSplitsJson = rawSplitsJson,
-                            photoPath = restoreReceiptPhoto(context, obj.optString("photoDataBase64"))
-                        )
-                    )
+                if (entities.isNotEmpty()) dao.insertTransactions(entities)
+                val restoredCount = dao.getTransactionCount()
+                check(restoredCount == entities.size) {
+                    "Restore verification failed: expected " + entities.size + " transactions, found " + restoredCount + "."
                 }
             }
         }
