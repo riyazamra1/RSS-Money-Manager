@@ -1,3 +1,11 @@
+## [1.18] - 2026-12-14
+
+- Rebuild appearance settings around an Appearance ON/OFF switch and Light, Dark, or System modes.
+- Show the main-screen appearance toggle only while Appearance is enabled.
+- When disabled, follow the device system theme while preserving the selected mode for re-enabling.
+- Centralize theme application and avoid repeated AppCompat night-mode changes.
+- Add regression tests for enable/disable and quick-toggle visibility.
+
 ## [1.17] - 2026-12-14
 
 - Configure transaction detail sheet geometry before display to prevent the center-to-bottom jump.

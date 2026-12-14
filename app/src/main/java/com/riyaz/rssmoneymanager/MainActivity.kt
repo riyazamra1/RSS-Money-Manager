@@ -1375,12 +1375,7 @@ class MainActivity : AppCompatActivity() {
             appUpdateController.openDownloadProgressScreen(this)
         }
         binding.homeAppearanceToggle.setOnClickListener {
-            val targetMode = if (ThemeManager.isDarkActive(this)) {
-                ThemeManager.APPEARANCE_LIGHT
-            } else {
-                ThemeManager.APPEARANCE_DARK
-            }
-            applyAppearanceChange(targetMode)
+            if (ThemeManager.isAppearanceEnabled(this)) ThemeManager.toggleLightDark(this)
         }
         binding.homeVisibilityToggle.setOnClickListener { toggleAmountVisibility() }
         binding.homePeriodSelector.setOnClickListener { showPeriodPicker() }
@@ -1743,15 +1738,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupMineControls() {
-        binding.appearanceDarkSwitch.setOnCheckedChangeListener { _, isChecked ->
+        binding.appearanceEnabledSwitch.setOnCheckedChangeListener { _, enabled ->
             if (isUpdatingAppearanceUi) return@setOnCheckedChangeListener
-
-            val targetMode = if (isChecked) ThemeManager.APPEARANCE_DARK else ThemeManager.APPEARANCE_LIGHT
-            // A Switch can emit a delayed/programmatic checked-state callback while an
-            // AppCompat DayNight recreation is restoring the view hierarchy. Never let
-            // that stale callback overwrite the user's already-persisted appearance.
-            if (ThemeManager.getAppearanceMode(this) != targetMode) {
-                applyAppearanceChange(targetMode)
+            binding.root.post {
+                if (!isFinishing && !isDestroyed &&
+                    ThemeManager.isAppearanceEnabled(this) != enabled
+                ) {
+                    ThemeManager.setAppearanceEnabled(this, enabled)
+                    updateAppearanceControls()
+                }
             }
         }
         binding.appearanceLightPill.setOnClickListener { applyAppearanceChange(ThemeManager.APPEARANCE_LIGHT) }
@@ -1795,20 +1790,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyAppearanceChange(mode: String) {
+        if (!ThemeManager.isAppearanceEnabled(this)) return
         if (ThemeManager.getAppearanceMode(this) == mode) {
-            // The saved preference and AppCompat's active configuration can drift
-            // apart after process/activity restoration. Re-apply even when the user
-            // selects the already-saved mode so the control can recover the UI.
             ThemeManager.applySavedAppearance(this)
             updateAppearanceControls()
             return
         }
-        // Apply after the click callback completes. AppCompat can then recreate the
-        // activity cleanly instead of destroying its view tree during event dispatch.
         binding.root.post {
-            if (!isFinishing && !isDestroyed && ThemeManager.getAppearanceMode(this) != mode) {
-                ThemeManager.setAppearanceMode(this, mode)
-            }
+            if (!isFinishing && !isDestroyed && ThemeManager.isAppearanceEnabled(this) &&
+                ThemeManager.getAppearanceMode(this) != mode
+            ) ThemeManager.setAppearanceMode(this, mode)
         }
     }
 
@@ -1864,22 +1855,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateAppearanceControls() {
+        val enabled = ThemeManager.isAppearanceEnabled(this)
         val isDark = ThemeManager.isDarkActive(this)
         val mode = ThemeManager.getAppearanceMode(this)
         val colorTheme = ThemeManager.getColorTheme(this)
         val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
 
         isUpdatingAppearanceUi = true
-        binding.appearanceDarkSwitch.isChecked = isDark
-        binding.appearanceDarkSwitch.thumbTintList = ColorStateList.valueOf(
-            if (isDark) colorTheme.accent else ContextCompat.getColor(this, R.color.rss_surface)
+        binding.appearanceEnabledSwitch.isChecked = enabled
+        binding.appearanceEnabledSwitch.thumbTintList = ColorStateList.valueOf(
+            if (enabled) colorTheme.accent else ContextCompat.getColor(this, R.color.rss_surface)
         )
-        binding.appearanceDarkSwitch.trackTintList = ColorStateList.valueOf(
-            if (isDark) colorTheme.accentSoft(true) else ContextCompat.getColor(this, R.color.rss_card_border)
+        binding.appearanceEnabledSwitch.trackTintList = ColorStateList.valueOf(
+            if (enabled) colorTheme.accentSoft(isDark) else ContextCompat.getColor(this, R.color.rss_card_border)
         )
         isUpdatingAppearanceUi = false
 
-        binding.appearanceModeLabel.text = if (isDark) "🌙  Dark Appearance" else "☀️  Light Appearance"
+        binding.appearanceModeLabel.text = if (enabled) "Appearance On" else "Appearance Off"
+        binding.appearanceModeOptions.visibility = if (enabled) View.VISIBLE else View.GONE
+        binding.appearanceModeDivider.visibility = if (enabled) View.VISIBLE else View.GONE
+        binding.homeAppearanceToggle.visibility = if (enabled) View.VISIBLE else View.GONE
         binding.homeAppearanceToggle.text = if (isDark) "☀" else "☾"
         binding.homeAppearanceToggle.setTextColor(colorTheme.onAccent)
         binding.homeAppearanceToggle.background = GradientDrawable().apply {

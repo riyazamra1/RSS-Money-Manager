@@ -30,6 +30,7 @@ class ThemeManagerTest {
             .edit()
             .clear()
             .commit()
+        ThemeManager.setAppearanceEnabled(context, true)
         ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_LIGHT)
         ThemeManager.setColorTheme(context, "gold")
     }
@@ -59,6 +60,35 @@ class ThemeManagerTest {
         ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_SYSTEM)
         assertEquals(ThemeManager.APPEARANCE_SYSTEM, ThemeManager.getAppearanceMode(context))
         assertEquals(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, AppCompatDelegate.getDefaultNightMode())
+    }
+
+    @Test
+    fun appearanceOffUsesSystemAndPreservesPreferredMode() {
+        val context = RuntimeEnvironment.getApplication()
+        ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_DARK)
+        ThemeManager.setAppearanceEnabled(context, false)
+
+        assertFalse(ThemeManager.isAppearanceEnabled(context))
+        assertEquals(ThemeManager.APPEARANCE_DARK, ThemeManager.getAppearanceMode(context))
+        assertEquals(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, AppCompatDelegate.getDefaultNightMode())
+
+        ThemeManager.setAppearanceEnabled(context, true)
+        assertTrue(ThemeManager.isAppearanceEnabled(context))
+        assertEquals(AppCompatDelegate.MODE_NIGHT_YES, AppCompatDelegate.getDefaultNightMode())
+    }
+
+    @Test
+    fun quickAppearanceToggleIsHiddenWhenAppearanceIsOff() {
+        val context = RuntimeEnvironment.getApplication()
+        ThemeManager.setAppearanceEnabled(context, false)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.home_appearance_toggle).visibility)
+        activity.findViewById<View>(R.id.nav_more).performClick()
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.appearance_mode_options).visibility)
+        assertFalse(activity.findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.appearance_enabled_switch).isChecked)
+        controller.pause().stop().destroy()
     }
 
     @Test
