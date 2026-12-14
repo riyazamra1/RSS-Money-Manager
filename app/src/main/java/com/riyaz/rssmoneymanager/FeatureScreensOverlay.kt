@@ -1148,7 +1148,10 @@ object FeatureScreensOverlay {
                         isClickable = true
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
-                        setOnClickListener { openDebtEditor(debt) }
+                        setOnClickListener {
+                            val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\n\n${debt.notes.ifBlank { "No notes" }}"
+                            IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
+                        }
                     }
 
                     val topRow = LinearLayout(context).apply {
@@ -1199,16 +1202,16 @@ object FeatureScreensOverlay {
                     })
 
                     val actions = LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
+                        orientation = LinearLayout.VERTICAL
                         gravity = Gravity.END or Gravity.CENTER_VERTICAL
                     }
                     if (!debt.isSettled) {
                         actions.addView(TextView(context).apply {
-                            text = "Repay"
+                            text = "＋ Record Repayment"
                             textSize = 12f
                             setTypeface(null, Typeface.BOLD)
                             ThemeManager.applyAccentPill(this)
-                            setPadding(dp(12), dp(6), dp(12), dp(6))
+                            setPadding(dp(12), dp(7), dp(12), dp(7))
                             isClickable = true
                             setOnClickListener {
                                 val repayInput = IconColorPickerHelper.styledEditText(
@@ -1234,26 +1237,59 @@ object FeatureScreensOverlay {
                             }
                         })
                     }
-                    actions.addView(TextView(context).apply {
-                        text = "Edit"
-                        textSize = 12f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(context, R.color.rss_blue))
-                        setPadding(dp(12), dp(6), dp(8), dp(6))
-                        isClickable = true
-                        setOnClickListener { openDebtEditor(debt) }
+                    val actionRow = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+                    }
+                    fun actionChip(label: String, colorHex: String, callback: () -> Unit): TextView =
+                        TextView(context).apply {
+                            text = label
+                            textSize = 11.5f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(Color.parseColor(colorHex))
+                            gravity = Gravity.CENTER
+                            background = GradientDrawable().apply {
+                                shape = GradientDrawable.RECTANGLE
+                                cornerRadius = dp(14).toFloat()
+                                setColor(Color.argb(24, Color.red(Color.parseColor(colorHex)), Color.green(Color.parseColor(colorHex)), Color.blue(Color.parseColor(colorHex))))
+                            }
+                            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                                marginStart = dp(3); marginEnd = dp(3)
+                            }
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener { callback() }
+                        }
+                    actionRow.addView(actionChip("View", "#0D8BFF") {
+                        val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\n\n${debt.notes.ifBlank { "No notes" }}"
+                        IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
                     })
-                    actions.addView(TextView(context).apply {
-                        text = "Delete"
-                        textSize = 12f
-                        setTextColor(ContextCompat.getColor(context, R.color.rss_expense))
-                        setPadding(dp(8), dp(6), dp(2), dp(6))
-                        isClickable = true
-                        setOnClickListener {
+                    actionRow.addView(actionChip("Edit", "#7C3AED") { openDebtEditor(debt) })
+                    actionRow.addView(actionChip("Duplicate", "#059669") {
+                        val copyDebt = debt.copy(
+                            id = java.util.UUID.randomUUID().toString(),
+                            personName = if (debt.personName.endsWith("(Copy)")) debt.personName else "${debt.personName} (Copy)",
+                            remainingMinor = debt.initialMinor,
+                            isSettled = false,
+                            timestampMillis = System.currentTimeMillis()
+                        )
+                        debtManager.addDebt(copyDebt)
+                        onDebtsChanged()
+                        refreshList()
+                    })
+                    actionRow.addView(actionChip("Delete", "#EF4444") {
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Debt?",
+                            "Delete record for \"${debt.personName}\"? This cannot be undone.",
+                            "Delete", danger = true
+                        ) {
                             debtManager.deleteDebt(debt.id)
+                            onDebtsChanged()
                             refreshList()
                         }
                     })
+                    actions.addView(actionRow)
                     card.addView(actions)
                     listContainer.addView(card)
                 }
