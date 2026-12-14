@@ -1,3 +1,10 @@
+## [1.22] - 2026-12-14
+
+- Add View, Edit, Duplicate, and Delete actions for savings goals, recurring schedules, and payable/receivable debt records.
+- Goal duplication starts a fresh savings-progress history; debt duplication starts with the original amount outstanding; recurring schedule duplication creates an independent active schedule.
+- Add custom branded confirmation popups with rounded surfaces, colorful icon badges, and prominent action buttons for transaction and feature-record actions.
+- Require confirmation before deleting goals, debts, and recurring schedules from their list and editor actions.
+
 ## [1.21] - 2026-12-14
 
 - Expand transaction history day cards to the full screen width while keeping transaction content aligned with the existing page inset.
