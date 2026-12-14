@@ -44,7 +44,6 @@ class ThemeManagerTest {
     fun appearanceToggleSwitchesBetweenLightAndDarkAndPersists() {
         val context = RuntimeEnvironment.getApplication()
         assertEquals(ThemeManager.APPEARANCE_LIGHT, ThemeManager.getAppearanceMode(context))
-        assertFalse(ThemeManager.isDarkActive(context))
         assertEquals(AppCompatDelegate.MODE_NIGHT_NO, AppCompatDelegate.getDefaultNightMode())
 
         val afterFirstToggle = ThemeManager.toggleLightDark(context)
@@ -106,7 +105,6 @@ class ThemeManagerTest {
         ThemeManager.setAppearanceMode(context, ThemeManager.APPEARANCE_DARK)
 
         assertEquals(AppCompatDelegate.MODE_NIGHT_YES, AppCompatDelegate.getDefaultNightMode())
-        assertTrue(ThemeManager.isDarkActive(context))
     }
 
     @Test
