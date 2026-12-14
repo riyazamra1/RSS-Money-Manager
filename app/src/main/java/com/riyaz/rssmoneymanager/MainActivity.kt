@@ -1039,14 +1039,12 @@ class MainActivity : AppCompatActivity() {
         }
         sheet.setContentView(detailScroll)
 
-        // Set geometry before the first display; changing it in onShow caused a jump.
+        // BottomSheetDialog already anchors its sheet to the bottom. Resize the
+        // sheet container itself; changing the dialog window gravity/height caused
+        // the visible centre-to-bottom jump.
         val sheetHeight = (resources.displayMetrics.heightPixels * 0.78f)
             .toInt()
             .coerceAtLeast(dp(480))
-        sheet.window?.apply {
-            setGravity(Gravity.BOTTOM)
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, sheetHeight)
-        }
         sheet.behavior.apply {
             isFitToContents = true
             skipCollapsed = true
@@ -1054,6 +1052,12 @@ class MainActivity : AppCompatActivity() {
             state = BottomSheetBehavior.STATE_EXPANDED
         }
         sheet.setOnShowListener {
+            sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)?.let { bottomSheet ->
+                bottomSheet.layoutParams = bottomSheet.layoutParams.apply {
+                    height = sheetHeight
+                }
+                bottomSheet.requestLayout()
+            }
             sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         }
         sheet.show()
