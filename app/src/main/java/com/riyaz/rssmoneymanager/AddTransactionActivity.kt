@@ -2184,7 +2184,7 @@ class AddTransactionActivity : AppCompatActivity() {
         val entity: Transaction
         if (selectedType == "Transfer") {
             val amountMinor = CurrencyManager.parseMinor(binding.entryAmountInput.text.toString())
-            if (amountMinor <= 0L || selectedFromWallet == selectedToWallet) {
+            if (amountMinor <= 0L || selectedFromWallet.isBlank() || selectedToWallet.isBlank() || selectedFromWallet == selectedToWallet || loadWallets().none { it.equals(selectedFromWallet, true) } || loadWallets().none { it.equals(selectedToWallet, true) }) {
                 Snackbar.make(binding.root, "Enter a valid amount and two different wallets", Snackbar.LENGTH_SHORT).show()
                 return
             }
@@ -2204,11 +2204,21 @@ class AddTransactionActivity : AppCompatActivity() {
                 itemsJson = "[]"
             )
         } else {
+            val savedWallets = loadWallets()
+            if (!isSplitWalletMode && (selectedWallet.isBlank() || savedWallets.none { it.equals(selectedWallet, true) })) {
+                Snackbar.make(binding.root, "Select an existing wallet before saving this transaction", Snackbar.LENGTH_SHORT).show()
+                return
+            }
             val normalizedSplits = if (isSplitWalletMode) {
                 WalletSplitHelper.normalizeSplits(
                     splitDrafts.map { WalletSplit(it.wallet, CurrencyManager.parseMinor(it.amountText)) }
                 )
             } else emptyList()
+
+            if (isSplitWalletMode && normalizedSplits.any { split -> savedWallets.none { it.equals(split.wallet, true) } }) {
+                Snackbar.make(binding.root, "Choose valid saved wallets for every split row", Snackbar.LENGTH_SHORT).show()
+                return
+            }
 
             if (isSplitWalletMode && normalizedSplits.size < 2) {
                 Snackbar.make(binding.root, "Enter valid amounts for at least 2 wallets (or switch to Single Wallet)", Snackbar.LENGTH_SHORT).show()
