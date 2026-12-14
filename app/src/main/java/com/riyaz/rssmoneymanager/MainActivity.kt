@@ -1375,7 +1375,13 @@ class MainActivity : AppCompatActivity() {
             appUpdateController.openDownloadProgressScreen(this)
         }
         binding.homeAppearanceToggle.setOnClickListener {
-            if (ThemeManager.isAppearanceEnabled(this)) ThemeManager.toggleLightDark(this)
+            if (!ThemeManager.isAppearanceEnabled(this)) return@setOnClickListener
+            val nextMode = if (ThemeManager.isDarkActive(this)) {
+                ThemeManager.APPEARANCE_LIGHT
+            } else {
+                ThemeManager.APPEARANCE_DARK
+            }
+            applyAppearanceChange(nextMode)
         }
         binding.homeVisibilityToggle.setOnClickListener { toggleAmountVisibility() }
         binding.homePeriodSelector.setOnClickListener { showPeriodPicker() }
