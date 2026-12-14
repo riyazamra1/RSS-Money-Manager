@@ -126,7 +126,7 @@ object FeatureScreensOverlay {
         handle.content.addView(tabRow)
 
         fun styleTabs() {
-            val activeBlue = Color.parseColor("#0D8BFF")
+            val activeBlue = ThemeManager.getColorTheme(context).accent
             val muted = ContextCompat.getColor(context, R.color.rss_muted)
             val surface = ContextCompat.getColor(context, R.color.rss_surface)
             val ongoingActive = selectedTab == "ONGOING"
@@ -1317,7 +1317,7 @@ object FeatureScreensOverlay {
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
                         setOnClickListener {
-                            val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\n\n${debt.notes.ifBlank { "No notes" }}"
+                            val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\nWallet: ${if (debt.dontUseWallet) "Not used" else debt.walletName.ifBlank { "Not selected" }}\n\n${debt.notes.ifBlank { "No notes" }}"
                             IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
                         }
                     }
@@ -1516,8 +1516,8 @@ object FeatureScreensOverlay {
             )
             var chosenCategory = existing?.category?.ifBlank { categoryNames.firstOrNull() ?: "Bills" }
                 ?: categoryNames.firstOrNull() ?: "Bills"
-            var chosenWallet = existing?.wallet?.ifBlank { walletNames.firstOrNull() ?: "Cash" }
-                ?: walletNames.firstOrNull() ?: "Cash"
+            var chosenWallet = existing?.wallet?.ifBlank { walletNames.firstOrNull().orEmpty() }
+                ?: walletNames.firstOrNull().orEmpty()
             var chosenDateMillis = existing?.nextDueDateMillis ?: System.currentTimeMillis()
             var showFutureTransactions = existing?.showFutureTransactions ?: false
 

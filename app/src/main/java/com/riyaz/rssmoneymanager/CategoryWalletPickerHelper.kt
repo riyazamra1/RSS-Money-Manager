@@ -153,11 +153,6 @@ object CategoryWalletPickerHelper {
             setTextColor(ThemeManager.getColorTheme(context).accent); setPadding(14, 16, 14, 16); isClickable = true
             setOnClickListener { handle.dismiss(); onSplitMode() }
         })
-        if (onSplitMode != null) handle.content.addView(TextView(context).apply {
-            text = "🔀  Split across multiple wallets"; textSize = 14f; setTypeface(null, Typeface.BOLD)
-            setTextColor(ThemeManager.getColorTheme(context).accent); setPadding(14, 16, 14, 16); isClickable = true
-            setOnClickListener { handle.dismiss(); onSplitMode() }
-        })
         handle.content.addView(TextView(context).apply {
             text = "＋  Add / Manage Wallet"; textSize = 14f; setTypeface(null, Typeface.BOLD)
             setTextColor(ThemeManager.getColorTheme(context).accent); setPadding(14, 16, 14, 16); isClickable = true
