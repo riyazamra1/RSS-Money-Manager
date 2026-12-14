@@ -1,3 +1,9 @@
+## [1.19] - 2026-12-14
+
+- Require an explicit confirmation before postponing an available in-app update.
+- Prevent the update details page from being dismissed accidentally with Back or an outside tap.
+- Keep the APK download inactive until the user chooses Update Now.
+
 ## [1.18] - 2026-12-14
 
 - Rebuild appearance settings around an Appearance ON/OFF switch and Light, Dark, or System modes.
