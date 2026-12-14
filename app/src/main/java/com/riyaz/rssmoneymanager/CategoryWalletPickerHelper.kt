@@ -17,7 +17,7 @@ object CategoryWalletPickerHelper {
     private data class WalletOption(val name: String, val icon: String, val color: Int)
 
     fun showCategoryPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
-        type: String, selected: String, walletLabel: ((String) -> String)? = null, onSplitMode: (() -> Unit)? = null, onSelected: (String) -> Unit) {
+        type: String, selected: String, walletLabel: ((String) -> String)? = null, onSplitMode: (() -> Unit)? = null, onManageWallet: (() -> Unit)? = null, onSelected: (String) -> Unit) {
         CategoryIconHelper.init(context)
         var mode = "GRID"
         val categories = CategoryIconHelper.loadOrderedCategories(context, type)
@@ -156,7 +156,7 @@ object CategoryWalletPickerHelper {
         handle.content.addView(TextView(context).apply {
             text = "＋  Add / Manage Wallet"; textSize = 14f; setTypeface(null, Typeface.BOLD)
             setTextColor(ThemeManager.getColorTheme(context).accent); setPadding(14, 16, 14, 16); isClickable = true
-            setOnClickListener { context.startActivity(Intent(context, AddWalletActivity::class.java)) }
+            setOnClickListener { if (onManageWallet != null) onManageWallet() else context.startActivity(Intent(context, AddWalletActivity::class.java)) }
         })
     }
 }

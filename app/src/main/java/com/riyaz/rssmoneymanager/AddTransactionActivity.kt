@@ -367,7 +367,8 @@ class AddTransactionActivity : AppCompatActivity() {
             CategoryWalletPickerHelper.showWalletPicker(
                 this, findViewById(android.R.id.content), activeOverlays, selectedWallet,
                 walletLabel = { formatWalletWithBalance(it) },
-                onSplitMode = { enableSplitWalletMode() }
+                onSplitMode = { enableSplitWalletMode() },
+                onManageWallet = { launchWalletManager("main") }
             ) { picked ->
                 selectedWallet = picked
                 isSplitWalletMode = false
@@ -380,7 +381,8 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryFromWalletDropdown.setOnClickListener {
             CategoryWalletPickerHelper.showWalletPicker(
                 this, findViewById(android.R.id.content), activeOverlays, selectedFromWallet,
-                walletLabel = { formatWalletWithBalance(it) }
+                walletLabel = { formatWalletWithBalance(it) },
+                onManageWallet = { launchWalletManager("from") }
             ) { picked ->
                 selectedFromWallet = picked
                 refreshAutoTransferFeeCategory()
@@ -401,7 +403,8 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryToWalletDropdown.setOnClickListener {
             CategoryWalletPickerHelper.showWalletPicker(
                 this, findViewById(android.R.id.content), activeOverlays, selectedToWallet,
-                walletLabel = { formatWalletWithBalance(it) }
+                walletLabel = { formatWalletWithBalance(it) },
+                onManageWallet = { launchWalletManager("to") }
             ) { picked ->
                 selectedToWallet = picked
                 updateDropdownLabels()
@@ -515,7 +518,8 @@ class AddTransactionActivity : AppCompatActivity() {
                 setOnClickListener {
                     CategoryWalletPickerHelper.showWalletPicker(
                         this@AddTransactionActivity, findViewById(android.R.id.content), activeOverlays,
-                        draft.wallet, walletLabel = { formatWalletWithBalance(it) }
+                        draft.wallet, walletLabel = { formatWalletWithBalance(it) },
+                        onManageWallet = { launchWalletManager("split") }
                     ) { picked ->
                         draft.wallet = picked
                         text = "${draft.wallet} ▾"
