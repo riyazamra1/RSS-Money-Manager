@@ -48,7 +48,8 @@ class ThemeManagerTest {
 
         val afterFirstToggle = ThemeManager.toggleLightDark(context)
         assertEquals(ThemeManager.APPEARANCE_DARK, afterFirstToggle)
-        assertTrue(ThemeManager.isDarkActive(context))
+        // Application context resources are not recreated by AppCompatDelegate.
+        // Verify the requested global mode here; Activity resource behavior is covered below.
         assertEquals(AppCompatDelegate.MODE_NIGHT_YES, AppCompatDelegate.getDefaultNightMode())
 
         val afterSecondToggle = ThemeManager.toggleLightDark(context)
