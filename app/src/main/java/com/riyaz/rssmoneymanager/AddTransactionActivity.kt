@@ -645,6 +645,10 @@ class AddTransactionActivity : AppCompatActivity() {
     private fun refreshAutoTransferFeeCategory() {
         selectedFeeCategory = "Bank Commission"
         CategoryIconHelper.setCategoryType(this, selectedFeeCategory, "Expense")
+        val expenseCategories = CategoryIconHelper.loadOrderedCategories(this, "Expense")
+        if (expenseCategories.none { it.equals(selectedFeeCategory, true) }) {
+            CategoryIconHelper.saveOrderedCategories(this, expenseCategories + selectedFeeCategory, "Expense")
+        }
         val categories = loadCategories()
         if (categories.none { it.equals(selectedFeeCategory, true) }) {
             val prefs = getSharedPreferences("money_manager", Context.MODE_PRIVATE)
