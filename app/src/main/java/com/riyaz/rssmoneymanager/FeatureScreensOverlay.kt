@@ -485,6 +485,117 @@ object FeatureScreensOverlay {
                                 setTextColor(Color.parseColor("#0D8BFF"))
                             })
                             rowCard.addView(depLine)
+
+                            val depositActions = LinearLayout(context).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER
+                                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+                            }
+                            fun depositActionChip(label: String, tint: String, onClick: () -> Unit): TextView =
+                                TextView(context).apply {
+                                    text = label
+                                    textSize = 11.5f
+                                    setTypeface(null, Typeface.BOLD)
+                                    setTextColor(Color.parseColor(tint))
+                                    gravity = Gravity.CENTER
+                                    background = GradientDrawable().apply {
+                                        shape = GradientDrawable.RECTANGLE
+                                        cornerRadius = dp(14).toFloat()
+                                        setColor(Color.argb(24, Color.red(Color.parseColor(tint)), Color.green(Color.parseColor(tint)), Color.blue(Color.parseColor(tint))))
+                                    }
+                                    layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                                        marginStart = dp(3); marginEnd = dp(3)
+                                    }
+                                    isClickable = true
+                                    isFocusable = true
+                                    setOnClickListener { onClick() }
+                                }
+                            depositActions.addView(depositActionChip("View", "#0D8BFF") {
+                                val detail = "Amount: ${formatGoalMinor(curGoal, dep.amountMinor)}\nDate: ${SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault()).format(Date(dep.timestampMillis))}\nNote: ${dep.note.ifBlank { "Deposit" }}"
+                                IconColorPickerHelper.showActionInfo(context, "🐷", "Goal Deposit", detail)
+                            })
+                            depositActions.addView(depositActionChip("Edit", "#7C3AED") {
+                                val amountInput = IconColorPickerHelper.styledEditText(
+                                    context, "Deposit amount", minorToPlain(dep.amountMinor),
+                                    InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                                )
+                                val noteInput = IconColorPickerHelper.styledEditText(context, "Note (optional)", dep.note)
+                                val editorWrap = LinearLayout(context).apply {
+                                    orientation = LinearLayout.VERTICAL
+                                    setPadding(dp(20), dp(12), dp(20), dp(4))
+                                    addView(amountInput)
+                                    addView(noteInput)
+                                }
+                                MaterialAlertDialogBuilder(context)
+                                    .setTitle("Edit Goal Deposit")
+                                    .setView(editorWrap)
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Save") { _, _ ->
+                                        val newAmount = parseMinor(amountInput.text.toString())
+                                        val allowedMax = (curGoal.targetMinor - curGoal.currentMinor + dep.amountMinor).coerceAtLeast(dep.amountMinor)
+                                        val depositIndex = curGoal.deposits.indexOfFirst { it.id == dep.id }
+                                        if (newAmount <= 0L || newAmount > allowedMax || depositIndex < 0) {
+                                            android.widget.Toast.makeText(context, "Enter an amount within the goal's remaining limit.", android.widget.Toast.LENGTH_LONG).show()
+                                        } else {
+                                            curGoal.currentMinor = curGoal.currentMinor - dep.amountMinor + newAmount
+                                            curGoal.deposits[depositIndex] = dep.copy(
+                                                amountMinor = newAmount,
+                                                note = noteInput.text.toString().trim()
+                                            )
+                                            if (!curGoal.isAchieved()) curGoal.achievedDate = ""
+                                            if (curGoal.isAchieved() && curGoal.achievedDate.isBlank()) {
+                                                curGoal.achievedDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                                            }
+                                            onGoalsChanged()
+                                            refreshDetail()
+                                            refreshList()
+                                        }
+                                    }
+                                    .show()
+                            })
+                            depositActions.addView(depositActionChip("Duplicate", "#059669") {
+                                IconColorPickerHelper.showActionConfirm(
+                                    context, "📄", "Duplicate Deposit?",
+                                    "Copy this deposit amount into the goal history?",
+                                    "Duplicate", danger = false
+                                ) {
+                                    val room = (curGoal.targetMinor - curGoal.currentMinor).coerceAtLeast(0L)
+                                    if (room < dep.amountMinor) {
+                                        android.widget.Toast.makeText(context, "There isn't enough remaining goal balance for this duplicate deposit.", android.widget.Toast.LENGTH_LONG).show()
+                                    } else {
+                                        curGoal.deposits.add(dep.copy(
+                                            id = java.util.UUID.randomUUID().toString(),
+                                            timestampMillis = System.currentTimeMillis(),
+                                            note = "${dep.note.ifBlank { "Deposit" }} (Copy)"
+                                        ))
+                                        curGoal.currentMinor = Math.addExact(curGoal.currentMinor, dep.amountMinor)
+                                        if (curGoal.isAchieved() && curGoal.achievedDate.isBlank()) {
+                                            curGoal.achievedDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                                        }
+                                        onGoalsChanged()
+                                        refreshDetail()
+                                        refreshList()
+                                    }
+                                }
+                            })
+                            depositActions.addView(depositActionChip("Delete", "#EF4444") {
+                                IconColorPickerHelper.showActionConfirm(
+                                    context, "🗑️", "Delete Deposit?",
+                                    "Remove ${formatGoalMinor(curGoal, dep.amountMinor)} from “${curGoal.name}”?",
+                                    "Delete", danger = true
+                                ) {
+                                    val depositIndex = curGoal.deposits.indexOfFirst { it.id == dep.id }
+                                    if (depositIndex >= 0) {
+                                        curGoal.deposits.removeAt(depositIndex)
+                                        curGoal.currentMinor = (curGoal.currentMinor - dep.amountMinor).coerceAtLeast(0L)
+                                        if (!curGoal.isAchieved()) curGoal.achievedDate = ""
+                                        onGoalsChanged()
+                                        refreshDetail()
+                                        refreshList()
+                                    }
+                                }
+                            })
+                            rowCard.addView(depositActions)
                             historyContainer.addView(rowCard)
                         }
                     }
