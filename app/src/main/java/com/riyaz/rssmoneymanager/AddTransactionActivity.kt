@@ -3,6 +3,7 @@ package com.riyaz.rssmoneymanager
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.content.ClipData
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -1394,6 +1395,8 @@ class AddTransactionActivity : AppCompatActivity() {
                             }
                         }
                         setOnClickListener { selectCategoryAndCollapse(catName) }
+                        setOnLongClickListener { startCategoryReorderDrag(it, catName); true }
+                        setOnDragListener { _, event -> handleCategoryReorderDrop(event, catName) }
                     }
                     cell.addView(TextView(this).apply {
                         text = badge.emoji
@@ -2490,6 +2493,32 @@ class AddTransactionActivity : AppCompatActivity() {
                 }
             }
             .show()
+    }
+
+    private fun startCategoryReorderDrag(view: View, categoryName: String) {
+        val clip = ClipData.newPlainText("rss-category", categoryName)
+        view.startDragAndDrop(clip, View.DragShadowBuilder(view), categoryName, 0)
+    }
+
+    private fun handleCategoryReorderDrop(event: android.view.DragEvent, targetName: String): Boolean {
+        when (event.action) {
+            android.view.DragEvent.ACTION_DRAG_STARTED -> return event.clipDescription?.label == "rss-category"
+            android.view.DragEvent.ACTION_DROP -> {
+                val sourceName = event.localState as? String ?: return false
+                val ordered = loadCategories().toMutableList()
+                val from = ordered.indexOfFirst { it.equals(sourceName, true) }
+                val to = ordered.indexOfFirst { it.equals(targetName, true) }
+                if (from >= 0 && to >= 0 && from != to) {
+                    val moved = ordered.removeAt(from)
+                    ordered.add(to, moved)
+                    CategoryIconHelper.saveOrderedCategories(this, ordered, selectedType)
+                    renderCategoryGrid()
+                }
+                return true
+            }
+            android.view.DragEvent.ACTION_DRAG_ENDED -> return true
+        }
+        return true
     }
 
     private fun loadCategories(): List<String> = CategoryIconHelper.loadOrderedCategories(this, selectedType)
