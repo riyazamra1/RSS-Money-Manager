@@ -864,13 +864,21 @@ object FeatureScreensOverlay {
                     actionRow.addView(actionChip("View", "#0D8BFF") { openGoalDetail(realIdx) })
                     actionRow.addView(actionChip("Edit", "#7C3AED") { openGoalEditor(g, realIdx) })
                     actionRow.addView(actionChip("Duplicate", "#059669") {
+                        var copyName = "${g.name} (Copy)"
+                        var copyNumber = 2
+                        while (goals.any { it.name.equals(copyName, true) }) {
+                            copyName = "${g.name} (Copy $copyNumber)"
+                            copyNumber++
+                        }
                         val copied = g.copy(
-                            name = if (g.name.endsWith("(Copy)")) g.name else "${g.name} (Copy)",
+                            name = copyName,
                             currentMinor = 0L,
                             achievedDate = "",
                             deposits = mutableListOf()
                         )
                         goals.add(0, copied)
+                        selectedTab = "ONGOING"
+                        styleTabs()
                         onGoalsChanged()
                         refreshList()
                     })
@@ -1685,7 +1693,10 @@ object FeatureScreensOverlay {
                         isClickable = true
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
-                        setOnClickListener { openRecurringEditor(s) }
+                        setOnClickListener {
+                            val detail = "${s.type} • ${formatMinor(s.totalMinor)}\n${s.frequency} • ${s.category}\nWallet: ${s.wallet}\nNext due: ${dateFmt.format(Date(s.nextDueDateMillis))}\nStatus: ${if (s.isActive) "Active" else "Paused"}\n\n${s.memo.ifBlank { "No memo" }}"
+                            IconColorPickerHelper.showActionInfo(context, emoji, s.description, detail)
+                        }
                     }
 
                     val row1 = LinearLayout(context).apply {
