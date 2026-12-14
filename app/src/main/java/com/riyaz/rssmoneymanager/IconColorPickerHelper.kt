@@ -122,6 +122,7 @@ object IconColorPickerHelper {
         message: String,
         confirmLabel: String,
         danger: Boolean = true,
+        showCancel: Boolean = true,
         onConfirm: () -> Unit
     ) {
         val dialog = Dialog(context)
@@ -192,7 +193,9 @@ object IconColorPickerHelper {
                 isFocusable = true
                 setOnClickListener { callback() }
             }
-        buttonRow.addView(button("Cancel", ContextCompat.getColor(context, R.color.rss_surface_soft), textColor) { dialog.dismiss() })
+        if (showCancel) {
+            buttonRow.addView(button("Cancel", ContextCompat.getColor(context, R.color.rss_surface_soft), textColor) { dialog.dismiss() })
+        }
         buttonRow.addView(button(confirmLabel, accent, Color.WHITE) {
             dialog.dismiss()
             onConfirm()
@@ -212,7 +215,7 @@ object IconColorPickerHelper {
     }
 
     fun showActionInfo(context: Context, icon: String, title: String, message: String) {
-        showActionConfirm(context, icon, title, message, "Got it", danger = false) {}
+        showActionConfirm(context, icon, title, message, "Got it", danger = false, showCancel = false) {}
     }
 
     val GOAL_ICONS = listOf(
