@@ -2013,6 +2013,9 @@ class AddTransactionActivity : AppCompatActivity() {
         val nextIndex = types.indexOf(type)
         val direction = if (nextIndex > previousIndex) 1f else -1f
         selectedType = type
+        if (selectedCategory.isNotBlank() && loadCategories().none { it.equals(selectedCategory, true) }) {
+            selectedCategory = ""
+        }
 
         val form = binding.entryFormScrollView
         form.animate().cancel()
@@ -2265,7 +2268,11 @@ class AddTransactionActivity : AppCompatActivity() {
                 WalletSplitHelper.encodeSplits(normalizedSplits)
             } else ""
 
-            val category = selectedCategory.ifBlank { "Other" }
+            if (selectedCategory.isBlank() || loadCategories().none { it.equals(selectedCategory, true) }) {
+                Snackbar.make(binding.root, "Select a category for this transaction type", Snackbar.LENGTH_SHORT).show()
+                return
+            }
+            val category = selectedCategory
             val description = descInput.ifEmpty { category }
             val itemsArray = JSONArray()
             lineItems.forEach { item ->
