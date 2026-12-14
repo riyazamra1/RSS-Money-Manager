@@ -1476,7 +1476,7 @@ class AddTransactionActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#E0F2FE"))
+                setColor(ThemeManager.getColorTheme(this@AddTransactionActivity).accentSoft(ThemeManager.isDarkActive(this@AddTransactionActivity)))
             }
         })
         browseTreeRow.addView(TextView(this).apply {
@@ -2085,7 +2085,7 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun updateOperatorUi() {
-        val bgColor = if (isDivideMode) Color.parseColor("#0EA5E9") else Color.parseColor("#6366F1")
+        val bgColor = if (isDivideMode) ThemeManager.getColorTheme(this).accent else Color.parseColor("#6366F1")
         binding.entryCalcOperatorButton.text = if (isDivideMode) "÷" else "×"
         binding.entryCalcOperatorButton.setTextColor(Color.WHITE)
         binding.entryCalcOperatorButton.background = GradientDrawable().apply {
