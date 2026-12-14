@@ -1,3 +1,8 @@
+## [1.20] - 2026-12-14
+
+- Remove the redundant Show action from the compact transaction details screen.
+- After confirming Duplicate, create the copy with today's date and open that new transaction directly in the editor for review and changes.
+
 ## [1.19] - 2026-12-14
 
 - Require an explicit confirmation before postponing an available in-app update.
