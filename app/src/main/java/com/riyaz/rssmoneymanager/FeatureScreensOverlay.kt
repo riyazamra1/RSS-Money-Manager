@@ -1811,9 +1811,15 @@ object FeatureScreensOverlay {
                             "Create a separate copy of “${s.description}” with the same schedule settings?",
                             "Duplicate", danger = false
                         ) {
+                            var copyDescription = "${s.description} (Copy)"
+                            var copyNumber = 2
+                            while (recManager.getAll().any { it.description.equals(copyDescription, true) }) {
+                                copyDescription = "${s.description} (Copy $copyNumber)"
+                                copyNumber++
+                            }
                             recManager.add(s.copy(
                                 id = java.util.UUID.randomUUID().toString(),
-                                description = if (s.description.endsWith("(Copy)")) s.description else "${s.description} (Copy)",
+                                description = copyDescription,
                                 isActive = true
                             ))
                             refreshList()
