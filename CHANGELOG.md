@@ -1,3 +1,8 @@
+## [1.23] - 2026-12-14
+
+- Update the swipe-to-delete regression test to inspect and interact with the custom branded Android Dialog used by the app, rather than expecting an AlertDialog.
+- Bump Android version to 1.23 (fallback version code 426).
+
 ## [1.22] - 2026-12-14
 
 - Add View, Edit, Duplicate, and Delete actions for savings goals, recurring schedules, and payable/receivable debt records.

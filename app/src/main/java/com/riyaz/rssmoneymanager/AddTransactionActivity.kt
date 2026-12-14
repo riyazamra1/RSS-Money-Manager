@@ -148,6 +148,38 @@ class AddTransactionActivity : AppCompatActivity() {
             updateDropdownLabels()
         }
 
+    private var walletPickerTarget: String = "main"
+    private val walletPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val picked = result.data?.getStringExtra(AddWalletActivity.RESULT_WALLET_NAME).orEmpty()
+                if (picked.isNotBlank()) {
+                    when (walletPickerTarget) {
+                        "from" -> selectedFromWallet = picked
+                        "to" -> selectedToWallet = picked
+                        "split" -> {
+                            val existing = splitDrafts.firstOrNull()
+                            if (existing != null) existing.wallet = picked
+                            else splitDrafts.add(SplitRowDraft(picked, ""))
+                        }
+                        else -> {
+                            selectedWallet = picked
+                            isSplitWalletMode = false
+                            updateSplitModeUi()
+                        }
+                    }
+                    updateDropdownLabels()
+                    renderWalletChips()
+                    if (isSplitWalletMode) renderSplitWalletRows()
+                }
+            }
+        }
+
+    private fun launchWalletManager(target: String) {
+        walletPickerTarget = target
+        walletPickerLauncher.launch(Intent(this, AddWalletActivity::class.java))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applySavedAppearance(this)
         super.onCreate(savedInstanceState)
@@ -338,6 +370,7 @@ class AddTransactionActivity : AppCompatActivity() {
             val currentIdx = wallets.indexOfFirst { it.equals(selectedWallet, true) }.coerceAtLeast(0)
             MaterialAlertDialogBuilder(this)
                 .setTitle("Select Wallet")
+                .setNeutralButton("＋ Add / Manage Wallet") { _, _ -> launchWalletManager("main") }
                 .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
                     if (which == wallets.size) {
                         dialog.dismiss()
@@ -360,6 +393,7 @@ class AddTransactionActivity : AppCompatActivity() {
             val currentIdx = wallets.indexOfFirst { it.equals(selectedFromWallet, true) }.coerceAtLeast(0)
             MaterialAlertDialogBuilder(this)
                 .setTitle("From Wallet")
+                .setNeutralButton("＋ Add / Manage Wallet") { _, _ -> launchWalletManager("from") }
                 .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
                     selectedFromWallet = wallets[which]
                     refreshAutoTransferFeeCategory()
@@ -385,6 +419,7 @@ class AddTransactionActivity : AppCompatActivity() {
             val currentIdx = wallets.indexOfFirst { it.equals(selectedToWallet, true) }.coerceAtLeast(0)
             MaterialAlertDialogBuilder(this)
                 .setTitle("To Wallet")
+                .setNeutralButton("＋ Add / Manage Wallet") { _, _ -> launchWalletManager("to") }
                 .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
                     selectedToWallet = wallets[which]
                     updateDropdownLabels()
