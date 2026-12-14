@@ -68,6 +68,28 @@ object FeatureScreensOverlay {
             return if (c != null) CurrencyManager.formatMinorWithCurrency(context, minor, c) else formatMinor(minor)
         }
 
+        fun actionChip(label: String, tint: String, onClick: () -> Unit): TextView =
+            TextView(context).apply {
+                text = label
+                textSize = 11.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor(tint))
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(14).toFloat()
+                    setColor(Color.parseColor(tint).let { Color.argb(24, Color.red(it), Color.green(it), Color.blue(it)) })
+                    setStroke(dp(1), Color.argb(70, Color.red(Color.parseColor(tint)), Color.green(Color.parseColor(tint)), Color.blue(Color.parseColor(tint))))
+                }
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                    marginStart = dp(3)
+                    marginEnd = dp(3)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onClick() }
+            }
+
         val handle = IconColorPickerHelper.openFullScreenOverlay(
             context = context,
             root = root,
@@ -253,18 +275,18 @@ object FeatureScreensOverlay {
                     isClickable = true
                     layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
                     setOnClickListener {
-                        MaterialAlertDialogBuilder(context)
-                            .setTitle("Delete Goal")
-                            .setMessage("Delete \"${g.name}\"?")
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Delete") { _, _ ->
-                                if (realIndex in goals.indices) {
-                                    goals.removeAt(realIndex)
-                                    onGoalsChanged()
-                                    refreshList()
-                                }
-                                detailHandle.dismiss()
-                            }.show()
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Goal?",
+                            "Remove \"${g.name}\" and its goal details?",
+                            "Delete", danger = true
+                        ) {
+                            if (realIndex in goals.indices) {
+                                goals.removeAt(realIndex)
+                                onGoalsChanged()
+                                refreshList()
+                            }
+                            detailHandle.dismiss()
+                        }
                     }
                 }
                 targetHeader.addView(deleteBtn)
@@ -463,6 +485,117 @@ object FeatureScreensOverlay {
                                 setTextColor(Color.parseColor("#0D8BFF"))
                             })
                             rowCard.addView(depLine)
+
+                            val depositActions = LinearLayout(context).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER
+                                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+                            }
+                            fun depositActionChip(label: String, tint: String, onClick: () -> Unit): TextView =
+                                TextView(context).apply {
+                                    text = label
+                                    textSize = 11.5f
+                                    setTypeface(null, Typeface.BOLD)
+                                    setTextColor(Color.parseColor(tint))
+                                    gravity = Gravity.CENTER
+                                    background = GradientDrawable().apply {
+                                        shape = GradientDrawable.RECTANGLE
+                                        cornerRadius = dp(14).toFloat()
+                                        setColor(Color.argb(24, Color.red(Color.parseColor(tint)), Color.green(Color.parseColor(tint)), Color.blue(Color.parseColor(tint))))
+                                    }
+                                    layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                                        marginStart = dp(3); marginEnd = dp(3)
+                                    }
+                                    isClickable = true
+                                    isFocusable = true
+                                    setOnClickListener { onClick() }
+                                }
+                            depositActions.addView(depositActionChip("View", "#0D8BFF") {
+                                val detail = "Amount: ${formatGoalMinor(curGoal, dep.amountMinor)}\nDate: ${SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault()).format(Date(dep.timestampMillis))}\nNote: ${dep.note.ifBlank { "Deposit" }}"
+                                IconColorPickerHelper.showActionInfo(context, "🐷", "Goal Deposit", detail)
+                            })
+                            depositActions.addView(depositActionChip("Edit", "#7C3AED") {
+                                val amountInput = IconColorPickerHelper.styledEditText(
+                                    context, "Deposit amount", minorToPlain(dep.amountMinor),
+                                    InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                                )
+                                val noteInput = IconColorPickerHelper.styledEditText(context, "Note (optional)", dep.note)
+                                val editorWrap = LinearLayout(context).apply {
+                                    orientation = LinearLayout.VERTICAL
+                                    setPadding(dp(20), dp(12), dp(20), dp(4))
+                                    addView(amountInput)
+                                    addView(noteInput)
+                                }
+                                MaterialAlertDialogBuilder(context)
+                                    .setTitle("Edit Goal Deposit")
+                                    .setView(editorWrap)
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Save") { _, _ ->
+                                        val newAmount = parseMinor(amountInput.text.toString())
+                                        val allowedMax = (curGoal.targetMinor - curGoal.currentMinor + dep.amountMinor).coerceAtLeast(dep.amountMinor)
+                                        val depositIndex = curGoal.deposits.indexOfFirst { it.id == dep.id }
+                                        if (newAmount <= 0L || newAmount > allowedMax || depositIndex < 0) {
+                                            android.widget.Toast.makeText(context, "Enter an amount within the goal's remaining limit.", android.widget.Toast.LENGTH_LONG).show()
+                                        } else {
+                                            curGoal.currentMinor = curGoal.currentMinor - dep.amountMinor + newAmount
+                                            curGoal.deposits[depositIndex] = dep.copy(
+                                                amountMinor = newAmount,
+                                                note = noteInput.text.toString().trim()
+                                            )
+                                            if (!curGoal.isAchieved()) curGoal.achievedDate = ""
+                                            if (curGoal.isAchieved() && curGoal.achievedDate.isBlank()) {
+                                                curGoal.achievedDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                                            }
+                                            onGoalsChanged()
+                                            refreshDetail()
+                                            refreshList()
+                                        }
+                                    }
+                                    .show()
+                            })
+                            depositActions.addView(depositActionChip("Duplicate", "#059669") {
+                                IconColorPickerHelper.showActionConfirm(
+                                    context, "📄", "Duplicate Deposit?",
+                                    "Copy this deposit amount into the goal history?",
+                                    "Duplicate", danger = false
+                                ) {
+                                    val room = (curGoal.targetMinor - curGoal.currentMinor).coerceAtLeast(0L)
+                                    if (room < dep.amountMinor) {
+                                        android.widget.Toast.makeText(context, "There isn't enough remaining goal balance for this duplicate deposit.", android.widget.Toast.LENGTH_LONG).show()
+                                    } else {
+                                        curGoal.deposits.add(dep.copy(
+                                            id = java.util.UUID.randomUUID().toString(),
+                                            timestampMillis = System.currentTimeMillis(),
+                                            note = "${dep.note.ifBlank { "Deposit" }} (Copy)"
+                                        ))
+                                        curGoal.currentMinor = Math.addExact(curGoal.currentMinor, dep.amountMinor)
+                                        if (curGoal.isAchieved() && curGoal.achievedDate.isBlank()) {
+                                            curGoal.achievedDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                                        }
+                                        onGoalsChanged()
+                                        refreshDetail()
+                                        refreshList()
+                                    }
+                                }
+                            })
+                            depositActions.addView(depositActionChip("Delete", "#EF4444") {
+                                IconColorPickerHelper.showActionConfirm(
+                                    context, "🗑️", "Delete Deposit?",
+                                    "Remove ${formatGoalMinor(curGoal, dep.amountMinor)} from “${curGoal.name}”?",
+                                    "Delete", danger = true
+                                ) {
+                                    val depositIndex = curGoal.deposits.indexOfFirst { it.id == dep.id }
+                                    if (depositIndex >= 0) {
+                                        curGoal.deposits.removeAt(depositIndex)
+                                        curGoal.currentMinor = (curGoal.currentMinor - dep.amountMinor).coerceAtLeast(0L)
+                                        if (!curGoal.isAchieved()) curGoal.achievedDate = ""
+                                        onGoalsChanged()
+                                        refreshDetail()
+                                        refreshList()
+                                    }
+                                }
+                            })
+                            rowCard.addView(depositActions)
                             historyContainer.addView(rowCard)
                         }
                     }
@@ -541,14 +674,22 @@ object FeatureScreensOverlay {
                 rightActionLabel = if (existing != null) "Delete" else null,
                 rightActionTag = "goal_editor_delete_button",
                 onRightAction = {
-                    if (editIndex in goals.indices) {
-                        goals.removeAt(editIndex)
-                        onGoalsChanged()
-                        refreshList()
-                    }
-                    activeOverlays.lastOrNull()?.let { top ->
-                        activeOverlays.remove(top)
-                        root.removeView(top)
+                    if (existing != null) {
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Goal?",
+                            "Remove \"${existing.name}\" and its saved progress?",
+                            "Delete", danger = true
+                        ) {
+                            if (editIndex in goals.indices) {
+                                goals.removeAt(editIndex)
+                                onGoalsChanged()
+                                refreshList()
+                            }
+                            activeOverlays.lastOrNull()?.let { top ->
+                                activeOverlays.remove(top)
+                                root.removeView(top)
+                            }
+                        }
                     }
                 },
                 bottomButtonLabel = if (existing == null) "Save Goal" else "Update Goal",
@@ -825,6 +966,47 @@ object FeatureScreensOverlay {
                         setTextColor(Color.parseColor("#0D8BFF"))
                     })
                     card.addView(footer)
+
+                    val actionRow = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+                    }
+                    actionRow.addView(actionChip("View", "#0D8BFF") { openGoalDetail(realIdx) })
+                    actionRow.addView(actionChip("Edit", "#7C3AED") { openGoalEditor(g, realIdx) })
+                    actionRow.addView(actionChip("Duplicate", "#059669") {
+                        var copyName = "${g.name} (Copy)"
+                        var copyNumber = 2
+                        while (goals.any { it.name.equals(copyName, true) }) {
+                            copyName = "${g.name} (Copy $copyNumber)"
+                            copyNumber++
+                        }
+                        val copied = g.copy(
+                            name = copyName,
+                            currentMinor = 0L,
+                            achievedDate = "",
+                            deposits = mutableListOf()
+                        )
+                        goals.add(0, copied)
+                        selectedTab = "ONGOING"
+                        styleTabs()
+                        onGoalsChanged()
+                        refreshList()
+                    })
+                    actionRow.addView(actionChip("Delete", "#EF4444") {
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Goal?",
+                            "“${g.name}” and its saved progress will be removed.",
+                            "Delete", danger = true
+                        ) {
+                            if (realIdx in goals.indices) {
+                                goals.removeAt(realIdx)
+                                onGoalsChanged()
+                                refreshList()
+                            }
+                        }
+                    })
+                    card.addView(actionRow)
                     listContainer.addView(card)
                 }
             }
@@ -911,13 +1093,19 @@ object FeatureScreensOverlay {
                 rightActionTag = "debt_editor_delete_button",
                 onRightAction = {
                     if (existing != null) {
-                        debtManager.deleteDebt(existing.id)
-                        onDebtsChanged()
-                        refreshList()
-                    }
-                    activeOverlays.lastOrNull()?.let { top ->
-                        activeOverlays.remove(top)
-                        root.removeView(top)
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Debt?",
+                            "Remove the record for \"${existing.personName}\"?",
+                            "Delete", danger = true
+                        ) {
+                            debtManager.deleteDebt(existing.id)
+                            onDebtsChanged()
+                            refreshList()
+                            activeOverlays.lastOrNull()?.let { top ->
+                                activeOverlays.remove(top)
+                                root.removeView(top)
+                            }
+                        }
                     }
                 },
                 bottomButtonLabel = if (existing == null) "Save Debt" else "Update Debt",
@@ -1093,7 +1281,10 @@ object FeatureScreensOverlay {
                         isClickable = true
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
-                        setOnClickListener { openDebtEditor(debt) }
+                        setOnClickListener {
+                            val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\n\n${debt.notes.ifBlank { "No notes" }}"
+                            IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
+                        }
                     }
 
                     val topRow = LinearLayout(context).apply {
@@ -1144,16 +1335,16 @@ object FeatureScreensOverlay {
                     })
 
                     val actions = LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
+                        orientation = LinearLayout.VERTICAL
                         gravity = Gravity.END or Gravity.CENTER_VERTICAL
                     }
                     if (!debt.isSettled) {
                         actions.addView(TextView(context).apply {
-                            text = "Repay"
+                            text = "＋ Record Repayment"
                             textSize = 12f
                             setTypeface(null, Typeface.BOLD)
                             ThemeManager.applyAccentPill(this)
-                            setPadding(dp(12), dp(6), dp(12), dp(6))
+                            setPadding(dp(12), dp(7), dp(12), dp(7))
                             isClickable = true
                             setOnClickListener {
                                 val repayInput = IconColorPickerHelper.styledEditText(
@@ -1179,26 +1370,59 @@ object FeatureScreensOverlay {
                             }
                         })
                     }
-                    actions.addView(TextView(context).apply {
-                        text = "Edit"
-                        textSize = 12f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(context, R.color.rss_blue))
-                        setPadding(dp(12), dp(6), dp(8), dp(6))
-                        isClickable = true
-                        setOnClickListener { openDebtEditor(debt) }
+                    val actionRow = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+                    }
+                    fun actionChip(label: String, colorHex: String, callback: () -> Unit): TextView =
+                        TextView(context).apply {
+                            text = label
+                            textSize = 11.5f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(Color.parseColor(colorHex))
+                            gravity = Gravity.CENTER
+                            background = GradientDrawable().apply {
+                                shape = GradientDrawable.RECTANGLE
+                                cornerRadius = dp(14).toFloat()
+                                setColor(Color.argb(24, Color.red(Color.parseColor(colorHex)), Color.green(Color.parseColor(colorHex)), Color.blue(Color.parseColor(colorHex))))
+                            }
+                            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                                marginStart = dp(3); marginEnd = dp(3)
+                            }
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener { callback() }
+                        }
+                    actionRow.addView(actionChip("View", "#0D8BFF") {
+                        val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\n\n${debt.notes.ifBlank { "No notes" }}"
+                        IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
                     })
-                    actions.addView(TextView(context).apply {
-                        text = "Delete"
-                        textSize = 12f
-                        setTextColor(ContextCompat.getColor(context, R.color.rss_expense))
-                        setPadding(dp(8), dp(6), dp(2), dp(6))
-                        isClickable = true
-                        setOnClickListener {
+                    actionRow.addView(actionChip("Edit", "#7C3AED") { openDebtEditor(debt) })
+                    actionRow.addView(actionChip("Duplicate", "#059669") {
+                        val copyDebt = debt.copy(
+                            id = java.util.UUID.randomUUID().toString(),
+                            personName = if (debt.personName.endsWith("(Copy)")) debt.personName else "${debt.personName} (Copy)",
+                            remainingMinor = debt.initialMinor,
+                            isSettled = false,
+                            timestampMillis = System.currentTimeMillis()
+                        )
+                        debtManager.addDebt(copyDebt)
+                        onDebtsChanged()
+                        refreshList()
+                    })
+                    actionRow.addView(actionChip("Delete", "#EF4444") {
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Debt?",
+                            "Delete record for \"${debt.personName}\"? This cannot be undone.",
+                            "Delete", danger = true
+                        ) {
                             debtManager.deleteDebt(debt.id)
+                            onDebtsChanged()
                             refreshList()
                         }
                     })
+                    actions.addView(actionRow)
                     card.addView(actions)
                     listContainer.addView(card)
                 }
@@ -1279,13 +1503,19 @@ object FeatureScreensOverlay {
                 rightActionTag = "recurring_editor_delete_button",
                 onRightAction = {
                     if (existing != null) {
-                        recManager.delete(existing.id)
-                        refreshList()
-                        onScheduleChanged()
-                    }
-                    activeOverlays.lastOrNull()?.let { top ->
-                        activeOverlays.remove(top)
-                        root.removeView(top)
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Schedule?",
+                            "Remove \"${existing.description}\" from recurring schedules?",
+                            "Delete", danger = true
+                        ) {
+                            recManager.delete(existing.id)
+                            refreshList()
+                            onScheduleChanged()
+                            activeOverlays.lastOrNull()?.let { top ->
+                                activeOverlays.remove(top)
+                                root.removeView(top)
+                            }
+                        }
                     }
                 },
                 bottomButtonLabel = if (existing == null) "Save Schedule" else "Update Schedule",
@@ -1574,7 +1804,10 @@ object FeatureScreensOverlay {
                         isClickable = true
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
-                        setOnClickListener { openRecurringEditor(s) }
+                        setOnClickListener {
+                            val detail = "${s.type} • ${formatMinor(s.totalMinor)}\n${s.frequency} • ${s.category}\nWallet: ${s.wallet}\nNext due: ${dateFmt.format(Date(s.nextDueDateMillis))}\nStatus: ${if (s.isActive) "Active" else "Paused"}\n\n${s.memo.ifBlank { "No memo" }}"
+                            IconColorPickerHelper.showActionInfo(context, emoji, s.description, detail)
+                        }
                     }
 
                     val row1 = LinearLayout(context).apply {
@@ -1622,11 +1855,15 @@ object FeatureScreensOverlay {
                     card.addView(row1)
 
                     val actions = LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
+                        orientation = LinearLayout.VERTICAL
                         gravity = Gravity.END or Gravity.CENTER_VERTICAL
                         setPadding(0, dp(10), 0, 0)
                     }
-                    actions.addView(TextView(context).apply {
+                    val executionRow = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                    }
+                    executionRow.addView(TextView(context).apply {
                         text = "Execute"
                         textSize = 12f
                         setTypeface(null, Typeface.BOLD)
@@ -1641,7 +1878,7 @@ object FeatureScreensOverlay {
                             onScheduleChanged()
                         }
                     })
-                    actions.addView(TextView(context).apply {
+                    executionRow.addView(TextView(context).apply {
                         text = if (s.isActive) "Pause" else "Resume"
                         textSize = 12f
                         setTextColor(ContextCompat.getColor(context, R.color.rss_text))
@@ -1649,23 +1886,69 @@ object FeatureScreensOverlay {
                         isClickable = true
                         setOnClickListener { recManager.toggleActive(s.id); refreshList(); onScheduleChanged() }
                     })
-                    actions.addView(TextView(context).apply {
-                        text = "Edit"
-                        textSize = 12f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(context, R.color.rss_blue))
-                        setPadding(dp(8), dp(6), dp(8), dp(6))
-                        isClickable = true
-                        setOnClickListener { openRecurringEditor(s) }
+                    actions.addView(executionRow)
+                    val actionRow = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+                    }
+                    fun actionChip(label: String, colorHex: String, callback: () -> Unit): TextView =
+                        TextView(context).apply {
+                            text = label
+                            textSize = 11.5f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(Color.parseColor(colorHex))
+                            gravity = Gravity.CENTER
+                            background = GradientDrawable().apply {
+                                shape = GradientDrawable.RECTANGLE
+                                cornerRadius = dp(14).toFloat()
+                                setColor(Color.argb(24, Color.red(Color.parseColor(colorHex)), Color.green(Color.parseColor(colorHex)), Color.blue(Color.parseColor(colorHex))))
+                            }
+                            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                                marginStart = dp(3); marginEnd = dp(3)
+                            }
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener { callback() }
+                        }
+                    actionRow.addView(actionChip("View", "#0D8BFF") {
+                        val detail = "${s.type} • ${formatMinor(s.totalMinor)}\n${s.frequency} • ${s.category}\nWallet: ${s.wallet}\nNext due: ${dateFmt.format(Date(s.nextDueDateMillis))}\nStatus: ${if (s.isActive) "Active" else "Paused"}\n\n${s.memo.ifBlank { "No memo" }}"
+                        IconColorPickerHelper.showActionInfo(context, emoji, s.description, detail)
                     })
-                    actions.addView(TextView(context).apply {
-                        text = "Delete"
-                        textSize = 12f
-                        setTextColor(ContextCompat.getColor(context, R.color.rss_expense))
-                        setPadding(dp(8), dp(6), dp(2), dp(6))
-                        isClickable = true
-                        setOnClickListener { recManager.delete(s.id); refreshList() }
+                    actionRow.addView(actionChip("Edit", "#7C3AED") { openRecurringEditor(s) })
+                    actionRow.addView(actionChip("Duplicate", "#059669") {
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "📄", "Duplicate Schedule?",
+                            "Create a separate copy of “${s.description}” with the same schedule settings?",
+                            "Duplicate", danger = false
+                        ) {
+                            var copyDescription = "${s.description} (Copy)"
+                            var copyNumber = 2
+                            while (recManager.getAll().any { it.description.equals(copyDescription, true) }) {
+                                copyDescription = "${s.description} (Copy $copyNumber)"
+                                copyNumber++
+                            }
+                            recManager.add(s.copy(
+                                id = java.util.UUID.randomUUID().toString(),
+                                description = copyDescription,
+                                isActive = true
+                            ))
+                            refreshList()
+                            onScheduleChanged()
+                        }
                     })
+                    actionRow.addView(actionChip("Delete", "#EF4444") {
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Schedule?",
+                            "Remove “${s.description}” from your recurring schedules?",
+                            "Delete", danger = true
+                        ) {
+                            recManager.delete(s.id)
+                            refreshList()
+                            onScheduleChanged()
+                        }
+                    })
+                    actions.addView(actionRow)
                     card.addView(actions)
                     listContainer.addView(card)
                 }

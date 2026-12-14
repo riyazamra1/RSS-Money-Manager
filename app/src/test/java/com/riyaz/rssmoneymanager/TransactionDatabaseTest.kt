@@ -248,24 +248,42 @@ class TransactionDatabaseTest {
         activity.swipeToDeleteCallback.onSwiped(holder!!, androidx.recyclerview.widget.ItemTouchHelper.RIGHT)
         org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
-        val cancelDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
+        val cancelDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         assertNotNull(cancelDialog)
         assertTrue(cancelDialog!!.isShowing)
         assertEquals(1, appDao.getTransactionCount())
 
-        // Cancel deletion -> item remains in database
-        cancelDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).performClick()
+        // The app intentionally uses its custom branded Dialog, not AlertDialog.
+        fun findDialogAction(dialog: android.app.Dialog, label: String): android.widget.TextView? {
+            fun search(view: android.view.View): android.widget.TextView? {
+                if (view is android.widget.TextView && view.text.toString() == label) return view
+                if (view is android.view.ViewGroup) {
+                    for (index in 0 until view.childCount) {
+                        search(view.getChildAt(index))?.let { return it }
+                    }
+                }
+                return null
+            }
+            return dialog.window?.decorView?.let(::search)
+        }
+
+        // Cancel deletion -> item remains in database.
+        val cancelButton = findDialogAction(cancelDialog, "Cancel")
+        assertNotNull(cancelButton)
+        cancelButton!!.performClick()
         org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertEquals(1, appDao.getTransactionCount())
 
-        // 2. Swipe RIGHT -> confirm Delete -> item is deleted from AppDatabase
+        // 2. Swipe RIGHT -> confirm Delete -> item is deleted from AppDatabase.
         activity.swipeToDeleteCallback.onSwiped(holder, androidx.recyclerview.widget.ItemTouchHelper.RIGHT)
         org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
-        val confirmDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
+        val confirmDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         assertNotNull(confirmDialog)
         assertTrue(confirmDialog!!.isShowing)
-        confirmDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        val deleteButton = findDialogAction(confirmDialog, "Delete")
+        assertNotNull(deleteButton)
+        deleteButton!!.performClick()
 
         val deleteDeadline = System.currentTimeMillis() + 3000L
         while (appDao.getTransactionCount() > 0 && System.currentTimeMillis() < deleteDeadline) {

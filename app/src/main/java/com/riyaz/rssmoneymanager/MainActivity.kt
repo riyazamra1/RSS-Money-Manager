@@ -1100,31 +1100,25 @@ class MainActivity : AppCompatActivity() {
     private fun confirmEditTransaction(transaction: Transaction) {
         val label = transaction.description.ifBlank { transaction.category }
         val amountLabel = formatMinor(transaction.amount)
-        MaterialAlertDialogBuilder(this)
-            .setIcon(R.drawable.ic_action_edit)
-            .setTitle("Edit Transaction")
-            .setMessage("Do you want to edit \"$label\" ($amountLabel) including its items and details?")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Edit") { _, _ ->
-                if (transaction.id > 0L) {
-                    openAddTransactionPage(transaction.id)
-                }
-            }
-            .show()
+        IconColorPickerHelper.showActionConfirm(
+            this, "✏️", "Edit Transaction?",
+            "Open “$label” ($amountLabel) with its items and details.",
+            "Edit", danger = false
+        ) {
+            if (transaction.id > 0L) openAddTransactionPage(transaction.id)
+        }
     }
 
     private fun confirmDuplicateTransaction(transaction: Transaction) {
         val label = transaction.description.ifBlank { transaction.category }
         val amountLabel = formatMinor(transaction.amount)
-        MaterialAlertDialogBuilder(this)
-            .setIcon(R.drawable.ic_action_duplicate)
-            .setTitle("Duplicate Transaction")
-            .setMessage("Create a duplicate copy of \"$label\" ($amountLabel) with today's date?")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Duplicate") { _, _ ->
-                duplicateTransactionInDatabase(transaction)
-            }
-            .show()
+        IconColorPickerHelper.showActionConfirm(
+            this, "📄", "Duplicate Transaction?",
+            "Create a copy of “$label” ($amountLabel) dated today, then open it for editing?",
+            "Duplicate", danger = false
+        ) {
+            duplicateTransactionInDatabase(transaction)
+        }
     }
 
     private fun duplicateTransactionInDatabase(transaction: Transaction) {
@@ -1152,28 +1146,14 @@ class MainActivity : AppCompatActivity() {
     private fun confirmSwipeEditTransaction(transaction: Transaction, adapterPosition: Int) {
         val label = transaction.description.ifBlank { transaction.category }
         val amountLabel = formatMinor(transaction.amount)
-        MaterialAlertDialogBuilder(this)
-            .setIcon(R.drawable.ic_action_edit)
-            .setTitle("Edit Transaction")
-            .setMessage("Do you want to edit \"$label\" ($amountLabel)?")
-            .setNegativeButton("Cancel") { _, _ ->
-                restoreSwipedTransactionRow(adapterPosition)
-            }
-            .setOnCancelListener {
-                restoreSwipedTransactionRow(adapterPosition)
-            }
-            .setPositiveButton("Edit") { _, _ ->
-                restoreSwipedTransactionRow(adapterPosition)
-                if (transaction.id > 0L) {
-                    openAddTransactionPage(transaction.id)
-                }
-            }
-            .create().also { dialog ->
-                dialog.setOnDismissListener {
-                    restoreSwipedTransactionRow(adapterPosition)
-                }
-                dialog.show()
-            }
+        restoreSwipedTransactionRow(adapterPosition)
+        IconColorPickerHelper.showActionConfirm(
+            this, "✏️", "Edit Transaction?",
+            "Open “$label” ($amountLabel) in the full editor to review all fields.",
+            "Edit", danger = false
+        ) {
+            if (transaction.id > 0L) openAddTransactionPage(transaction.id)
+        }
     }
 
     private fun restoreSwipedTransactionRow(adapterPosition: Int) {
@@ -1203,40 +1183,26 @@ class MainActivity : AppCompatActivity() {
     private fun confirmDeleteTransactionDirect(transaction: Transaction) {
         val label = transaction.description.ifBlank { transaction.category }
         val amountLabel = formatMinor(transaction.amount)
-        MaterialAlertDialogBuilder(this)
-            .setIcon(R.drawable.ic_action_delete)
-            .setTitle("Delete Transaction")
-            .setMessage("Are you sure you want to delete \"$label\" ($amountLabel)?")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ ->
-                deleteTransactionFromDatabase(transaction)
-            }
-            .show()
+        IconColorPickerHelper.showActionConfirm(
+            this, "🗑️", "Delete Transaction?",
+            "Delete “$label” ($amountLabel)? You can use Undo after deletion.",
+            "Delete", danger = true
+        ) {
+            deleteTransactionFromDatabase(transaction)
+        }
     }
 
     private fun confirmSwipeDeleteTransaction(transaction: Transaction, adapterPosition: Int) {
         val label = transaction.description.ifBlank { transaction.category }
         val amountLabel = formatMinor(transaction.amount)
-        MaterialAlertDialogBuilder(this)
-            .setIcon(R.drawable.ic_action_delete)
-            .setTitle("Delete Transaction")
-            .setMessage("Are you sure you want to delete \"$label\" ($amountLabel)?")
-            .setNegativeButton("Cancel") { _, _ ->
-                restoreSwipedTransactionRow(adapterPosition)
-            }
-            .setOnCancelListener {
-                restoreSwipedTransactionRow(adapterPosition)
-            }
-            .setPositiveButton("Delete") { _, _ ->
-                restoreSwipedTransactionRow(adapterPosition)
-                deleteTransactionFromDatabase(transaction)
-            }
-            .create().also { dialog ->
-                dialog.setOnDismissListener {
-                    restoreSwipedTransactionRow(adapterPosition)
-                }
-                dialog.show()
-            }
+        restoreSwipedTransactionRow(adapterPosition)
+        IconColorPickerHelper.showActionConfirm(
+            this, "🗑️", "Delete Transaction?",
+            "Delete “$label” ($amountLabel)? You can use Undo after deletion.",
+            "Delete", danger = true
+        ) {
+            deleteTransactionFromDatabase(transaction)
+        }
     }
 
     private fun deleteTransactionFromDatabase(transaction: Transaction) {
