@@ -919,8 +919,8 @@ class MainActivity : AppCompatActivity() {
             tintBgHex: String,
             strokeHex: String,
             textColorHex: String,
-            onClick: () -> Unit,
-            keepSheetOpen: Boolean = false
+            keepSheetOpen: Boolean = false,
+            onClick: () -> Unit
         ): LinearLayout {
             return LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
