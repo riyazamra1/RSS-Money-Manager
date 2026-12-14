@@ -75,9 +75,9 @@ class AddTransactionActivity : AppCompatActivity() {
     private var editTransactionId: Long = 0L
     private var selectedType: String = "Expense"
     private var selectedCategory: String = ""
-    private var selectedWallet: String = "Cash"
-    private var selectedFromWallet: String = "Cash"
-    private var selectedToWallet: String = "Bank card"
+    private var selectedWallet: String = ""
+    private var selectedFromWallet: String = ""
+    private var selectedToWallet: String = ""
     private var selectedTimestampMillis: Long = System.currentTimeMillis()
     private var isRecurring: Boolean = false
     private var recurringSpec: RecurringSpec = RecurringSpec(frequency = "None")
@@ -210,7 +210,7 @@ class AddTransactionActivity : AppCompatActivity() {
         selectedCategory = ""
         val wallets = loadWallets()
         val prefilledWallet = intent.getStringExtra("extra_wallet_name")?.trim().orEmpty()
-        selectedWallet = wallets.firstOrNull { it.equals(prefilledWallet, true) } ?: wallets.firstOrNull() ?: "Cash"
+        selectedWallet = wallets.firstOrNull { it.equals(prefilledWallet, true) } ?: wallets.firstOrNull().orEmpty()
         selectedFromWallet = selectedWallet
         selectedToWallet = wallets.firstOrNull { !it.equals(selectedFromWallet, true) } ?: selectedFromWallet
 
@@ -428,7 +428,7 @@ class AddTransactionActivity : AppCompatActivity() {
             val used = splitDrafts.map { it.wallet.lowercase() }.toSet()
             val nextWallet = wallets.firstOrNull { !used.contains(it.lowercase()) }
                 ?: wallets.firstOrNull()
-                ?: "Cash"
+                ?: ""
             val totalMinor = calculateCurrentTotalMinor()
             val currentSum = splitDrafts.sumOf { CurrencyManager.parseMinor(it.amountText) }
             val remaining = (totalMinor - currentSum).coerceAtLeast(0L)
@@ -985,7 +985,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 setPadding(dp(6), dp(6), dp(6), dp(6))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor("#E0F2FE"))
+                    setColor(ThemeManager.getColorTheme(this@AddTransactionActivity).accentSoft(ThemeManager.isDarkActive(this@AddTransactionActivity)))
                 }
                 layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(6) }
                 isClickable = true
@@ -1433,13 +1433,13 @@ class AddTransactionActivity : AppCompatActivity() {
             text = "🌲 Tree View"
             textSize = 13f
             setTypeface(null, if (categoryViewMode == "TREE") Typeface.BOLD else Typeface.NORMAL)
-            setTextColor(if (categoryViewMode == "TREE") Color.parseColor("#0EA5E9") else mutedColor)
+            setTextColor(if (categoryViewMode == "TREE") ThemeManager.getColorTheme(this).accent else mutedColor)
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(8), dp(16), dp(8))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(8).toFloat()
-                setColor(if (categoryViewMode == "TREE") Color.parseColor("#E0F2FE") else Color.TRANSPARENT)
+                setColor(if (categoryViewMode == "TREE") ThemeManager.getColorTheme(this).accentSoft(ThemeManager.isDarkActive(this)) else Color.TRANSPARENT)
             }
             isClickable = true
             isFocusable = true
@@ -1520,14 +1520,14 @@ class AddTransactionActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#0EA5E9"))
+                setColor(ThemeManager.getColorTheme(this@AddTransactionActivity).accent)
             }
         })
         addRow.addView(TextView(this).apply {
             text = "Add / Manage Category"
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#0284C7"))
+            setTextColor(ThemeManager.getColorTheme(this@AddTransactionActivity).accent)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
         addRow.addView(TextView(this).apply {
@@ -2245,7 +2245,7 @@ class AddTransactionActivity : AppCompatActivity() {
             val walletLabel = if (isSplitWalletMode) {
                 WalletSplitHelper.displayWalletLabel(normalizedSplits, selectedWallet)
             } else {
-                selectedWallet.ifBlank { "Cash" }
+                selectedWallet
             }
             val walletSplitsJson = if (isSplitWalletMode) {
                 WalletSplitHelper.encodeSplits(normalizedSplits)

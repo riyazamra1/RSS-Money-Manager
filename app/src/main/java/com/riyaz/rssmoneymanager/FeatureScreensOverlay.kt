@@ -199,7 +199,7 @@ object FeatureScreensOverlay {
             elevation = dp(6).toFloat()
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#0D8BFF"))
+                setColor(ThemeManager.getColorTheme(context).accent)
             }
             layoutParams = FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply {
                 setMargins(0, 0, dp(20), dp(22))
@@ -343,7 +343,7 @@ object FeatureScreensOverlay {
                 }
                 barFill.background = GradientDrawable().apply {
                     cornerRadius = dp(13).toFloat()
-                    setColor(Color.parseColor("#0D8BFF"))
+                    setColor(ThemeManager.getColorTheme(context).accent)
                 }
                 val pctOverlay = TextView(context).apply {
                     textSize = 12f
@@ -367,7 +367,7 @@ object FeatureScreensOverlay {
                     isFocusable = true
                     background = GradientDrawable().apply {
                         cornerRadius = dp(24).toFloat()
-                        setColor(Color.parseColor("#0D8BFF"))
+                        setColor(ThemeManager.getColorTheme(context).accent)
                     }
                     layoutParams = LinearLayout.LayoutParams(-1, dp(46))
                 }
@@ -468,7 +468,7 @@ object FeatureScreensOverlay {
                                 text = "🐷"
                                 textSize = 18f
                                 gravity = Gravity.CENTER
-                                background = IconColorPickerHelper.badgeDrawable(Color.parseColor("#0D8BFF"))
+                                background = IconColorPickerHelper.badgeDrawable(ThemeManager.getColorTheme(context).accent)
                                 layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) }
                             })
                             depLine.addView(TextView(context).apply {
@@ -482,7 +482,7 @@ object FeatureScreensOverlay {
                                 text = formatGoalMinor(curGoal, dep.amountMinor)
                                 textSize = 14f
                                 setTypeface(null, Typeface.BOLD)
-                                setTextColor(Color.parseColor("#0D8BFF"))
+                                setTextColor(ThemeManager.getColorTheme(context).accent)
                             })
                             rowCard.addView(depLine)
 
@@ -510,7 +510,7 @@ object FeatureScreensOverlay {
                                     isFocusable = true
                                     setOnClickListener { onClick() }
                                 }
-                            depositActions.addView(depositActionChip("View", "#0D8BFF") {
+                            depositActions.addView(depositActionChip("View", String.format(Locale.US, "#%06X", 0xFFFFFF and ThemeManager.getColorTheme(context).accent)) {
                                 val detail = "Amount: ${formatGoalMinor(curGoal, dep.amountMinor)}\nDate: ${SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault()).format(Date(dep.timestampMillis))}\nNote: ${dep.note.ifBlank { "Deposit" }}"
                                 IconColorPickerHelper.showActionInfo(context, "🐷", "Goal Deposit", detail)
                             })
@@ -854,7 +854,7 @@ object FeatureScreensOverlay {
             } else 0
             summaryAmount.text = "${formatMinor(totalSaved)} / ${formatMinor(totalTarget)}"
             summaryBar.progress = overallPct
-            summaryBar.progressTintList = ColorStateList.valueOf(Color.parseColor("#0D8BFF"))
+            summaryBar.progressTintList = ColorStateList.valueOf(ThemeManager.getColorTheme(context).accent)
             val achievedCount = goals.count { it.isAchieved() }
             val ongoingCount = goals.size - achievedCount
             summarySub.text = "$ongoingCount ongoing • $achievedCount achieved • $overallPct% overall"
@@ -941,7 +941,7 @@ object FeatureScreensOverlay {
                     card.addView(ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
                         max = 100
                         progress = pct
-                        progressTintList = ColorStateList.valueOf(Color.parseColor("#0D8BFF"))
+                        progressTintList = ColorStateList.valueOf(ThemeManager.getColorTheme(context).accent)
                         layoutParams = LinearLayout.LayoutParams(-1, dp(7)).apply {
                             topMargin = dp(10)
                             bottomMargin = dp(6)
@@ -963,7 +963,7 @@ object FeatureScreensOverlay {
                         text = "Details ›"
                         textSize = 12f
                         setTypeface(null, Typeface.BOLD)
-                        setTextColor(Color.parseColor("#0D8BFF"))
+                        setTextColor(ThemeManager.getColorTheme(context).accent)
                     })
                     card.addView(footer)
 
@@ -972,7 +972,7 @@ object FeatureScreensOverlay {
                         gravity = Gravity.CENTER
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
                     }
-                    actionRow.addView(actionChip("View", "#0D8BFF") { openGoalDetail(realIdx) })
+                    actionRow.addView(actionChip("View", String.format(Locale.US, "#%06X", 0xFFFFFF and ThemeManager.getColorTheme(context).accent)) { openGoalDetail(realIdx) })
                     actionRow.addView(actionChip("Edit", "#7C3AED") { openGoalEditor(g, realIdx) })
                     actionRow.addView(actionChip("Duplicate", "#059669") {
                         var copyName = "${g.name} (Copy)"
@@ -1429,7 +1429,7 @@ object FeatureScreensOverlay {
                             isFocusable = true
                             setOnClickListener { callback() }
                         }
-                    actionRow.addView(actionChip("View", "#0D8BFF") {
+                    actionRow.addView(actionChip("View", String.format(Locale.US, "#%06X", 0xFFFFFF and ThemeManager.getColorTheme(context).accent)) {
                         val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\n\n${debt.notes.ifBlank { "No notes" }}"
                         IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
                     })
@@ -1922,7 +1922,7 @@ object FeatureScreensOverlay {
                             isFocusable = true
                             setOnClickListener { callback() }
                         }
-                    actionRow.addView(actionChip("View", "#0D8BFF") {
+                    actionRow.addView(actionChip("View", String.format(Locale.US, "#%06X", 0xFFFFFF and ThemeManager.getColorTheme(context).accent)) {
                         val detail = "${s.type} • ${formatMinor(s.totalMinor)}\n${s.frequency} • ${s.category}\nWallet: ${s.wallet}\nNext due: ${dateFmt.format(Date(s.nextDueDateMillis))}\nStatus: ${if (s.isActive) "Active" else "Paused"}\n\n${s.memo.ifBlank { "No memo" }}"
                         IconColorPickerHelper.showActionInfo(context, emoji, s.description, detail)
                     })
