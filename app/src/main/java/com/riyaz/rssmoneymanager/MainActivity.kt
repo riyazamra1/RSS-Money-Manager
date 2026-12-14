@@ -969,18 +969,6 @@ class MainActivity : AppCompatActivity() {
         }
         firstActionRow.addView(
             buildActionTile(
-                title = "Show",
-                iconRes = android.R.drawable.ic_menu_view,
-                tintBgHex = "#E0E7FF",
-                strokeHex = "#A5B4FC",
-                textColorHex = "#3730A3",
-                keepSheetOpen = true
-            ) {
-                detailScroll.smoothScrollTo(0, 0)
-            }
-        )
-        firstActionRow.addView(
-            buildActionTile(
                 title = "Edit",
                 iconRes = R.drawable.ic_action_edit,
                 tintBgHex = "#E0F2FE",
@@ -1145,12 +1133,19 @@ class MainActivity : AppCompatActivity() {
             date = System.currentTimeMillis()
         )
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                transactionRepository.insert(copyEntity)
+            val duplicateId = withContext(Dispatchers.IO) {
+                val insertedId = transactionRepository.insert(copyEntity)
                 WidgetDataHelper.refreshAllWidgetsAsync(this@MainActivity)
+                insertedId
             }
             reloadTransactionsFromRoomImmediately()
-            Snackbar.make(binding.root, "Transaction duplicated", Snackbar.LENGTH_SHORT).show()
+            if (duplicateId > 0L) {
+                // Open the newly created copy directly in the editor so the user
+                // can review and adjust it before leaving the duplicate flow.
+                openAddTransactionPage(duplicateId)
+            } else {
+                Snackbar.make(binding.root, "Could not duplicate transaction", Snackbar.LENGTH_LONG).show()
+            }
         }
     }
 
