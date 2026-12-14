@@ -501,6 +501,7 @@
                             android:textStyle="bold" />
 
                         <View
+                            android:id="@+id/appearance_mode_divider"
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
                             android:layout_marginTop="14dp"
@@ -1444,19 +1445,21 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="☀️  Light Appearance"
+                                android:text="Appearance On"
                                 android:textColor="@color/rss_text"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 
                             <androidx.appcompat.widget.SwitchCompat
-                                android:id="@+id/appearance_dark_switch"
+                                android:id="@+id/appearance_enabled_switch"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:contentDescription="Toggle dark mode" />
+                                android:saveEnabled="false"
+                                android:contentDescription="Enable or disable appearance controls" />
                         </LinearLayout>
 
                         <LinearLayout
+                            android:id="@+id/appearance_mode_options"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
