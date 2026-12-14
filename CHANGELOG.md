@@ -1,3 +1,12 @@
+# Changelog
+
+## 1.24
+- Fixed parsing of external CSV date/time values such as `12/14/2026, 8:14 PM`.
+- Batch-imported large CSV transaction sets inside one Room database transaction.
+- Optimized wallet balance recalculation to a single pass over imported transactions.
+- Added visible restore progress and error reporting; restore stops if the emergency pre-restore backup cannot be created.
+- Automatically creates wallets and categories present in the imported CSV. Subcategories, recurring schedules, goals, budgets and debts are only restored when the source file contains records for them; this CSV does not.
+
 ## [1.23] - 2026-12-14
 
 - Update the swipe-to-delete regression test to inspect and interact with the custom branded Android Dialog used by the app, rather than expecting an AlertDialog.

@@ -3,6 +3,7 @@ package com.riyaz.rssmoneymanager
 import android.content.Context
 import android.graphics.Color
 import android.net.Uri
+import androidx.room.withTransaction
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -152,10 +153,13 @@ object ExternalCsvImporter {
             } else "guest"
             val emergencyFile = java.io.File(context.filesDir, "emergency_pre_csv_restore_$suffix.rmm")
             emergencyFile.writeBytes(BackupRestoreManager.createEncryptedRmmBytes(context))
+        }.getOrElse { error ->
+            throw IllegalStateException("Could not create the emergency backup. No data was changed. ${error.localizedMessage.orEmpty()}", error)
         }
 
         val prefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-        val dao = AppDatabase.getInstance(context.applicationContext).transactionDao()
+        val database = AppDatabase.getInstance(context.applicationContext)
+        val dao = database.transactionDao()
 
         // 1. Merge / Ensure Wallets exist
         val existingWallets = loadWalletsMap(prefs)
@@ -205,11 +209,7 @@ object ExternalCsvImporter {
         val catsArr = JSONArray().apply { existingCats.forEach { put(it) } }
 
         // 3. Build Transactions list & update Room + SharedPreferences
-        val existingTxList = if (replaceExisting) {
-            emptyList()
-        } else {
-            runBlocking { dao.getAllTransactionsSnapshot() }
-        }
+        val existingTransactionCount = runBlocking { dao.getTransactionCount() }
 
         val importedEntities = preview.transactions.map { p ->
             val storedWallet = if (p.type == "Transfer" && p.toWallet.isNotBlank()) {
@@ -233,12 +233,11 @@ object ExternalCsvImporter {
             )
         }
 
+        // Batch the import inside one Room transaction; individual inserts made large CSV restores slow.
         runBlocking {
-            if (replaceExisting) {
-                dao.deleteAllTransactions()
-            }
-            importedEntities.forEach { entity ->
-                dao.insertTransaction(entity)
+            database.withTransaction {
+                if (replaceExisting) dao.deleteAllTransactions()
+                dao.insertTransactions(importedEntities)
             }
         }
 
@@ -265,24 +264,33 @@ object ExternalCsvImporter {
             })
         }
 
-        val netBalance = existingWallets.filter { !it.optBoolean("excluded", false) }.sumOf { w ->
-            val wName = w.optString("name")
-            var bal = w.optLong("openingMinor", 0L)
-            finalAll.forEach { t ->
-                when (t.type) {
-                    "Income" -> if (t.wallet.equals(wName, true)) bal += t.amount
-                    "Expense" -> if (t.wallet.equals(wName, true)) bal -= t.amount
-                    "Transfer" -> {
-                        val parts = t.wallet.split("→").map { it.trim() }
-                        if (parts.size == 2) {
-                            if (parts[0].equals(wName, true)) bal -= t.amount
-                            if (parts[1].equals(wName, true)) bal += t.amount
-                        }
+        // Recalculate every wallet in one pass instead of rescanning all transactions per wallet.
+        val walletBalances = linkedMapOf<String, Long>()
+        existingWallets.filter { !it.optBoolean("excluded", false) }.forEach { wallet ->
+            walletBalances[wallet.optString("name").trim().lowercase(Locale.US)] = wallet.optLong("openingMinor", 0L)
+        }
+        finalAll.forEach { transaction ->
+            when (transaction.type) {
+                "Income" -> {
+                    val key = transaction.wallet.trim().lowercase(Locale.US)
+                    if (key in walletBalances) walletBalances[key] = walletBalances.getValue(key) + transaction.amount
+                }
+                "Expense" -> {
+                    val key = transaction.wallet.trim().lowercase(Locale.US)
+                    if (key in walletBalances) walletBalances[key] = walletBalances.getValue(key) - transaction.amount
+                }
+                "Transfer" -> {
+                    val parts = transaction.wallet.split("→").map { it.trim() }
+                    if (parts.size == 2) {
+                        val fromKey = parts[0].lowercase(Locale.US)
+                        val toKey = parts[1].lowercase(Locale.US)
+                        if (fromKey in walletBalances) walletBalances[fromKey] = walletBalances.getValue(fromKey) - transaction.amount
+                        if (toKey in walletBalances) walletBalances[toKey] = walletBalances.getValue(toKey) + transaction.amount
                     }
                 }
             }
-            bal
         }
+        val netBalance = walletBalances.values.sum()
 
         prefs.edit()
             .putString("wallets", walletsArr.toString())
@@ -302,7 +310,7 @@ object ExternalCsvImporter {
             importedTransactions = importedEntities.size,
             addedWallets = addedWallets,
             addedCategories = addedCategories,
-            mode = if (replaceExisting) "Replace (${existingTxList.size} replaced)" else "Merge"
+            mode = if (replaceExisting) "Replace ($existingTransactionCount replaced)" else "Merge"
         )
     }
 
@@ -477,6 +485,13 @@ object ExternalCsvImporter {
             return if (num < 10_000_000_000L) num * 1000L else num
         }
         val patterns = listOf(
+            // Date format used by the supplied export, for example 12/14/2026, 8:14 PM.
+            "M/d/yyyy, h:mm a",
+            "MM/dd/yyyy, h:mm a",
+            "M/d/yyyy, hh:mm a",
+            "MM/dd/yyyy, hh:mm a",
+            "M/d/yyyy, h:mm:ss a",
+            "MM/dd/yyyy, h:mm:ss a",
             "yyyy-MM-dd HH:mm:ss",
             "yyyy-MM-dd HH:mm",
             "yyyy-MM-dd'T'HH:mm:ss",
