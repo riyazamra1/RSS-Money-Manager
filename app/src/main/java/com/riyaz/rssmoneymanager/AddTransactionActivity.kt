@@ -446,9 +446,13 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private fun enableSplitWalletMode() {
         val wallets = loadWallets()
+        if (wallets.isEmpty()) {
+            Snackbar.make(binding.root, "Create a wallet before using split-wallet entries", Snackbar.LENGTH_SHORT).show()
+            return
+        }
         if (splitDrafts.size < 2) {
             splitDrafts.clear()
-            val primary = selectedWallet.ifBlank { wallets.firstOrNull() ?: "Cash" }
+            val primary = selectedWallet.ifBlank { wallets.first() }
             val secondary = wallets.firstOrNull { !it.equals(primary, ignoreCase = true) } ?: primary
             val existingMinor = calculateCurrentTotalMinor()
             splitDrafts.add(
@@ -509,18 +513,15 @@ class AddTransactionActivity : AppCompatActivity() {
                 isFocusable = true
                 layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.15f).apply { marginEnd = dp(8) }
                 setOnClickListener {
-                    val labels = wallets.map { formatWalletWithBalance(it) }.toTypedArray()
-                    val curIdx = wallets.indexOfFirst { it.equals(draft.wallet, ignoreCase = true) }.coerceAtLeast(0)
-                    MaterialAlertDialogBuilder(this@AddTransactionActivity)
-                        .setTitle("Wallet #${idx + 1}")
-                        .setSingleChoiceItems(labels, curIdx) { d, which ->
-                            draft.wallet = wallets[which]
-                            text = "${draft.wallet} ▾"
-                            updateDropdownLabels()
-                            updateSplitSummary()
-                            d.dismiss()
-                        }
-                        .show()
+                    CategoryWalletPickerHelper.showWalletPicker(
+                        this@AddTransactionActivity, findViewById(android.R.id.content), activeOverlays,
+                        draft.wallet, walletLabel = { formatWalletWithBalance(it) }
+                    ) { picked ->
+                        draft.wallet = picked
+                        text = "${draft.wallet} ▾"
+                        updateDropdownLabels()
+                        updateSplitSummary()
+                    }
                 }
             }
 
