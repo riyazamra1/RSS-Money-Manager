@@ -1,3 +1,7 @@
+## [1.21] - 2026-12-14
+
+- Expand transaction history day cards to the full screen width while keeping transaction content aligned with the existing page inset.
+
 ## [1.20] - 2026-12-14
 
 - Remove the redundant Show action from the compact transaction details screen.
