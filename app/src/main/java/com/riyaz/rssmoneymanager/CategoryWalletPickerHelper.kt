@@ -17,7 +17,7 @@ object CategoryWalletPickerHelper {
     private data class WalletOption(val name: String, val icon: String, val color: Int)
 
     fun showCategoryPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
-        type: String, selected: String, walletLabel: ((String) -> String)? = null, onSplitMode: (() -> Unit)? = null, onManageWallet: (() -> Unit)? = null, onSelected: (String) -> Unit) {
+        type: String, selected: String, onSelected: (String) -> Unit) {
         CategoryIconHelper.init(context)
         var mode = "GRID"
         val categories = CategoryIconHelper.loadOrderedCategories(context, type)
@@ -99,7 +99,7 @@ object CategoryWalletPickerHelper {
     }
 
     fun showWalletPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
-        selected: String, walletLabel: ((String) -> String)? = null, onSplitMode: (() -> Unit)? = null, onSelected: (String) -> Unit) {
+        selected: String, walletLabel: ((String) -> String)? = null, onSplitMode: (() -> Unit)? = null, onManageWallet: (() -> Unit)? = null, onSelected: (String) -> Unit) {
         val prefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         val raw = prefs.getString("wallets", prefs.getString("wallets_json", null))
         val wallets = runCatching {
