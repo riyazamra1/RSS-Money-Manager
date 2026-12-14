@@ -21,6 +21,33 @@ import java.security.MessageDigest
 class BackupIntegrityTest {
 
     @Test
+    fun restoreTransactionsRestoresCompleteDateRangeAndVerifiesCount() {
+        val context = RuntimeEnvironment.getApplication()
+        val rows = JSONArray()
+        val firstDate = 1_700_000_000_000L
+        repeat(40) { index ->
+            rows.put(JSONObject().apply {
+                put("type", if (index % 2 == 0) "Expense" else "Income")
+                put("totalMinor", 1000L + index)
+                put("unitMinor", 1000L + index)
+                put("description", "History row " + index)
+                put("category", if (index % 2 == 0) "Food" else "Salary")
+                put("wallet", "Cash")
+                put("timestampMillis", firstDate + index * 86_400_000L)
+            })
+        }
+
+        BackupRestoreManager.restoreTransactionsToRoom(context, rows)
+
+        val restored = kotlinx.coroutines.runBlocking {
+            AppDatabase.getInstance(context).transactionDao().getAllTransactionsSnapshot()
+        }
+        assertEquals(40, restored.size)
+        assertEquals(firstDate, restored.minOf { it.date })
+        assertEquals(firstDate + 39L * 86_400_000L, restored.maxOf { it.date })
+    }
+
+    @Test
     fun testValidBackupStructurePassesValidation() {
         val root = JSONObject()
         val data = JSONObject().apply {
