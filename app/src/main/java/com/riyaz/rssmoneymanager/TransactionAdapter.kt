@@ -145,7 +145,7 @@ class TransactionAdapter(
                 root.layoutParams = params
             }
             root.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            root.setPadding(dp(12), dp(10), dp(12), dp(10))
+            root.setPadding(dp(28), dp(10), dp(28), dp(10))
 
             (binding.transactionIconBadge.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
                 params.width = dp(44)
