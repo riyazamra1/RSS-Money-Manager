@@ -1713,11 +1713,15 @@ object FeatureScreensOverlay {
                     card.addView(row1)
 
                     val actions = LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
+                        orientation = LinearLayout.VERTICAL
                         gravity = Gravity.END or Gravity.CENTER_VERTICAL
                         setPadding(0, dp(10), 0, 0)
                     }
-                    actions.addView(TextView(context).apply {
+                    val executionRow = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                    }
+                    executionRow.addView(TextView(context).apply {
                         text = "Execute"
                         textSize = 12f
                         setTypeface(null, Typeface.BOLD)
@@ -1732,7 +1736,7 @@ object FeatureScreensOverlay {
                             onScheduleChanged()
                         }
                     })
-                    actions.addView(TextView(context).apply {
+                    executionRow.addView(TextView(context).apply {
                         text = if (s.isActive) "Pause" else "Resume"
                         textSize = 12f
                         setTextColor(ContextCompat.getColor(context, R.color.rss_text))
@@ -1740,23 +1744,63 @@ object FeatureScreensOverlay {
                         isClickable = true
                         setOnClickListener { recManager.toggleActive(s.id); refreshList(); onScheduleChanged() }
                     })
-                    actions.addView(TextView(context).apply {
-                        text = "Edit"
-                        textSize = 12f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(context, R.color.rss_blue))
-                        setPadding(dp(8), dp(6), dp(8), dp(6))
-                        isClickable = true
-                        setOnClickListener { openRecurringEditor(s) }
+                    actions.addView(executionRow)
+                    val actionRow = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+                    }
+                    fun actionChip(label: String, colorHex: String, callback: () -> Unit): TextView =
+                        TextView(context).apply {
+                            text = label
+                            textSize = 11.5f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(Color.parseColor(colorHex))
+                            gravity = Gravity.CENTER
+                            background = GradientDrawable().apply {
+                                shape = GradientDrawable.RECTANGLE
+                                cornerRadius = dp(14).toFloat()
+                                setColor(Color.argb(24, Color.red(Color.parseColor(colorHex)), Color.green(Color.parseColor(colorHex)), Color.blue(Color.parseColor(colorHex))))
+                            }
+                            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                                marginStart = dp(3); marginEnd = dp(3)
+                            }
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener { callback() }
+                        }
+                    actionRow.addView(actionChip("View", "#0D8BFF") {
+                        val detail = "${s.type} • ${formatMinor(s.totalMinor)}\n${s.frequency} • ${s.category}\nWallet: ${s.wallet}\nNext due: ${dateFmt.format(Date(s.nextDueDateMillis))}\nStatus: ${if (s.isActive) "Active" else "Paused"}\n\n${s.memo.ifBlank { "No memo" }}"
+                        IconColorPickerHelper.showActionInfo(context, emoji, s.description, detail)
                     })
-                    actions.addView(TextView(context).apply {
-                        text = "Delete"
-                        textSize = 12f
-                        setTextColor(ContextCompat.getColor(context, R.color.rss_expense))
-                        setPadding(dp(8), dp(6), dp(2), dp(6))
-                        isClickable = true
-                        setOnClickListener { recManager.delete(s.id); refreshList() }
+                    actionRow.addView(actionChip("Edit", "#7C3AED") { openRecurringEditor(s) })
+                    actionRow.addView(actionChip("Duplicate", "#059669") {
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "📄", "Duplicate Schedule?",
+                            "Create a separate copy of “${s.description}” with the same schedule settings?",
+                            "Duplicate", danger = false
+                        ) {
+                            recManager.add(s.copy(
+                                id = java.util.UUID.randomUUID().toString(),
+                                description = if (s.description.endsWith("(Copy)")) s.description else "${s.description} (Copy)",
+                                isActive = true
+                            ))
+                            refreshList()
+                            onScheduleChanged()
+                        }
                     })
+                    actionRow.addView(actionChip("Delete", "#EF4444") {
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Schedule?",
+                            "Remove “${s.description}” from your recurring schedules?",
+                            "Delete", danger = true
+                        ) {
+                            recManager.delete(s.id)
+                            refreshList()
+                            onScheduleChanged()
+                        }
+                    })
+                    actions.addView(actionRow)
                     card.addView(actions)
                     listContainer.addView(card)
                 }
