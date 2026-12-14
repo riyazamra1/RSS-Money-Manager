@@ -1,6 +1,7 @@
 package com.riyaz.rssmoneymanager
 
 import android.app.Activity
+import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -109,6 +110,110 @@ data class SavingsGoalRecord(
  * across Savings Goals, Debt Tracking, Recurring Schedules, Smart Budgets, and Templates.
  */
 object IconColorPickerHelper {
+
+    /**
+     * Branded confirmation surface used for destructive and duplicate actions.
+     * Deliberately avoids the stock Android alert-dialog visual treatment.
+     */
+    fun showActionConfirm(
+        context: Context,
+        icon: String,
+        title: String,
+        message: String,
+        confirmLabel: String,
+        danger: Boolean = true,
+        onConfirm: () -> Unit
+    ) {
+        val dialog = Dialog(context)
+        val dp = { value: Int -> (value * context.resources.displayMetrics.density).toInt() }
+        val accent = if (danger) Color.parseColor("#EF4444") else Color.parseColor("#0D8BFF")
+        val surface = ContextCompat.getColor(context, R.color.rss_surface)
+        val textColor = ContextCompat.getColor(context, R.color.rss_text)
+        val muted = ContextCompat.getColor(context, R.color.rss_muted)
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(22), dp(22), dp(18))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(28).toFloat()
+                setColor(surface)
+                setStroke(dp(1), Color.argb(35, accent shr 16 and 0xFF, accent shr 8 and 0xFF, accent and 0xFF))
+            }
+        }
+        panel.addView(TextView(context).apply {
+            text = icon
+            textSize = 27f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(accent)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(58), dp(58)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(14)
+            }
+        })
+        panel.addView(TextView(context).apply {
+            text = title
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(textColor)
+            gravity = Gravity.CENTER
+        })
+        panel.addView(TextView(context).apply {
+            text = message
+            textSize = 14f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(9), 0, dp(20))
+        })
+        val buttonRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun button(label: String, fill: Int, foreground: Int, callback: () -> Unit): TextView =
+            TextView(context).apply {
+                text = label
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(foreground)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(18).toFloat()
+                    setColor(fill)
+                }
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                    marginStart = dp(5)
+                    marginEnd = dp(5)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { callback() }
+            }
+        buttonRow.addView(button("Cancel", ContextCompat.getColor(context, R.color.rss_surface_soft), textColor) { dialog.dismiss() })
+        buttonRow.addView(button(confirmLabel, accent, Color.WHITE) {
+            dialog.dismiss()
+            onConfirm()
+        })
+        panel.addView(buttonRow)
+        dialog.setContentView(panel)
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setDimAmount(0.62f)
+        }
+        dialog.setOnShowListener {
+            dialog.window?.setLayout((context.resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(280)), -2)
+        }
+        dialog.show()
+        dialog.window?.setLayout((context.resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(280)), -2)
+    }
+
+    fun showActionInfo(context: Context, icon: String, title: String, message: String) {
+        showActionConfirm(context, icon, title, message, "Got it", danger = false) {}
+    }
 
     val GOAL_ICONS = listOf(
         "🎯", "🏠", "🚗", "✈️", "🎓", "💍",
