@@ -275,18 +275,18 @@ object FeatureScreensOverlay {
                     isClickable = true
                     layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
                     setOnClickListener {
-                        MaterialAlertDialogBuilder(context)
-                            .setTitle("Delete Goal")
-                            .setMessage("Delete \"${g.name}\"?")
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Delete") { _, _ ->
-                                if (realIndex in goals.indices) {
-                                    goals.removeAt(realIndex)
-                                    onGoalsChanged()
-                                    refreshList()
-                                }
-                                detailHandle.dismiss()
-                            }.show()
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Goal?",
+                            "Remove \"${g.name}\" and its goal details?",
+                            "Delete", danger = true
+                        ) {
+                            if (realIndex in goals.indices) {
+                                goals.removeAt(realIndex)
+                                onGoalsChanged()
+                                refreshList()
+                            }
+                            detailHandle.dismiss()
+                        }
                     }
                 }
                 targetHeader.addView(deleteBtn)
@@ -563,14 +563,22 @@ object FeatureScreensOverlay {
                 rightActionLabel = if (existing != null) "Delete" else null,
                 rightActionTag = "goal_editor_delete_button",
                 onRightAction = {
-                    if (editIndex in goals.indices) {
-                        goals.removeAt(editIndex)
-                        onGoalsChanged()
-                        refreshList()
-                    }
-                    activeOverlays.lastOrNull()?.let { top ->
-                        activeOverlays.remove(top)
-                        root.removeView(top)
+                    if (existing != null) {
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Goal?",
+                            "Remove \"${existing.name}\" and its saved progress?",
+                            "Delete", danger = true
+                        ) {
+                            if (editIndex in goals.indices) {
+                                goals.removeAt(editIndex)
+                                onGoalsChanged()
+                                refreshList()
+                            }
+                            activeOverlays.lastOrNull()?.let { top ->
+                                activeOverlays.remove(top)
+                                root.removeView(top)
+                            }
+                        }
                     }
                 },
                 bottomButtonLabel = if (existing == null) "Save Goal" else "Update Goal",
@@ -966,13 +974,19 @@ object FeatureScreensOverlay {
                 rightActionTag = "debt_editor_delete_button",
                 onRightAction = {
                     if (existing != null) {
-                        debtManager.deleteDebt(existing.id)
-                        onDebtsChanged()
-                        refreshList()
-                    }
-                    activeOverlays.lastOrNull()?.let { top ->
-                        activeOverlays.remove(top)
-                        root.removeView(top)
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Debt?",
+                            "Remove the record for \"${existing.personName}\"?",
+                            "Delete", danger = true
+                        ) {
+                            debtManager.deleteDebt(existing.id)
+                            onDebtsChanged()
+                            refreshList()
+                            activeOverlays.lastOrNull()?.let { top ->
+                                activeOverlays.remove(top)
+                                root.removeView(top)
+                            }
+                        }
                     }
                 },
                 bottomButtonLabel = if (existing == null) "Save Debt" else "Update Debt",
@@ -1370,13 +1384,19 @@ object FeatureScreensOverlay {
                 rightActionTag = "recurring_editor_delete_button",
                 onRightAction = {
                     if (existing != null) {
-                        recManager.delete(existing.id)
-                        refreshList()
-                        onScheduleChanged()
-                    }
-                    activeOverlays.lastOrNull()?.let { top ->
-                        activeOverlays.remove(top)
-                        root.removeView(top)
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Schedule?",
+                            "Remove \"${existing.description}\" from recurring schedules?",
+                            "Delete", danger = true
+                        ) {
+                            recManager.delete(existing.id)
+                            refreshList()
+                            onScheduleChanged()
+                            activeOverlays.lastOrNull()?.let { top ->
+                                activeOverlays.remove(top)
+                                root.removeView(top)
+                            }
+                        }
                     }
                 },
                 bottomButtonLabel = if (existing == null) "Save Schedule" else "Update Schedule",
