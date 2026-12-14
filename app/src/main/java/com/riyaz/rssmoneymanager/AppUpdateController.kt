@@ -812,7 +812,16 @@ class AppUpdateController(context: Context) {
                 setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14))
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { dialog.dismiss() }
+                setOnClickListener {
+                    MaterialAlertDialogBuilder(activity)
+                        .setTitle("Postpone this update?")
+                        .setMessage(
+                            "The update will remain available. RSS Money Manager will not download or install it unless you choose Update Now."
+                        )
+                        .setNegativeButton("Keep Update Open", null)
+                        .setPositiveButton("Later") { _, _ -> dialog.dismiss() }
+                        .show()
+                }
             }
             val updateNow = TextView(activity).apply {
                 text = "Update Now"
@@ -871,8 +880,10 @@ class AppUpdateController(context: Context) {
         }
 
         dialog.setContentView(page)
-        dialog.setCancelable(true)
-        dialog.setCanceledOnTouchOutside(true)
+        // An available update can only be postponed through the explicit Later
+        // confirmation; tapping outside or pressing Back must not silently dismiss it.
+        dialog.setCancelable(!updateAvailable)
+        dialog.setCanceledOnTouchOutside(!updateAvailable)
         dialog.setOnDismissListener {
             if (!updateAvailable) {
                 prefs.edit().putInt(KEY_LAST_SEEN_WHATS_NEW_BUILD, release.buildNumber).apply()
