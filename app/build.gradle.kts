@@ -93,6 +93,12 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             all { testTask ->
+                // Robolectric tests share Android process-level state (including Room/SQLite
+                // connections and WorkManager). Give each test class a fresh worker process
+                // so a connection left by one class cannot lock another class's database.
+                testTask.maxParallelForks = 1
+                testTask.forkEvery = 1
+
                 if (!robolectricDependencyDir.isNullOrBlank()) {
                     testTask.systemProperty("robolectric.dependency.dir", robolectricDependencyDir)
                     testTask.systemProperty("robolectric.offline", "true")
