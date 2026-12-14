@@ -1123,6 +1123,7 @@ object FeatureScreensOverlay {
 
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Debt Type"))
             lateinit var refreshPreview: () -> Unit
+            var categorySelectorView: TextView? = null
             formCard.addView(
                 IconColorPickerHelper.buildOptionChips(
                     context = context,
@@ -1133,7 +1134,7 @@ object FeatureScreensOverlay {
                     val validCategories = CategoryIconHelper.loadOrderedCategories(context, chosenType)
                     if (chosenCategory.isBlank() || validCategories.none { it.equals(chosenCategory, true) }) {
                         chosenCategory = validCategories.firstOrNull().orEmpty()
-                        if (::catSelector.isInitialized) catSelector.text = if (chosenCategory.isBlank()) "Select Category ▾" else "$chosenCategory ▾"
+                        categorySelectorView?.text = if (chosenCategory.isBlank()) "Select Category ▾" else "$chosenCategory ▾"
                     }
                     refreshPreview()
                 }
@@ -1655,8 +1656,7 @@ object FeatureScreensOverlay {
             formCard.addView(ruleSelector)
 
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Category"))
-            lateinit var catSelector: TextView
-            catSelector = TextView(context).apply {
+            val catSelector = TextView(context).apply {
                 text = "$chosenCategory ▾"
                 textSize = 15f
                 setTypeface(null, Typeface.BOLD)
@@ -1672,6 +1672,7 @@ object FeatureScreensOverlay {
                     }
                 }
             }
+            categorySelectorView = catSelector
             formCard.addView(catSelector)
 
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Wallet"))
