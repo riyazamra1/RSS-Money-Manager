@@ -1514,8 +1514,9 @@ object FeatureScreensOverlay {
                 untilMillis = existing?.untilMillis ?: 0L,
                 timesCount = existing?.timesCount ?: 12
             )
-            var chosenCategory = existing?.category?.ifBlank { categoryNames.firstOrNull() ?: "Bills" }
-                ?: categoryNames.firstOrNull() ?: "Bills"
+            val categoriesForType = CategoryIconHelper.loadOrderedCategories(context, chosenType)
+            var chosenCategory = existing?.category?.takeIf { old -> categoriesForType.any { item -> item.equals(old, true) } }
+                ?: categoriesForType.firstOrNull().orEmpty()
             var chosenWallet = existing?.wallet?.ifBlank { walletNames.firstOrNull().orEmpty() }
                 ?: walletNames.firstOrNull().orEmpty()
             var chosenDateMillis = existing?.nextDueDateMillis ?: System.currentTimeMillis()
@@ -1657,7 +1658,7 @@ object FeatureScreensOverlay {
 
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Category"))
             val catSelector = TextView(context).apply {
-                text = "$chosenCategory ▾"
+                text = chosenCategory.ifBlank { "Select Category" } + " ▾"
                 textSize = 15f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(context, R.color.rss_text))
