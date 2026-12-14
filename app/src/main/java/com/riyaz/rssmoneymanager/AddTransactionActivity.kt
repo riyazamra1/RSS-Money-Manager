@@ -642,19 +642,43 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun refreshAutoTransferFeeCategory() {
-        selectedFeeCategory = CategoryIconHelper.resolveTransferFeeCategory(
-            context = this,
-            fromWallet = selectedFromWallet,
-            orderedCategories = loadCategories()
-        )
+        selectedFeeCategory = "Bank Commission"
+        CategoryIconHelper.setCategoryType(this, selectedFeeCategory, "Expense")
+        val categories = loadCategories()
+        if (categories.none { it.equals(selectedFeeCategory, true) }) {
+            val prefs = getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+            val merged = JSONArray().apply {
+                categories.forEach { put(it) }
+                put(selectedFeeCategory)
+            }
+            prefs.edit().putString("categories", merged.toString())
+                .putString("categories_json", merged.toString()).apply()
+        }
+        if (loadCategories().any { it.equals("Bank", true) }) {
+            CategoryIconHelper.setParentCategory(this, selectedFeeCategory, "Bank")
+        }
         binding.entryFeeCategoryText.text = CategoryIconHelper.formatCategoryWithParent(this, selectedFeeCategory)
     }
 
     private fun setupTransferFeeSwitch() {
+        // Keep the fee amount on the same horizontal line as "Fee Rs.0.00 [switch]".
+        val feeRow = binding.entryFeeSwitch.parent as? LinearLayout
+        val feeParent = binding.entryFeeInput.parent as? LinearLayout
+        if (feeRow != null && feeParent != null && binding.entryFeeInput.parent !== feeRow) {
+            feeParent.removeView(binding.entryFeeInput)
+            feeRow.addView(binding.entryFeeInput, feeRow.indexOfChild(binding.entryFeeSwitch), LinearLayout.LayoutParams(dp(116), dp(40)).apply {
+                marginStart = dp(8)
+                marginEnd = dp(8)
+            })
+        }
+        binding.entryFeeInput.hint = "Rs 0.00"
+        binding.entryFeeSummaryText.text = CurrencyManager.formatMinor(this, 0L)
         binding.entryFeeSwitch.setOnCheckedChangeListener { _, isChecked ->
             binding.entryFeeInput.visibility = if (isChecked) View.VISIBLE else View.GONE
+            binding.entryFeeSummaryText.visibility = if (isChecked) View.GONE else View.VISIBLE
             binding.entryFeeCategoryRow.visibility = if (isChecked) View.VISIBLE else View.GONE
             if (isChecked) {
+                if (binding.entryFeeInput.text.isNullOrBlank()) binding.entryFeeInput.setText("0.00")
                 refreshAutoTransferFeeCategory()
             } else {
                 binding.entryFeeInput.setText("")
@@ -2171,9 +2195,7 @@ class AddTransactionActivity : AppCompatActivity() {
             CurrencyManager.parseMinor(binding.entryFeeInput.text.toString())
         } else 0L
         val feeCategory = if (feeMinor > 0L) {
-            selectedFeeCategory.ifBlank {
-                CategoryIconHelper.resolveTransferFeeCategory(this, selectedFromWallet, loadCategories())
-            }
+            "Bank Commission"
         } else ""
 
         val memo = buildString {
