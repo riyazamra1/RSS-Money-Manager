@@ -1123,7 +1123,6 @@ object FeatureScreensOverlay {
 
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Debt Type"))
             lateinit var refreshPreview: () -> Unit
-            var categorySelectorView: TextView? = null
             formCard.addView(
                 IconColorPickerHelper.buildOptionChips(
                     context = context,
@@ -1131,11 +1130,6 @@ object FeatureScreensOverlay {
                     initialValue = chosenType
                 ) { selected ->
                     chosenType = selected
-                    val validCategories = CategoryIconHelper.loadOrderedCategories(context, chosenType)
-                    if (chosenCategory.isBlank() || validCategories.none { it.equals(chosenCategory, true) }) {
-                        chosenCategory = validCategories.firstOrNull().orEmpty()
-                        categorySelectorView?.text = if (chosenCategory.isBlank()) "Select Category ▾" else "$chosenCategory ▾"
-                    }
                     refreshPreview()
                 }
             )
@@ -1575,6 +1569,7 @@ object FeatureScreensOverlay {
             lateinit var refreshPreview: () -> Unit
 
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Transaction Type"))
+            var categorySelectorView: TextView? = null
             formCard.addView(
                 IconColorPickerHelper.buildOptionChips(
                     context = context,
@@ -1582,6 +1577,11 @@ object FeatureScreensOverlay {
                     initialValue = chosenType
                 ) { selected ->
                     chosenType = selected
+                    val validCategories = CategoryIconHelper.loadOrderedCategories(context, chosenType)
+                    if (chosenCategory.isBlank() || validCategories.none { it.equals(chosenCategory, true) }) {
+                        chosenCategory = validCategories.firstOrNull().orEmpty()
+                        categorySelectorView?.text = if (chosenCategory.isBlank()) "Select Category ▾" else "$chosenCategory ▾"
+                    }
                     refreshPreview()
                 }
             )
