@@ -17,7 +17,7 @@ object CategoryWalletPickerHelper {
     private data class WalletOption(val name: String, val icon: String, val color: Int)
 
     fun showCategoryPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
-        type: String, selected: String, onSelected: (String) -> Unit) {
+        type: String, selected: String, walletLabel: ((String) -> String)? = null, onSplitMode: (() -> Unit)? = null, onSelected: (String) -> Unit) {
         CategoryIconHelper.init(context)
         var mode = "GRID"
         val categories = CategoryIconHelper.loadOrderedCategories(context, type)
@@ -140,7 +140,7 @@ object CategoryWalletPickerHelper {
                     layoutParams = LinearLayout.LayoutParams(46, 46).apply { marginEnd = 12 }
                 })
                 addView(TextView(context).apply {
-                    text = wallet.name; textSize = 15f; setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
+                    text = walletLabel?.invoke(wallet.name) ?: wallet.name; textSize = 15f; setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
                     setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 })
@@ -148,6 +148,11 @@ object CategoryWalletPickerHelper {
                 isClickable = true; setOnClickListener { onSelected(wallet.name); handle.dismiss() }
             })
         }
+        if (onSplitMode != null) handle.content.addView(TextView(context).apply {
+            text = "🔀  Split across multiple wallets"; textSize = 14f; setTypeface(null, Typeface.BOLD)
+            setTextColor(ThemeManager.getColorTheme(context).accent); setPadding(14, 16, 14, 16); isClickable = true
+            setOnClickListener { handle.dismiss(); onSplitMode() }
+        })
         handle.content.addView(TextView(context).apply {
             text = "＋  Add / Manage Wallet"; textSize = 14f; setTypeface(null, Typeface.BOLD)
             setTextColor(ThemeManager.getColorTheme(context).accent); setPadding(14, 16, 14, 16); isClickable = true

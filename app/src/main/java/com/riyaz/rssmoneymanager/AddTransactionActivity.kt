@@ -71,7 +71,6 @@ class AddTransactionActivity : AppCompatActivity() {
         "Bills", "Shopping", "Groceries", "Health",
         "Sports", "Digital", "Salary", "Other"
     )
-    private val defaultWallets = listOf("Cash", "Bank card", "Savings", "Credit card", "Other")
 
     private var editTransactionId: Long = 0L
     private var selectedType: String = "Expense"
@@ -365,43 +364,29 @@ class AddTransactionActivity : AppCompatActivity() {
         }
 
         binding.entryWalletDropdown.setOnClickListener {
-            val wallets = loadWallets()
-            val labels = (wallets.map { formatWalletWithBalance(it) } + "🔀 Split across multiple wallets").toTypedArray()
-            val currentIdx = wallets.indexOfFirst { it.equals(selectedWallet, true) }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Select Wallet")
-                .setNeutralButton("＋ Add / Manage Wallet") { _, _ -> launchWalletManager("main") }
-                .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
-                    if (which == wallets.size) {
-                        dialog.dismiss()
-                        enableSplitWalletMode()
-                    } else {
-                        selectedWallet = wallets[which]
-                        isSplitWalletMode = false
-                        updateSplitModeUi()
-                        updateDropdownLabels()
-                        renderWalletChips()
-                        dialog.dismiss()
-                    }
-                }
-                .show()
+            CategoryWalletPickerHelper.showWalletPicker(
+                this, findViewById(android.R.id.content), activeOverlays, selectedWallet,
+                walletLabel = { formatWalletWithBalance(it) },
+                onSplitMode = { enableSplitWalletMode() }
+            ) { picked ->
+                selectedWallet = picked
+                isSplitWalletMode = false
+                updateSplitModeUi()
+                updateDropdownLabels()
+                renderWalletChips()
+            }
         }
 
         binding.entryFromWalletDropdown.setOnClickListener {
-            val wallets = loadWallets()
-            val labels = wallets.map { formatWalletWithBalance(it) }.toTypedArray()
-            val currentIdx = wallets.indexOfFirst { it.equals(selectedFromWallet, true) }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("From Wallet")
-                .setNeutralButton("＋ Add / Manage Wallet") { _, _ -> launchWalletManager("from") }
-                .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
-                    selectedFromWallet = wallets[which]
-                    refreshAutoTransferFeeCategory()
-                    updateDropdownLabels()
-                    renderWalletChips()
-                    dialog.dismiss()
-                }
-                .show()
+            CategoryWalletPickerHelper.showWalletPicker(
+                this, findViewById(android.R.id.content), activeOverlays, selectedFromWallet,
+                walletLabel = { formatWalletWithBalance(it) }
+            ) { picked ->
+                selectedFromWallet = picked
+                refreshAutoTransferFeeCategory()
+                updateDropdownLabels()
+                renderWalletChips()
+            }
         }
 
         binding.entrySwapWalletsButton.setOnClickListener {
@@ -414,19 +399,14 @@ class AddTransactionActivity : AppCompatActivity() {
         }
 
         binding.entryToWalletDropdown.setOnClickListener {
-            val wallets = loadWallets()
-            val labels = wallets.map { formatWalletWithBalance(it) }.toTypedArray()
-            val currentIdx = wallets.indexOfFirst { it.equals(selectedToWallet, true) }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("To Wallet")
-                .setNeutralButton("＋ Add / Manage Wallet") { _, _ -> launchWalletManager("to") }
-                .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
-                    selectedToWallet = wallets[which]
-                    updateDropdownLabels()
-                    renderWalletChips()
-                    dialog.dismiss()
-                }
-                .show()
+            CategoryWalletPickerHelper.showWalletPicker(
+                this, findViewById(android.R.id.content), activeOverlays, selectedToWallet,
+                walletLabel = { formatWalletWithBalance(it) }
+            ) { picked ->
+                selectedToWallet = picked
+                updateDropdownLabels()
+                renderWalletChips()
+            }
         }
     }
 
@@ -1433,13 +1413,13 @@ class AddTransactionActivity : AppCompatActivity() {
             text = "⊞ Grid View"
             textSize = 13f
             setTypeface(null, if (categoryViewMode == "GRID") Typeface.BOLD else Typeface.NORMAL)
-            setTextColor(if (categoryViewMode == "GRID") Color.parseColor("#0EA5E9") else mutedColor)
+            setTextColor(if (categoryViewMode == "GRID") ThemeManager.getColorTheme(this).accent else mutedColor)
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(8), dp(16), dp(8))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(8).toFloat()
-                setColor(if (categoryViewMode == "GRID") Color.parseColor("#E0F2FE") else Color.TRANSPARENT)
+                setColor(if (categoryViewMode == "GRID") ThemeManager.getColorTheme(this).accentSoft(ThemeManager.isDarkActive(this)) else Color.TRANSPARENT)
             }
             isClickable = true
             isFocusable = true
@@ -2483,7 +2463,7 @@ class AddTransactionActivity : AppCompatActivity() {
             }.getOrDefault(emptyList())
             if (parsed.isNotEmpty()) return parsed
         }
-        return defaultWallets
+        return emptyList()
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -2530,7 +2510,7 @@ class AddTransactionActivity : AppCompatActivity() {
             text = if (isSelected) "●" else "○"
             textSize = 18f
             gravity = Gravity.CENTER
-            setTextColor(if (isSelected) Color.parseColor("#0EA5E9") else ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_muted))
+            setTextColor(if (isSelected) ThemeManager.getColorTheme(this@AddTransactionActivity).accent else ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_muted))
             layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
             setOnClickListener { onClick() }
         }
