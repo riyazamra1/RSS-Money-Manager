@@ -78,13 +78,6 @@ class MainActivity : AppCompatActivity() {
     private val wallets = mutableListOf<Wallet>()
     private val budgets = mutableListOf<BudgetRecord>()
     private val savingsGoals = mutableListOf<SavingsGoalRecord>()
-    private val defaultWallets = listOf(
-        Wallet("Bank card", "Bank", 0L),
-        Wallet("Cash", "Cash", 0L),
-        Wallet("Savings", "Savings", 0L),
-        Wallet("Credit card", "Credit", 0L),
-        Wallet("Other", "Other", 0L)
-    )
     private val prefs by lazy { getSharedPreferences("money_manager", MODE_PRIVATE) }
 
     private var isSessionUnlocked = false
@@ -2498,7 +2491,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderAccounts() {
         binding.accountsContainer.removeAllViews()
-        if (wallets.isEmpty()) wallets.addAll(defaultWallets.map { it.copy() })
         updateWalletViewModeButtons()
 
         val balances = wallets.map { it to walletBalance(it) }
