@@ -365,7 +365,7 @@ object SmartBudgetsOverlay {
                                 chosenCat = catOptions[which]; text = "$chosenCat ▾"; refreshPreview(); dialog.dismiss()
                             }.show()
                     } else {
-                        CategoryWalletPickerHelper.showCategoryPicker(context, root, activeOverlays, "Expense", chosenCat) { picked ->
+                        CategoryWalletPickerHelper.showCategoryPicker(context, root, activeOverlays ?: mutableListOf(), "Expense", chosenCat) { picked ->
                             chosenCat = picked; text = "$chosenCat ▾"; refreshPreview()
                         }
                     }

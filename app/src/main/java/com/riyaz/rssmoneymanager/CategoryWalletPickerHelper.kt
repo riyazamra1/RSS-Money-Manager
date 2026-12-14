@@ -99,7 +99,7 @@ object CategoryWalletPickerHelper {
     }
 
     fun showWalletPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
-        selected: String, onSelected: (String) -> Unit) {
+        selected: String, walletLabel: ((String) -> String)? = null, onSplitMode: (() -> Unit)? = null, onSelected: (String) -> Unit) {
         val prefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         val raw = prefs.getString("wallets", prefs.getString("wallets_json", null))
         val wallets = runCatching {
@@ -148,6 +148,11 @@ object CategoryWalletPickerHelper {
                 isClickable = true; setOnClickListener { onSelected(wallet.name); handle.dismiss() }
             })
         }
+        if (onSplitMode != null) handle.content.addView(TextView(context).apply {
+            text = "🔀  Split across multiple wallets"; textSize = 14f; setTypeface(null, Typeface.BOLD)
+            setTextColor(ThemeManager.getColorTheme(context).accent); setPadding(14, 16, 14, 16); isClickable = true
+            setOnClickListener { handle.dismiss(); onSplitMode() }
+        })
         if (onSplitMode != null) handle.content.addView(TextView(context).apply {
             text = "🔀  Split across multiple wallets"; textSize = 14f; setTypeface(null, Typeface.BOLD)
             setTextColor(ThemeManager.getColorTheme(context).accent); setPadding(14, 16, 14, 16); isClickable = true
