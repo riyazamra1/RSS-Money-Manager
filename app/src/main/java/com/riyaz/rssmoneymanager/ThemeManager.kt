@@ -89,7 +89,17 @@ object ThemeManager {
 
     fun toggleLightDark(context: Context): String {
         if (!isAppearanceEnabled(context)) return getAppearanceMode(context)
-        val next = if (isDarkActive(context)) APPEARANCE_LIGHT else APPEARANCE_DARK
+
+        // Prefer the persisted explicit mode. Application-context resources may not
+        // be recreated after AppCompatDelegate changes, so they are not reliable
+        // for deciding the next toggle state.
+        val currentMode = getAppearanceMode(context)
+        val currentlyDark = when (currentMode) {
+            APPEARANCE_DARK -> true
+            APPEARANCE_LIGHT -> false
+            else -> isDarkActive(context)
+        }
+        val next = if (currentlyDark) APPEARANCE_LIGHT else APPEARANCE_DARK
         setAppearanceMode(context, next)
         return next
     }
