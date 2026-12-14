@@ -3635,7 +3635,6 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (_: Exception) { wallets.clear() }
         }
-        if (wallets.isEmpty()) wallets.addAll(defaultWallets.map { it.copy() })
 
         if (forceReloadTransactionsFromPrefs || (dbTransactions.isEmpty() && recentTransactions.isEmpty())) {
             recentTransactions.clear()
