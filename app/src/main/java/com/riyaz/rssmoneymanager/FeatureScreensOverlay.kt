@@ -1134,6 +1134,37 @@ object FeatureScreensOverlay {
                 }
             )
 
+            var chosenWallet = existing?.walletName.orEmpty()
+            var dontUseWallet = existing?.dontUseWallet ?: true
+            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Wallet"))
+            val dontUseWalletSwitch = Switch(context).apply {
+                text = "Don't Use Wallet"; textSize = 14f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                isChecked = dontUseWallet
+                layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+            }
+            val walletSelector = TextView(context).apply {
+                text = chosenWallet.ifBlank { "Select Wallet ▾" }
+                textSize = 15f; setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                gravity = Gravity.CENTER_VERTICAL; setBackgroundResource(R.drawable.keypad_key_bg)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) }
+                isClickable = true
+                setOnClickListener {
+                    CategoryWalletPickerHelper.showWalletPicker(context, root, activeOverlays, chosenWallet) { picked ->
+                        chosenWallet = picked; text = "$picked ▾"
+                    }
+                }
+            }
+            walletSelector.visibility = if (dontUseWallet) View.GONE else View.VISIBLE
+            dontUseWalletSwitch.setOnCheckedChangeListener { _, checked ->
+                dontUseWallet = checked
+                walletSelector.visibility = if (checked) View.GONE else View.VISIBLE
+            }
+            formCard.addView(dontUseWalletSwitch)
+            formCard.addView(walletSelector)
+
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Person / Entity Name"))
             val personInput = IconColorPickerHelper.styledEditText(
                 context, "e.g., Ahmed, Bank Loan, Friend", existing?.personName ?: ""
@@ -1222,7 +1253,9 @@ object FeatureScreensOverlay {
                                 dueDate = dueInput.text.toString().trim(),
                                 notes = notesInput.text.toString().trim(),
                                 icon = chosenIcon,
-                                color = chosenColor
+                                color = chosenColor,
+                                walletName = if (dontUseWallet) "" else chosenWallet,
+                                dontUseWallet = dontUseWallet
                             )
                         )
                     } else {
@@ -1235,6 +1268,8 @@ object FeatureScreensOverlay {
                         existing.notes = notesInput.text.toString().trim()
                         existing.icon = chosenIcon
                         existing.color = chosenColor
+                        existing.walletName = if (dontUseWallet) "" else chosenWallet
+                        existing.dontUseWallet = dontUseWallet
                         debtManager.updateDebt(existing)
                     }
                     onDebtsChanged()
@@ -1626,20 +1661,8 @@ object FeatureScreensOverlay {
                 layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) }
                 isClickable = true
                 setOnClickListener {
-                    val opts = categoryNames.ifEmpty { listOf("Bills", "Dining", "Salary", "Other") }
-                    val selector = IconColorPickerHelper.openFullScreenOverlay(context, root, activeOverlays,
-                        title = "Select Category", screenTag = "recurring_category_select_fullscreen",
-                        slideMenuKey = "recurring", elevationDp = 42f)
-                    opts.forEach { option ->
-                        selector.content.addView(TextView(context).apply {
-                            text = option; textSize = 16f
-                            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
-                            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14))
-                            setBackgroundResource(R.drawable.surface_card)
-                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-                            isClickable = true
-                            setOnClickListener { chosenCategory = option; this@apply.text = option; refreshPreview(); selector.dismiss() }
-                        })
+                    CategoryWalletPickerHelper.showCategoryPicker(context, root, activeOverlays, chosenType, chosenCategory) { picked ->
+                        chosenCategory = picked; text = "$picked ▾"; refreshPreview()
                     }
                 }
             }
@@ -1657,20 +1680,8 @@ object FeatureScreensOverlay {
                 layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(4) }
                 isClickable = true
                 setOnClickListener {
-                    val opts = walletNames.ifEmpty { listOf("Cash") }
-                    val selector = IconColorPickerHelper.openFullScreenOverlay(context, root, activeOverlays,
-                        title = "Select Wallet", screenTag = "recurring_wallet_select_fullscreen",
-                        slideMenuKey = "recurring", elevationDp = 42f)
-                    opts.forEach { option ->
-                        selector.content.addView(TextView(context).apply {
-                            text = option; textSize = 16f
-                            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
-                            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14))
-                            setBackgroundResource(R.drawable.surface_card)
-                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-                            isClickable = true
-                            setOnClickListener { chosenWallet = option; this@apply.text = option; refreshPreview(); selector.dismiss() }
-                        })
+                    CategoryWalletPickerHelper.showWalletPicker(context, root, activeOverlays, chosenWallet) { picked ->
+                        chosenWallet = picked; text = "$picked ▾"; refreshPreview()
                     }
                 }
             }

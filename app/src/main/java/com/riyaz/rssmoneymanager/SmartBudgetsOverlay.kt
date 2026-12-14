@@ -359,15 +359,16 @@ object SmartBudgetsOverlay {
                 layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) }
                 isClickable = true
                 setOnClickListener {
-                    val idx = catOptions.indexOfFirst { it.equals(chosenCat, true) }.coerceAtLeast(0)
-                    MaterialAlertDialogBuilder(context)
-                        .setTitle("Select Category")
-                        .setSingleChoiceItems(catOptions.toTypedArray(), idx) { d, which ->
-                            chosenCat = catOptions[which]
-                            text = "$chosenCat ▾"
-                            refreshPreview()
-                            d.dismiss()
-                        }.show()
+                    if (chosenCat.equals("Overall", true)) {
+                        MaterialAlertDialogBuilder(context).setTitle("Select Category")
+                            .setItems(catOptions.toTypedArray()) { dialog, which ->
+                                chosenCat = catOptions[which]; text = "$chosenCat ▾"; refreshPreview(); dialog.dismiss()
+                            }.show()
+                    } else {
+                        CategoryWalletPickerHelper.showCategoryPicker(context, root, activeOverlays, "Expense", chosenCat) { picked ->
+                            chosenCat = picked; text = "$chosenCat ▾"; refreshPreview()
+                        }
+                    }
                 }
             }
             formCard.addView(catPicker)

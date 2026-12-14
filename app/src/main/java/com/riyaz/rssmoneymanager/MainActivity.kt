@@ -2767,176 +2767,140 @@ class MainActivity : AppCompatActivity() {
         host.removeAllViews()
         val textColor = ContextCompat.getColor(this, R.color.rss_text)
         val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
-        val blueAccent = Color.parseColor("#0D8BFF")
+        val accent = ThemeManager.getColorTheme(this).accent
 
-        fun sectionHeader(title: String, actionLabel: String, onAction: () -> Unit): LinearLayout {
-            val h = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(2), dp(8), dp(2), dp(8))
-            }
-            h.addView(TextView(this).apply {
-                text = title
-                textSize = 13.5f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(mutedColor)
+        fun sectionHeader(title: String, action: String, onClick: () -> Unit) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(12), dp(2), dp(8))
+            addView(TextView(this@MainActivity).apply {
+                text = title; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(textColor)
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             })
-            h.addView(TextView(this).apply {
-                text = actionLabel
-                textSize = 13f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(blueAccent)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onAction() }
+            addView(TextView(this@MainActivity).apply {
+                text = action; textSize = 13f; setTextColor(accent); isClickable = true
+                setOnClickListener { onClick() }
             })
-            return h
         }
 
-        // 1. GOAL Section
-        val ongoingGoals = savingsGoals.filter { !it.isAchieved() }
-        host.addView(sectionHeader("GOAL", "Manage (${ongoingGoals.size})  ›") { showSavingsGoalManager() })
-        if (ongoingGoals.isEmpty()) {
+        val goals = savingsGoals.filter { !it.isAchieved() }
+        host.addView(sectionHeader("GOAL", "Manage(${goals.size})") { showSavingsGoalManager() })
+        if (goals.isEmpty()) {
             host.addView(TextView(this).apply {
-                text = "Tap Manage to add a Savings Goal"
-                textSize = 13f
-                setTextColor(mutedColor)
-                setBackgroundResource(R.drawable.surface_card)
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+                text = "＋  Add Goal"; textSize = 15f; setTypeface(null, Typeface.BOLD)
+                setTextColor(textColor); setPadding(dp(12), dp(16), dp(12), dp(16))
+                isClickable = true; setOnClickListener { showSavingsGoalManager() }
+            })
+        } else goals.take(3).forEach { goal ->
+            val percent = if (goal.targetMinor > 0L) ((goal.currentMinor.toDouble() / goal.targetMinor) * 100.0).toInt().coerceIn(0, 100) else 0
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(2), dp(12), dp(2), dp(12)); isClickable = true
                 setOnClickListener { showSavingsGoalManager() }
-            })
-        } else {
-            ongoingGoals.take(3).forEach { goal ->
-                val pct = if (goal.targetMinor > 0L) ((goal.currentMinor * 100L) / goal.targetMinor).toInt().coerceIn(0, 100) else 0
-                val card = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setBackgroundResource(R.drawable.surface_card)
-                    setPadding(dp(14), dp(12), dp(14), dp(12))
-                    isClickable = true
-                    isFocusable = true
-                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-                    setOnClickListener { showSavingsGoalManager() }
-                }
-                val accent = if (goal.color != 0) goal.color else blueAccent
-                card.addView(CircularPercentRingView(this).apply {
-                    setPercent(pct, accent)
-                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
-                })
-                val meta = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                }
-                meta.addView(TextView(this).apply {
-                    text = "${goal.icon}  ${goal.name}"
-                    textSize = 15f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(textColor)
-                })
-                val goalCur = CurrencyManager.findByCode(goal.currencyCode)
-                val savedStr = if (hideAmounts) "••••" else if (goalCur != null) CurrencyManager.formatMinorWithCurrency(this, goal.currentMinor, goalCur) else formatMinor(goal.currentMinor)
-                val targetStr = if (hideAmounts) "••••" else if (goalCur != null) CurrencyManager.formatMinorWithCurrency(this, goal.targetMinor, goalCur) else formatMinor(goal.targetMinor)
-                meta.addView(TextView(this).apply {
-                    text = "$savedStr / $targetStr"
-                    textSize = 12.5f
-                    setTextColor(mutedColor)
-                })
-                card.addView(meta)
-                host.addView(card)
             }
-        }
-
-        // 2. DEBT Section
-        val debtMgr = DebtManager.getInstance(this)
-        val borrowed = debtMgr.getTotalBorrowedMinor()
-        val lent = debtMgr.getTotalLentMinor()
-        host.addView(sectionHeader("DEBT", "Manage  ›") { showDebtTracker() })
-        val debtCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(R.drawable.surface_card)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-            setOnClickListener { showDebtTracker() }
-        }
-        debtCard.addView(TextView(this).apply {
-            text = "Payable: ${displayMinor(borrowed)}"
-            textSize = 13.5f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_expense))
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        })
-        debtCard.addView(TextView(this).apply {
-            text = "Receivable: ${displayMinor(lent)}"
-            textSize = 13.5f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_income))
-        })
-        host.addView(debtCard)
-
-        // 3. RECURRING Section
-        val activeRec = RecurringTransactionManager(this).getAll().filter { it.isActive }
-        host.addView(sectionHeader("RECURRING", "Manage (${activeRec.size})  ›") { showRecurringManager() })
-        if (activeRec.isEmpty()) {
-            host.addView(TextView(this).apply {
-                text = "No active recurring schedules. Tap Manage to create one."
-                textSize = 13f
-                setTextColor(mutedColor)
-                setBackgroundResource(R.drawable.surface_card)
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { showRecurringManager() }
+            val meta = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            meta.addView(TextView(this).apply {
+                text = goal.name; textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(textColor)
             })
-        } else {
-            val fmt = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-            activeRec.take(3).forEach { sched ->
-                val badge = CategoryIconHelper.badgeForCategory(sched.category, this)
+            val currency = CurrencyManager.findByCode(goal.currencyCode)
+            val saved = if (hideAmounts) "••••" else if (currency != null) CurrencyManager.formatMinorWithCurrency(this, goal.currentMinor, currency) else formatMinor(goal.currentMinor)
+            val target = if (hideAmounts) "••••" else if (currency != null) CurrencyManager.formatMinorWithCurrency(this, goal.targetMinor, currency) else formatMinor(goal.targetMinor)
+            meta.addView(TextView(this).apply {
+                text = "$saved out of $target"; textSize = 13f; setTextColor(mutedColor); setPadding(0, dp(4), 0, 0)
+            })
+            row.addView(meta)
+            row.addView(CircularPercentRingView(this).apply {
+                setPercent(percent, if (goal.color != 0) goal.color else accent)
+                layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply { marginStart = dp(12) }
+            })
+            host.addView(row)
+        }
+        if (goals.isNotEmpty()) host.addView(TextView(this).apply {
+            text = "＋  Add Goal"; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(accent)
+            setPadding(dp(12), dp(12), dp(12), dp(12)); isClickable = true
+            setOnClickListener { showSavingsGoalManager() }
+        })
+
+        val debtManager = DebtManager.getInstance(this)
+        val debts = debtManager.getAllDebts().filterNot { it.isSettled }
+        host.addView(sectionHeader("DEBT", "Manage") { showDebtTracker() })
+        if (debts.isEmpty()) {
+            host.addView(TextView(this).apply {
+                text = "＋  Add Debt"; textSize = 15f; setTypeface(null, Typeface.BOLD)
+                setTextColor(textColor); gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(12).toFloat(); setColor(Color.TRANSPARENT)
+                    setStroke(dp(1), Color.LTGRAY, dp(5).toFloat(), dp(4).toFloat())
+                }
+                setPadding(dp(20), dp(16), dp(20), dp(16))
+                layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(18); bottomMargin = dp(18)
+                }
+                isClickable = true; setOnClickListener { showDebtTracker() }
+            })
+        } else debts.take(3).forEach { debt ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(2), dp(10), dp(2), dp(10)); isClickable = true
+                setOnClickListener { showDebtTracker() }
+            }
+            row.addView(TextView(this).apply {
+                text = debt.icon.ifBlank { if (debt.type.equals("Lent", true)) "🤝" else "💸" }
+                textSize = 22f; gravity = Gravity.CENTER
+                background = IconColorPickerHelper.badgeDrawable(if (debt.color != 0) debt.color else if (debt.type.equals("Lent", true)) Color.parseColor("#10B981") else Color.parseColor("#EF4444"))
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) }
+            })
+            row.addView(TextView(this).apply {
+                text = debt.personName; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(textColor)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            row.addView(TextView(this).apply {
+                text = if (hideAmounts) "••••" else displayMinor(debt.remainingMinor); textSize = 14f
+                setTextColor(ContextCompat.getColor(this@MainActivity, if (debt.type.equals("Lent", true)) R.color.rss_income else R.color.rss_expense))
+            })
+            host.addView(row)
+        }
+
+        val recurring = RecurringTransactionManager.getInstance(this).getAll().filter { it.isActive }
+        host.addView(sectionHeader("RECURRING", "Manage(${recurring.size})") { showRecurringManager() })
+        if (recurring.isEmpty()) host.addView(TextView(this).apply {
+            text = "No recurring transactions. Tap Manage to add one."; textSize = 13f
+            setTextColor(mutedColor); setPadding(dp(12), dp(14), dp(12), dp(14))
+            isClickable = true; setOnClickListener { showRecurringManager() }
+        }) else {
+            val dateFormat = SimpleDateFormat("EEEE, MMM d, yyyy", Locale.getDefault())
+            recurring.take(3).forEach { schedule ->
+                val badge = CategoryIconHelper.badgeForCategory(schedule.category, this, schedule.type)
+                val icon = schedule.icon.ifBlank { badge.emoji }
+                val color = if (schedule.color != 0) schedule.color else badge.accentColor
                 val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setBackgroundResource(R.drawable.surface_card)
-                    setPadding(dp(14), dp(12), dp(14), dp(12))
-                    isClickable = true
-                    isFocusable = true
-                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(2), dp(14), dp(2), dp(14)); isClickable = true
                     setOnClickListener { showRecurringManager() }
                 }
                 row.addView(TextView(this).apply {
-                    text = sched.icon.ifBlank { badge.emoji }
-                    textSize = 18f
-                    gravity = Gravity.CENTER
-                    background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
-                    layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) }
+                    text = icon; textSize = 23f; gravity = Gravity.CENTER
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+                    layoutParams = LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(12) }
                 })
                 val meta = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 }
                 meta.addView(TextView(this).apply {
-                    text = sched.description.ifBlank { sched.category }
-                    textSize = 14.5f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(textColor)
+                    text = schedule.description.ifBlank { schedule.category }; textSize = 15f
+                    setTypeface(null, Typeface.BOLD); setTextColor(textColor)
                 })
                 meta.addView(TextView(this).apply {
-                    text = "Next occurrence: ${fmt.format(Date(sched.nextDueDateMillis))} (${sched.frequency})"
-                    textSize = 12f
-                    setTextColor(mutedColor)
+                    text = "Next occurrence:\n${dateFormat.format(Date(schedule.nextDueDateMillis))}"
+                    textSize = 12.5f; setTextColor(mutedColor); setPadding(0, dp(3), 0, 0)
                 })
                 row.addView(meta)
                 row.addView(TextView(this).apply {
-                    val sign = if (sched.type == "Income") "+" else "-"
-                    text = "$sign${displayMinor(sched.totalMinor)}"
-                    textSize = 14f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(this@MainActivity, if (sched.type == "Income") R.color.rss_income else R.color.rss_expense))
+                    val income = schedule.type.equals("Income", true)
+                    text = if (hideAmounts) "••••" else (if (income) "+" else "-") + displayMinor(schedule.totalMinor)
+                    textSize = 14f; setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@MainActivity, if (income) R.color.rss_income else R.color.rss_expense))
                 })
                 host.addView(row)
             }
