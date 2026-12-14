@@ -1,3 +1,8 @@
+## [1.17] - 2026-12-14
+
+- Configure transaction detail sheet geometry before display to prevent the center-to-bottom jump.
+- Show Show, Edit, Delete, Duplicate, and Template actions directly on the normal transaction view.
+
 ## [1.16] - 2026-12-14
 
 - Keep transaction details in a large bottom-anchored sheet, leaving the upper part of the current screen visible.

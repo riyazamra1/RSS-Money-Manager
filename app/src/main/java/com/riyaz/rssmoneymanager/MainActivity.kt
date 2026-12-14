@@ -684,7 +684,7 @@ class MainActivity : AppCompatActivity() {
             formatAmount = ::formatMinor,
             isAmountHidden = { false },
             onTransactionClick = { transaction ->
-                showTransactionActionSheet(transaction, showActions = false)
+                showTransactionActionSheet(transaction, showActions = true)
             },
             onTransactionLongClick = { transaction ->
                 showTransactionActionSheet(transaction, showActions = true)
@@ -906,11 +906,12 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
-        // Long-press only: keep the normal tap screen read-only.
+        // Keep the action controls visible on the normal transaction view.
         val actionsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
+        lateinit var detailScroll: ScrollView
 
         fun buildActionTile(
             title: String,
@@ -918,7 +919,8 @@ class MainActivity : AppCompatActivity() {
             tintBgHex: String,
             strokeHex: String,
             textColorHex: String,
-            onClick: () -> Unit
+            onClick: () -> Unit,
+            keepSheetOpen: Boolean = false
         ): LinearLayout {
             return LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -950,14 +952,34 @@ class MainActivity : AppCompatActivity() {
                     setPadding(0, dp(6), 0, 0)
                 })
                 setOnClickListener {
-                    sheet.dismiss()
+                    if (!keepSheetOpen) sheet.dismiss()
                     onClick()
                 }
             }
         }
 
         if (showActions && transaction.id > 0L) {
-        actionsRow.addView(
+        val firstActionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        val secondActionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+        }
+        firstActionRow.addView(
+            buildActionTile(
+                title = "Show",
+                iconRes = android.R.drawable.ic_menu_view,
+                tintBgHex = "#E0E7FF",
+                strokeHex = "#A5B4FC",
+                textColorHex = "#3730A3",
+                keepSheetOpen = true
+            ) {
+                detailScroll.smoothScrollTo(0, 0)
+            }
+        )
+        firstActionRow.addView(
             buildActionTile(
                 title = "Edit",
                 iconRes = R.drawable.ic_action_edit,
@@ -968,29 +990,7 @@ class MainActivity : AppCompatActivity() {
                 confirmEditTransaction(transaction)
             }
         )
-        actionsRow.addView(
-            buildActionTile(
-                title = "Duplicate",
-                iconRes = R.drawable.ic_action_duplicate,
-                tintBgHex = "#DCFCE7",
-                strokeHex = "#86EFAC",
-                textColorHex = "#047857"
-            ) {
-                confirmDuplicateTransaction(transaction)
-            }
-        )
-        actionsRow.addView(
-            buildActionTile(
-                title = "Template",
-                iconRes = R.drawable.ic_action_template,
-                tintBgHex = "#EDE9FE",
-                strokeHex = "#C4B5FD",
-                textColorHex = "#6D28D9"
-            ) {
-                confirmSaveTransactionAsTemplate(transaction)
-            }
-        )
-        actionsRow.addView(
+        firstActionRow.addView(
             buildActionTile(
                 title = "Delete",
                 iconRes = R.drawable.ic_action_delete,
@@ -1001,30 +1001,60 @@ class MainActivity : AppCompatActivity() {
                 confirmDeleteTransactionDirect(transaction)
             }
         )
-
+        secondActionRow.addView(
+            buildActionTile(
+                title = "Duplicate",
+                iconRes = R.drawable.ic_action_duplicate,
+                tintBgHex = "#DCFCE7",
+                strokeHex = "#86EFAC",
+                textColorHex = "#047857"
+            ) {
+                confirmDuplicateTransaction(transaction)
+            }
+        )
+        secondActionRow.addView(
+            buildActionTile(
+                title = "Template",
+                iconRes = R.drawable.ic_action_template,
+                tintBgHex = "#EDE9FE",
+                strokeHex = "#C4B5FD",
+                textColorHex = "#6D28D9"
+            ) {
+                confirmSaveTransactionAsTemplate(transaction)
+            }
+        )
+        secondActionRow.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f)
+        })
+        actionsRow.addView(firstActionRow)
+        actionsRow.addView(secondActionRow)
         }
         if (showActions && transaction.id > 0L) container.addView(actionsRow)
         // Keep transaction details anchored to the bottom as a large,
         // scrollable bottom sheet. Leave the upper part of the current screen visible.
-        val detailScroll = ScrollView(this).apply {
+        detailScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
             addView(container, ViewGroup.LayoutParams(-1, -2))
         }
         sheet.setContentView(detailScroll)
+
+        // Set geometry before the first display; changing it in onShow caused a jump.
+        val sheetHeight = (resources.displayMetrics.heightPixels * 0.78f)
+            .toInt()
+            .coerceAtLeast(dp(480))
+        sheet.window?.apply {
+            setGravity(Gravity.BOTTOM)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, sheetHeight)
+        }
+        sheet.behavior.apply {
+            isFitToContents = true
+            skipCollapsed = true
+            peekHeight = sheetHeight
+            state = BottomSheetBehavior.STATE_EXPANDED
+        }
         sheet.setOnShowListener {
-            val sheetHeight = (resources.displayMetrics.heightPixels * 0.78f)
-                .toInt()
-                .coerceAtLeast(dp(480))
-            sheet.window?.apply {
-                setGravity(Gravity.BOTTOM)
-                setLayout(ViewGroup.LayoutParams.MATCH_PARENT, sheetHeight)
-            }
-            sheet.behavior.apply {
-                isFitToContents = true
-                skipCollapsed = true
-                state = BottomSheetBehavior.STATE_EXPANDED
-            }
+            sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         }
         sheet.show()
     }
