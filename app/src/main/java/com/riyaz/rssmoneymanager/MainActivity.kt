@@ -741,7 +741,7 @@ class MainActivity : AppCompatActivity() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.rss_surface))
-            setPadding(dp(20), dp(14), dp(20), dp(24))
+            setPadding(dp(20), dp(14), dp(20), dp(12))
         }
 
         // Top drag handle
@@ -1033,18 +1033,22 @@ class MainActivity : AppCompatActivity() {
         // Keep transaction details anchored to the bottom as a large,
         // scrollable bottom sheet. Leave the upper part of the current screen visible.
         detailScroll = ScrollView(this).apply {
-            isFillViewport = true
+            // Keep short transaction details compact instead of stretching the
+            // content to fill the entire bottom-sheet viewport.
+            isFillViewport = false
             clipToPadding = false
             addView(container, ViewGroup.LayoutParams(-1, -2))
         }
         sheet.setContentView(detailScroll)
 
-        // BottomSheetDialog already anchors its sheet to the bottom. Resize the
-        // sheet container itself; changing the dialog window gravity/height caused
-        // the visible centre-to-bottom jump.
-        val sheetHeight = (resources.displayMetrics.heightPixels * 0.78f)
-            .toInt()
-            .coerceAtLeast(dp(480))
+        // Size the sheet to its actual content when it is short. Longer records
+        // remain scrollable and are capped at 78% of the available screen height.
+        val maxSheetHeight = (resources.displayMetrics.heightPixels * 0.78f).toInt()
+        container.measure(
+            View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val sheetHeight = container.measuredHeight.coerceAtMost(maxSheetHeight)
         sheet.behavior.apply {
             isFitToContents = true
             skipCollapsed = true
