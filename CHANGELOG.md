@@ -1,3 +1,8 @@
+## [1.16] - 2026-12-14
+
+- Keep transaction details in a large bottom-anchored sheet, leaving the upper part of the current screen visible.
+- Preserve the scrollable transaction details, receipt controls, and existing Edit, Duplicate, Template, and Delete actions.
+
 ## [1.15] - 2026-12-14
 
 - Open a transaction in a near-full-height mini detail screen with structured form-style fields and complete transaction information.
