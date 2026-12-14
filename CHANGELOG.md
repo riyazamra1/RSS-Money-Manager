@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.24
+## [1.24] - 2026-12-14
 - Fixed parsing of external CSV date/time values such as `12/14/2026, 8:14 PM`.
 - Batch-imported large CSV transaction sets inside one Room database transaction.
 - Optimized wallet balance recalculation to a single pass over imported transactions.
