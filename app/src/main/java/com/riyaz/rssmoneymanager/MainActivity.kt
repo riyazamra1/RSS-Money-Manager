@@ -1004,8 +1004,8 @@ class MainActivity : AppCompatActivity() {
 
         }
         if (showActions && transaction.id > 0L) container.addView(actionsRow)
-        // Present this as a near full-height mini screen, with its own scroll
-        // viewport and a fixed top offset. It is intentionally not a half-sheet.
+        // Keep transaction details anchored to the bottom as a large,
+        // scrollable bottom sheet. Leave the upper part of the current screen visible.
         val detailScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
@@ -1013,13 +1013,15 @@ class MainActivity : AppCompatActivity() {
         }
         sheet.setContentView(detailScroll)
         sheet.setOnShowListener {
-            sheet.window?.setLayout(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                (resources.displayMetrics.heightPixels - dp(64)).coerceAtLeast(dp(520))
-            )
+            val sheetHeight = (resources.displayMetrics.heightPixels * 0.78f)
+                .toInt()
+                .coerceAtLeast(dp(480))
+            sheet.window?.apply {
+                setGravity(Gravity.BOTTOM)
+                setLayout(ViewGroup.LayoutParams.MATCH_PARENT, sheetHeight)
+            }
             sheet.behavior.apply {
-                isFitToContents = false
-                expandedOffset = dp(64)
+                isFitToContents = true
                 skipCollapsed = true
                 state = BottomSheetBehavior.STATE_EXPANDED
             }
