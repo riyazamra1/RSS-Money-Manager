@@ -676,9 +676,10 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryFeeSummaryText.text = CurrencyManager.formatMinor(this, 0L)
         binding.entryFeeSwitch.setOnCheckedChangeListener { _, isChecked ->
             binding.entryFeeInput.visibility = if (isChecked) View.VISIBLE else View.GONE
-            binding.entryFeeSummaryText.visibility = if (isChecked) View.GONE else View.VISIBLE
+            binding.entryFeeSummaryText.visibility = View.VISIBLE
             binding.entryFeeCategoryRow.visibility = if (isChecked) View.VISIBLE else View.GONE
             if (isChecked) {
+                binding.entryFeeSummaryText.text = CurrencyManager.getSelectedCurrency(this).symbol
                 if (binding.entryFeeInput.text.isNullOrBlank()) binding.entryFeeInput.setText("0.00")
                 refreshAutoTransferFeeCategory()
             } else {
@@ -686,30 +687,13 @@ class AddTransactionActivity : AppCompatActivity() {
                 binding.entryFeeSummaryText.text = CurrencyManager.formatMinor(this, 0L)
             }
         }
-        binding.entryFeeCategoryDropdown.setOnClickListener {
-            val base = loadCategories().toMutableList()
-            if (selectedFeeCategory.isNotBlank() && !base.any { it.equals(selectedFeeCategory, true) }) {
-                base.add(0, selectedFeeCategory)
-            }
-            if (!base.any { it.equals("Transfer Fee", true) }) {
-                base.add("Transfer Fee")
-            }
-            val labels = base.map { CategoryIconHelper.formatCategoryWithParent(this, it) }.toTypedArray()
-            val curIdx = base.indexOfFirst { it.equals(selectedFeeCategory, true) }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Transfer Fee Category")
-                .setSingleChoiceItems(labels, curIdx) { d, which ->
-                    selectedFeeCategory = base[which]
-                    binding.entryFeeCategoryText.text = labels[which]
-                    d.dismiss()
-                }
-                .show()
-        }
+        binding.entryFeeCategoryDropdown.isClickable = false
+        binding.entryFeeCategoryDropdown.isFocusable = false
         binding.entryFeeInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val feeMinor = CurrencyManager.parseMinor(s?.toString().orEmpty())
-                binding.entryFeeSummaryText.text = CurrencyManager.formatMinor(this@AddTransactionActivity, feeMinor)
+                binding.entryFeeSummaryText.text = if (binding.entryFeeSwitch.isChecked) CurrencyManager.getSelectedCurrency(this@AddTransactionActivity).symbol else CurrencyManager.formatMinor(this@AddTransactionActivity, feeMinor)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
