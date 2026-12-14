@@ -47,8 +47,8 @@ android {
         applicationId = "com.riyaz.rssmoneymanager"
         minSdk = 24
         targetSdk = 36
-        versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 426
-        versionName = "1.23"
+        versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 427
+        versionName = "1.24"
 
         vectorDrawables {
             useSupportLibrary = true

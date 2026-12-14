@@ -1,6 +1,7 @@
 package com.riyaz.rssmoneymanager
 
 import android.app.Activity
+import android.app.ProgressDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -728,30 +729,10 @@ object BackupScreensHelper {
                         )
                         .setNegativeButton("Cancel", null)
                         .setNeutralButton("Merge") { _, _ ->
-                            lifecycleScope.launch {
-                                val summary = withContext(Dispatchers.IO) {
-                                    ExternalCsvImporter.applyCsvImport(activity, preview, replaceExisting = false)
-                                }
-                                onRestored()
-                                Snackbar.make(
-                                    activity.findViewById(android.R.id.content),
-                                    "Merged ${summary.importedTransactions} transactions (+${summary.addedWallets} wallets, +${summary.addedCategories} categories).",
-                                    Snackbar.LENGTH_LONG
-                                ).show()
-                            }
+                            launchCsvRestore(activity, preview, replaceExisting = false, lifecycleScope, onRestored)
                         }
                         .setPositiveButton("Replace All") { _, _ ->
-                            lifecycleScope.launch {
-                                val summary = withContext(Dispatchers.IO) {
-                                    ExternalCsvImporter.applyCsvImport(activity, preview, replaceExisting = true)
-                                }
-                                onRestored()
-                                Snackbar.make(
-                                    activity.findViewById(android.R.id.content),
-                                    "Restored ${summary.importedTransactions} transactions from CSV backup.",
-                                    Snackbar.LENGTH_LONG
-                                ).show()
-                            }
+                            launchCsvRestore(activity, preview, replaceExisting = true, lifecycleScope, onRestored)
                         }
                         .show()
                 }
@@ -763,6 +744,46 @@ object BackupScreensHelper {
                 .setMessage("Unrecognized file format. Please choose a valid .db (SQLite), .rmm, or .csv/.cvs backup file.")
                 .setPositiveButton("OK", null)
                 .show()
+        }
+    }
+
+    private fun launchCsvRestore(
+        activity: Activity,
+        preview: ExternalCsvImporter.CsvPreviewResult,
+        replaceExisting: Boolean,
+        lifecycleScope: LifecycleCoroutineScope,
+        onRestored: () -> Unit
+    ) {
+        val progress = ProgressDialog.show(
+            activity,
+            if (replaceExisting) "Replacing transactions" else "Merging transactions",
+            "Importing ${preview.transactions.size} transactions. Please keep the app open...",
+            true,
+            false
+        )
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { ExternalCsvImporter.applyCsvImport(activity, preview, replaceExisting) }
+            }
+            progress.dismiss()
+            result.fold(
+                onSuccess = { summary ->
+                    onRestored()
+                    val message = if (replaceExisting) {
+                        "Restored ${summary.importedTransactions} transactions, ${summary.addedWallets} wallets and ${summary.addedCategories} categories."
+                    } else {
+                        "Merged ${summary.importedTransactions} transactions (+${summary.addedWallets} wallets, +${summary.addedCategories} categories)."
+                    }
+                    Snackbar.make(activity.findViewById(android.R.id.content), message, Snackbar.LENGTH_LONG).show()
+                },
+                onFailure = { failure ->
+                    MaterialAlertDialogBuilder(activity)
+                        .setTitle("CSV Restore Failed")
+                        .setMessage(failure.localizedMessage ?: "The CSV restore could not be completed.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            )
         }
     }
 
