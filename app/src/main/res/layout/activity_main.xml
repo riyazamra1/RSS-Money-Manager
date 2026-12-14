@@ -1454,6 +1454,7 @@
                                 android:id="@+id/appearance_enabled_switch"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:saveEnabled="false"
                                 android:contentDescription="Enable or disable appearance controls" />
                         </LinearLayout>
 
