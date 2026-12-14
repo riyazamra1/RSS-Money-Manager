@@ -347,7 +347,6 @@ object SmartBudgetsOverlay {
             lateinit var refreshPreview: () -> Unit
 
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Category"))
-            val catOptions = listOf("Overall") + categoryNames
             val catPicker = TextView(context).apply {
                 text = "$chosenCat ▾"
                 textSize = 15f
@@ -359,15 +358,11 @@ object SmartBudgetsOverlay {
                 layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) }
                 isClickable = true
                 setOnClickListener {
-                    val idx = catOptions.indexOfFirst { it.equals(chosenCat, true) }.coerceAtLeast(0)
-                    MaterialAlertDialogBuilder(context)
-                        .setTitle("Select Category")
-                        .setSingleChoiceItems(catOptions.toTypedArray(), idx) { d, which ->
-                            chosenCat = catOptions[which]
-                            text = "$chosenCat ▾"
-                            refreshPreview()
-                            d.dismiss()
-                        }.show()
+                    CategoryWalletPickerHelper.showCategoryPicker(
+                        context, root, activeOverlays ?: mutableListOf(), "Expense", chosenCat, includeOverall = true
+                    ) { picked ->
+                        chosenCat = picked; text = "$chosenCat ▾"; refreshPreview()
+                    }
                 }
             }
             formCard.addView(catPicker)

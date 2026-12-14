@@ -71,14 +71,13 @@ class AddTransactionActivity : AppCompatActivity() {
         "Bills", "Shopping", "Groceries", "Health",
         "Sports", "Digital", "Salary", "Other"
     )
-    private val defaultWallets = listOf("Cash", "Bank card", "Savings", "Credit card", "Other")
 
     private var editTransactionId: Long = 0L
     private var selectedType: String = "Expense"
     private var selectedCategory: String = ""
-    private var selectedWallet: String = "Cash"
-    private var selectedFromWallet: String = "Cash"
-    private var selectedToWallet: String = "Bank card"
+    private var selectedWallet: String = ""
+    private var selectedFromWallet: String = ""
+    private var selectedToWallet: String = ""
     private var selectedTimestampMillis: Long = System.currentTimeMillis()
     private var isRecurring: Boolean = false
     private var recurringSpec: RecurringSpec = RecurringSpec(frequency = "None")
@@ -211,7 +210,7 @@ class AddTransactionActivity : AppCompatActivity() {
         selectedCategory = ""
         val wallets = loadWallets()
         val prefilledWallet = intent.getStringExtra("extra_wallet_name")?.trim().orEmpty()
-        selectedWallet = wallets.firstOrNull { it.equals(prefilledWallet, true) } ?: wallets.firstOrNull() ?: "Cash"
+        selectedWallet = wallets.firstOrNull { it.equals(prefilledWallet, true) } ?: wallets.firstOrNull().orEmpty()
         selectedFromWallet = selectedWallet
         selectedToWallet = wallets.firstOrNull { !it.equals(selectedFromWallet, true) } ?: selectedFromWallet
 
@@ -365,43 +364,31 @@ class AddTransactionActivity : AppCompatActivity() {
         }
 
         binding.entryWalletDropdown.setOnClickListener {
-            val wallets = loadWallets()
-            val labels = (wallets.map { formatWalletWithBalance(it) } + "🔀 Split across multiple wallets").toTypedArray()
-            val currentIdx = wallets.indexOfFirst { it.equals(selectedWallet, true) }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Select Wallet")
-                .setNeutralButton("＋ Add / Manage Wallet") { _, _ -> launchWalletManager("main") }
-                .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
-                    if (which == wallets.size) {
-                        dialog.dismiss()
-                        enableSplitWalletMode()
-                    } else {
-                        selectedWallet = wallets[which]
-                        isSplitWalletMode = false
-                        updateSplitModeUi()
-                        updateDropdownLabels()
-                        renderWalletChips()
-                        dialog.dismiss()
-                    }
-                }
-                .show()
+            CategoryWalletPickerHelper.showWalletPicker(
+                this, findViewById(android.R.id.content), activeOverlays, selectedWallet,
+                walletLabel = { formatWalletWithBalance(it) },
+                onSplitMode = { enableSplitWalletMode() },
+                onManageWallet = { launchWalletManager("main") }
+            ) { picked ->
+                selectedWallet = picked
+                isSplitWalletMode = false
+                updateSplitModeUi()
+                updateDropdownLabels()
+                renderWalletChips()
+            }
         }
 
         binding.entryFromWalletDropdown.setOnClickListener {
-            val wallets = loadWallets()
-            val labels = wallets.map { formatWalletWithBalance(it) }.toTypedArray()
-            val currentIdx = wallets.indexOfFirst { it.equals(selectedFromWallet, true) }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("From Wallet")
-                .setNeutralButton("＋ Add / Manage Wallet") { _, _ -> launchWalletManager("from") }
-                .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
-                    selectedFromWallet = wallets[which]
-                    refreshAutoTransferFeeCategory()
-                    updateDropdownLabels()
-                    renderWalletChips()
-                    dialog.dismiss()
-                }
-                .show()
+            CategoryWalletPickerHelper.showWalletPicker(
+                this, findViewById(android.R.id.content), activeOverlays, selectedFromWallet,
+                walletLabel = { formatWalletWithBalance(it) },
+                onManageWallet = { launchWalletManager("from") }
+            ) { picked ->
+                selectedFromWallet = picked
+                refreshAutoTransferFeeCategory()
+                updateDropdownLabels()
+                renderWalletChips()
+            }
         }
 
         binding.entrySwapWalletsButton.setOnClickListener {
@@ -414,19 +401,15 @@ class AddTransactionActivity : AppCompatActivity() {
         }
 
         binding.entryToWalletDropdown.setOnClickListener {
-            val wallets = loadWallets()
-            val labels = wallets.map { formatWalletWithBalance(it) }.toTypedArray()
-            val currentIdx = wallets.indexOfFirst { it.equals(selectedToWallet, true) }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("To Wallet")
-                .setNeutralButton("＋ Add / Manage Wallet") { _, _ -> launchWalletManager("to") }
-                .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
-                    selectedToWallet = wallets[which]
-                    updateDropdownLabels()
-                    renderWalletChips()
-                    dialog.dismiss()
-                }
-                .show()
+            CategoryWalletPickerHelper.showWalletPicker(
+                this, findViewById(android.R.id.content), activeOverlays, selectedToWallet,
+                walletLabel = { formatWalletWithBalance(it) },
+                onManageWallet = { launchWalletManager("to") }
+            ) { picked ->
+                selectedToWallet = picked
+                updateDropdownLabels()
+                renderWalletChips()
+            }
         }
     }
 
@@ -448,7 +431,7 @@ class AddTransactionActivity : AppCompatActivity() {
             val used = splitDrafts.map { it.wallet.lowercase() }.toSet()
             val nextWallet = wallets.firstOrNull { !used.contains(it.lowercase()) }
                 ?: wallets.firstOrNull()
-                ?: "Cash"
+                ?: ""
             val totalMinor = calculateCurrentTotalMinor()
             val currentSum = splitDrafts.sumOf { CurrencyManager.parseMinor(it.amountText) }
             val remaining = (totalMinor - currentSum).coerceAtLeast(0L)
@@ -466,9 +449,13 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private fun enableSplitWalletMode() {
         val wallets = loadWallets()
+        if (wallets.isEmpty()) {
+            Snackbar.make(binding.root, "Create a wallet before using split-wallet entries", Snackbar.LENGTH_SHORT).show()
+            return
+        }
         if (splitDrafts.size < 2) {
             splitDrafts.clear()
-            val primary = selectedWallet.ifBlank { wallets.firstOrNull() ?: "Cash" }
+            val primary = selectedWallet.ifBlank { wallets.first() }
             val secondary = wallets.firstOrNull { !it.equals(primary, ignoreCase = true) } ?: primary
             val existingMinor = calculateCurrentTotalMinor()
             splitDrafts.add(
@@ -529,18 +516,16 @@ class AddTransactionActivity : AppCompatActivity() {
                 isFocusable = true
                 layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.15f).apply { marginEnd = dp(8) }
                 setOnClickListener {
-                    val labels = wallets.map { formatWalletWithBalance(it) }.toTypedArray()
-                    val curIdx = wallets.indexOfFirst { it.equals(draft.wallet, ignoreCase = true) }.coerceAtLeast(0)
-                    MaterialAlertDialogBuilder(this@AddTransactionActivity)
-                        .setTitle("Wallet #${idx + 1}")
-                        .setSingleChoiceItems(labels, curIdx) { d, which ->
-                            draft.wallet = wallets[which]
-                            text = "${draft.wallet} ▾"
-                            updateDropdownLabels()
-                            updateSplitSummary()
-                            d.dismiss()
-                        }
-                        .show()
+                    CategoryWalletPickerHelper.showWalletPicker(
+                        this@AddTransactionActivity, findViewById(android.R.id.content), activeOverlays,
+                        draft.wallet, walletLabel = { formatWalletWithBalance(it) },
+                        onManageWallet = { launchWalletManager("split") }
+                    ) { picked ->
+                        draft.wallet = picked
+                        text = "${draft.wallet} ▾"
+                        updateDropdownLabels()
+                        updateSplitSummary()
+                    }
                 }
             }
 
@@ -1004,7 +989,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 setPadding(dp(6), dp(6), dp(6), dp(6))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor("#E0F2FE"))
+                    setColor(ThemeManager.getColorTheme(this@AddTransactionActivity).accentSoft(ThemeManager.isDarkActive(this@AddTransactionActivity)))
                 }
                 layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(6) }
                 isClickable = true
@@ -1433,13 +1418,13 @@ class AddTransactionActivity : AppCompatActivity() {
             text = "⊞ Grid View"
             textSize = 13f
             setTypeface(null, if (categoryViewMode == "GRID") Typeface.BOLD else Typeface.NORMAL)
-            setTextColor(if (categoryViewMode == "GRID") Color.parseColor("#0EA5E9") else mutedColor)
+            setTextColor(if (categoryViewMode == "GRID") ThemeManager.getColorTheme(this@AddTransactionActivity).accent else mutedColor)
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(8), dp(16), dp(8))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(8).toFloat()
-                setColor(if (categoryViewMode == "GRID") Color.parseColor("#E0F2FE") else Color.TRANSPARENT)
+                setColor(if (categoryViewMode == "GRID") ThemeManager.getColorTheme(this@AddTransactionActivity).accentSoft(ThemeManager.isDarkActive(this@AddTransactionActivity)) else Color.TRANSPARENT)
             }
             isClickable = true
             isFocusable = true
@@ -1452,13 +1437,13 @@ class AddTransactionActivity : AppCompatActivity() {
             text = "🌲 Tree View"
             textSize = 13f
             setTypeface(null, if (categoryViewMode == "TREE") Typeface.BOLD else Typeface.NORMAL)
-            setTextColor(if (categoryViewMode == "TREE") Color.parseColor("#0EA5E9") else mutedColor)
+            setTextColor(if (categoryViewMode == "TREE") ThemeManager.getColorTheme(this@AddTransactionActivity).accent else mutedColor)
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(8), dp(16), dp(8))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(8).toFloat()
-                setColor(if (categoryViewMode == "TREE") Color.parseColor("#E0F2FE") else Color.TRANSPARENT)
+                setColor(if (categoryViewMode == "TREE") ThemeManager.getColorTheme(this@AddTransactionActivity).accentSoft(ThemeManager.isDarkActive(this@AddTransactionActivity)) else Color.TRANSPARENT)
             }
             isClickable = true
             isFocusable = true
@@ -1495,7 +1480,7 @@ class AddTransactionActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#E0F2FE"))
+                setColor(ThemeManager.getColorTheme(this@AddTransactionActivity).accentSoft(ThemeManager.isDarkActive(this@AddTransactionActivity)))
             }
         })
         browseTreeRow.addView(TextView(this).apply {
@@ -1539,14 +1524,14 @@ class AddTransactionActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#0EA5E9"))
+                setColor(ThemeManager.getColorTheme(this@AddTransactionActivity).accent)
             }
         })
         addRow.addView(TextView(this).apply {
             text = "Add / Manage Category"
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#0284C7"))
+            setTextColor(ThemeManager.getColorTheme(this@AddTransactionActivity).accent)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
         addRow.addView(TextView(this).apply {
@@ -2028,6 +2013,9 @@ class AddTransactionActivity : AppCompatActivity() {
         val nextIndex = types.indexOf(type)
         val direction = if (nextIndex > previousIndex) 1f else -1f
         selectedType = type
+        if (selectedCategory.isNotBlank() && loadCategories().none { it.equals(selectedCategory, true) }) {
+            selectedCategory = ""
+        }
 
         val form = binding.entryFormScrollView
         form.animate().cancel()
@@ -2101,10 +2089,11 @@ class AddTransactionActivity : AppCompatActivity() {
             updateSplitModeUi()
         }
         updateDropdownLabels()
+        if (!isTransfer) renderCategoryGrid()
     }
 
     private fun updateOperatorUi() {
-        val bgColor = if (isDivideMode) Color.parseColor("#0EA5E9") else Color.parseColor("#6366F1")
+        val bgColor = if (isDivideMode) ThemeManager.getColorTheme(this).accent else Color.parseColor("#6366F1")
         binding.entryCalcOperatorButton.text = if (isDivideMode) "÷" else "×"
         binding.entryCalcOperatorButton.setTextColor(Color.WHITE)
         binding.entryCalcOperatorButton.background = GradientDrawable().apply {
@@ -2199,7 +2188,7 @@ class AddTransactionActivity : AppCompatActivity() {
         val entity: Transaction
         if (selectedType == "Transfer") {
             val amountMinor = CurrencyManager.parseMinor(binding.entryAmountInput.text.toString())
-            if (amountMinor <= 0L || selectedFromWallet == selectedToWallet) {
+            if (amountMinor <= 0L || selectedFromWallet.isBlank() || selectedToWallet.isBlank() || selectedFromWallet == selectedToWallet || loadWallets().none { it.equals(selectedFromWallet, true) } || loadWallets().none { it.equals(selectedToWallet, true) }) {
                 Snackbar.make(binding.root, "Enter a valid amount and two different wallets", Snackbar.LENGTH_SHORT).show()
                 return
             }
@@ -2219,11 +2208,21 @@ class AddTransactionActivity : AppCompatActivity() {
                 itemsJson = "[]"
             )
         } else {
+            val savedWallets = loadWallets()
+            if (!isSplitWalletMode && (selectedWallet.isBlank() || savedWallets.none { it.equals(selectedWallet, true) })) {
+                Snackbar.make(binding.root, "Select an existing wallet before saving this transaction", Snackbar.LENGTH_SHORT).show()
+                return
+            }
             val normalizedSplits = if (isSplitWalletMode) {
                 WalletSplitHelper.normalizeSplits(
                     splitDrafts.map { WalletSplit(it.wallet, CurrencyManager.parseMinor(it.amountText)) }
                 )
             } else emptyList()
+
+            if (isSplitWalletMode && normalizedSplits.any { split -> savedWallets.none { it.equals(split.wallet, true) } }) {
+                Snackbar.make(binding.root, "Choose valid saved wallets for every split row", Snackbar.LENGTH_SHORT).show()
+                return
+            }
 
             if (isSplitWalletMode && normalizedSplits.size < 2) {
                 Snackbar.make(binding.root, "Enter valid amounts for at least 2 wallets (or switch to Single Wallet)", Snackbar.LENGTH_SHORT).show()
@@ -2264,13 +2263,17 @@ class AddTransactionActivity : AppCompatActivity() {
             val walletLabel = if (isSplitWalletMode) {
                 WalletSplitHelper.displayWalletLabel(normalizedSplits, selectedWallet)
             } else {
-                selectedWallet.ifBlank { "Cash" }
+                selectedWallet
             }
             val walletSplitsJson = if (isSplitWalletMode) {
                 WalletSplitHelper.encodeSplits(normalizedSplits)
             } else ""
 
-            val category = selectedCategory.ifBlank { "Other" }
+            if (selectedCategory.isBlank() || loadCategories().none { it.equals(selectedCategory, true) }) {
+                Snackbar.make(binding.root, "Select a category for this transaction type", Snackbar.LENGTH_SHORT).show()
+                return
+            }
+            val category = selectedCategory
             val description = descInput.ifEmpty { category }
             val itemsArray = JSONArray()
             lineItems.forEach { item ->
@@ -2483,7 +2486,7 @@ class AddTransactionActivity : AppCompatActivity() {
             }.getOrDefault(emptyList())
             if (parsed.isNotEmpty()) return parsed
         }
-        return defaultWallets
+        return emptyList()
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -2530,7 +2533,7 @@ class AddTransactionActivity : AppCompatActivity() {
             text = if (isSelected) "●" else "○"
             textSize = 18f
             gravity = Gravity.CENTER
-            setTextColor(if (isSelected) Color.parseColor("#0EA5E9") else ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_muted))
+            setTextColor(if (isSelected) ThemeManager.getColorTheme(this@AddTransactionActivity).accent else ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_muted))
             layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
             setOnClickListener { onClick() }
         }

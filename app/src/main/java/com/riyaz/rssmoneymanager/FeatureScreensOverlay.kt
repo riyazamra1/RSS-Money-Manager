@@ -126,7 +126,7 @@ object FeatureScreensOverlay {
         handle.content.addView(tabRow)
 
         fun styleTabs() {
-            val activeBlue = Color.parseColor("#0D8BFF")
+            val activeBlue = ThemeManager.getColorTheme(context).accent
             val muted = ContextCompat.getColor(context, R.color.rss_muted)
             val surface = ContextCompat.getColor(context, R.color.rss_surface)
             val ongoingActive = selectedTab == "ONGOING"
@@ -199,7 +199,7 @@ object FeatureScreensOverlay {
             elevation = dp(6).toFloat()
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#0D8BFF"))
+                setColor(ThemeManager.getColorTheme(context).accent)
             }
             layoutParams = FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply {
                 setMargins(0, 0, dp(20), dp(22))
@@ -343,7 +343,7 @@ object FeatureScreensOverlay {
                 }
                 barFill.background = GradientDrawable().apply {
                     cornerRadius = dp(13).toFloat()
-                    setColor(Color.parseColor("#0D8BFF"))
+                    setColor(ThemeManager.getColorTheme(context).accent)
                 }
                 val pctOverlay = TextView(context).apply {
                     textSize = 12f
@@ -367,7 +367,7 @@ object FeatureScreensOverlay {
                     isFocusable = true
                     background = GradientDrawable().apply {
                         cornerRadius = dp(24).toFloat()
-                        setColor(Color.parseColor("#0D8BFF"))
+                        setColor(ThemeManager.getColorTheme(context).accent)
                     }
                     layoutParams = LinearLayout.LayoutParams(-1, dp(46))
                 }
@@ -468,7 +468,7 @@ object FeatureScreensOverlay {
                                 text = "🐷"
                                 textSize = 18f
                                 gravity = Gravity.CENTER
-                                background = IconColorPickerHelper.badgeDrawable(Color.parseColor("#0D8BFF"))
+                                background = IconColorPickerHelper.badgeDrawable(ThemeManager.getColorTheme(context).accent)
                                 layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) }
                             })
                             depLine.addView(TextView(context).apply {
@@ -482,7 +482,7 @@ object FeatureScreensOverlay {
                                 text = formatGoalMinor(curGoal, dep.amountMinor)
                                 textSize = 14f
                                 setTypeface(null, Typeface.BOLD)
-                                setTextColor(Color.parseColor("#0D8BFF"))
+                                setTextColor(ThemeManager.getColorTheme(context).accent)
                             })
                             rowCard.addView(depLine)
 
@@ -510,7 +510,7 @@ object FeatureScreensOverlay {
                                     isFocusable = true
                                     setOnClickListener { onClick() }
                                 }
-                            depositActions.addView(depositActionChip("View", "#0D8BFF") {
+                            depositActions.addView(depositActionChip("View", String.format(Locale.US, "#%06X", 0xFFFFFF and ThemeManager.getColorTheme(context).accent)) {
                                 val detail = "Amount: ${formatGoalMinor(curGoal, dep.amountMinor)}\nDate: ${SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault()).format(Date(dep.timestampMillis))}\nNote: ${dep.note.ifBlank { "Deposit" }}"
                                 IconColorPickerHelper.showActionInfo(context, "🐷", "Goal Deposit", detail)
                             })
@@ -854,7 +854,7 @@ object FeatureScreensOverlay {
             } else 0
             summaryAmount.text = "${formatMinor(totalSaved)} / ${formatMinor(totalTarget)}"
             summaryBar.progress = overallPct
-            summaryBar.progressTintList = ColorStateList.valueOf(Color.parseColor("#0D8BFF"))
+            summaryBar.progressTintList = ColorStateList.valueOf(ThemeManager.getColorTheme(context).accent)
             val achievedCount = goals.count { it.isAchieved() }
             val ongoingCount = goals.size - achievedCount
             summarySub.text = "$ongoingCount ongoing • $achievedCount achieved • $overallPct% overall"
@@ -941,7 +941,7 @@ object FeatureScreensOverlay {
                     card.addView(ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
                         max = 100
                         progress = pct
-                        progressTintList = ColorStateList.valueOf(Color.parseColor("#0D8BFF"))
+                        progressTintList = ColorStateList.valueOf(ThemeManager.getColorTheme(context).accent)
                         layoutParams = LinearLayout.LayoutParams(-1, dp(7)).apply {
                             topMargin = dp(10)
                             bottomMargin = dp(6)
@@ -963,7 +963,7 @@ object FeatureScreensOverlay {
                         text = "Details ›"
                         textSize = 12f
                         setTypeface(null, Typeface.BOLD)
-                        setTextColor(Color.parseColor("#0D8BFF"))
+                        setTextColor(ThemeManager.getColorTheme(context).accent)
                     })
                     card.addView(footer)
 
@@ -972,7 +972,7 @@ object FeatureScreensOverlay {
                         gravity = Gravity.CENTER
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
                     }
-                    actionRow.addView(actionChip("View", "#0D8BFF") { openGoalDetail(realIdx) })
+                    actionRow.addView(actionChip("View", String.format(Locale.US, "#%06X", 0xFFFFFF and ThemeManager.getColorTheme(context).accent)) { openGoalDetail(realIdx) })
                     actionRow.addView(actionChip("Edit", "#7C3AED") { openGoalEditor(g, realIdx) })
                     actionRow.addView(actionChip("Duplicate", "#059669") {
                         var copyName = "${g.name} (Copy)"
@@ -1134,6 +1134,37 @@ object FeatureScreensOverlay {
                 }
             )
 
+            var chosenWallet = existing?.walletName.orEmpty()
+            var dontUseWallet = existing?.dontUseWallet ?: true
+            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Wallet"))
+            val dontUseWalletSwitch = Switch(context).apply {
+                text = "Don't Use Wallet"; textSize = 14f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                isChecked = dontUseWallet
+                layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+            }
+            val walletSelector = TextView(context).apply {
+                text = chosenWallet.ifBlank { "Select Wallet ▾" }
+                textSize = 15f; setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                gravity = Gravity.CENTER_VERTICAL; setBackgroundResource(R.drawable.keypad_key_bg)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) }
+                isClickable = true
+                setOnClickListener {
+                    CategoryWalletPickerHelper.showWalletPicker(context, root, activeOverlays, chosenWallet) { picked ->
+                        chosenWallet = picked; text = "$picked ▾"
+                    }
+                }
+            }
+            walletSelector.visibility = if (dontUseWallet) View.GONE else View.VISIBLE
+            dontUseWalletSwitch.setOnCheckedChangeListener { _, checked ->
+                dontUseWallet = checked
+                walletSelector.visibility = if (checked) View.GONE else View.VISIBLE
+            }
+            formCard.addView(dontUseWalletSwitch)
+            formCard.addView(walletSelector)
+
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Person / Entity Name"))
             val personInput = IconColorPickerHelper.styledEditText(
                 context, "e.g., Ahmed, Bank Loan, Friend", existing?.personName ?: ""
@@ -1222,7 +1253,9 @@ object FeatureScreensOverlay {
                                 dueDate = dueInput.text.toString().trim(),
                                 notes = notesInput.text.toString().trim(),
                                 icon = chosenIcon,
-                                color = chosenColor
+                                color = chosenColor,
+                                walletName = if (dontUseWallet) "" else chosenWallet,
+                                dontUseWallet = dontUseWallet
                             )
                         )
                     } else {
@@ -1235,6 +1268,8 @@ object FeatureScreensOverlay {
                         existing.notes = notesInput.text.toString().trim()
                         existing.icon = chosenIcon
                         existing.color = chosenColor
+                        existing.walletName = if (dontUseWallet) "" else chosenWallet
+                        existing.dontUseWallet = dontUseWallet
                         debtManager.updateDebt(existing)
                     }
                     onDebtsChanged()
@@ -1282,7 +1317,7 @@ object FeatureScreensOverlay {
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
                         setOnClickListener {
-                            val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\n\n${debt.notes.ifBlank { "No notes" }}"
+                            val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\nWallet: ${if (debt.dontUseWallet) "Not used" else debt.walletName.ifBlank { "Not selected" }}\n\n${debt.notes.ifBlank { "No notes" }}"
                             IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
                         }
                     }
@@ -1394,7 +1429,7 @@ object FeatureScreensOverlay {
                             isFocusable = true
                             setOnClickListener { callback() }
                         }
-                    actionRow.addView(actionChip("View", "#0D8BFF") {
+                    actionRow.addView(actionChip("View", String.format(Locale.US, "#%06X", 0xFFFFFF and ThemeManager.getColorTheme(context).accent)) {
                         val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\n\n${debt.notes.ifBlank { "No notes" }}"
                         IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
                     })
@@ -1479,10 +1514,11 @@ object FeatureScreensOverlay {
                 untilMillis = existing?.untilMillis ?: 0L,
                 timesCount = existing?.timesCount ?: 12
             )
-            var chosenCategory = existing?.category?.ifBlank { categoryNames.firstOrNull() ?: "Bills" }
-                ?: categoryNames.firstOrNull() ?: "Bills"
-            var chosenWallet = existing?.wallet?.ifBlank { walletNames.firstOrNull() ?: "Cash" }
-                ?: walletNames.firstOrNull() ?: "Cash"
+            val categoriesForType = CategoryIconHelper.loadOrderedCategories(context, chosenType)
+            var chosenCategory = existing?.category?.takeIf { old -> categoriesForType.any { item -> item.equals(old, true) } }
+                ?: categoriesForType.firstOrNull().orEmpty()
+            var chosenWallet = existing?.wallet?.ifBlank { walletNames.firstOrNull().orEmpty() }
+                ?: walletNames.firstOrNull().orEmpty()
             var chosenDateMillis = existing?.nextDueDateMillis ?: System.currentTimeMillis()
             var showFutureTransactions = existing?.showFutureTransactions ?: false
 
@@ -1534,6 +1570,7 @@ object FeatureScreensOverlay {
             lateinit var refreshPreview: () -> Unit
 
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Transaction Type"))
+            var categorySelectorView: TextView? = null
             formCard.addView(
                 IconColorPickerHelper.buildOptionChips(
                     context = context,
@@ -1541,6 +1578,11 @@ object FeatureScreensOverlay {
                     initialValue = chosenType
                 ) { selected ->
                     chosenType = selected
+                    val validCategories = CategoryIconHelper.loadOrderedCategories(context, chosenType)
+                    if (chosenCategory.isBlank() || validCategories.none { it.equals(chosenCategory, true) }) {
+                        chosenCategory = validCategories.firstOrNull().orEmpty()
+                        categorySelectorView?.text = if (chosenCategory.isBlank()) "Select Category ▾" else "$chosenCategory ▾"
+                    }
                     refreshPreview()
                 }
             )
@@ -1616,7 +1658,7 @@ object FeatureScreensOverlay {
 
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Category"))
             val catSelector = TextView(context).apply {
-                text = "$chosenCategory ▾"
+                text = chosenCategory.ifBlank { "Select Category" } + " ▾"
                 textSize = 15f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(context, R.color.rss_text))
@@ -1626,23 +1668,12 @@ object FeatureScreensOverlay {
                 layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) }
                 isClickable = true
                 setOnClickListener {
-                    val opts = categoryNames.ifEmpty { listOf("Bills", "Dining", "Salary", "Other") }
-                    val selector = IconColorPickerHelper.openFullScreenOverlay(context, root, activeOverlays,
-                        title = "Select Category", screenTag = "recurring_category_select_fullscreen",
-                        slideMenuKey = "recurring", elevationDp = 42f)
-                    opts.forEach { option ->
-                        selector.content.addView(TextView(context).apply {
-                            text = option; textSize = 16f
-                            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
-                            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14))
-                            setBackgroundResource(R.drawable.surface_card)
-                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-                            isClickable = true
-                            setOnClickListener { chosenCategory = option; this@apply.text = option; refreshPreview(); selector.dismiss() }
-                        })
+                    CategoryWalletPickerHelper.showCategoryPicker(context, root, activeOverlays, chosenType, chosenCategory) { picked ->
+                        chosenCategory = picked; text = "$picked ▾"; refreshPreview()
                     }
                 }
             }
+            categorySelectorView = catSelector
             formCard.addView(catSelector)
 
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Wallet"))
@@ -1657,20 +1688,8 @@ object FeatureScreensOverlay {
                 layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(4) }
                 isClickable = true
                 setOnClickListener {
-                    val opts = walletNames.ifEmpty { listOf("Cash") }
-                    val selector = IconColorPickerHelper.openFullScreenOverlay(context, root, activeOverlays,
-                        title = "Select Wallet", screenTag = "recurring_wallet_select_fullscreen",
-                        slideMenuKey = "recurring", elevationDp = 42f)
-                    opts.forEach { option ->
-                        selector.content.addView(TextView(context).apply {
-                            text = option; textSize = 16f
-                            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
-                            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14))
-                            setBackgroundResource(R.drawable.surface_card)
-                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-                            isClickable = true
-                            setOnClickListener { chosenWallet = option; this@apply.text = option; refreshPreview(); selector.dismiss() }
-                        })
+                    CategoryWalletPickerHelper.showWalletPicker(context, root, activeOverlays, chosenWallet) { picked ->
+                        chosenWallet = picked; text = "$picked ▾"; refreshPreview()
                     }
                 }
             }
@@ -1911,7 +1930,7 @@ object FeatureScreensOverlay {
                             isFocusable = true
                             setOnClickListener { callback() }
                         }
-                    actionRow.addView(actionChip("View", "#0D8BFF") {
+                    actionRow.addView(actionChip("View", String.format(Locale.US, "#%06X", 0xFFFFFF and ThemeManager.getColorTheme(context).accent)) {
                         val detail = "${s.type} • ${formatMinor(s.totalMinor)}\n${s.frequency} • ${s.category}\nWallet: ${s.wallet}\nNext due: ${dateFmt.format(Date(s.nextDueDateMillis))}\nStatus: ${if (s.isActive) "Active" else "Paused"}\n\n${s.memo.ifBlank { "No memo" }}"
                         IconColorPickerHelper.showActionInfo(context, emoji, s.description, detail)
                     })
