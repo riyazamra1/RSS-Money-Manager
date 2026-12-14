@@ -2089,6 +2089,7 @@ class AddTransactionActivity : AppCompatActivity() {
             updateSplitModeUi()
         }
         updateDropdownLabels()
+        if (!isTransfer) renderCategoryGrid()
     }
 
     private fun updateOperatorUi() {
