@@ -1418,13 +1418,13 @@ class AddTransactionActivity : AppCompatActivity() {
             text = "⊞ Grid View"
             textSize = 13f
             setTypeface(null, if (categoryViewMode == "GRID") Typeface.BOLD else Typeface.NORMAL)
-            setTextColor(if (categoryViewMode == "GRID") ThemeManager.getColorTheme(this).accent else mutedColor)
+            setTextColor(if (categoryViewMode == "GRID") ThemeManager.getColorTheme(this@AddTransactionActivity).accent else mutedColor)
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(8), dp(16), dp(8))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(8).toFloat()
-                setColor(if (categoryViewMode == "GRID") ThemeManager.getColorTheme(this).accentSoft(ThemeManager.isDarkActive(this)) else Color.TRANSPARENT)
+                setColor(if (categoryViewMode == "GRID") ThemeManager.getColorTheme(this@AddTransactionActivity).accentSoft(ThemeManager.isDarkActive(this@AddTransactionActivity)) else Color.TRANSPARENT)
             }
             isClickable = true
             isFocusable = true
@@ -1437,13 +1437,13 @@ class AddTransactionActivity : AppCompatActivity() {
             text = "🌲 Tree View"
             textSize = 13f
             setTypeface(null, if (categoryViewMode == "TREE") Typeface.BOLD else Typeface.NORMAL)
-            setTextColor(if (categoryViewMode == "TREE") ThemeManager.getColorTheme(this).accent else mutedColor)
+            setTextColor(if (categoryViewMode == "TREE") ThemeManager.getColorTheme(this@AddTransactionActivity).accent else mutedColor)
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(8), dp(16), dp(8))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(8).toFloat()
-                setColor(if (categoryViewMode == "TREE") ThemeManager.getColorTheme(this).accentSoft(ThemeManager.isDarkActive(this)) else Color.TRANSPARENT)
+                setColor(if (categoryViewMode == "TREE") ThemeManager.getColorTheme(this@AddTransactionActivity).accentSoft(ThemeManager.isDarkActive(this@AddTransactionActivity)) else Color.TRANSPARENT)
             }
             isClickable = true
             isFocusable = true
