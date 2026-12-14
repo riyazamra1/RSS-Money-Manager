@@ -17,10 +17,10 @@ object CategoryWalletPickerHelper {
     private data class WalletOption(val name: String, val icon: String, val color: Int)
 
     fun showCategoryPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
-        type: String, selected: String, onSelected: (String) -> Unit) {
+        type: String, selected: String, includeOverall: Boolean = false, onSelected: (String) -> Unit) {
         CategoryIconHelper.init(context)
         var mode = "GRID"
-        val categories = CategoryIconHelper.loadOrderedCategories(context, type)
+        val categories = (if (includeOverall) listOf("Overall") else emptyList()) + CategoryIconHelper.loadOrderedCategories(context, type)
         val handle = IconColorPickerHelper.openFullScreenOverlay(context, root, activeOverlays,
             "Select $type Category", "shared_category_picker", "categories", elevationDp = 48f)
         val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
@@ -45,7 +45,7 @@ object CategoryWalletPickerHelper {
                 categories.chunked(3).forEach { chunk ->
                     val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
                     chunk.forEach { name ->
-                        val badge = CategoryIconHelper.badgeForCategory(name, context, type)
+                        val badge = if (name.equals("Overall", true)) CategoryBadge("📊", ThemeManager.getColorTheme(context).accent, ThemeManager.getColorTheme(context).accentSoft(ThemeManager.isDarkActive(context))) else CategoryIconHelper.badgeForCategory(name, context, type)
                         val chosen = name.equals(selected, true)
                         row.addView(LinearLayout(context).apply {
                             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(4, 8, 4, 8)
