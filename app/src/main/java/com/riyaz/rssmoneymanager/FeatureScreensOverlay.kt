@@ -68,6 +68,28 @@ object FeatureScreensOverlay {
             return if (c != null) CurrencyManager.formatMinorWithCurrency(context, minor, c) else formatMinor(minor)
         }
 
+        fun actionChip(label: String, tint: String, onClick: () -> Unit): TextView =
+            TextView(context).apply {
+                text = label
+                textSize = 11.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor(tint))
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(14).toFloat()
+                    setColor(Color.parseColor(tint).let { Color.argb(24, Color.red(it), Color.green(it), Color.blue(it)) })
+                    setStroke(dp(1), Color.argb(70, Color.red(Color.parseColor(tint)), Color.green(Color.parseColor(tint)), Color.blue(Color.parseColor(tint))))
+                }
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                    marginStart = dp(3)
+                    marginEnd = dp(3)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onClick() }
+            }
+
         val handle = IconColorPickerHelper.openFullScreenOverlay(
             context = context,
             root = root,
@@ -825,6 +847,39 @@ object FeatureScreensOverlay {
                         setTextColor(Color.parseColor("#0D8BFF"))
                     })
                     card.addView(footer)
+
+                    val actionRow = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+                    }
+                    actionRow.addView(actionChip("View", "#0D8BFF") { openGoalDetail(realIdx) })
+                    actionRow.addView(actionChip("Edit", "#7C3AED") { openGoalEditor(g, realIdx) })
+                    actionRow.addView(actionChip("Duplicate", "#059669") {
+                        val copied = g.copy(
+                            name = if (g.name.endsWith("(Copy)")) g.name else "${g.name} (Copy)",
+                            currentMinor = 0L,
+                            achievedDate = "",
+                            deposits = mutableListOf()
+                        )
+                        goals.add(0, copied)
+                        onGoalsChanged()
+                        refreshList()
+                    })
+                    actionRow.addView(actionChip("Delete", "#EF4444") {
+                        IconColorPickerHelper.showActionConfirm(
+                            context, "🗑️", "Delete Goal?",
+                            "“${g.name}” and its saved progress will be removed.",
+                            "Delete", danger = true
+                        ) {
+                            if (realIdx in goals.indices) {
+                                goals.removeAt(realIdx)
+                                onGoalsChanged()
+                                refreshList()
+                            }
+                        }
+                    })
+                    card.addView(actionRow)
                     listContainer.addView(card)
                 }
             }
