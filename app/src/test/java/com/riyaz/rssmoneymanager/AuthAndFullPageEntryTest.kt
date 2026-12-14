@@ -5,6 +5,8 @@ import android.view.View
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.viewpager2.widget.ViewPager2
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -357,9 +359,16 @@ class AuthAndFullPageEntryTest {
         val db = AppDatabase.getInstance(context)
         val dao = db.transactionDao()
         dao.deleteAllTransactions()
+        context.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit()
+            .putString("wallets_json", JSONArray().put(JSONObject().apply {
+                put("name", "Cash"); put("type", "Cash"); put("openingMinor", 0L)
+            }).toString()).commit()
 
         val controller = Robolectric.buildActivity(AddTransactionActivity::class.java).setup()
         val activity = controller.get()
+        activity.findViewById<View>(R.id.entry_category_dropdown).performClick()
+        val categoryGrid = activity.findViewById<android.widget.LinearLayout>(R.id.entry_category_grid)
+        (categoryGrid.getChildAt(0) as android.widget.LinearLayout).getChildAt(0).performClick()
 
         activity.findViewById<EditText>(R.id.entry_count_input).setText("5")
         activity.findViewById<EditText>(R.id.entry_amount_input).setText("25")

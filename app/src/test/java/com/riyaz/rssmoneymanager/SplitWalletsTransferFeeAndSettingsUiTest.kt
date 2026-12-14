@@ -205,6 +205,9 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
 
         activity.findViewById<EditText>(R.id.entry_amount_input).setText("750.00")
         activity.findViewById<EditText>(R.id.entry_description_input).setText("Leasing")
+        activity.findViewById<View>(R.id.entry_category_dropdown).performClick()
+        val categoryGrid = activity.findViewById<LinearLayout>(R.id.entry_category_grid)
+        (categoryGrid.getChildAt(0) as LinearLayout).getChildAt(0).performClick()
 
         // Enable Split Wallets
         activity.findViewById<View>(R.id.entry_split_wallet_toggle).performClick()
