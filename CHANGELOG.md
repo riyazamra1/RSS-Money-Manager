@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.25] - 2026-12-15
+- Restore the complete transaction history across all dates and verify the restored row count in one atomic database transaction.
+- Prevent backup creation from selecting a shorter transaction list when a fuller Room or preference snapshot is available.
+- Record transfer fees as **Bank Commission** under **Bank**, charged against the transfer's source wallet.
+- Automatically create the Bank parent and Bank Commission expense category when they are missing.
+- Add drag-and-drop reordering for wallets and categories.
+- Update the wallet balance card footer to RSS Money Manager branding with a colorful barcode.
+
 ## [1.24] - 2026-12-14
 - Fixed parsing of external CSV date/time values such as `12/14/2026, 8:14 PM`.
 - Batch-imported large CSV transaction sets inside one Room database transaction.
