@@ -676,8 +676,8 @@ class AddTransactionActivity : AppCompatActivity() {
         prefs.edit().putString("categories", merged.toString())
             .putString("categories_json", merged.toString()).apply()
         CategoryIconHelper.setCategoryType(this, "Bank", "Expense")
-        CategoryIconHelper.setParentCategory(this, selectedFeeCategory, "Bank", "Expense")
-        binding.entryFeeCategoryText.text = CategoryIconHelper.formatCategoryWithParent(this, selectedFeeCategory, "Expense")
+        CategoryIconHelper.setParentCategory(this, selectedFeeCategory, "Bank")
+        binding.entryFeeCategoryText.text = CategoryIconHelper.formatCategoryWithParent(this, selectedFeeCategory)
     }
 
     private fun setupTransferFeeSwitch() {

@@ -313,7 +313,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         assertEquals("Commercial Bank", feeTx.wallet)
         assertEquals("Bank Commission", feeTx.category)
         assertEquals("Commercial Bank", feeTx.wallet)
-        assertEquals("Bank › Bank Commission", CategoryIconHelper.formatCategoryWithParent(appContext, feeTx.category, "Expense"))
+        assertEquals("Bank › Bank Commission", CategoryIconHelper.formatCategoryWithParent(appContext, feeTx.category))
 
         controller.pause().stop().destroy()
     }
