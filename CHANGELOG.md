@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.26] - 2026-12-15
+- Add RSS Core email/username + password sign-in alongside the existing email OTP option.
+- Verify passwords only on RSS Core; never store password hashes or plaintext passwords on Android.
+- Complete Set/Forgot Password through the server-side OTP-authorized password reset flow.
+- Prevent a previously synced empty workspace caused by deleting data from restoring the stale cloud snapshot; sync the deletion to RSS Core.
+- Add regression coverage for delete-all cloud synchronization.
+
 ## [1.25] - 2026-12-15
 - Restore the complete transaction history across all dates and verify the restored row count in one atomic database transaction.
 - Prevent backup creation from selecting a shorter transaction list when a fuller Room or preference snapshot is available.

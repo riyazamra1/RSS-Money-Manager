@@ -77,7 +77,7 @@ class AuthAccountStore(context: Context) {
         return loadAccounts().firstOrNull { it.email == normalized }
     }
 
-    /** Account identity cache only. RSS Core OTP is the sole sign-in authority. */
+    /** Account identity cache only. RSS Core is the sign-in authority for both password and OTP authentication. */
     fun registerPendingAccount(displayName: String, email: String, @Suppress("UNUSED_PARAMETER") password: String = ""): RegisteredAccount {
         val normalized = normalizeEmail(email)
         val now = System.currentTimeMillis()
@@ -123,7 +123,7 @@ class AuthAccountStore(context: Context) {
 
     fun recordReturningSignIn(email: String): RegisteredAccount? {
         val existing = findAccount(email) ?: return null
-        // This method is called only after RSS Core has verified the purpose-bound login OTP.
+        // This method is called only after RSS Core has authenticated the returning account.
         val updated = existing.copy(verified = true, lastLoginAtMillis = System.currentTimeMillis())
         upsertAccount(updated)
         prefs.edit()

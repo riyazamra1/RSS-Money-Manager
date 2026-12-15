@@ -129,12 +129,13 @@ class RssKitAccountClient @JvmOverloads constructor(
     }
 
     /** Change the shared RSS Core password using the one-time reset authorization returned by OTP verification. */
-    fun resetPassword(email: String, resetToken: String): Result = runCatching {
+    fun resetPassword(email: String, resetToken: String, newPassword: String): Result = runCatching {
         val response = postJson(
             "/api/v1/customer-auth/reset-password",
             JSONObject()
                 .put("email", email.trim())
                 .put("reset_token", resetToken)
+                .put("new_password", newPassword)
                 .put("project_key", PROJECT_KEY)
         )
         Result(
@@ -144,6 +145,52 @@ class RssKitAccountClient @JvmOverloads constructor(
     }.getOrElse { error ->
         Result(false, error.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core password reset service is unavailable.", networkReachable = false)
     }
+
+    /** Authenticate against RSS Core; the password is never stored on this device. */
+    fun loginWithPassword(email: String, password: String): Result = runCatching {
+        require(validLoginEmail(email) && password.length in 8..256) {
+            "Enter a valid email address and password (8-256 characters)."
+        }
+        val response = postJson(
+            "/api/v1/customer-auth/login",
+            JSONObject()
+                .put("email", email.trim())
+                .put("password", password)
+                .put("project_key", PROJECT_KEY)
+        )
+        if (!response.optBoolean("ok", false)) {
+            return Result(
+                ok = false,
+                message = response.optString("error").ifBlank { "Incorrect username or password." }
+            )
+        }
+        val user = response.optJSONObject("user") ?: JSONObject()
+        val license = response.optJSONObject("license") ?: JSONObject()
+        val resolvedEmail = user.optString("email").ifBlank { email.trim() }
+        val resolvedName = user.optString("name")
+        saveAccount(
+            JSONObject()
+                .put("email", resolvedEmail)
+                .put("display_name", resolvedName)
+                .put("app_key", license.optString("app_key"))
+                .put("customer_id", user.optString("id"))
+        )
+        Result(
+            ok = true,
+            message = "RSS Core password sign-in successful.",
+            verified = user.optBoolean("email_verified", false),
+            registered = true,
+            email = resolvedEmail,
+            displayName = resolvedName,
+            appKey = license.optString("app_key"),
+            customerId = user.optString("id")
+        )
+    }.getOrElse { error ->
+        Result(false, error.localizedMessage?.takeIf { it.isNotBlank() } ?: "RSS Core sign-in is unavailable.", networkReachable = false)
+    }
+
+    private fun validLoginEmail(value: String): Boolean =
+        android.util.Patterns.EMAIL_ADDRESS.matcher(value.trim()).matches()
 
     /** Submit a support message through RSS Core; Android never calls Resend directly. */
     fun sendSupportMessage(name: String, email: String, subject: String, message: String): Result = runCatching {
