@@ -286,7 +286,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
 
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.entry_fee_category_row).visibility)
         assertEquals(
-            "Bank › Commercial Bank",
+            "Bank › Bank Commission",
             activity.findViewById<TextView>(R.id.entry_fee_category_text).text.toString()
         )
 
@@ -311,8 +311,9 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
 
         assertEquals(2500L, feeTx!!.amount)
         assertEquals("Commercial Bank", feeTx.wallet)
-        assertEquals("Commercial Bank", feeTx.category)
-        assertEquals("Bank › Commercial Bank", CategoryIconHelper.formatCategoryWithParent(appContext, feeTx.category))
+        assertEquals("Bank Commission", feeTx.category)
+        assertEquals("Commercial Bank", feeTx.wallet)
+        assertEquals("Bank › Bank Commission", CategoryIconHelper.formatCategoryWithParent(appContext, feeTx.category, "Expense"))
 
         controller.pause().stop().destroy()
     }

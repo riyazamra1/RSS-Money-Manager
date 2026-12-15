@@ -660,10 +660,24 @@ class AddTransactionActivity : AppCompatActivity() {
             prefs.edit().putString("categories", merged.toString())
                 .putString("categories_json", merged.toString()).apply()
         }
-        if (loadCategories().any { it.equals("Bank", true) }) {
-            CategoryIconHelper.setParentCategory(this, selectedFeeCategory, "Bank")
+        val expenseCategoriesWithBank = CategoryIconHelper.loadOrderedCategories(this, "Expense").toMutableList()
+        if (expenseCategoriesWithBank.none { it.equals("Bank", true) }) {
+            expenseCategoriesWithBank.add("Bank")
         }
-        binding.entryFeeCategoryText.text = CategoryIconHelper.formatCategoryWithParent(this, selectedFeeCategory)
+        if (expenseCategoriesWithBank.none { it.equals(selectedFeeCategory, true) }) {
+            expenseCategoriesWithBank.add(selectedFeeCategory)
+        }
+        CategoryIconHelper.saveOrderedCategories(this, expenseCategoriesWithBank, "Expense")
+        val allCategories = loadCategories().toMutableList()
+        if (allCategories.none { it.equals("Bank", true) }) allCategories.add("Bank")
+        if (allCategories.none { it.equals(selectedFeeCategory, true) }) allCategories.add(selectedFeeCategory)
+        val prefs = getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+        val merged = JSONArray().apply { allCategories.forEach { put(it) } }
+        prefs.edit().putString("categories", merged.toString())
+            .putString("categories_json", merged.toString()).apply()
+        CategoryIconHelper.setCategoryType(this, "Bank", "Expense")
+        CategoryIconHelper.setParentCategory(this, selectedFeeCategory, "Bank", "Expense")
+        binding.entryFeeCategoryText.text = CategoryIconHelper.formatCategoryWithParent(this, selectedFeeCategory, "Expense")
     }
 
     private fun setupTransferFeeSwitch() {
@@ -2352,12 +2366,11 @@ class AddTransactionActivity : AppCompatActivity() {
                     transactionRepository.insert(entity.copy(id = 0L))
                 }
 
-                // When Transfer has a non-zero Fee, also record a Fee Expense transaction
-                // categorized under the source wallet's category / subcategory (e.g. Bank › Commercial Bank).
+                // When Transfer has a non-zero fee, record it as Bank › Bank Commission
+                // and charge it against the source wallet.
                 if (entity.type == "Transfer" && transferFeeMinor > 0L && (editTransactionId == 0L || isDuplicate)) {
-                    val resolvedFeeCat = transferFeeCategory.ifBlank {
-                        CategoryIconHelper.resolveTransferFeeCategory(applicationContext, selectedFromWallet)
-                    }
+                    // The fee is always classified as Bank Commission, independent of the source wallet name.
+                    val resolvedFeeCat = transferFeeCategory.ifBlank { "Bank Commission" }
                     val feeDesc = if (rawDesc.isNotBlank()) {
                         "$rawDesc (Transfer Fee)"
                     } else {
