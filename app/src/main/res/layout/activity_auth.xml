@@ -974,7 +974,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="match_parent"
                                     android:background="@drawable/rss_input_background"
-                                    android:hint="At least 6 characters"
+                                    android:hint="At least 8 characters"
                                     android:imeOptions="actionNext"
                                     android:importantForAutofill="no"
                                     android:inputType="textPassword"

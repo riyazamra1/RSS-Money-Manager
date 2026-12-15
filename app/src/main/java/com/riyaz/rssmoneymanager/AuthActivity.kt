@@ -20,8 +20,8 @@ import kotlinx.coroutines.withContext
 /**
  * Full-page Authentication & Real Email Verification Activity:
  * 1. Register (with Confirm Password) / Sign In (with Forgot Password) + hide/view password with brief last-char reveal
- * 2. Real 6-digit Email OTP verification (for Register, Sign In, and Password Reset)
- * 3. Full-screen Forgot Password -> OTP -> account recovery confirmation (sign-in remains OTP-only)
+ * 2. Real 6-digit Email OTP verification (for Register, OTP Sign In, and Password Reset)
+ * 3. Full-screen Set/Forgot Password -> OTP -> server-side password reset
  * 4. Welcome celebration + First-Time Setup (Currency, Account, Start Money, More Settings)
  */
 class AuthActivity : AppCompatActivity() {
