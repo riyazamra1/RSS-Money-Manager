@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.28] - 2026-12-15
+- Enable SQLite write-ahead logging and serialize Room write transactions to reduce database lock contention during startup and imports.
+- Increment Android version to 1.28 (fallback version code 431).
+
 ## [1.27] - 2026-12-15
 - Make CSV restore exclusive with RSS Core sync so a cloud pull cannot overwrite newly imported history.
 - Verify the full transaction count after CSV import and persist the restored snapshot before refreshing the UI.

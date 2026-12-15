@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.util.concurrent.Executors
 
 @Database(
     entities = [AppStateEntity::class, Transaction::class],
@@ -21,6 +22,12 @@ abstract class AppDatabase : RoomDatabase() {
         private var INSTANCE: AppDatabase? = null
         @Volatile
         private var INSTANCE_APP_CONTEXT: Context? = null
+
+        // Serialize writes from startup migration, the legacy preference bridge,
+        // imports, and normal transaction editing.
+        private val transactionExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "rss-money-manager-room-tx").apply { isDaemon = true }
+        }
 
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -74,6 +81,10 @@ abstract class AppDatabase : RoomDatabase() {
                         AppDatabase::class.java,
                         "rss_money_manager.db"
                     )
+                        // WAL permits readers during writes; one transaction executor keeps
+                        // write operations on this database serialized.
+                        .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+                        .setTransactionExecutor(transactionExecutor)
                         .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                         .fallbackToDestructiveMigration(dropAllTables = false)
                         .build()
