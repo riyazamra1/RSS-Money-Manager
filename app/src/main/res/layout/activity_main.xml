@@ -1168,15 +1168,40 @@
                             android:layout_marginTop="14dp"
                             android:background="@color/rss_card_border" />
 
-                        <TextView
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:gravity="end"
-                            android:letterSpacing="0.12"
-                            android:text="RSS LEDGER • ▌█▐▌██▐▌█"
-                            android:textColor="@color/rss_muted"
-                            android:textSize="11sp" />
+                            android:gravity="end|center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:letterSpacing="0.12"
+                                android:text="RSS MONEY MANAGER"
+                                android:textColor="@color/rss_muted"
+                                android:textSize="10sp"
+                                android:textStyle="bold" />
+
+                            <LinearLayout
+                                android:layout_width="wrap_content"
+                                android:layout_height="18dp"
+                                android:layout_marginStart="10dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <View android:layout_width="2dp" android:layout_height="16dp" android:background="#06B6D4" />
+                                <View android:layout_width="4dp" android:layout_height="12dp" android:layout_marginStart="2dp" android:background="#8B5CF6" />
+                                <View android:layout_width="2dp" android:layout_height="18dp" android:layout_marginStart="2dp" android:background="#F59E0B" />
+                                <View android:layout_width="5dp" android:layout_height="14dp" android:layout_marginStart="2dp" android:background="#10B981" />
+                                <View android:layout_width="2dp" android:layout_height="17dp" android:layout_marginStart="2dp" android:background="#EC4899" />
+                                <View android:layout_width="3dp" android:layout_height="11dp" android:layout_marginStart="2dp" android:background="#3B82F6" />
+                                <View android:layout_width="2dp" android:layout_height="18dp" android:layout_marginStart="2dp" android:background="#F97316" />
+                                <View android:layout_width="4dp" android:layout_height="13dp" android:layout_marginStart="2dp" android:background="#14B8A6" />
+                                <View android:layout_width="2dp" android:layout_height="16dp" android:layout_marginStart="2dp" android:background="#A855F7" />
+                            </LinearLayout>
+                        </LinearLayout>
                     </LinearLayout>
 
                     <!-- Wallets View Mode Switcher: Grid (Default) | List | Icon -->

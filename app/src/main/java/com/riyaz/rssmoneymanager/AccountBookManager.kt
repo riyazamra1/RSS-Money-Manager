@@ -332,7 +332,7 @@ object AccountBookManager {
         val mainPrefs = appCtx.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         val dbTx = exportRoomTransactionsJson(appCtx)
         val prefTx = runCatching { JSONArray(mainPrefs.getString("transactions", "[]")) }.getOrDefault(JSONArray())
-        val transactionsArray = if (dbTx.length() > 0) dbTx else prefTx
+        val transactionsArray = if (dbTx.length() >= prefTx.length()) dbTx else prefTx
 
         val walletsArray = runCatching {
             JSONArray(mainPrefs.getString("wallets", mainPrefs.getString("wallets_json", "[]")))
@@ -916,39 +916,7 @@ object AccountBookManager {
     }.getOrDefault(JSONArray())
 
     private fun restoreRoomTransactionsJson(context: Context, arr: JSONArray) {
-        runCatching {
-            val dao = AppDatabase.getInstance(context.applicationContext).transactionDao()
-            runBlocking {
-                dao.deleteAllTransactions()
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    val itemsArr = obj.optJSONArray("items") ?: JSONArray()
-                    val totalMinor = obj.optLong("totalMinor", obj.optLong("amount", 0L))
-                    val unitMinor = obj.optLong("unitMinor", totalMinor)
-                    val rawSplitsJson = obj.optString("walletSplitsJson", "").ifBlank {
-                        obj.optJSONArray("walletSplits")?.toString().orEmpty()
-                    }
-                    dao.insertTransaction(
-                        Transaction(
-                            id = 0L,
-                            amount = totalMinor,
-                            description = obj.optString("description"),
-                            category = obj.optString("category", "Other"),
-                            date = obj.optLong("timestampMillis", System.currentTimeMillis()),
-                            type = obj.optString("type", "Expense"),
-                            count = obj.optLong("count", 1L).coerceAtLeast(1L),
-                            unitMinor = unitMinor,
-                            wallet = obj.optString("wallet", "Cash"),
-                            memo = obj.optString("memo", ""),
-                            recurring = obj.optBoolean("recurring", false),
-                            itemsJson = itemsArr.toString(),
-                            walletSplitsJson = rawSplitsJson,
-                            photoPath = restoreReceiptPhoto(context, obj.optString("photoDataBase64"))
-                        )
-                    )
-                }
-            }
-        }
+        BackupRestoreManager.restoreTransactionsToRoom(context, arr)
     }
 
     private fun restoreReceiptPhoto(context: Context, encodedPhoto: String): String {

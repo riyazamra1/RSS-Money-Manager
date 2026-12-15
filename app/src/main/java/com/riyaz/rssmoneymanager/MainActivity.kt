@@ -2522,7 +2522,8 @@ class MainActivity : AppCompatActivity() {
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
                         setOnClickListener { showAccountHistory(wallet) }
-                        setOnLongClickListener { openAddWalletScreen(wallet); true }
+                        setOnLongClickListener { startWalletReorderDrag(it, wallet); true }
+                        setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
                     }
                     val iconCircle = TextView(this).apply {
                         text = badge.emoji
@@ -2582,7 +2583,8 @@ class MainActivity : AppCompatActivity() {
                                 if (colIdx > 0) marginStart = dp(8)
                             }
                             setOnClickListener { showAccountHistory(wallet) }
-                            setOnLongClickListener { openAddWalletScreen(wallet); true }
+                            setOnLongClickListener { startWalletReorderDrag(it, wallet); true }
+                        setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
                         }
                         tile.addView(TextView(this).apply {
                             text = badge.emoji
@@ -2686,7 +2688,8 @@ class MainActivity : AppCompatActivity() {
                                     if (colIdx > 0) marginStart = dp(10)
                                 }
                                 setOnClickListener { showAccountHistory(wallet) }
-                                setOnLongClickListener { openAddWalletScreen(wallet); true }
+                                setOnLongClickListener { startWalletReorderDrag(it, wallet); true }
+                        setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
                             }
                             val topLine = LinearLayout(this).apply {
                                 orientation = LinearLayout.HORIZONTAL
@@ -3423,6 +3426,31 @@ class MainActivity : AppCompatActivity() {
             putExtra(CategoryManagerActivity.EXTRA_SELECT_MODE, false)
         }
         categoryManagerLauncher.launch(intent)
+    }
+
+    private fun startWalletReorderDrag(view: View, wallet: Wallet) {
+        val clip = ClipData.newPlainText("rss-wallet", wallet.name)
+        view.startDragAndDrop(clip, View.DragShadowBuilder(view), wallet.name, 0)
+    }
+
+    private fun handleWalletReorderDrop(event: android.view.DragEvent, targetName: String): Boolean {
+        when (event.action) {
+            android.view.DragEvent.ACTION_DRAG_STARTED -> return event.clipDescription?.label == "rss-wallet"
+            android.view.DragEvent.ACTION_DROP -> {
+                val sourceName = event.localState as? String ?: return false
+                val from = wallets.indexOfFirst { it.name.equals(sourceName, true) }
+                val to = wallets.indexOfFirst { it.name.equals(targetName, true) }
+                if (from >= 0 && to >= 0 && from != to) {
+                    val moved = wallets.removeAt(from)
+                    wallets.add(to, moved)
+                    persistState()
+                    refreshAllScreens()
+                }
+                return true
+            }
+            android.view.DragEvent.ACTION_DRAG_ENDED -> return true
+        }
+        return true
     }
 
     private fun showWalletDialog(existing: Wallet?) {

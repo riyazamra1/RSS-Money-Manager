@@ -3,6 +3,8 @@ package com.riyaz.rssmoneymanager
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.content.ClipData
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -642,49 +644,75 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun refreshAutoTransferFeeCategory() {
-        selectedFeeCategory = CategoryIconHelper.resolveTransferFeeCategory(
-            context = this,
-            fromWallet = selectedFromWallet,
-            orderedCategories = loadCategories()
-        )
+        selectedFeeCategory = "Bank Commission"
+        CategoryIconHelper.setCategoryType(this, selectedFeeCategory, "Expense")
+        val expenseCategories = CategoryIconHelper.loadOrderedCategories(this, "Expense")
+        if (expenseCategories.none { it.equals(selectedFeeCategory, true) }) {
+            CategoryIconHelper.saveOrderedCategories(this, expenseCategories + selectedFeeCategory, "Expense")
+        }
+        val categories = loadCategories()
+        if (categories.none { it.equals(selectedFeeCategory, true) }) {
+            val prefs = getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+            val merged = JSONArray().apply {
+                categories.forEach { put(it) }
+                put(selectedFeeCategory)
+            }
+            prefs.edit().putString("categories", merged.toString())
+                .putString("categories_json", merged.toString()).apply()
+        }
+        val expenseCategoriesWithBank = CategoryIconHelper.loadOrderedCategories(this, "Expense").toMutableList()
+        if (expenseCategoriesWithBank.none { it.equals("Bank", true) }) {
+            expenseCategoriesWithBank.add("Bank")
+        }
+        if (expenseCategoriesWithBank.none { it.equals(selectedFeeCategory, true) }) {
+            expenseCategoriesWithBank.add(selectedFeeCategory)
+        }
+        CategoryIconHelper.saveOrderedCategories(this, expenseCategoriesWithBank, "Expense")
+        val allCategories = loadCategories().toMutableList()
+        if (allCategories.none { it.equals("Bank", true) }) allCategories.add("Bank")
+        if (allCategories.none { it.equals(selectedFeeCategory, true) }) allCategories.add(selectedFeeCategory)
+        val prefs = getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+        val merged = JSONArray().apply { allCategories.forEach { put(it) } }
+        prefs.edit().putString("categories", merged.toString())
+            .putString("categories_json", merged.toString()).apply()
+        CategoryIconHelper.setCategoryType(this, "Bank", "Expense")
+        CategoryIconHelper.setParentCategory(this, selectedFeeCategory, "Bank")
         binding.entryFeeCategoryText.text = CategoryIconHelper.formatCategoryWithParent(this, selectedFeeCategory)
     }
 
     private fun setupTransferFeeSwitch() {
+        // Keep the fee amount on the same horizontal line as "Fee Rs.0.00 [switch]".
+        val feeRow = binding.entryFeeSwitch.parent as? LinearLayout
+        val feeParent = binding.entryFeeInput.parent as? LinearLayout
+        if (feeRow != null && feeParent != null && binding.entryFeeInput.parent !== feeRow) {
+            feeParent.removeView(binding.entryFeeInput)
+            feeRow.addView(binding.entryFeeInput, feeRow.indexOfChild(binding.entryFeeSwitch), LinearLayout.LayoutParams(dp(116), dp(40)).apply {
+                marginStart = dp(8)
+                marginEnd = dp(8)
+            })
+        }
+        binding.entryFeeInput.hint = "Rs 0.00"
+        binding.entryFeeSummaryText.text = CurrencyManager.formatMinor(this, 0L)
         binding.entryFeeSwitch.setOnCheckedChangeListener { _, isChecked ->
             binding.entryFeeInput.visibility = if (isChecked) View.VISIBLE else View.GONE
+            binding.entryFeeSummaryText.visibility = View.VISIBLE
             binding.entryFeeCategoryRow.visibility = if (isChecked) View.VISIBLE else View.GONE
             if (isChecked) {
+                binding.entryFeeSummaryText.text = CurrencyManager.getSelectedCurrency(this).symbol
+                if (binding.entryFeeInput.text.isNullOrBlank()) binding.entryFeeInput.setText("0.00")
                 refreshAutoTransferFeeCategory()
             } else {
                 binding.entryFeeInput.setText("")
                 binding.entryFeeSummaryText.text = CurrencyManager.formatMinor(this, 0L)
             }
         }
-        binding.entryFeeCategoryDropdown.setOnClickListener {
-            val base = loadCategories().toMutableList()
-            if (selectedFeeCategory.isNotBlank() && !base.any { it.equals(selectedFeeCategory, true) }) {
-                base.add(0, selectedFeeCategory)
-            }
-            if (!base.any { it.equals("Transfer Fee", true) }) {
-                base.add("Transfer Fee")
-            }
-            val labels = base.map { CategoryIconHelper.formatCategoryWithParent(this, it) }.toTypedArray()
-            val curIdx = base.indexOfFirst { it.equals(selectedFeeCategory, true) }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Transfer Fee Category")
-                .setSingleChoiceItems(labels, curIdx) { d, which ->
-                    selectedFeeCategory = base[which]
-                    binding.entryFeeCategoryText.text = labels[which]
-                    d.dismiss()
-                }
-                .show()
-        }
+        binding.entryFeeCategoryDropdown.isClickable = false
+        binding.entryFeeCategoryDropdown.isFocusable = false
         binding.entryFeeInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val feeMinor = CurrencyManager.parseMinor(s?.toString().orEmpty())
-                binding.entryFeeSummaryText.text = CurrencyManager.formatMinor(this@AddTransactionActivity, feeMinor)
+                binding.entryFeeSummaryText.text = if (binding.entryFeeSwitch.isChecked) CurrencyManager.getSelectedCurrency(this@AddTransactionActivity).symbol else CurrencyManager.formatMinor(this@AddTransactionActivity, feeMinor)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
@@ -1370,6 +1398,8 @@ class AddTransactionActivity : AppCompatActivity() {
                             }
                         }
                         setOnClickListener { selectCategoryAndCollapse(catName) }
+                        setOnLongClickListener { startCategoryReorderDrag(it, catName); true }
+                        setOnDragListener { _, event -> handleCategoryReorderDrop(event, catName) }
                     }
                     cell.addView(TextView(this).apply {
                         text = badge.emoji
@@ -2171,9 +2201,7 @@ class AddTransactionActivity : AppCompatActivity() {
             CurrencyManager.parseMinor(binding.entryFeeInput.text.toString())
         } else 0L
         val feeCategory = if (feeMinor > 0L) {
-            selectedFeeCategory.ifBlank {
-                CategoryIconHelper.resolveTransferFeeCategory(this, selectedFromWallet, loadCategories())
-            }
+            "Bank Commission"
         } else ""
 
         val memo = buildString {
@@ -2338,12 +2366,11 @@ class AddTransactionActivity : AppCompatActivity() {
                     transactionRepository.insert(entity.copy(id = 0L))
                 }
 
-                // When Transfer has a non-zero Fee, also record a Fee Expense transaction
-                // categorized under the source wallet's category / subcategory (e.g. Bank › Commercial Bank).
+                // When Transfer has a non-zero fee, record it as Bank › Bank Commission
+                // and charge it against the source wallet.
                 if (entity.type == "Transfer" && transferFeeMinor > 0L && (editTransactionId == 0L || isDuplicate)) {
-                    val resolvedFeeCat = transferFeeCategory.ifBlank {
-                        CategoryIconHelper.resolveTransferFeeCategory(applicationContext, selectedFromWallet)
-                    }
+                    // The fee is always classified as Bank Commission, independent of the source wallet name.
+                    val resolvedFeeCat = transferFeeCategory.ifBlank { "Bank Commission" }
                     val feeDesc = if (rawDesc.isNotBlank()) {
                         "$rawDesc (Transfer Fee)"
                     } else {
@@ -2468,6 +2495,32 @@ class AddTransactionActivity : AppCompatActivity() {
                 }
             }
             .show()
+    }
+
+    private fun startCategoryReorderDrag(view: View, categoryName: String) {
+        val clip = ClipData.newPlainText("rss-category", categoryName)
+        view.startDragAndDrop(clip, View.DragShadowBuilder(view), categoryName, 0)
+    }
+
+    private fun handleCategoryReorderDrop(event: android.view.DragEvent, targetName: String): Boolean {
+        when (event.action) {
+            android.view.DragEvent.ACTION_DRAG_STARTED -> return event.clipDescription?.label == "rss-category"
+            android.view.DragEvent.ACTION_DROP -> {
+                val sourceName = event.localState as? String ?: return false
+                val ordered = loadCategories().toMutableList()
+                val from = ordered.indexOfFirst { it.equals(sourceName, true) }
+                val to = ordered.indexOfFirst { it.equals(targetName, true) }
+                if (from >= 0 && to >= 0 && from != to) {
+                    val moved = ordered.removeAt(from)
+                    ordered.add(to, moved)
+                    CategoryIconHelper.saveOrderedCategories(this, ordered, selectedType)
+                    renderCategoryGrid()
+                }
+                return true
+            }
+            android.view.DragEvent.ACTION_DRAG_ENDED -> return true
+        }
+        return true
     }
 
     private fun loadCategories(): List<String> = CategoryIconHelper.loadOrderedCategories(this, selectedType)
