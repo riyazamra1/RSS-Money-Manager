@@ -52,17 +52,22 @@
             android:textSize="20sp"
             android:textStyle="bold" />
 
-        <ImageView
+        <TextView
             android:id="@+id/entry_duplicate_button"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:layout_marginEnd="4dp"
-            android:background="@drawable/circle_icon_bg"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/soft_pill"
             android:clickable="true"
-            android:contentDescription="Duplicate transaction"
+            android:contentDescription="Copy transaction"
             android:focusable="true"
-            android:padding="9dp"
-            android:src="@drawable/ic_action_duplicate"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="Copy"
+            android:textColor="@color/rss_text"
+            android:textSize="13sp"
+            android:textStyle="bold"
             android:visibility="gone" />
 
         <ImageView
@@ -344,7 +349,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1.15"
+                        android:layout_weight="1.35"
                         android:orientation="vertical">
 
                         <TextView
@@ -393,10 +398,10 @@
 
                     <LinearLayout
                         android:id="@+id/entry_operator_container"
-                        android:layout_width="44dp"
+                        android:layout_width="34dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:layout_marginEnd="4dp"
+                        android:layout_marginStart="3dp"
+                        android:layout_marginEnd="3dp"
                         android:gravity="center_horizontal"
                         android:orientation="vertical">
 
@@ -411,8 +416,8 @@
 
                         <TextView
                             android:id="@+id/entry_calc_operator_button"
-                            android:layout_width="40dp"
-                            android:layout_height="52dp"
+                            android:layout_width="32dp"
+                            android:layout_height="48dp"
                             android:layout_marginTop="8dp"
                             android:background="@drawable/yellow_pill"
                             android:clickable="true"
@@ -429,7 +434,7 @@
                         android:id="@+id/entry_count_container"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="0.75"
+                        android:layout_weight="0.58"
                         android:orientation="vertical">
 
                         <TextView
@@ -443,7 +448,7 @@
                         <EditText
                             android:id="@+id/entry_count_input"
                             android:layout_width="match_parent"
-                            android:layout_height="52dp"
+                            android:layout_height="48dp"
                             android:layout_marginTop="8dp"
                             android:background="@drawable/keypad_key_bg"
                             android:gravity="center"
@@ -464,7 +469,7 @@
                         android:layout_height="52dp"
                         android:layout_marginStart="6dp"
                         android:layout_marginTop="26dp"
-                        android:layout_weight="0.95"
+                        android:layout_weight="0.78"
                         android:background="@drawable/soft_pill"
                         android:gravity="center_vertical"
                         android:orientation="vertical"
@@ -746,21 +751,7 @@
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 
-                            <TextView
-                                android:id="@+id/entry_split_wallet_toggle"
-                                android:layout_width="wrap_content"
-                                android:layout_height="34dp"
-                                android:background="@drawable/soft_pill"
-                                android:clickable="true"
-                                android:contentDescription="Split payment across multiple wallets"
-                                android:focusable="true"
-                                android:gravity="center"
-                                android:paddingStart="12dp"
-                                android:paddingEnd="12dp"
-                                android:text="Split Wallets"
-                                android:textColor="@color/rss_text"
-                                android:textSize="12sp"
-                                android:textStyle="bold" />
+
                         </LinearLayout>
 
                         <LinearLayout
@@ -791,6 +782,22 @@
                                 android:text="▾"
                                 android:textColor="@color/rss_muted"
                                 android:textSize="14sp" />
+                                                        <TextView
+                                android:id="@+id/entry_split_wallet_toggle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="40dp"
+                                android:layout_marginStart="8dp"
+                                android:background="@drawable/soft_pill"
+                                android:clickable="true"
+                                android:contentDescription="Split payment across multiple wallets"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp"
+                                android:text="Split"
+                                android:textColor="@color/rss_text"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
                         </LinearLayout>
 
                         <!-- Multi-Wallet Split Container (Visible when Split Wallets is active) -->
