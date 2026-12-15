@@ -3677,7 +3677,7 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) { wallets.clear() }
         }
 
-        if (forceReloadTransactionsFromPrefs || (dbTransactions.isEmpty() && recentTransactions.isEmpty())) {
+        if (forceReloadTransactionsFromPrefs) {
             recentTransactions.clear()
             val raw = prefs.getString("transactions", null)
             if (raw != null) {

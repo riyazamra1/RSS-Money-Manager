@@ -7,7 +7,7 @@ import org.junit.Test
 class ExternalCsvImporterTest {
 
     @Test
-    fun categoryColumnBecomesAppDescriptionAndCsvDescriptionBecomesAppNote() {
+    fun categoryColumnBecomesAppCategoryAndDescriptionColumnBecomesAppDescription() {
         val preview = ExternalCsvImporter.parseCsvContent(
             """Date,Type,Amount,Description,Category,Wallet
 "12/14/2026, 8:14 PM",Expense,12.50,"Chocolate 🍫",Food,Cash"""
@@ -16,9 +16,9 @@ class ExternalCsvImporterTest {
         assertTrue(preview.message, preview.isValid)
         assertEquals(1, preview.transactions.size)
         val transaction = preview.transactions.single()
-        assertEquals("Food", transaction.description)
-        assertEquals("Chocolate 🍫", transaction.memo) // app Note field
-        assertEquals("Food", transaction.category)
+        assertEquals("Chocolate 🍫", transaction.description) // app Description
+        assertEquals("", transaction.memo) // app Note stays empty when CSV Memo is absent
+        assertEquals("Food", transaction.category) // app Category
     }
 
     @Test
@@ -30,8 +30,8 @@ class ExternalCsvImporterTest {
 
         assertTrue(preview.message, preview.isValid)
         val transaction = preview.transactions.single()
-        assertEquals("Food", transaction.description)
-        assertEquals("Card payment note", transaction.memo) // explicit CSV Memo/Note overrides Description
+        assertEquals("Shop title", transaction.description) // app Description
+        assertEquals("Card payment note", transaction.memo) // CSV Memo -> app Note
     }
 
     @Test
@@ -45,7 +45,7 @@ not-a-date,Expense,8.00,"Invalid row",Food,Cash"""
         assertTrue(preview.message, preview.isValid)
         assertEquals(1, preview.transactions.size)
         assertEquals(1, preview.skippedRows)
-        assertEquals("Valid row", preview.transactions.single().memo) // app Note field
+        assertEquals("Valid row", preview.transactions.single().description) // app Description
     }
 
     @Test
