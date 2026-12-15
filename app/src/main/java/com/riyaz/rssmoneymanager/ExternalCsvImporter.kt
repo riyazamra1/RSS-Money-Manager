@@ -466,11 +466,11 @@ object ExternalCsvImporter {
             }
         }
 
-        // External exports commonly put the user's transaction note in "Description".
-        // RSS Money Manager stores that free-text value in Memo; the category remains the
-        // transaction description/title. Prefer an explicit Memo/Notes column when present.
+        // Map the CSV Category column to the app's Description/title field.
+        // Keep the CSV Description free text as the app's Note (stored in memo).
+        // An explicit CSV Memo/Note column takes precedence when supplied.
         val csvDescription = cell(h.descIdx)
-        val desc = if (resolvedType == "Transfer") "Transfer" else effectiveCat
+        val desc = if (resolvedType == "Transfer") "Transfer" else parentCat.ifBlank { effectiveCat }
         val memo = cell(h.memoIdx).ifBlank { csvDescription }
         val recRaw = cell(h.recurringIdx).lowercase(Locale.US)
         val recurring = recRaw == "yes" || recRaw == "true" || recRaw == "1"
