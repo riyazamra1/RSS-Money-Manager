@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.29] - 2026-12-15
+- Correct external CSV import field mapping: Category maps to app Category, Description maps to app Description, and Memo maps to app Note.
+- Avoid loading the large legacy SharedPreferences transaction JSON snapshot during normal startup, reducing the risk of splash-screen startup crashes after restoring extensive transaction history.
+- Add regression tests for CSV Description and Memo mapping.
+- Increment Android version to 1.29.
+
 ## [1.28] - 2026-12-15
 - Enable SQLite write-ahead logging and serialize Room write transactions to reduce database lock contention during startup and imports.
 - Increment Android version to 1.28 (fallback version code 431).
