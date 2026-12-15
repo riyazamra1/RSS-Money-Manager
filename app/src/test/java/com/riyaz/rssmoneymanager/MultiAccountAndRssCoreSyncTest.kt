@@ -417,4 +417,41 @@ class MultiAccountAndRssCoreSyncTest {
         assertTrue(pushed!!.optString("encrypted_payload").startsWith("RMMENC1:"))
         assertFalse("Pending local changes should be cleared once auto-sync completes", RssCoreSyncManager.hasPendingLocalChanges(context))
     }
+    @Test
+    fun deletingAllLocalTransactionsPushesEmptyWorkspaceInsteadOfRestoringCloudSnapshot() = runBlocking {
+        val (baseUrl, cloudStore) = startMockRssCoreServer()
+        val email = "delete.sync@example.com"
+        signInUser(email, "Riyaz")
+        insertRoomTx(
+            description = "Transaction That Must Stay Deleted",
+            amountMinor = 25_000L,
+            dateMillis = 1_735_100_000_000L
+        )
+        val initial = RssCoreSyncManager.syncWithRssCore(context, baseUrl = baseUrl)
+        assertTrue("Initial cloud backup should succeed: ${initial.message}", initial.ok)
+        assertTrue(cloudStore.containsKey(email))
+
+        AppDatabase.getInstance(context).transactionDao().deleteAllTransactions()
+        context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+            .edit().putString("transactions", "[]").commit()
+        RssCoreSyncManager.markLocalDataChanged(context, triggerPush = false)
+
+        val deletionSync = RssCoreSyncManager.syncWithRssCore(context, baseUrl = baseUrl)
+        assertTrue("Delete-all sync should succeed: ${deletionSync.message}", deletionSync.ok)
+        assertEquals(RssCoreSyncManager.SyncAction.PUSHED, deletionSync.action)
+
+        val encrypted = cloudStore[email]!!.optString("encrypted_payload")
+        val validation = BackupRestoreManager.validateRmmOrJson(
+            encrypted.toByteArray(StandardCharsets.UTF_8),
+            context,
+            email
+        )
+        assertTrue("Replacement cloud snapshot must validate: ${validation.message}", validation.isValid)
+        assertFalse(
+            "Deleted transaction must not remain in the new cloud snapshot",
+            validation.parsedJson.toString().contains("Transaction That Must Stay Deleted")
+        )
+        assertEquals(0, AppDatabase.getInstance(context).transactionDao().getAllTransactionsSnapshot().size)
+    }
+
 }

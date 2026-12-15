@@ -411,9 +411,13 @@ object RssCoreSyncManager {
         val lastLocalChange = syncPrefs.getLong(KEY_LAST_LOCAL_CHANGE, 0L)
         val lastSyncedRevision = syncPrefs.getLong(KEY_LAST_SYNCED_REVISION, 0L)
         val lastSyncedChecksum = syncPrefs.getString(KEY_LAST_SYNCED_CHECKSUM, "").orEmpty()
-        val localChangedSinceSync = !localEmpty && (
+        // An empty workspace on a device that has synced before can represent an intentional
+        // delete-all operation. Fresh installs have no previous sync watermark and still pull.
+        val localChangedSinceSync = if (localEmpty) {
+            lastSyncAt > 0L && lastLocalChange > lastSyncAt
+        } else {
             lastSyncAt == 0L || lastLocalChange > lastSyncAt
-        )
+        }
 
         // Step 1: Pull from RSS Core
         val pull = pullFromServer(baseUrl, activeEmail, appKey, customerId, deviceId)
@@ -450,6 +454,51 @@ object RssCoreSyncManager {
 
             val remoteData = validation.parsedJson
             val remoteChecksum = pull.checksum.ifBlank { sha256(pull.encryptedPayload) }
+
+            // If a previously synced device is now empty because the user deleted data,
+            // publish that deletion instead of pulling or merging the stale cloud snapshot.
+            if (localEmpty && localChangedSinceSync && !userSwitchedOnDevice) {
+                val pushRes = pushCurrentWorkspace(
+                    context = appCtx,
+                    baseUrl = baseUrl,
+                    email = activeEmail,
+                    appKey = appKey,
+                    customerId = customerId,
+                    deviceId = deviceId,
+                    nextRevision = maxOf(lastSyncedRevision, pull.revision) + 1L
+                )
+                val accounts = AccountBookManager.getAllAccounts(appCtx)
+                val totalTx = accounts.sumOf { it.transactionCount }
+                return@withContext if (pushRes.first.ok) {
+                    saveSyncWatermark(
+                        context = appCtx,
+                        email = activeEmail,
+                        syncedAt = maxOf(System.currentTimeMillis(), pushRes.first.updatedAtMillis),
+                        revision = pushRes.first.revision,
+                        checksum = pushRes.second,
+                        status = "Deleted data synced to RSS Core",
+                        resetLocalChangeToSyncedAt = true
+                    )
+                    SyncResult(
+                        ok = true,
+                        action = SyncAction.PUSHED,
+                        message = "Deleted local data synced to RSS Core. Other devices will receive the empty workspace.",
+                        dataChangedLocally = false,
+                        accountCount = accounts.size,
+                        transactionCount = totalTx,
+                        revision = pushRes.first.revision
+                    )
+                } else {
+                    recordStatus(appCtx, "Deleted data sync pending (${pushRes.first.message})", updateTimestamp = false)
+                    SyncResult(
+                        ok = false,
+                        action = SyncAction.OFFLINE_OR_ERROR,
+                        message = "Local data was deleted, but RSS Core could not be updated: ${pushRes.first.message}",
+                        accountCount = accounts.size,
+                        transactionCount = totalTx
+                    )
+                }
+            }
 
             // Subcase 2A: Fresh Device 2 / empty local workspace (or switched user) -> pull cloud data immediately!
             if ((localEmpty && preferRemoteOnEmpty) || userSwitchedOnDevice) {

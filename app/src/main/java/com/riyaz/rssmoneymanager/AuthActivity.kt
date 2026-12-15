@@ -42,6 +42,7 @@ class AuthActivity : AppCompatActivity() {
     private lateinit var resetConfirmPasswordController: PasswordFieldController
 
     private var isLoginMode: Boolean = false
+    private var isPasswordLoginMode: Boolean = false
     private var otpFlowMode: OtpFlowMode = OtpFlowMode.REGISTER
     private var pendingEmail: String = ""
     private var pendingName: String = ""
@@ -133,8 +134,17 @@ class AuthActivity : AppCompatActivity() {
         binding.authTabLogin.setOnClickListener {
             if (!isLoginMode) {
                 isLoginMode = true
+                isPasswordLoginMode = false
                 applyAuthModeUi()
             }
+        }
+        binding.authLoginOtpOption.setOnClickListener {
+            isPasswordLoginMode = false
+            applyAuthModeUi()
+        }
+        binding.authLoginPasswordOption.setOnClickListener {
+            isPasswordLoginMode = true
+            applyAuthModeUi()
         }
     }
 
@@ -155,12 +165,16 @@ class AuthActivity : AppCompatActivity() {
             binding.authHeading.text = "Welcome Back"
             binding.authNameGroup.visibility = View.GONE
             binding.authConfirmPasswordGroup.visibility = View.GONE
-            binding.authPasswordLabel.visibility = View.GONE
-            binding.authPasswordFrame.visibility = View.GONE
+            binding.authLoginMethodGroup.visibility = View.VISIBLE
+            binding.authLoginOtpOption.setTextColor(ContextCompat.getColor(this, if (isPasswordLoginMode) R.color.rss_muted else R.color.rss_text))
+            binding.authLoginPasswordOption.setTextColor(ContextCompat.getColor(this, if (isPasswordLoginMode) R.color.rss_text else R.color.rss_muted))
+            binding.authPasswordLabel.visibility = if (isPasswordLoginMode) View.VISIBLE else View.GONE
+            binding.authPasswordFrame.visibility = if (isPasswordLoginMode) View.VISIBLE else View.GONE
             binding.authForgotPasswordButton.visibility = View.VISIBLE
+            binding.authForgotPasswordButton.text = "Set / Forgot Password?"
             binding.authTermsCheckbox.visibility = View.GONE
             binding.authPasswordInput.imeOptions = EditorInfo.IME_ACTION_DONE
-            binding.authSubmitButton.text = "Sign In & Send OTP"
+            binding.authSubmitButton.text = if (isPasswordLoginMode) "Sign In with Password" else "Sign In & Send OTP"
         } else {
             ThemeManager.applyAccentPill(binding.authTabRegister)
             binding.authTabRegister.setTypeface(null, Typeface.BOLD)
@@ -170,6 +184,7 @@ class AuthActivity : AppCompatActivity() {
 
             binding.authHeading.text = "Create Your Account"
             binding.authNameGroup.visibility = View.VISIBLE
+            binding.authLoginMethodGroup.visibility = View.GONE
             binding.authConfirmPasswordGroup.visibility = View.GONE
             binding.authPasswordLabel.visibility = View.GONE
             binding.authPasswordFrame.visibility = View.GONE
@@ -260,6 +275,10 @@ class AuthActivity : AppCompatActivity() {
     }
 
     private fun handleLoginSubmit() {
+        if (isPasswordLoginMode) {
+            handlePasswordLoginSubmit()
+            return
+        }
         val email = binding.authEmailInput.text.toString().trim()
         if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             showCredentialsError("Please enter your registered email address.")
@@ -313,6 +332,51 @@ class AuthActivity : AppCompatActivity() {
             sendOtpAndProceed(
                 customBannerPrefix = "RSS Core account found. Verify your email to sign in on this device. "
             )
+        }
+    }
+
+    private fun handlePasswordLoginSubmit() {
+        val email = binding.authEmailInput.text.toString().trim()
+        val password = binding.authPasswordInput.text?.toString().orEmpty()
+        if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            showCredentialsError("Enter your registered email address as the username.")
+            return
+        }
+        if (password.length < 8) {
+            showCredentialsError("Password must be at least 8 characters.")
+            return
+        }
+        binding.authStatusBanner.visibility = View.GONE
+        setCredentialsLoading(true)
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                rssKitClient.loginWithPassword(email, password)
+            }
+            if (isFinishing || isDestroyed) return@launch
+            setCredentialsLoading(false)
+            if (!result.ok) {
+                showCredentialsError(result.message)
+                return@launch
+            }
+            pendingEmail = result.email.ifBlank { email }
+            pendingName = result.displayName.ifBlank { email.substringBefore("@") }
+            otpFlowMode = OtpFlowMode.LOGIN
+            authStore.restoreOrSyncAccount(
+                email = pendingEmail,
+                displayName = pendingName,
+                verified = true
+            )
+            setCredentialsLoading(true)
+            val licenseError = withContext(Dispatchers.IO) {
+                ensureRssCoreLicenseSessionReady()
+            }
+            setCredentialsLoading(false)
+            if (!licenseError.isNullOrBlank()) {
+                showCredentialsError(licenseError)
+                return@launch
+            }
+            authStore.recordReturningSignIn(pendingEmail)
+            completeVerificationAndCelebrate()
         }
     }
 
@@ -403,7 +467,7 @@ class AuthActivity : AppCompatActivity() {
             binding.resetSubmitButton.isEnabled = false
             lifecycleScope.launch {
                 val coreResult = withContext(Dispatchers.IO) {
-                    rssKitClient.resetPassword(pendingEmail, pendingResetToken)
+                    rssKitClient.resetPassword(pendingEmail, pendingResetToken, newPassword)
                 }
                 if (isFinishing || isDestroyed) return@launch
                 binding.resetSubmitButton.isEnabled = true
@@ -411,11 +475,8 @@ class AuthActivity : AppCompatActivity() {
                     showResetError(coreResult.message)
                     return@launch
                 }
-                val updated = authStore.resetPassword(pendingEmail, newPassword)
-                if (updated == null) {
-                    showResetError("RSS Core verified the reset, but the local account could not be updated. Please request a new code.")
-                    return@launch
-                }
+                val updated = authStore.findAccount(pendingEmail)
+                    ?: authStore.restoreOrSyncAccount(pendingEmail, pendingName, verified = true)
                 pendingResetToken = ""
 
                 // Clear sensitive fields and return to Sign In with success message
@@ -431,6 +492,7 @@ class AuthActivity : AppCompatActivity() {
                 confirmPasswordController.resetToHidden()
 
                 isLoginMode = true
+                isPasswordLoginMode = true
                 applyAuthModeUi(clearBanner = false)
                 showCredentialsSuccess("✓ Password updated! Sign in with your new password.")
                 showCredentialsPage()
@@ -575,32 +637,15 @@ class AuthActivity : AppCompatActivity() {
                         return@launch
                     }
 
-                    // RSS Money Manager authentication is email-OTP-only. There is no
-                    // server or device password to replace; consume the one-time recovery
-                    // authorization and clear any obsolete local password metadata.
-                    val recovery = withContext(Dispatchers.IO) {
-                        rssKitClient.resetPassword(pendingEmail, pendingResetToken)
-                    }
-                    if (!recovery.ok) {
-                        showOtpBanner(recovery.message, isError = true)
+                    pendingResetToken = verification.resetToken
+                    if (pendingResetToken.isBlank()) {
+                        showOtpBanner("RSS Core did not return account recovery authorization. Request a new code.", isError = true)
                         return@launch
                     }
-                    val recovered = authStore.resetPassword(pendingEmail, "")
-                    if (recovered == null) {
-                        showOtpBanner("RSS Core verified your email, but the local account could not be recovered. Please try again.", isError = true)
-                        return@launch
-                    }
-
-                    pendingResetToken = ""
-                    binding.authEmailInput.setText(recovered.email)
-                    binding.authPasswordInput.setText("")
-                    binding.authConfirmPasswordInput.setText("")
-                    passwordController.resetToHidden()
-                    confirmPasswordController.resetToHidden()
+                    binding.authEmailInput.setText(pendingEmail)
                     isLoginMode = true
-                    applyAuthModeUi(clearBanner = false)
-                    showCredentialsSuccess("✓ Email verified. Account recovery complete. Sign in using the email OTP.")
-                    showCredentialsPage()
+                    isPasswordLoginMode = true
+                    showResetPasswordPage()
                 } else completeVerificationAndCelebrate()
             }
         }

@@ -112,6 +112,42 @@
                                 android:textSize="14sp" />
                         </LinearLayout>
 
+                        <LinearLayout
+                            android:id="@+id/auth_login_method_group"
+                            android:layout_width="match_parent"
+                            android:layout_height="40dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/rss_pill_background"
+                            android:orientation="horizontal"
+                            android:padding="3dp"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:id="@+id/auth_login_otp_option"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="Email OTP"
+                                android:textColor="@color/rss_text"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/auth_login_password_option"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="Password"
+                                android:textColor="@color/rss_muted"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
                         <!-- Form Card -->
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -158,8 +194,9 @@
                                     android:textSize="14.5sp" />
                             </LinearLayout>
 
-                            <!-- Email -->
+                            <!-- Email / username -->
                             <TextView
+                                android:id="@+id/auth_email_label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="EMAIL ADDRESS"
@@ -205,7 +242,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="match_parent"
                                     android:background="@drawable/rss_input_background"
-                                    android:hint="At least 6 characters"
+                                    android:hint="At least 8 characters"
                                     android:imeOptions="actionNext"
                                     android:importantForAutofill="yes"
                                     android:inputType="textPassword"
