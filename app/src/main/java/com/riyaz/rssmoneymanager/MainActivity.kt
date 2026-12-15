@@ -1199,6 +1199,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun deleteTransactionFromDatabase(transaction: Transaction) {
+        recentTransactions.removeAll {
+            (transaction.id > 0L && it.id == transaction.id) ||
+                (it.timestampMillis == transaction.date &&
+                    it.description == transaction.description &&
+                    it.totalMinor == transaction.amount)
+        }
+        // Persist the visible deletion first, but do not start cloud sync until Room has
+        // committed the delete. Otherwise an in-flight snapshot can still contain the row.
+        persistState(triggerSync = false)
+        refreshAllScreens()
         lifecycleScope.launch(Dispatchers.IO) {
             if (transaction.id > 0L) {
                 transactionRepository.deleteById(transaction.id)
@@ -1206,20 +1216,18 @@ class MainActivity : AppCompatActivity() {
                 transactionRepository.delete(transaction)
             }
             WidgetDataHelper.refreshAllWidgetsAsync(this@MainActivity)
+            RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
         }
-        recentTransactions.removeAll {
-            (transaction.id > 0L && it.id == transaction.id) ||
-                (it.timestampMillis == transaction.date &&
-                    it.description == transaction.description &&
-                    it.totalMinor == transaction.amount)
-        }
-        persistState()
-        refreshAllScreens()
         Snackbar.make(binding.root, "Transaction deleted", Snackbar.LENGTH_LONG)
             .setAction("Undo") {
-                lifecycleScope.launch(Dispatchers.IO) {
-                    transactionRepository.insert(transaction.copy(id = 0L))
-                    WidgetDataHelper.refreshAllWidgetsAsync(this@MainActivity)
+                lifecycleScope.launch {
+                    val restored = withContext(Dispatchers.IO) {
+                        transactionRepository.insert(transaction.copy(id = 0L))
+                        transactionRepository.getAllSnapshot()
+                    }
+                    applyRoomTransactions(restored)
+                    persistState(triggerSync = false)
+                    RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
                 }
             }
             .show()
@@ -3566,7 +3574,7 @@ class MainActivity : AppCompatActivity() {
         expenseMinor = eligible.filter { it.type == "Expense" }.sumOf { it.totalMinor }
     }
 
-    private fun persistState() {
+    private fun persistState(triggerSync: Boolean = true) {
         val transactionsJson = JSONArray()
         recentTransactions.forEach { t ->
             transactionsJson.put(JSONObject().apply {
@@ -3616,7 +3624,9 @@ class MainActivity : AppCompatActivity() {
             }.toString())
             .apply()
         WidgetDataHelper.refreshAllWidgetsAsync(this)
-        RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
+        if (triggerSync) {
+            RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
+        }
     }
 
     private fun syncTransactionsToDatabase() {

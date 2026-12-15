@@ -163,6 +163,7 @@ class AuthActivity : AppCompatActivity() {
             binding.authTabRegister.setTypeface(null, Typeface.NORMAL)
 
             binding.authHeading.text = "Welcome Back"
+            binding.authEmailLabel.text = "EMAIL / USERNAME"
             binding.authNameGroup.visibility = View.GONE
             binding.authConfirmPasswordGroup.visibility = View.GONE
             binding.authLoginMethodGroup.visibility = View.VISIBLE
@@ -183,6 +184,7 @@ class AuthActivity : AppCompatActivity() {
             binding.authTabLogin.setTypeface(null, Typeface.NORMAL)
 
             binding.authHeading.text = "Create Your Account"
+            binding.authEmailLabel.text = "EMAIL ADDRESS"
             binding.authNameGroup.visibility = View.VISIBLE
             binding.authLoginMethodGroup.visibility = View.GONE
             binding.authConfirmPasswordGroup.visibility = View.GONE
