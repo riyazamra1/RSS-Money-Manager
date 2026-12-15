@@ -434,6 +434,7 @@ class MultiAccountAndRssCoreSyncTest {
         AppDatabase.getInstance(context).transactionDao().deleteAllTransactions()
         context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
             .edit().putString("transactions", "[]").commit()
+        Thread.sleep(5L) // Ensure the local deletion timestamp is newer than the saved sync watermark.
         RssCoreSyncManager.markLocalDataChanged(context, triggerPush = false)
 
         val deletionSync = RssCoreSyncManager.syncWithRssCore(context, baseUrl = baseUrl)
