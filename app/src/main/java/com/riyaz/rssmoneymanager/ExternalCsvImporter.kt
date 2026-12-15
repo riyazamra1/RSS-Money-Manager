@@ -137,6 +137,16 @@ object ExternalCsvImporter {
         context: Context,
         preview: CsvPreviewResult,
         replaceExisting: Boolean
+    ): ImportSummary = runBlocking {
+        RssCoreSyncManager.withExclusiveLocalRestore {
+            applyCsvImportLocked(context, preview, replaceExisting)
+        }
+    }
+
+    private suspend fun applyCsvImportLocked(
+        context: Context,
+        preview: CsvPreviewResult,
+        replaceExisting: Boolean
     ): ImportSummary {
         require(preview.isValid && preview.transactions.isNotEmpty()) {
             "No valid CSV/CVS transactions to import."
@@ -209,7 +219,7 @@ object ExternalCsvImporter {
         val catsArr = JSONArray().apply { existingCats.forEach { put(it) } }
 
         // 3. Build Transactions list & update Room + SharedPreferences
-        val existingTransactionCount = runBlocking { dao.getTransactionCount() }
+        val existingTransactionCount = dao.getTransactionCount()
 
         val importedEntities = preview.transactions.map { p ->
             val storedWallet = if (p.type == "Transfer" && p.toWallet.isNotBlank()) {
@@ -234,14 +244,25 @@ object ExternalCsvImporter {
         }
 
         // Batch the import inside one Room transaction; individual inserts made large CSV restores slow.
-        runBlocking {
-            database.withTransaction {
-                if (replaceExisting) dao.deleteAllTransactions()
-                dao.insertTransactions(importedEntities)
-            }
+        database.withTransaction {
+            if (replaceExisting) dao.deleteAllTransactions()
+            dao.insertTransactions(importedEntities)
         }
 
-        val finalAll = runBlocking { dao.getAllTransactionsSnapshot() }
+        val expectedTransactionCount = if (replaceExisting) {
+            importedEntities.size
+        } else {
+            existingTransactionCount + importedEntities.size
+        }
+        val actualTransactionCount = dao.getTransactionCount()
+        check(actualTransactionCount == expectedTransactionCount) {
+            "CSV restore verification failed: expected $expectedTransactionCount transactions, but Room contains $actualTransactionCount."
+        }
+
+        val finalAll = dao.getAllTransactionsSnapshot()
+        check(finalAll.size == expectedTransactionCount) {
+            "CSV restore snapshot verification failed: expected $expectedTransactionCount transactions, but read ${finalAll.size}."
+        }
         val txJsonArr = JSONArray()
         var incMinor = 0L
         var expMinor = 0L
@@ -301,7 +322,13 @@ object ExternalCsvImporter {
             .putLong("incomeMinor", incMinor)
             .putLong("expenseMinor", expMinor)
             .putLong("balanceMinor", netBalance)
-            .apply()
+            .commit()
+            .also { saved ->
+                check(saved) { "Could not save restored CSV data to device storage." }
+            }
+
+        AccountBookManager.saveActiveAccountSnapshot(context)
+        RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
 
         runCatching { WidgetDataHelper.refreshAllWidgetsAsync(context) }
         runCatching { RssMoneyWidgetProvider.updateAllWidgets(context) }
@@ -439,17 +466,19 @@ object ExternalCsvImporter {
             }
         }
 
-        val desc = cell(h.descIdx).ifBlank {
-            if (resolvedType == "Transfer") "Transfer" else effectiveCat
-        }
-        val memo = cell(h.memoIdx)
+        // External exports commonly put the user's transaction note in "Description".
+        // RSS Money Manager stores that free-text value in Memo; the category remains the
+        // transaction description/title. Prefer an explicit Memo/Notes column when present.
+        val csvDescription = cell(h.descIdx)
+        val desc = if (resolvedType == "Transfer") "Transfer" else effectiveCat
+        val memo = cell(h.memoIdx).ifBlank { csvDescription }
         val recRaw = cell(h.recurringIdx).lowercase(Locale.US)
         val recurring = recRaw == "yes" || recRaw == "true" || recRaw == "1"
 
         val dateRaw = cell(h.dateIdx)
         val timeRaw = cell(h.timeIdx)
         val combinedDate = if (timeRaw.isNotBlank() && !dateRaw.contains(":")) "$dateRaw $timeRaw" else dateRaw
-        val ts = parseFlexibleDate(combinedDate)
+        val ts = parseFlexibleDate(combinedDate) ?: return null
 
         return ParsedCsvTransaction(
             type = resolvedType,
@@ -478,9 +507,9 @@ object ExternalCsvImporter {
         return if (negative) -absMinor else absMinor
     }
 
-    private fun parseFlexibleDate(raw: String): Long {
+    private fun parseFlexibleDate(raw: String): Long? {
         val clean = raw.trim()
-        if (clean.isBlank()) return System.currentTimeMillis()
+        if (clean.isBlank()) return null
         clean.toLongOrNull()?.let { num ->
             return if (num < 10_000_000_000L) num * 1000L else num
         }
@@ -515,11 +544,12 @@ object ExternalCsvImporter {
             runCatching {
                 val fmt = SimpleDateFormat(p, Locale.US)
                 fmt.isLenient = false
-                val d = fmt.parse(clean)
-                if (d != null) return d.time
+                val position = java.text.ParsePosition(0)
+                val parsed = fmt.parse(clean, position)
+                if (parsed != null && position.index == clean.length) return parsed.time
             }
         }
-        return System.currentTimeMillis()
+        return null
     }
 
     private fun detectDelimiter(text: String): Char {

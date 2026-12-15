@@ -141,7 +141,10 @@ class MainActivity : AppCompatActivity() {
                 uri = uri,
                 lifecycleScope = lifecycleScope,
                 onRestored = {
-                    loadPersistedState(forceReloadTransactionsFromPrefs = true)
+                    // The full transaction history lives in Room. Avoid parsing a 10k+ row
+                    // SharedPreferences JSON snapshot on the main thread after restore.
+                    loadPersistedState(forceReloadTransactionsFromPrefs = false)
+                    reloadTransactionsFromRoomImmediately()
                     refreshAllScreens()
                 }
             )

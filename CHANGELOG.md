@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.27] - 2026-12-15
+- Make CSV restore exclusive with RSS Core sync so a cloud pull cannot overwrite newly imported history.
+- Verify the full transaction count after CSV import and persist the restored snapshot before refreshing the UI.
+- Map external CSV Description text into RSS Memo, preferring an explicit Memo/Notes column when available.
+- Reject blank or invalid transaction dates instead of silently moving historical entries to today.
+- Reload restored transaction history directly from Room to avoid parsing large JSON snapshots on the UI thread.
+- Increment Android version to 1.27 (fallback version code 430).
+
 ## [1.26] - 2026-12-15
 - Add RSS Core email/username + password sign-in alongside the existing email OTP option.
 - Verify passwords only on RSS Core; never store password hashes or plaintext passwords on Android.

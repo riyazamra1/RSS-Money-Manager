@@ -361,6 +361,19 @@ object RssCoreSyncManager {
      * 4. If only one side is newer -> pulls or pushes accordingly.
      * 5. Emits a `syncEvents` update whenever local data changed so open UI screens refresh live.
      */
+    /**
+     * Serializes a local restore with RSS Core sync. The restore completes before any pending
+     * pull/push can inspect or replace the workspace.
+     */
+    suspend fun <T> withExclusiveLocalRestore(block: suspend () -> T): T {
+        syncMutex.lock()
+        try {
+            return block()
+        } finally {
+            syncMutex.unlock()
+        }
+    }
+
     suspend fun syncWithRssCore(
         context: Context,
         preferRemoteOnEmpty: Boolean = true,
