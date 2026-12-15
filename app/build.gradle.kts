@@ -48,7 +48,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 431
-        versionName = "1.30"
+        versionName = "1.31"
 
         vectorDrawables {
             useSupportLibrary = true

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.31] - 2026-12-15
+- After CSV, local, and Google Drive restores, reset the transaction history filter to All so the full restored history is visible instead of a stale daily filter.
+- Reload restored transactions from Room without parsing the 10k+ row SharedPreferences JSON snapshot on the UI thread, preventing the post-restore app freeze.
+- Increment Android version to 1.31.
+
+
 ## [1.30] - 2026-12-15
 - Correct external CSV import field mapping: Category maps to app Category, Description maps to app Description, and Memo maps to app Note.
 - Avoid loading the large legacy SharedPreferences transaction JSON snapshot during normal startup, reducing the risk of splash-screen startup crashes after restoring extensive transaction history.

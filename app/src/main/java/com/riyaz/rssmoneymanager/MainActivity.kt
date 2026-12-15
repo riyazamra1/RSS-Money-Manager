@@ -141,11 +141,7 @@ class MainActivity : AppCompatActivity() {
                 uri = uri,
                 lifecycleScope = lifecycleScope,
                 onRestored = {
-                    // The full transaction history lives in Room. Avoid parsing a 10k+ row
-                    // SharedPreferences JSON snapshot on the main thread after restore.
-                    loadPersistedState(forceReloadTransactionsFromPrefs = false)
-                    reloadTransactionsFromRoomImmediately()
-                    refreshAllScreens()
+                    refreshAfterRestore()
                 }
             )
         }
@@ -3334,8 +3330,7 @@ class MainActivity : AppCompatActivity() {
                             driveSignInLauncher.launch(GoogleDriveSyncManager.getSignInIntent(this))
                         },
                         onRestored = {
-                            loadPersistedState(forceReloadTransactionsFromPrefs = true)
-                            refreshAllScreens()
+                            refreshAfterRestore()
                         }
                     )
                     1 -> BackupScreensHelper.showSdCardBackupScreen(
@@ -3637,6 +3632,17 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             transactionRepository.replaceAll(snapshot)
         }
+    }
+
+    private fun refreshAfterRestore() {
+        // Restore can contain 10k+ historical rows. Do not parse the serialized
+        // SharedPreferences transaction snapshot on the UI thread; Room is authoritative.
+        periodFilterState = PeriodFilterState(PeriodMode.ALL)
+        currentSearchQuery = ""
+        isCalendarMode = false
+        selectedCalendarDayOfMonth = null
+        loadPersistedState(forceReloadTransactionsFromPrefs = false)
+        reloadTransactionsFromRoomImmediately()
     }
 
     private fun loadPersistedState(forceReloadTransactionsFromPrefs: Boolean = false) {
