@@ -3574,6 +3574,11 @@ class MainActivity : AppCompatActivity() {
                     wallets.add(Wallet(newName, newType, newOpening))
                 } else {
                     val oldName = existing.name
+                    if (existing.openingMinor != newOpening) {
+                        existing.initialAmountHistory.add(
+                            WalletInitialAmountChange(existing.openingMinor, newOpening, System.currentTimeMillis())
+                        )
+                    }
                     existing.name = newName; existing.type = newType; existing.openingMinor = newOpening
                     recentTransactions.forEach { tx ->
                         if (tx.type == "Transfer") {
