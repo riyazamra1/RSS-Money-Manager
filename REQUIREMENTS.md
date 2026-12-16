@@ -74,7 +74,8 @@ Transaction entry should support:
 - Source and destination wallet selection for transfers.
 - Optional memo.
 - Optional recurring flag.
-- Optional line items with product name, quantity, unit price and calculated line total.
+- Optional line items with product name, quantity, unit price and calculated line total; support add, edit, remove and drag reordering.
+- Reject line-item multiplication or aggregate totals that overflow the supported integer minor-unit range.
 - Create, view, edit and delete transactions.
 - Validation of required values and safe handling of invalid/overflowing numeric input.
 - Preserve transaction history and correct wallet attribution when a wallet or category is renamed or deleted.
