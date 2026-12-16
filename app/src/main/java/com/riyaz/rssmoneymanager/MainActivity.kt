@@ -681,13 +681,8 @@ class MainActivity : AppCompatActivity() {
             formatAmount = ::formatMinor,
             isAmountHidden = { false },
             onTransactionClick = { transaction ->
-                // Open saved transactions in the same full-page form used for editing,
-                // so details, line items, split wallets, notes and receipt are consistent.
-                if (transaction.id > 0L) {
-                    openAddTransactionPage(transaction.id)
-                } else {
-                    showTransactionActionSheet(transaction, showActions = false)
-                }
+                // A normal tap opens the compact details sheet with available actions.
+                showTransactionActionSheet(transaction, showActions = true)
             },
             onTransactionLongClick = { transaction ->
                 showTransactionActionSheet(transaction, showActions = true)
