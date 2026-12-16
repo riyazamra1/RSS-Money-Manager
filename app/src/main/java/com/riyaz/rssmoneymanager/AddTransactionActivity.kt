@@ -917,11 +917,19 @@ class AddTransactionActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val draft = LineItemDraft(name, qty, unitMinor)
-            if (editingLineItemIndex in lineItems.indices) {
-                lineItems[editingLineItemIndex] = draft
-            } else {
-                lineItems.add(draft)
+            val candidateItems = lineItems.toMutableList().apply {
+                if (editingLineItemIndex in indices) {
+                    set(editingLineItemIndex, draft)
+                } else {
+                    add(draft)
+                }
             }
+            if (LineItemOrder.totalMinor(candidateItems) == null) {
+                Snackbar.make(binding.root, "Line item total exceeds the supported amount", Snackbar.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            lineItems.clear()
+            lineItems.addAll(candidateItems)
             smartMemory.learn(name, selectedCategory.ifBlank { "Other" }, unitMinor)
             clearItemComposer()
             binding.entryItemComposer.visibility = View.GONE
@@ -956,7 +964,11 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private fun syncAmountFromLineItems() {
         if (lineItems.isEmpty()) return
-        val itemsSum = lineItems.sumOf { it.lineTotalMinor }
+        val itemsSum = LineItemOrder.totalMinor(lineItems)
+        if (itemsSum == null) {
+            Snackbar.make(binding.root, "Line item total exceeds the supported amount", Snackbar.LENGTH_LONG).show()
+            return
+        }
         if (itemsSum > 0L) {
             isDivideMode = false
             updateOperatorUi()
