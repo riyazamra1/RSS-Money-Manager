@@ -64,6 +64,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Closes the Room singleton between Robolectric tests to prevent stale SQLite handles. */
+        internal fun closeForTests() {
+            synchronized(this) {
+                runCatching { INSTANCE?.close() }
+                INSTANCE = null
+                INSTANCE_APP_CONTEXT = null
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             val appCtx = context.applicationContext
             val current = INSTANCE
