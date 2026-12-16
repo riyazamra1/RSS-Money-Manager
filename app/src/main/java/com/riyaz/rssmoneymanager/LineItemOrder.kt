@@ -2,9 +2,9 @@ package com.riyaz.rssmoneymanager
 
 /** Small deterministic ordering primitive used by the optional transaction line-item editor. */
 internal object LineItemOrder {
-    fun totalMinor(items: List<LineItemDraft>): Long? = try {
+    fun totalMinor(items: List<Pair<Long, Long>>): Long? = try {
         items.fold(0L) { total, item ->
-            Math.addExact(total, Math.multiplyExact(item.quantity, item.unitMinor))
+            Math.addExact(total, Math.multiplyExact(item.first, item.second))
         }
     } catch (_: ArithmeticException) {
         null
