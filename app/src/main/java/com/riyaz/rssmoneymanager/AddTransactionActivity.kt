@@ -991,6 +991,45 @@ class AddTransactionActivity : AppCompatActivity() {
                 setOnClickListener { startEditingLineItem(idx) }
             }
             val itemBadge = CategoryIconHelper.badgeForItem(item.name)
+            row.tag = idx
+            row.setOnDragListener { target, event ->
+                when (event.action) {
+                    android.view.DragEvent.ACTION_DRAG_STARTED ->
+                        event.clipDescription?.label == "rss-line-item"
+                    android.view.DragEvent.ACTION_DROP -> {
+                        val fromIndex = event.localState as? Int
+                        val toIndex = target.tag as? Int
+                        if (fromIndex != null && toIndex != null &&
+                            LineItemOrder.move(lineItems, fromIndex, toIndex)
+                        ) {
+                            editingLineItemIndex = when {
+                                editingLineItemIndex == fromIndex -> toIndex
+                                fromIndex < editingLineItemIndex && editingLineItemIndex <= toIndex -> editingLineItemIndex - 1
+                                fromIndex > editingLineItemIndex && editingLineItemIndex >= toIndex -> editingLineItemIndex + 1
+                                else -> editingLineItemIndex
+                            }
+                            syncAmountFromLineItems()
+                            renderLineItems()
+                        }
+                        true
+                    }
+                    android.view.DragEvent.ACTION_DRAG_ENDED -> true
+                    else -> true
+                }
+            }
+            row.addView(TextView(this).apply {
+                text = "≡"
+                textSize = 18f
+                gravity = Gravity.CENTER
+                contentDescription = "Drag to reorder line item"
+                setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_muted))
+                layoutParams = LinearLayout.LayoutParams(dp(28), dp(36)).apply { marginEnd = dp(4) }
+                isLongClickable = true
+                setOnLongClickListener { handle ->
+                    val clip = ClipData.newPlainText("rss-line-item", idx.toString())
+                    handle.startDragAndDrop(clip, View.DragShadowBuilder(row), idx, 0)
+                }
+            })
             row.addView(TextView(this).apply {
                 text = itemBadge.emoji
                 textSize = 15f
