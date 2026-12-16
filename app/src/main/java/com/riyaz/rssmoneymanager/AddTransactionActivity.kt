@@ -109,9 +109,11 @@ class AddTransactionActivity : AppCompatActivity() {
     private var isItemPriceManuallyEdited: Boolean = false
     private var lastAutoFilledItemPriceText: String? = null
     private var isCategoryDropdownExpanded: Boolean = false
+    private var isWalletDropdownExpanded: Boolean = false
     private val activeOverlays = mutableListOf<View>()
 
     private var categoryViewMode: String = "GRID"
+    private var walletViewMode: String = "GRID"
     private val photoPickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
@@ -290,6 +292,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 "${badge.emoji}  ${CategoryIconHelper.formatCategoryWithParent(this, selectedCategory)}"
             binding.entryCategorySelectedText.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
         }
+        binding.entryWalletCaret.text = if (isWalletDropdownExpanded && !isSplitWalletMode) "▴" else "▾"
         binding.entryWalletSelectedText.text = if (isSplitWalletMode && splitDrafts.isNotEmpty()) {
             splitDrafts.joinToString(" + ") { it.wallet }
         } else {
@@ -365,18 +368,8 @@ class AddTransactionActivity : AppCompatActivity() {
         }
 
         binding.entryWalletDropdown.setOnClickListener {
-            CategoryWalletPickerHelper.showWalletPicker(
-                this, findViewById(android.R.id.content), activeOverlays, selectedWallet,
-                walletLabel = { formatWalletWithBalance(it) },
-                onSplitMode = { enableSplitWalletMode() },
-                onManageWallet = { launchWalletManager("main") }
-            ) { picked ->
-                selectedWallet = picked
-                isSplitWalletMode = false
-                updateSplitModeUi()
-                updateDropdownLabels()
-                renderWalletChips()
-            }
+            isWalletDropdownExpanded = !isWalletDropdownExpanded
+            renderWalletGrid()
         }
 
         binding.entryFromWalletDropdown.setOnClickListener {
@@ -423,6 +416,14 @@ class AddTransactionActivity : AppCompatActivity() {
             } else {
                 enableSplitWalletMode()
             }
+        }
+        binding.entrySplitCancelBtn.setOnClickListener {
+            splitDrafts.clear()
+            isSplitWalletMode = false
+            isWalletDropdownExpanded = false
+            updateSplitModeUi()
+            updateDropdownLabels()
+            renderWalletGrid()
         }
         binding.entrySplitFillRemainingBtn.setOnClickListener {
             fillRemainingSplitAmount()
@@ -477,10 +478,11 @@ class AddTransactionActivity : AppCompatActivity() {
     private fun updateSplitModeUi() {
         val showSplit = isSplitWalletMode && selectedType != "Transfer"
         binding.entryWalletDropdown.visibility = if (showSplit) View.GONE else View.VISIBLE
+        if (showSplit) binding.entryWalletGrid.visibility = View.GONE
         binding.entrySplitWalletsContainer.visibility = if (showSplit) View.VISIBLE else View.GONE
         binding.entrySplitWalletToggle.text = if (showSplit) "Single Wallet" else "Split Wallets"
         binding.entrySplitWalletToggle.background = null
-        binding.entrySplitWalletToggle.setTextColor(ThemeManager.getColorTheme(this).accent)
+        binding.entrySplitWalletToggle.setTextColor(ContextCompat.getColor(this, R.color.rss_blue))
     }
 
     private fun renderSplitWalletRows() {
@@ -1567,6 +1569,131 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryCategoryGrid.addView(addRow)
     }
 
+
+    /** Inline wallet picker with the same Grid/Tree layout and selected states as Category. */
+    private fun renderWalletGrid() {
+        val host = binding.entryWalletGrid
+        host.removeAllViews()
+        binding.entryWalletCaret.text = if (isWalletDropdownExpanded && !isSplitWalletMode) "▴" else "▾"
+        if (!isWalletDropdownExpanded || isSplitWalletMode || selectedType == "Transfer") {
+            host.visibility = View.GONE
+            return
+        }
+        host.visibility = View.VISIBLE
+        val prefs = getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+        val raw = prefs.getString("wallets", prefs.getString("wallets_json", null))
+        val meta = runCatching {
+            val array = JSONArray(raw ?: "[]")
+            buildMap<String, Pair<String, Int>> {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val name = obj.optString("name").trim()
+                    if (name.isNotEmpty()) {
+                        val badge = CategoryIconHelper.badgeForWallet(name)
+                        put(name.lowercase(), obj.optString("icon").ifBlank { badge.emoji } to obj.optInt("color", badge.accentColor))
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
+        val wallets = loadWallets()
+        val textColor = ContextCompat.getColor(this, R.color.rss_text)
+        val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
+        val borderColor = ContextCompat.getColor(this, R.color.rss_card_border)
+        val theme = ThemeManager.getColorTheme(this)
+        fun choose(name: String) {
+            selectedWallet = name
+            isWalletDropdownExpanded = false
+            updateDropdownLabels()
+            renderWalletChips()
+            renderWalletGrid()
+        }
+        if (walletViewMode == "GRID") {
+            wallets.chunked(3).forEach { names ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) } }
+                for (col in 0..2) {
+                    val name = names.getOrNull(col)
+                    if (name == null) { row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)); continue }
+                    val badge = CategoryIconHelper.badgeForWallet(name)
+                    val icon = meta[name.lowercase()]?.first ?: badge.emoji
+                    val color = meta[name.lowercase()]?.second ?: badge.accentColor
+                    val chosen = name.equals(selectedWallet, true)
+                    val cell = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; minimumHeight = dp(82)
+                        setPadding(dp(6), dp(8), dp(6), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { if (col > 0) marginStart = dp(6) }
+                        background = GradientDrawable().apply {
+                            cornerRadius = dp(12).toFloat()
+                            if (chosen) { setColor(badge.softBgColor); setStroke(dp(2), badge.accentColor) }
+                            else setColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_surface_soft))
+                        }
+                        isClickable = true; isFocusable = true; setOnClickListener { choose(name) }
+                    }
+                    cell.addView(TextView(this).apply {
+                        text = icon; textSize = 18f; gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+                    })
+                    cell.addView(TextView(this).apply {
+                        text = name; textSize = 12f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER; setTextColor(textColor)
+                        setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL); setPadding(0, dp(5), 0, 0)
+                    })
+                    row.addView(cell)
+                }
+                host.addView(row)
+            }
+        } else {
+            wallets.forEach { name ->
+                val badge = CategoryIconHelper.badgeForWallet(name)
+                val icon = meta[name.lowercase()]?.first ?: badge.emoji
+                val color = meta[name.lowercase()]?.second ?: badge.accentColor
+                val chosen = name.equals(selectedWallet, true)
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(52); setPadding(dp(10), dp(6), dp(12), dp(6))
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) }
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(12).toFloat()
+                        setColor(if (chosen) theme.accentSoft(ThemeManager.isDarkActive(this@AddTransactionActivity)) else Color.TRANSPARENT)
+                        if (chosen) setStroke(dp(2), theme.accent)
+                    }
+                    isClickable = true; isFocusable = true; setOnClickListener { choose(name) }
+                }
+                row.addView(TextView(this).apply {
+                    text = icon; textSize = 18f; gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) }
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+                })
+                row.addView(TextView(this).apply {
+                    text = formatWalletWithBalance(name); textSize = 14f; setTextColor(textColor)
+                    setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                })
+                row.addView(TextView(this).apply { text = if (chosen) "✓" else "○"; textSize = 18f; setTextColor(theme.accent) })
+                host.addView(row)
+            }
+        }
+        host.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 1).apply { topMargin = dp(4); bottomMargin = dp(4) }; setBackgroundColor(borderColor) })
+        val toggle = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        listOf("GRID" to "⊞ Grid View", "TREE" to "🌲 Tree View").forEach { (mode, label) ->
+            toggle.addView(TextView(this).apply {
+                text = label; textSize = 13f; gravity = Gravity.CENTER
+                setTypeface(null, if (walletViewMode == mode) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (walletViewMode == mode) theme.accent else mutedColor)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(if (walletViewMode == mode) theme.accentSoft(ThemeManager.isDarkActive(this@AddTransactionActivity)) else Color.TRANSPARENT) }
+                isClickable = true; isFocusable = true; setOnClickListener { walletViewMode = mode; renderWalletGrid() }
+            })
+        }
+        host.addView(toggle)
+        host.addView(TextView(this).apply {
+            text = "＋  Add / Manage Wallet"; textSize = 14f; setTypeface(null, Typeface.BOLD)
+            setTextColor(theme.accent); setPadding(dp(14), dp(16), dp(14), dp(16))
+            isClickable = true; isFocusable = true
+            setOnClickListener { isWalletDropdownExpanded = false; renderWalletGrid(); launchWalletManager("main") }
+        })
+    }
+
     private fun showTemplatesSheet() {
         val root = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
         lateinit var refreshTemplatesList: () -> Unit
@@ -2114,7 +2241,13 @@ class AddTransactionActivity : AppCompatActivity() {
             updateSplitModeUi()
         }
         updateDropdownLabels()
-        if (!isTransfer) renderCategoryGrid()
+        if (!isTransfer) {
+            renderCategoryGrid()
+            renderWalletGrid()
+        } else {
+            isWalletDropdownExpanded = false
+            binding.entryWalletGrid.visibility = View.GONE
+        }
     }
 
     private fun updateOperatorUi() {
