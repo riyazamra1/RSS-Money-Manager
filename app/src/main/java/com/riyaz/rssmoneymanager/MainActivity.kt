@@ -804,6 +804,17 @@ class MainActivity : AppCompatActivity() {
             }
             setTextColor(ContextCompat.getColor(this@MainActivity, colorRes))
         })
+        headerRow.addView(TextView(this).apply {
+            text = "×"
+            textSize = 26f
+            gravity = Gravity.CENTER
+            contentDescription = "Close transaction details"
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(44)).apply { marginStart = dp(8) }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { sheet.dismiss() }
+        })
         container.addView(headerRow)
 
         // Mini transaction screen: each field is presented like a compact form row,
@@ -2643,7 +2654,7 @@ class MainActivity : AppCompatActivity() {
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         // Fixed row height keeps wallet cards (and the add-wallet tile) identical.
-                        layoutParams = LinearLayout.LayoutParams(-1, dp(124)).apply { bottomMargin = dp(10) }
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(154)).apply { bottomMargin = dp(10) }
                     }
                     pairRow.forEachIndexed { colIdx, item ->
                         if (item == null) {
@@ -2709,14 +2720,8 @@ class MainActivity : AppCompatActivity() {
                                 gravity = Gravity.CENTER_VERTICAL
                                 layoutParams = LinearLayout.LayoutParams(-1, -2)
                             }
-                            topLine.addView(TextView(this).apply {
-                                text = "${badge.emoji}  ${wallet.name}"
-                                textSize = 14f
-                                maxLines = 1
-                                ellipsize = TextUtils.TruncateAt.END
-                                setTypeface(null, Typeface.BOLD)
-                                setTextColor(Color.WHITE)
-                                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                            topLine.addView(View(this).apply {
+                                layoutParams = LinearLayout.LayoutParams(0, dp(24), 1f)
                             })
                             // Top-right quick '-' remove badge matching 015304
                             topLine.addView(TextView(this).apply {
@@ -2737,21 +2742,45 @@ class MainActivity : AppCompatActivity() {
                             })
                             card.addView(topLine)
                             card.addView(TextView(this).apply {
-                                text = formatWalletDisplayMinor(wallet, bal)
-                                textSize = 17f
+                                text = badge.emoji
+                                textSize = 30f
+                                gravity = Gravity.CENTER
+                                background = GradientDrawable().apply {
+                                    shape = GradientDrawable.OVAL
+                                    setColor(Color.argb(42, 255, 255, 255))
+                                }
+                                layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply {
+                                    gravity = Gravity.CENTER_HORIZONTAL
+                                    topMargin = dp(2)
+                                }
+                            })
+                            card.addView(TextView(this).apply {
+                                text = wallet.name
+                                textSize = 13f
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
+                                gravity = Gravity.CENTER
                                 setTypeface(null, Typeface.BOLD)
-                                // Negative balances use red text only; never add a label background.
-                                setTextColor(if (bal < 0L) Color.parseColor("#DC2626") else Color.WHITE)
-                                setPadding(0, dp(10), 0, 0)
+                                setTextColor(Color.WHITE)
+                                setPadding(0, dp(5), 0, 0)
+                            })
+                            card.addView(TextView(this).apply {
+                                text = formatWalletDisplayMinor(wallet, bal)
+                                textSize = 14f
+                                maxLines = 1
+                                ellipsize = TextUtils.TruncateAt.END
+                                gravity = Gravity.CENTER
+                                setTypeface(null, Typeface.BOLD)
+                                setTextColor(Color.WHITE)
+                                setPadding(0, dp(2), 0, 0)
                             })
                             if (wallet.excluded) {
                                 card.addView(TextView(this).apply {
                                     text = "Excluded"
-                                    textSize = 10.5f
-                                    setTextColor(Color.argb(220, 255, 255, 255))
-                                    setPadding(0, dp(2), 0, 0)
+                                    textSize = 10f
+                                    gravity = Gravity.CENTER
+                                    setTextColor(Color.WHITE)
+                                    setPadding(0, dp(1), 0, 0)
                                 })
                             }
                             row.addView(card)
@@ -3513,30 +3542,43 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmDeleteWallet(wallet: Wallet) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Delete Wallet")
-            .setMessage("Delete ${wallet.name}? Existing transaction history will be preserved.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ ->
-                val name = wallet.name
-                wallets.remove(wallet)
-                recentTransactions.forEach { tx ->
-                    if (tx.type == "Transfer") {
-                        tx.wallet = tx.wallet.replace(name, "Deleted wallet")
-                    } else {
-                        val updatedSplits = WalletSplitHelper.renameWalletInSplitsJson(tx.walletSplitsJson, name, "Deleted wallet")
-                        if (updatedSplits != tx.walletSplitsJson) {
-                            tx.walletSplitsJson = updatedSplits
-                            tx.wallet = WalletSplitHelper.displayWalletLabel(WalletSplitHelper.parseExplicitSplits(updatedSplits), tx.wallet)
-                        } else if (tx.wallet.equals(name, true)) {
-                            tx.wallet = "Deleted wallet"
+        lifecycleScope.launch {
+            val inUse = withContext(Dispatchers.IO) {
+                val roomTransactions = runCatching {
+                    AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
+                }.getOrDefault(emptyList())
+                val preferenceTransactions = runCatching {
+                    val array = JSONArray(prefs.getString("transactions", null) ?: "[]")
+                    (0 until array.length()).mapNotNull { index ->
+                        array.optJSONObject(index)?.let { obj ->
+                            Triple(obj.optString("type"), obj.optString("wallet"), obj.optString("walletSplitsJson"))
                         }
                     }
+                }.getOrDefault(emptyList())
+                roomTransactions.any { tx ->
+                    WalletSplitHelper.matchesWallet(tx.type, wallet.name, tx.wallet, tx.walletSplitsJson)
+                } || preferenceTransactions.any { tx ->
+                    WalletSplitHelper.matchesWallet(tx.first, wallet.name, tx.second, tx.third)
                 }
-                if (wallets.isEmpty()) wallets.add(Wallet("Cash", "Cash", 0L))
-                syncTransactionsToDatabase()
-                persistState(); refreshAllScreens()
-            }.show()
+            }
+            if (inUse) {
+                MaterialAlertDialogBuilder(this@MainActivity)
+                    .setTitle("Wallet is in use")
+                    .setMessage("${wallet.name} has transaction history, a split allocation, or a transfer reference. Move or remove those transactions before deleting this wallet.")
+                    .setPositiveButton("OK", null).show()
+                return@launch
+            }
+            MaterialAlertDialogBuilder(this@MainActivity)
+                .setTitle("Delete Wallet")
+                .setMessage("Delete ${wallet.name}? This wallet has no linked transactions.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete") { _, _ ->
+                    wallets.remove(wallet)
+                    if (wallets.isEmpty()) wallets.add(Wallet("Cash", "Cash", 0L))
+                    persistState()
+                    refreshAllScreens()
+                }.show()
+        }
     }
 
     private fun showSavingsGoalManager() {
