@@ -51,6 +51,7 @@ class AddWalletActivity : AppCompatActivity() {
     private var userManuallyPickedIcon: Boolean = false
     private var userManuallyPickedColor: Boolean = false
     private var showAllIcons: Boolean = false
+    private var isSavingWallet: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applySavedAppearance(this)
@@ -67,8 +68,9 @@ class AddWalletActivity : AppCompatActivity() {
         if (editingOriginalName != null) {
             binding.walletPageTitle.text = "Edit Wallet"
             binding.walletBottomSaveButton.text = "Update Wallet"
-            binding.walletDeleteButton.visibility = View.VISIBLE
             loadExistingWallet(editingOriginalName!!)
+            binding.walletDeleteButton.visibility =
+                if (isPrimaryCashWallet(editingOriginalName!!)) View.GONE else View.VISIBLE
         } else {
             val defaultBadge = CategoryIconHelper.badgeForWallet("Bank")
             selectedIcon = defaultBadge.emoji
@@ -108,15 +110,17 @@ class AddWalletActivity : AppCompatActivity() {
                     }
                     val savedIcon = obj.optString("icon", "")
                     val savedColor = obj.optInt("color", 0)
+                    val savedBankLogoId = obj.optString("bankLogoId", "")
+                    selectedBankLogoId = if (WalletPolicy.supportsBankLogo(selectedType)) savedBankLogoId else ""
+                    val iconForBadge = if (savedBankLogoId.isNotBlank() && selectedBankLogoId.isBlank()) "" else savedIcon
                     val resolved = CategoryIconHelper.badgeForWallet(
                         obj.optString("name").ifBlank { selectedType },
-                        savedIcon,
+                        iconForBadge,
                         savedColor
                     )
                     selectedIcon = resolved.emoji
-                    selectedBankLogoId = obj.optString("bankLogoId", "")
                     selectedColor = resolved.accentColor
-                    userManuallyPickedIcon = savedIcon.isNotBlank()
+                    userManuallyPickedIcon = iconForBadge.isNotBlank()
                     userManuallyPickedColor = savedColor != 0
                     break
                 }
@@ -191,6 +195,7 @@ class AddWalletActivity : AppCompatActivity() {
         val mutedText = ContextCompat.getColor(this, R.color.rss_muted)
         val navyText = ContextCompat.getColor(this, R.color.rss_navy)
 
+        val primaryCashLocked = editingOriginalName?.let { isPrimaryCashWallet(it) } == true
         accountTypes.forEach { type ->
             val selected = type.equals(selectedType, ignoreCase = true)
             val chip = TextView(this).apply {
@@ -198,8 +203,9 @@ class AddWalletActivity : AppCompatActivity() {
                 textSize = 13f
                 setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
                 gravity = Gravity.CENTER
-                isClickable = true
-                isFocusable = true
+                isClickable = !(primaryCashLocked && !type.equals("Cash", ignoreCase = true))
+                isFocusable = isClickable
+                alpha = if (isClickable) 1f else 0.45f
                 setPadding(dp(16), dp(9), dp(16), dp(9))
                 layoutParams = LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(8) }
                 if (selected) {
@@ -211,7 +217,12 @@ class AddWalletActivity : AppCompatActivity() {
                     setTextColor(mutedText)
                 }
                 setOnClickListener {
+                    if (primaryCashLocked && !type.equals("Cash", ignoreCase = true)) return@setOnClickListener
                     selectedType = type
+                    if (!WalletPolicy.supportsBankLogo(type) && selectedBankLogoId.isNotBlank()) {
+                        selectedBankLogoId = ""
+                        userManuallyPickedIcon = false
+                    }
                     if (!userManuallyPickedIcon || !userManuallyPickedColor) {
                         val badge = CategoryIconHelper.badgeForWallet(type)
                         if (!userManuallyPickedIcon) selectedIcon = badge.emoji
@@ -282,15 +293,17 @@ class AddWalletActivity : AppCompatActivity() {
         val strokeColor = ContextCompat.getColor(this, R.color.rss_text)
         val softSurface = ContextCompat.getColor(this, R.color.rss_surface_soft)
 
-        binding.walletIconGridContainer.addView(TextView(this).apply {
-            text = "Sri Lankan Banks (${SriLankanBankCatalog.banks.size})"
-            textSize = 14f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_text))
-            setPadding(0, dp(4), 0, dp(10))
-        })
-
-        SriLankanBankCatalog.banks.chunked(3).forEach { bankRow ->
+        if (WalletPolicy.supportsBankLogo(selectedType)) {
+            binding.walletIconGridContainer.addView(TextView(this).apply {
+                text = "Sri Lankan Banks (${SriLankanBankCatalog.banks.size})"
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_text))
+                setPadding(0, dp(4), 0, dp(10))
+            })
+    
+            SriLankanBankCatalog.banks.chunked(3).forEach { bankRow ->
+    
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
@@ -353,7 +366,8 @@ class AddWalletActivity : AppCompatActivity() {
             repeat(3 - bankRow.size) {
                 row.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
             }
-            binding.walletIconGridContainer.addView(row)
+                binding.walletIconGridContainer.addView(row)
+            }
         }
 
         binding.walletIconGridContainer.addView(TextView(this).apply {
@@ -443,6 +457,7 @@ class AddWalletActivity : AppCompatActivity() {
     }
 
     private fun saveWallet() {
+        if (isSavingWallet) return
         val newName = binding.walletNameInput.text?.toString()?.trim().orEmpty()
         if (newName.isEmpty()) {
             Snackbar.make(binding.root, "Please enter a wallet name", Snackbar.LENGTH_SHORT).show()
@@ -453,7 +468,7 @@ class AddWalletActivity : AppCompatActivity() {
         val arr = loadWalletsArray()
         var existingIdx = -1
         for (i in 0 until arr.length()) {
-            val obj = arr.getJSONObject(i)
+            val obj = arr.optJSONObject(i) ?: continue
             val wName = obj.optString("name")
             if (editingOriginalName != null && wName.equals(editingOriginalName, ignoreCase = true)) {
                 existingIdx = i
@@ -463,12 +478,18 @@ class AddWalletActivity : AppCompatActivity() {
             }
         }
 
+        isSavingWallet = true
+        binding.walletTopSaveButton.isEnabled = false
+        binding.walletBottomSaveButton.isEnabled = false
+        try {
         val entry = JSONObject().apply {
             put("name", newName)
             put("type", selectedType)
             put("openingMinor", openingMinor)
             put("icon", selectedIcon)
-            if (selectedBankLogoId.isNotBlank()) put("bankLogoId", selectedBankLogoId)
+            if (WalletPolicy.supportsBankLogo(selectedType) && selectedBankLogoId.isNotBlank()) {
+                put("bankLogoId", selectedBankLogoId)
+            }
             put("color", selectedColor)
             put("excluded", isExcludedWallet)
             if (selectedCurrencyCode.isNotBlank()) put("currencyCode", selectedCurrencyCode)
@@ -490,10 +511,28 @@ class AddWalletActivity : AppCompatActivity() {
 
         setResult(RESULT_OK, Intent().putExtra(RESULT_WALLET_NAME, newName))
         finish()
+        } catch (_: Exception) {
+            isSavingWallet = false
+            binding.walletTopSaveButton.isEnabled = true
+            binding.walletBottomSaveButton.isEnabled = true
+            Snackbar.make(binding.root, "Couldn't save wallet. Please try again.", Snackbar.LENGTH_LONG).show()
+        }
+    }
+
+    private fun isPrimaryCashWallet(targetName: String): Boolean {
+        val arr = loadWalletsArray()
+        val walletPairs = (0 until arr.length()).mapNotNull { index ->
+            arr.optJSONObject(index)?.let { it.optString("name").trim() to it.optString("type", "") }
+        }
+        return WalletPolicy.isPrimaryCashWallet(walletPairs, targetName)
     }
 
     private fun confirmDeleteWallet() {
         val targetName = editingOriginalName ?: return
+        if (isPrimaryCashWallet(targetName)) {
+            Snackbar.make(binding.root, "The default Cash wallet cannot be deleted.", Snackbar.LENGTH_LONG).show()
+            return
+        }
         lifecycleScope.launch {
             val inUse = withContext(Dispatchers.IO) {
                 val roomTransactions = runCatching {
@@ -600,7 +639,7 @@ class AddWalletActivity : AppCompatActivity() {
     }
 
     private fun loadWalletsArray(): JSONArray {
-        val raw = prefs.getString("wallets", null)
+        val raw = prefs.getString("wallets", prefs.getString("wallets_json", null))
         if (!raw.isNullOrBlank()) {
             runCatching { return JSONArray(raw) }
         }

@@ -2534,7 +2534,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun walletIconView(wallet: Wallet, badge: CategoryBadge, sizeDp: Int): View {
-        val bank = SriLankanBankCatalog.find(wallet.bankLogoId)
+        val bank = if (WalletPolicy.supportsBankLogo(wallet.type)) SriLankanBankCatalog.find(wallet.bankLogoId) else null
         if (bank != null) {
             val frame = FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
@@ -2707,7 +2707,7 @@ class MainActivity : AppCompatActivity() {
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         // Fixed row height keeps wallet cards (and the add-wallet tile) identical.
-                        layoutParams = LinearLayout.LayoutParams(-1, dp(154)).apply { bottomMargin = dp(10) }
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(136)).apply { bottomMargin = dp(8) }
                     }
                     pairRow.forEachIndexed { colIdx, item ->
                         if (item == null) {
@@ -2755,7 +2755,7 @@ class MainActivity : AppCompatActivity() {
                                 isClickable = true
                                 isFocusable = true
                                 minimumHeight = dp(96)
-                                setPadding(dp(14), dp(12), dp(14), dp(14))
+                                setPadding(dp(12), dp(8), dp(12), dp(8))
                                 background = GradientDrawable().apply {
                                     shape = GradientDrawable.RECTANGLE
                                     cornerRadius = dp(16).toFloat()
@@ -2774,30 +2774,32 @@ class MainActivity : AppCompatActivity() {
                                 layoutParams = LinearLayout.LayoutParams(-1, -2)
                             }
                             topLine.addView(View(this).apply {
-                                layoutParams = LinearLayout.LayoutParams(0, dp(24), 1f)
+                                layoutParams = LinearLayout.LayoutParams(0, dp(20), 1f)
                             })
-                            // Top-right quick '-' remove badge matching 015304
-                            topLine.addView(TextView(this).apply {
-                                text = "−"
-                                textSize = 14f
-                                setTypeface(null, Typeface.BOLD)
-                                setTextColor(Color.WHITE)
-                                gravity = Gravity.CENTER
-                                isClickable = true
-                                isFocusable = true
-                                contentDescription = "Delete or manage ${wallet.name}"
-                                background = GradientDrawable().apply {
-                                    shape = GradientDrawable.OVAL
-                                    setColor(Color.argb(65, 0, 0, 0))
-                                }
-                                layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
-                                setOnClickListener { confirmDeleteWallet(wallet) }
-                            })
+                            // Keep the first Cash wallet as the permanent default account.
+                            if (!WalletPolicy.isPrimaryCashWallet(wallets.map { it.name to it.type }, wallet.name)) {
+                                topLine.addView(TextView(this).apply {
+                                    text = "−"
+                                    textSize = 14f
+                                    setTypeface(null, Typeface.BOLD)
+                                    setTextColor(Color.WHITE)
+                                    gravity = Gravity.CENTER
+                                    isClickable = true
+                                    isFocusable = true
+                                    contentDescription = "Delete or manage ${wallet.name}"
+                                    background = GradientDrawable().apply {
+                                        shape = GradientDrawable.OVAL
+                                        setColor(Color.argb(65, 0, 0, 0))
+                                    }
+                                    layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
+                                    setOnClickListener { confirmDeleteWallet(wallet) }
+                                })
+                            }
                             card.addView(topLine)
-                            card.addView(walletIconView(wallet, badge, 54).apply {
-                                layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply {
+                            card.addView(walletIconView(wallet, badge, 46).apply {
+                                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply {
                                     gravity = Gravity.CENTER_HORIZONTAL
-                                    topMargin = dp(2)
+                                    topMargin = 0
                                 }
                             })
                             card.addView(TextView(this).apply {
@@ -2808,7 +2810,7 @@ class MainActivity : AppCompatActivity() {
                                 gravity = Gravity.CENTER
                                 setTypeface(null, Typeface.BOLD)
                                 setTextColor(Color.WHITE)
-                                setPadding(0, dp(5), 0, 0)
+                                setPadding(0, dp(3), 0, 0)
                             })
                             card.addView(TextView(this).apply {
                                 text = formatWalletDisplayMinor(wallet, bal)
@@ -2818,7 +2820,7 @@ class MainActivity : AppCompatActivity() {
                                 gravity = Gravity.CENTER
                                 setTypeface(null, Typeface.BOLD)
                                 setTextColor(Color.WHITE)
-                                setPadding(0, dp(2), 0, 0)
+                                setPadding(0, dp(1), 0, 0)
                             })
                             if (wallet.excluded) {
                                 card.addView(TextView(this).apply {
@@ -3588,6 +3590,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmDeleteWallet(wallet: Wallet) {
+        if (WalletPolicy.isPrimaryCashWallet(wallets.map { it.name to it.type }, wallet.name)) {
+            Snackbar.make(binding.root, "The default Cash wallet cannot be deleted.", Snackbar.LENGTH_LONG).show()
+            return
+        }
         lifecycleScope.launch {
             val inUse = withContext(Dispatchers.IO) {
                 val roomTransactions = runCatching {
