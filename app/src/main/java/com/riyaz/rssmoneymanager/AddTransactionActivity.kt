@@ -342,7 +342,6 @@ class AddTransactionActivity : AppCompatActivity() {
             GlobalSlideMenuHelper.showSlideMenu(this, activeScreenKey = "add_transaction")
         }
         binding.entryBackButton.setOnClickListener { finish() }
-        binding.entryTopSaveButton.setOnClickListener { saveTransaction() }
         binding.entrySaveButton.setOnClickListener { saveTransaction() }
         binding.entryDuplicateButton.setOnClickListener { confirmDuplicateExisting() }
         binding.entryDeleteButton.setOnClickListener { confirmDeleteExisting() }
@@ -480,12 +479,8 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryWalletDropdown.visibility = if (showSplit) View.GONE else View.VISIBLE
         binding.entrySplitWalletsContainer.visibility = if (showSplit) View.VISIBLE else View.GONE
         binding.entrySplitWalletToggle.text = if (showSplit) "Single Wallet" else "Split Wallets"
-        if (showSplit) {
-            ThemeManager.applyAccentPill(binding.entrySplitWalletToggle)
-        } else {
-            binding.entrySplitWalletToggle.setBackgroundResource(R.drawable.soft_pill)
-            binding.entrySplitWalletToggle.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
-        }
+        binding.entrySplitWalletToggle.background = null
+        binding.entrySplitWalletToggle.setTextColor(ThemeManager.getColorTheme(this).accent)
     }
 
     private fun renderSplitWalletRows() {
