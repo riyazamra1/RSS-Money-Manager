@@ -535,12 +535,24 @@ class AddWalletActivity : AppCompatActivity() {
         }
 
         if (existingIdx >= 0) {
+            val previousWallet = arr.optJSONObject(existingIdx)
+            val history = previousWallet?.optJSONArray("initialAmountHistory") ?: JSONArray()
+            val previousOpening = previousWallet?.optLong("openingMinor", openingMinor) ?: openingMinor
+            if (previousOpening != openingMinor) {
+                history.put(JSONObject().apply {
+                    put("previousMinor", previousOpening)
+                    put("newMinor", openingMinor)
+                    put("timestampMillis", System.currentTimeMillis())
+                })
+            }
+            entry.put("initialAmountHistory", history)
             arr.put(existingIdx, entry)
             val oldName = editingOriginalName!!
             if (!oldName.equals(newName, ignoreCase = false)) {
                 renameWalletReferences(oldName, newName)
             }
         } else {
+            entry.put("initialAmountHistory", JSONArray())
             arr.put(entry)
         }
 
