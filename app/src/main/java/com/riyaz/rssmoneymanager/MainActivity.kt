@@ -362,9 +362,8 @@ class MainActivity : AppCompatActivity() {
         updateSlideDrawerHeaderAndFooter()
         // Show the successful cloud-sync confirmation only once per app installation.
         // Repeated background syncs still refresh local data silently.
-        if (!prefs.getBoolean(KEY_SYNC_SUCCESS_NOTICE_SHOWN, false)) {
+        if (SyncSuccessNoticePolicy.shouldShowAndMark(prefs)) {
             Snackbar.make(binding.root, "☁️ $statusMessage", Snackbar.LENGTH_SHORT).show()
-            prefs.edit().putBoolean(KEY_SYNC_SUCCESS_NOTICE_SHOWN, true).apply()
         }
     }
 
@@ -3897,6 +3896,5 @@ class MainActivity : AppCompatActivity() {
         private const val PHOTO_REQUEST = 7001
         private const val KEY_CURRENT_TAB = "current_tab"
         private const val KEY_SESSION_UNLOCKED = "session_unlocked"
-        private const val KEY_SYNC_SUCCESS_NOTICE_SHOWN = "rss_core_sync_success_notice_shown"
     }
 }
