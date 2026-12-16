@@ -179,6 +179,7 @@ The current More screen contains entries for Debt Tracking, Categories, Search, 
 - Backup/cloud sync must follow RSS KIT standards where applicable.
 - Before implementing cloud sync, specify the authoritative data model, identity mapping, conflict resolution, encryption, retry behavior, deletion propagation and offline queue behavior.
 - Show truthful sync/backup states (not started, in progress, succeeded, failed, last successful sync).
+- Show a successful automatic RSS Core sync confirmation only on the first successful sync for an app installation; subsequent background syncs must refresh data silently without repeating a Snackbar. Sync failures remain visible.
 - Never report a backup or sync as successful unless the server confirms it.
 - Protect financial data in transit and at rest; do not log secrets, credentials or sensitive transaction contents.
 - Do not introduce a new paid external service, account, domain, API key or infrastructure dependency without explicit approval.
