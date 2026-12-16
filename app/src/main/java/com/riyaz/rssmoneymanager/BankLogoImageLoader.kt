@@ -25,17 +25,19 @@ object BankLogoImageLoader {
         val cacheDir = File(appContext.filesDir, "bank-logos").apply { mkdirs() }
         val cacheFile = File(cacheDir, "$bankId.img")
 
-        fun display(file: File) {
-            val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return
-            mainHandler.post {
-                if (imageView.tag == bankId) {
-                    imageView.setImageDrawable(BitmapDrawable(appContext.resources, bitmap))
+        fun decodeAndDisplay(file: File) {
+            executor.execute {
+                val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return@execute
+                mainHandler.post {
+                    if (imageView.tag == bankId) {
+                        imageView.setImageDrawable(BitmapDrawable(appContext.resources, bitmap))
+                    }
                 }
             }
         }
 
         if (cacheFile.isFile && cacheFile.length() > 0L) {
-            display(cacheFile)
+            decodeAndDisplay(cacheFile)
             return
         }
 
@@ -59,7 +61,12 @@ object BankLogoImageLoader {
                         cacheFile.writeBytes(bytes)
                         temp.delete()
                     }
-                    display(cacheFile)
+                    val bitmap = BitmapFactory.decodeFile(cacheFile.absolutePath) ?: return@execute
+                    mainHandler.post {
+                        if (imageView.tag == bankId) {
+                            imageView.setImageDrawable(BitmapDrawable(appContext.resources, bitmap))
+                        }
+                    }
                 } finally {
                     connection.disconnect()
                 }
