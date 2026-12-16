@@ -774,6 +774,7 @@
                                 android:textSize="16sp" />
 
                             <TextView
+                                android:id="@+id/entry_wallet_caret"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="▾"
@@ -797,6 +798,16 @@
                                 android:textStyle="bold" />
                         </LinearLayout>
 
+                        <LinearLayout
+                            android:id="@+id/entry_wallet_grid"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/surface_card"
+                            android:orientation="vertical"
+                            android:padding="6dp"
+                            android:visibility="gone" />
+
                         <!-- Multi-Wallet Split Container (Visible when Split Wallets is active) -->
                         <LinearLayout
                             android:id="@+id/entry_split_wallets_container"
@@ -807,6 +818,21 @@
                             android:orientation="vertical"
                             android:padding="12dp"
                             android:visibility="gone">
+
+                            <TextView
+                                android:id="@+id/entry_split_cancel_btn"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:layout_gravity="end"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:text="Cancel Split"
+                                android:textColor="@color/rss_blue"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
 
                             <LinearLayout
                                 android:id="@+id/entry_split_rows_host"
