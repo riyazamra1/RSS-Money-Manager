@@ -862,10 +862,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                 if (selectMode) returnSelectedCategory(catName)
                 else openEditor(existingCategoryName = catName)
             }
-            setOnLongClickListener {
-                if (!selectMode) showCategoryLongPressActions(catName)
-                true
-            }
+            attachCategoryReorderGesture(this, catName)
         }
 
         if (isSubCategory) {
@@ -914,6 +911,94 @@ class CategoryManagerActivity : AppCompatActivity() {
         row.addView(nameCol)
         row.addView(trailing)
         return row
+    }
+
+    /**
+     * A stationary long press opens category actions; moving after the long-press threshold
+     * starts a drag instead. This keeps the two gestures distinct and persists drops immediately.
+     */
+    private fun attachCategoryReorderGesture(target: View, categoryName: String) {
+        var downX = 0f
+        var downY = 0f
+        var downAt = 0L
+        var dragging = false
+        val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+        val longPressTimeout = android.view.ViewConfiguration.getLongPressTimeout().toLong()
+
+        target.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    downAt = android.os.SystemClock.uptimeMillis()
+                    dragging = false
+                    false
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val elapsed = android.os.SystemClock.uptimeMillis() - downAt
+                    val distance = kotlin.math.hypot(event.rawX - downX, event.rawY - downY)
+                    if (!selectMode && !dragging && elapsed >= longPressTimeout && distance >= touchSlop * 1.5f) {
+                        dragging = true
+                        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                        val clip = android.content.ClipData.newPlainText("rss-category", categoryName)
+                        view.startDragAndDrop(clip, View.DragShadowBuilder(view), categoryName, 0)
+                        true
+                    } else {
+                        dragging
+                    }
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    val elapsed = android.os.SystemClock.uptimeMillis() - downAt
+                    if (!selectMode && !dragging && elapsed >= longPressTimeout) {
+                        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                        if (!isReorderMode) showCategoryLongPressActions(categoryName)
+                        true
+                    } else {
+                        false
+                    }
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> false
+                else -> dragging
+            }
+        }
+
+        target.setOnDragListener { view, event ->
+            when (event.action) {
+                android.view.DragEvent.ACTION_DRAG_STARTED ->
+                    event.clipDescription?.label == "rss-category"
+                android.view.DragEvent.ACTION_DRAG_ENTERED -> {
+                    view.alpha = 0.72f
+                    true
+                }
+                android.view.DragEvent.ACTION_DRAG_EXITED -> {
+                    view.alpha = 1f
+                    true
+                }
+                android.view.DragEvent.ACTION_DROP -> {
+                    view.alpha = 1f
+                    val sourceName = event.localState as? String ?: return@setOnDragListener false
+                    if (selectMode || sourceName.equals(categoryName, true)) return@setOnDragListener true
+                    val from = categories.indexOfFirst { it.equals(sourceName, true) }
+                    if (from >= 0) {
+                        val moved = categories.removeAt(from)
+                        val targetIndex = categories.indexOfFirst { it.equals(categoryName, true) }
+                        if (targetIndex >= 0) {
+                            categories.add(targetIndex, moved)
+                            persistCategories()
+                            renderCategories()
+                        } else {
+                            categories.add(from.coerceIn(0, categories.size), moved)
+                        }
+                    }
+                    true
+                }
+                android.view.DragEvent.ACTION_DRAG_ENDED -> {
+                    view.alpha = 1f
+                    true
+                }
+                else -> true
+            }
+        }
     }
 
     private fun showCategoryLongPressActions(catName: String) {
@@ -989,10 +1074,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                     if (selectMode) returnSelectedCategory(catName)
                     else openEditor(existingCategoryName = catName)
                 }
-                setOnLongClickListener {
-                    if (!isReorderMode && !selectMode) showCategoryLongPressActions(catName)
-                    true
-                }
+                attachCategoryReorderGesture(this, catName)
             }
             val iconCircle = TextView(this).apply {
                 text = badge.emoji
@@ -1110,10 +1192,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                         if (selectMode) returnSelectedCategory(catName)
                         else openEditor(existingCategoryName = catName)
                     }
-                    setOnLongClickListener {
-                        if (!isReorderMode && !selectMode) showCategoryLongPressActions(catName)
-                        true
-                    }
+                    attachCategoryReorderGesture(this, catName)
                 }
                 val iconCircle = TextView(this).apply {
                     text = badge.emoji
