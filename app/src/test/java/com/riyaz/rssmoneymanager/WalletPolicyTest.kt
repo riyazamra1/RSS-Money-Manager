@@ -12,9 +12,7 @@ class WalletPolicyTest {
         assertTrue(WalletPolicy.supportsBankLogo("Savings"))
         assertTrue(WalletPolicy.supportsBankLogo("Credit Card"))
         assertTrue(WalletPolicy.supportsBankLogo("Credit"))
-        assertTrue(WalletPolicy.supportsBankLogo("Credit Card"))
         assertFalse(WalletPolicy.supportsBankLogo("Cash"))
-        assertFalse(WalletPolicy.supportsBankLogo("Savings"))
         assertFalse(WalletPolicy.supportsBankLogo("Investment"))
         assertFalse(WalletPolicy.supportsBankLogo("Other"))
     }
