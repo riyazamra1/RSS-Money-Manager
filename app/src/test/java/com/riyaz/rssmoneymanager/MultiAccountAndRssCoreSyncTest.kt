@@ -418,6 +418,67 @@ class MultiAccountAndRssCoreSyncTest {
         assertFalse("Pending local changes should be cleared once auto-sync completes", RssCoreSyncManager.hasPendingLocalChanges(context))
     }
     @Test
+    fun walletAndCategoryOnlySetupIsNotTreatedAsAnEmptyWorkspace() {
+        signInUser("setup.only@example.com", "Setup Only")
+        assertTrue(AccountBookManager.isLocalWorkspaceEmpty(context))
+
+        val prefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+        val wallets = org.json.JSONArray(prefs.getString("wallets", "[]"))
+        wallets.put(JSONObject().apply {
+            put("name", "Emergency Fund")
+            put("type", "Savings")
+            put("openingMinor", 125_000L)
+        })
+        prefs.edit().putString("wallets", wallets.toString()).commit()
+        assertFalse(
+            "A user-created wallet must prevent the first cloud pull from replacing local setup",
+            AccountBookManager.isLocalWorkspaceEmpty(context)
+        )
+
+        clearAllAppStorage()
+        signInUser("setup.only@example.com", "Setup Only")
+        val categories = org.json.JSONArray(
+            context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+                .getString("categories", "[]")
+        )
+        categories.put("Custom Category")
+        context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+            .edit().putString("categories", categories.toString()).commit()
+        assertFalse(
+            "A user-created category must prevent the first cloud pull from replacing local setup",
+            AccountBookManager.isLocalWorkspaceEmpty(context)
+        )
+    }
+
+    @Test
+    fun rssCoreUnavailableKeepsExistingSessionAndLocalTransactionsUsable() = runBlocking {
+        signInUser("offline.user@example.com", "Offline User")
+        val date = 1_735_200_000_000L
+        insertRoomTx(
+            description = "Saved While RSS Core Is Down",
+            amountMinor = 4_250L,
+            dateMillis = date
+        )
+        RssCoreSyncManager.markLocalDataChanged(context, triggerPush = false)
+
+        val result = RssCoreSyncManager.syncWithRssCore(
+            context = context,
+            preferRemoteOnEmpty = true,
+            baseUrl = "http://127.0.0.1:1"
+        )
+
+        assertFalse("Unavailable RSS Core must report a pending sync, not success", result.ok)
+        assertEquals(RssCoreSyncManager.SyncAction.OFFLINE_OR_ERROR, result.action)
+        assertTrue("The signed-in local session must remain available", AuthAccountStore(context).isSignedIn())
+        val saved = AppDatabase.getInstance(context).transactionDao().getAllTransactionsSnapshot()
+        assertEquals(1, saved.size)
+        assertEquals("Saved While RSS Core Is Down", saved.first().description)
+        assertEquals(date, saved.first().date)
+        assertTrue("The local edit must remain pending until the server is reachable",
+            RssCoreSyncManager.hasPendingLocalChanges(context))
+    }
+
+    @Test
     fun deletingAllLocalTransactionsPushesEmptyWorkspaceInsteadOfRestoringCloudSnapshot() = runBlocking {
         val (baseUrl, cloudStore) = startMockRssCoreServer()
         val email = "delete.sync@example.com"
