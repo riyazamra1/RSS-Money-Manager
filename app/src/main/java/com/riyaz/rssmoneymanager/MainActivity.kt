@@ -3123,7 +3123,8 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(8), dp(4), dp(8), dp(4))
             addView(choices)
         }
-        val categoryButton = TextView(this).apply {
+        lateinit var categoryButton: TextView
+        categoryButton = TextView(this).apply {
             text = "Category: $selectedAdjustmentCategory  ▾"
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
