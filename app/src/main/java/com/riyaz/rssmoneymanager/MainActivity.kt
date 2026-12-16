@@ -360,7 +360,12 @@ class MainActivity : AppCompatActivity() {
         reloadTransactionsFromRoomImmediately()
         refreshAllScreens()
         updateSlideDrawerHeaderAndFooter()
-        Snackbar.make(binding.root, "☁️ $statusMessage", Snackbar.LENGTH_SHORT).show()
+        // Show the successful cloud-sync confirmation only once per app installation.
+        // Repeated background syncs still refresh local data silently.
+        if (!prefs.getBoolean(KEY_SYNC_SUCCESS_NOTICE_SHOWN, false)) {
+            Snackbar.make(binding.root, "☁️ $statusMessage", Snackbar.LENGTH_SHORT).show()
+            prefs.edit().putBoolean(KEY_SYNC_SUCCESS_NOTICE_SHOWN, true).apply()
+        }
     }
 
     private fun startForegroundAutoSyncLoop() {
