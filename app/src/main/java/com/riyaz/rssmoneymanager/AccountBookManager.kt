@@ -614,13 +614,50 @@ object AccountBookManager {
     fun isLocalWorkspaceEmpty(context: Context): Boolean {
         val all = ensureDefaultAccount(context)
         if (all.size > 1) return false
+
         val ws = exportActiveWorkspaceJson(context)
-        val txCount = ws.optJSONArray("transactions")?.length() ?: 0
-        val budgetCount = ws.optJSONArray("budgets")?.length() ?: 0
-        val goalCount = ws.optJSONArray("savingsGoals")?.length() ?: 0
-        val debtCount = ws.optJSONArray("debts")?.length() ?: 0
-        val recCount = ws.optJSONArray("recurring")?.length() ?: 0
-        return txCount == 0 && budgetCount == 0 && goalCount == 0 && debtCount == 0 && recCount == 0
+        val defaultWorkspace = buildFreshWorkspaceJson(
+            CurrencyManager.getSelectedCurrency(context).code,
+            0L
+        )
+
+        // An empty transaction list does NOT mean the workspace is disposable.
+        // Wallets, categories, opening balances, templates and other setup can be
+        // created before the first transaction. Treat any non-default local data
+        // as user data so a first cloud pull cannot overwrite it.
+        val nonEmptyArrays = listOf(
+            "transactions",
+            "budgets",
+            "savingsGoals",
+            "debts",
+            "recurring",
+            "smartMemory",
+            "transactionTemplates"
+        )
+        if (nonEmptyArrays.any { key ->
+                (ws.optJSONArray(key)?.length() ?: 0) > 0
+            }
+        ) return false
+
+        val localWallets = ws.optJSONArray("wallets") ?: JSONArray()
+        val defaultWallets = defaultWorkspace.optJSONArray("wallets") ?: JSONArray()
+        if (localWallets.toString() != defaultWallets.toString()) return false
+
+        val localCategories = ws.optJSONArray("categories") ?: JSONArray()
+        val defaultCategories = defaultWorkspace.optJSONArray("categories") ?: JSONArray()
+        if (localCategories.toString() != defaultCategories.toString()) return false
+
+        if (ws.optLong("balanceMinor", 0L) != 0L ||
+            ws.optLong("incomeMinor", 0L) != 0L ||
+            ws.optLong("expenseMinor", 0L) != 0L
+        ) return false
+
+        if ((ws.optJSONObject("categoryStyles")?.length() ?: 0) > 0 ||
+            (ws.optJSONObject("categoryParents")?.length() ?: 0) > 0 ||
+            (ws.optJSONObject("categoryTypes")?.length() ?: 0) > 0
+        ) return false
+
+        return true
     }
 
     /**
