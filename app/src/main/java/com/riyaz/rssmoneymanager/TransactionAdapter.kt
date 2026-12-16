@@ -87,6 +87,38 @@ class TransactionAdapter(
             }
             binding.transactionSubtitle.text = subtitle
 
+            // Show the saved local bank logo beside the wallet/category subtitle.
+            // Split transactions omit a single logo because they can span wallets.
+            binding.transactionWalletLogo.visibility = View.GONE
+            binding.transactionWalletLogo.setImageDrawable(null)
+            val logoWalletName = if (transaction.type == "Transfer") {
+                transaction.wallet.substringBefore("→").trim()
+            } else if (explicitSplits.size == 1) {
+                explicitSplits.first().wallet
+            } else if (explicitSplits.isEmpty()) {
+                transaction.wallet.trim()
+            } else {
+                ""
+            }
+            if (logoWalletName.isNotBlank()) {
+                runCatching {
+                    val prefs = context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE)
+                    val wallets = JSONArray(prefs.getString("wallets", prefs.getString("wallets_json", "[]")) ?: "[]")
+                    for (index in 0 until wallets.length()) {
+                        val wallet = wallets.optJSONObject(index) ?: continue
+                        if (!wallet.optString("name").equals(logoWalletName, ignoreCase = true)) continue
+                        val walletType = wallet.optString("type", "")
+                        val bankId = wallet.optString("bankLogoId", "")
+                        val bank = if (WalletPolicy.supportsBankLogo(walletType)) SriLankanBankCatalog.find(bankId) else null
+                        if (bank != null && !bank.imageUrl.isNullOrBlank()) {
+                            binding.transactionWalletLogo.visibility = View.VISIBLE
+                            BankLogoImageLoader.load(context, binding.transactionWalletLogo, bank.id, bank.imageUrl)
+                        }
+                        break
+                    }
+                }
+            }
+
             val extraLine = buildExtraDetails(context, transaction, explicitSplits)
             if (extraLine != null) {
                 binding.transactionItemsSummary.text = extraLine
