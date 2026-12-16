@@ -950,6 +950,16 @@
                         </LinearLayout>
 
                         <LinearLayout
+                            android:id="@+id/entry_from_wallet_grid"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/surface_card"
+                            android:orientation="vertical"
+                            android:padding="6dp"
+                            android:visibility="gone" />
+
+                        <LinearLayout
                             android:id="@+id/entry_from_wallet_chips"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -1011,6 +1021,16 @@
                                 android:textColor="@color/rss_muted"
                                 android:textSize="14sp" />
                         </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/entry_to_wallet_grid"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/surface_card"
+                            android:orientation="vertical"
+                            android:padding="6dp"
+                            android:visibility="gone" />
 
                         <LinearLayout
                             android:id="@+id/entry_to_wallet_chips"
