@@ -36,6 +36,12 @@ data class AnalyticsTxSnapshot(
     val walletSplitsJson: String = ""
 )
 
+data class WalletInitialAmountChange(
+    val previousMinor: Long,
+    val newMinor: Long,
+    val timestampMillis: Long
+)
+
 data class WalletSnapshot(
     val name: String,
     val type: String,
@@ -44,7 +50,8 @@ data class WalletSnapshot(
     val currencyCode: String,
     val icon: String,
     val color: Int,
-    val currentBalanceMinor: Long
+    val currentBalanceMinor: Long,
+    val initialAmountHistory: List<WalletInitialAmountChange> = emptyList()
 )
 
 /**
@@ -1138,6 +1145,43 @@ object MainAnalyticsAndDetailHelper {
         )
         addStatLine("Transfer (${xferTxs.size})", dispWalletUnmasked(xferTxs.sumOf { it.totalMinor }), blueAccent)
         content.addView(statsCard)
+
+        // Initial amount changes are intentionally kept separate from Transaction History.
+        if (wallet.initialAmountHistory.isNotEmpty()) {
+            val historyCard = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.surface_card)
+                setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 14) }
+            }
+            historyCard.addView(TextView(context).apply {
+                text = "Initial Amount History"
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(textColor)
+            })
+            val historyDate = SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault())
+            wallet.initialAmountHistory.asReversed().forEach { change ->
+                val line = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, dp(context, 10), 0, dp(context, 8))
+                }
+                line.addView(TextView(context).apply {
+                    text = "${dispWalletUnmasked(change.previousMinor)}  →  ${dispWalletUnmasked(change.newMinor)}"
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(textColor)
+                })
+                line.addView(TextView(context).apply {
+                    text = historyDate.format(Date(change.timestampMillis))
+                    textSize = 11.5f
+                    setTextColor(mutedColor)
+                    setPadding(0, dp(context, 3), 0, 0)
+                })
+                historyCard.addView(line)
+            }
+            content.addView(historyCard)
+        }
 
         // Category Transaction header + View all >
         val secHeader = LinearLayout(context).apply {
