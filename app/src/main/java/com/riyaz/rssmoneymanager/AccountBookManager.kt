@@ -641,7 +641,9 @@ object AccountBookManager {
 
         val localWallets = ws.optJSONArray("wallets") ?: JSONArray()
         val defaultWallets = defaultWorkspace.optJSONArray("wallets") ?: JSONArray()
-        if (localWallets.toString() != defaultWallets.toString()) return false
+        // Older/brand-new installs may not have materialised the default wallet
+        // preferences yet; an absent wallet list is still a fresh workspace.
+        if (localWallets.length() > 0 && localWallets.toString() != defaultWallets.toString()) return false
 
         val localCategories = ws.optJSONArray("categories") ?: JSONArray()
         val defaultCategories = defaultWorkspace.optJSONArray("categories") ?: JSONArray()
