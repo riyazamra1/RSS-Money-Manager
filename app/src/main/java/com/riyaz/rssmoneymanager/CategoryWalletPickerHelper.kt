@@ -66,7 +66,7 @@ object CategoryWalletPickerHelper {
                                 setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
                             })
                             isClickable = true
-                            setOnClickListener { onSelected(name); handle.dismiss() }
+                            setOnClickListener { handle.dismiss(); onSelected(name) }
                         })
                     }
                     repeat(3 - chunk.size) { row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f)) }
@@ -82,7 +82,7 @@ object CategoryWalletPickerHelper {
                         setTypeface(null, if (name.equals(selected, true)) Typeface.BOLD else Typeface.NORMAL)
                         setTextColor(if (name.equals(selected, true)) theme.accent else androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
                         setPadding(14, 13, 14, 13); isClickable = true
-                        setOnClickListener { onSelected(name); handle.dismiss() }
+                        setOnClickListener { handle.dismiss(); onSelected(name) }
                     })
                 }
             }
@@ -165,7 +165,7 @@ object CategoryWalletPickerHelper {
                                 setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
                             })
                             isClickable = true; isFocusable = true
-                            setOnClickListener { onSelected(wallet.name); handle.dismiss() }
+                            setOnClickListener { handle.dismiss(); onSelected(wallet.name) }
                         })
                     }
                     repeat(3 - chunk.size) { row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f)) }
@@ -195,7 +195,7 @@ object CategoryWalletPickerHelper {
                         })
                         addView(TextView(context).apply { text = if (chosen) "✓" else "○"; textSize = 18f; setTextColor(theme.accent) })
                         isClickable = true; isFocusable = true
-                        setOnClickListener { onSelected(wallet.name); handle.dismiss() }
+                        setOnClickListener { handle.dismiss(); onSelected(wallet.name) }
                     })
                 }
             }
