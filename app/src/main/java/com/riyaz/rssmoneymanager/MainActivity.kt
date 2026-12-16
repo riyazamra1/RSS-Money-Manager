@@ -3041,6 +3041,52 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun showWalletAdjustmentCategoryPicker(type: String, onSelected: (String) -> Unit) {
+        val categoriesForType = CategoryIconHelper.loadOrderedCategories(this, type).toMutableList()
+        val options = (categoriesForType + "＋ Create category").toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("$type adjustment category")
+            .setItems(options) { _, which ->
+                if (which < categoriesForType.size) {
+                    onSelected(categoriesForType[which])
+                } else {
+                    val input = EditText(this).apply {
+                        hint = "Category name"
+                        setSingleLine(true)
+                        setPadding(dp(16), dp(12), dp(16), dp(12))
+                    }
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("Create $type category")
+                        .setView(input)
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Save", null)
+                        .create().also { dialog ->
+                            dialog.setOnShowListener {
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                    val name = input.text.toString().trim()
+                                    if (name.isBlank()) {
+                                        input.error = "Enter a category name"
+                                        return@setOnClickListener
+                                    }
+                                    val latest = CategoryIconHelper.loadOrderedCategories(this, type).toMutableList()
+                                    if (latest.any { it.trim().equals(name, ignoreCase = true) }) {
+                                        input.error = "This $type category already exists"
+                                        return@setOnClickListener
+                                    }
+                                    latest.add(name)
+                                    CategoryIconHelper.saveOrderedCategories(this, latest, type)
+                                    CategoryIconHelper.setCategoryType(this, name, type, type)
+                                    RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
+                                    onSelected(name)
+                                    dialog.dismiss()
+                                }
+                            }
+                        }.show()
+                }
+            }
+            .show()
+    }
+
     private fun showBalanceAdjustmentMethodDialog(wallet: Wallet, targetMinor: Long, currentBalanceMinor: Long) {
         val choices = android.widget.RadioGroup(this).apply {
             orientation = android.widget.RadioGroup.VERTICAL
@@ -3071,9 +3117,38 @@ class MainActivity : AppCompatActivity() {
         choices.addView(openingChoice)
         choices.check(transactionChoice.id)
 
+        var selectedAdjustmentCategory = "Adjustment"
+        val selectionContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            addView(choices)
+        }
+        val categoryButton = TextView(this).apply {
+            text = "Category: $selectedAdjustmentCategory  ▾"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setBackgroundResource(R.drawable.surface_card)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                val type = if (choices.checkedRadioButtonId == transactionChoice.id) {
+                    if (targetMinor >= currentBalanceMinor) "Income" else "Expense"
+                } else {
+                    "Expense"
+                }
+                showWalletAdjustmentCategoryPicker(type) { picked ->
+                    selectedAdjustmentCategory = picked
+                    categoryButton.text = "Category: $selectedAdjustmentCategory  ▾"
+                }
+            }
+        }
+        selectionContainer.addView(categoryButton)
+
         val dialog = MaterialAlertDialogBuilder(this)
             .setTitle("How should the balance be adjusted?")
-            .setView(choices)
+            .setView(selectionContainer)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Continue", null)
             .create()
@@ -3101,7 +3176,7 @@ class MainActivity : AppCompatActivity() {
                             unitMinor = adjAmt,
                             totalMinor = adjAmt,
                             description = "Balance Adjustment",
-                            category = "Other",
+                            category = selectedAdjustmentCategory,
                             wallet = wallet.name,
                             memo = "Manual wallet balance adjustment",
                             items = emptyList(),
