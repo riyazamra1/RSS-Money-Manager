@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.34] - 2026-12-16
+- Replace the main Wallet full-screen picker with an inline selector matching Category Grid/Tree layout, sizing, selected-state styling, and expand/collapse behavior.
+- Preserve each wallet’s configured icon and account colour in the inline wallet selector.
+- Match the Split Wallet action text colour to the blue used by **+ Add line item**.
+- Add a visible **Cancel Split** action that exits split mode and clears temporary split rows without changing the transaction description or amount.
+
 ## [1.33] - 2026-12-16
 - Show the successful remote-sync notification only once after the first successful sync on a device; background synchronization continues normally.
 - Open saved transactions in the same full-page editor layout used for editing, keeping transaction viewing and editing consistent.
