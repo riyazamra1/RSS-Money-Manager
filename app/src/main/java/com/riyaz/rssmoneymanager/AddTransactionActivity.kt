@@ -924,7 +924,7 @@ class AddTransactionActivity : AppCompatActivity() {
                     add(draft)
                 }
             }
-            if (LineItemOrder.totalMinor(candidateItems) == null) {
+            if (LineItemOrder.totalMinor(candidateItems.map { it.quantity to it.unitMinor }) == null) {
                 Snackbar.make(binding.root, "Line item total exceeds the supported amount", Snackbar.LENGTH_LONG).show()
                 return@setOnClickListener
             }
@@ -964,7 +964,7 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private fun syncAmountFromLineItems() {
         if (lineItems.isEmpty()) return
-        val itemsSum = LineItemOrder.totalMinor(lineItems)
+        val itemsSum = LineItemOrder.totalMinor(lineItems.map { it.quantity to it.unitMinor })
         if (itemsSum == null) {
             Snackbar.make(binding.root, "Line item total exceeds the supported amount", Snackbar.LENGTH_LONG).show()
             return
