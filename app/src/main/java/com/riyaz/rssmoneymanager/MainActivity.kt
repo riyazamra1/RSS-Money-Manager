@@ -2533,6 +2533,47 @@ class MainActivity : AppCompatActivity() {
         return if (cur != null) CurrencyManager.formatMinorWithCurrency(this, minor, cur) else formatMinor(minor)
     }
 
+    private fun walletIconView(wallet: Wallet, badge: CategoryBadge, sizeDp: Int): View {
+        val bank = SriLankanBankCatalog.find(wallet.bankLogoId)
+        if (bank != null) {
+            val frame = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.WHITE)
+                }
+            }
+            if (bank.imageUrl.isNullOrBlank()) {
+                frame.addView(TextView(this).apply {
+                    text = "SLSB"
+                    textSize = 10f
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.DKGRAY)
+                    layoutParams = FrameLayout.LayoutParams(-1, -1)
+                    contentDescription = "${bank.name}; official logo image unavailable"
+                })
+            } else {
+                val logo = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setPadding(dp(5), dp(5), dp(5), dp(5))
+                    layoutParams = FrameLayout.LayoutParams(-1, -1)
+                    contentDescription = bank.name
+                }
+                frame.addView(logo)
+                BankLogoImageLoader.load(this, logo, bank.id, bank.imageUrl)
+            }
+            return frame
+        }
+        return TextView(this).apply {
+            text = badge.emoji
+            textSize = if (sizeDp >= 52) 24f else 20f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+        }
+    }
+
     private fun renderAccounts() {
         binding.accountsContainer.removeAllViews()
         updateWalletViewModeButtons()
@@ -2569,12 +2610,8 @@ class MainActivity : AppCompatActivity() {
                         setOnLongClickListener { startWalletReorderDrag(it, wallet); true }
                         setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
                     }
-                    val iconCircle = TextView(this).apply {
-                        text = badge.emoji
-                        textSize = 20f
-                        gravity = Gravity.CENTER
+                    val iconCircle = walletIconView(wallet, badge, 44).apply {
                         layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) }
-                        background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
                     }
                     val info = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -2630,12 +2667,8 @@ class MainActivity : AppCompatActivity() {
                             setOnLongClickListener { startWalletReorderDrag(it, wallet); true }
                         setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
                         }
-                        tile.addView(TextView(this).apply {
-                            text = badge.emoji
-                            textSize = 24f
-                            gravity = Gravity.CENTER
+                        tile.addView(walletIconView(wallet, badge, 52).apply {
                             layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
-                            background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
                         })
                         tile.addView(TextView(this).apply {
                             text = wallet.name
@@ -2761,14 +2794,7 @@ class MainActivity : AppCompatActivity() {
                                 setOnClickListener { confirmDeleteWallet(wallet) }
                             })
                             card.addView(topLine)
-                            card.addView(TextView(this).apply {
-                                text = badge.emoji
-                                textSize = 30f
-                                gravity = Gravity.CENTER
-                                background = GradientDrawable().apply {
-                                    shape = GradientDrawable.OVAL
-                                    setColor(Color.argb(42, 255, 255, 255))
-                                }
+                            card.addView(walletIconView(wallet, badge, 54).apply {
                                 layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply {
                                     gravity = Gravity.CENTER_HORIZONTAL
                                     topMargin = dp(2)
@@ -3744,7 +3770,8 @@ class MainActivity : AppCompatActivity() {
                             icon = obj.optString("icon", ""),
                             color = obj.optInt("color", 0),
                             excluded = obj.optBoolean("excluded", false),
-                            currencyCode = obj.optString("currencyCode", "")
+                            currencyCode = obj.optString("currencyCode", ""),
+                            bankLogoId = obj.optString("bankLogoId", "")
                         )
                     )
                 }
@@ -3940,7 +3967,8 @@ class MainActivity : AppCompatActivity() {
         var icon: String = "",
         var color: Int = 0,
         var excluded: Boolean = false,
-        var currencyCode: String = ""
+        var currencyCode: String = "",
+        var bankLogoId: String = ""
     )
     private data class TransactionItem(val name: String, val quantity: Long, val unitMinor: Long, val totalMinor: Long)
 
