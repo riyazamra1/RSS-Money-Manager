@@ -342,7 +342,6 @@ class AddTransactionActivity : AppCompatActivity() {
             GlobalSlideMenuHelper.showSlideMenu(this, activeScreenKey = "add_transaction")
         }
         binding.entryBackButton.setOnClickListener { finish() }
-        binding.entryTopSaveButton.setOnClickListener { saveTransaction() }
         binding.entrySaveButton.setOnClickListener { saveTransaction() }
         binding.entryDuplicateButton.setOnClickListener { confirmDuplicateExisting() }
         binding.entryDeleteButton.setOnClickListener { confirmDeleteExisting() }
@@ -480,12 +479,8 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryWalletDropdown.visibility = if (showSplit) View.GONE else View.VISIBLE
         binding.entrySplitWalletsContainer.visibility = if (showSplit) View.VISIBLE else View.GONE
         binding.entrySplitWalletToggle.text = if (showSplit) "Single Wallet" else "Split Wallets"
-        if (showSplit) {
-            ThemeManager.applyAccentPill(binding.entrySplitWalletToggle)
-        } else {
-            binding.entrySplitWalletToggle.setBackgroundResource(R.drawable.soft_pill)
-            binding.entrySplitWalletToggle.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
-        }
+        binding.entrySplitWalletToggle.background = null
+        binding.entrySplitWalletToggle.setTextColor(ThemeManager.getColorTheme(this).accent)
     }
 
     private fun renderSplitWalletRows() {
@@ -2189,9 +2184,6 @@ class AddTransactionActivity : AppCompatActivity() {
         val total = calculateCurrentTotalMinor()
         binding.entryTotalValue.text = if (total == Long.MAX_VALUE) "—" else CurrencyManager.formatMinor(this, total)
         val hasValidAmount = CurrencyManager.parseMinor(binding.entryAmountInput.text.toString()) > 0L
-        binding.entryTopSaveButton.setTextColor(
-            ContextCompat.getColor(this, if (hasValidAmount) R.color.rss_text else R.color.rss_muted)
-        )
         updateSplitSummary()
     }
 
@@ -2357,7 +2349,6 @@ class AddTransactionActivity : AppCompatActivity() {
         rawDesc: String = ""
     ) {
         binding.entrySaveButton.isEnabled = false
-        binding.entryTopSaveButton.isEnabled = false
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
                 if (editTransactionId > 0L && !isDuplicate) {

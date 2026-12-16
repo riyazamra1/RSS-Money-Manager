@@ -115,47 +115,100 @@ object CategoryWalletPickerHelper {
                 }
             }
         }.getOrDefault(emptyList())
+        var mode = "GRID"
         val handle = IconColorPickerHelper.openFullScreenOverlay(context, root, activeOverlays,
             "Select Wallet", "shared_wallet_picker", "wallets", elevationDp = 48f)
-        if (wallets.isEmpty()) {
-            handle.content.addView(TextView(context).apply {
-                text = "No wallets created yet. Add a wallet to continue."
-                textSize = 14f; setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted))
-                setPadding(16, 24, 16, 24)
-            })
-        } else wallets.forEach { wallet ->
-            val chosen = wallet.name.equals(selected, true)
-            handle.content.addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(12, 10, 12, 10)
-                background = GradientDrawable().apply {
-                    cornerRadius = 14f
-                    setColor(if (chosen) ThemeManager.getColorTheme(context).accentSoft(ThemeManager.isDarkActive(context)) else Color.TRANSPARENT)
-                    if (chosen) setStroke(2, ThemeManager.getColorTheme(context).accent)
+        val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        handle.content.addView(controls); handle.content.addView(list)
+        val theme = ThemeManager.getColorTheme(context)
+        fun render() {
+            controls.removeAllViews(); list.removeAllViews()
+            listOf("GRID" to "⊞ Grid View", "TREE" to "🌲 Tree View").forEach { (key, label) ->
+                controls.addView(TextView(context).apply {
+                    text = label; gravity = Gravity.CENTER; textSize = 13f
+                    setTypeface(null, if (mode == key) Typeface.BOLD else Typeface.NORMAL)
+                    setTextColor(if (mode == key) theme.onAccent else Color.GRAY)
+                    background = GradientDrawable().apply { cornerRadius = 12f; setColor(if (mode == key) theme.accent else Color.TRANSPARENT) }
+                    setPadding(18, 12, 18, 12)
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 6 }
+                    setOnClickListener { mode = key; render() }
+                })
+            }
+            if (wallets.isEmpty()) {
+                list.addView(TextView(context).apply {
+                    text = "No wallets created yet. Add a wallet to continue."; textSize = 14f
+                    setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted))
+                    setPadding(16, 24, 16, 24)
+                })
+            } else if (mode == "GRID") {
+                wallets.chunked(3).forEach { chunk ->
+                    val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+                    chunk.forEach { wallet ->
+                        val chosen = wallet.name.equals(selected, true)
+                        row.addView(LinearLayout(context).apply {
+                            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(4, 8, 4, 8)
+                            layoutParams = LinearLayout.LayoutParams(0, 104, 1f).apply { setMargins(3, 3, 3, 3) }
+                            background = GradientDrawable().apply {
+                                cornerRadius = 14f
+                                setColor(if (chosen) theme.accentSoft(ThemeManager.isDarkActive(context)) else Color.TRANSPARENT)
+                                if (chosen) setStroke(2, theme.accent)
+                            }
+                            addView(TextView(context).apply {
+                                text = wallet.icon; textSize = 23f; gravity = Gravity.CENTER
+                                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(wallet.color) }
+                                layoutParams = LinearLayout.LayoutParams(46, 46)
+                            })
+                            addView(TextView(context).apply {
+                                text = wallet.name; textSize = 11.5f; gravity = Gravity.CENTER; maxLines = 2
+                                setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
+                                setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
+                            })
+                            isClickable = true; isFocusable = true
+                            setOnClickListener { onSelected(wallet.name); handle.dismiss() }
+                        })
+                    }
+                    repeat(3 - chunk.size) { row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f)) }
+                    list.addView(row)
                 }
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 6 }
-                addView(TextView(context).apply {
-                    text = wallet.icon; textSize = 22f; gravity = Gravity.CENTER
-                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(wallet.color) }
-                    layoutParams = LinearLayout.LayoutParams(46, 46).apply { marginEnd = 12 }
-                })
-                addView(TextView(context).apply {
-                    text = walletLabel?.invoke(wallet.name) ?: wallet.name; textSize = 15f; setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
-                    setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                })
-                addView(TextView(context).apply { text = if (chosen) "✓" else "○"; textSize = 18f; setTextColor(ThemeManager.getColorTheme(context).accent) })
-                isClickable = true; setOnClickListener { onSelected(wallet.name); handle.dismiss() }
-            })
+            } else {
+                wallets.forEach { wallet ->
+                    val chosen = wallet.name.equals(selected, true)
+                    list.addView(LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(12, 10, 12, 10)
+                        background = GradientDrawable().apply {
+                            cornerRadius = 14f
+                            setColor(if (chosen) theme.accentSoft(ThemeManager.isDarkActive(context)) else Color.TRANSPARENT)
+                            if (chosen) setStroke(2, theme.accent)
+                        }
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 6 }
+                        addView(TextView(context).apply {
+                            text = wallet.icon; textSize = 22f; gravity = Gravity.CENTER
+                            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(wallet.color) }
+                            layoutParams = LinearLayout.LayoutParams(46, 46).apply { marginEnd = 12 }
+                        })
+                        addView(TextView(context).apply {
+                            text = walletLabel?.invoke(wallet.name) ?: wallet.name; textSize = 14f
+                            setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
+                            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
+                            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                        })
+                        addView(TextView(context).apply { text = if (chosen) "✓" else "○"; textSize = 18f; setTextColor(theme.accent) })
+                        isClickable = true; isFocusable = true
+                        setOnClickListener { onSelected(wallet.name); handle.dismiss() }
+                    })
+                }
+            }
         }
+        render()
         if (onSplitMode != null) handle.content.addView(TextView(context).apply {
             text = "🔀  Split across multiple wallets"; textSize = 14f; setTypeface(null, Typeface.BOLD)
-            setTextColor(ThemeManager.getColorTheme(context).accent); setPadding(14, 16, 14, 16); isClickable = true
+            setTextColor(theme.accent); setPadding(14, 16, 14, 16); isClickable = true
             setOnClickListener { handle.dismiss(); onSplitMode() }
         })
         handle.content.addView(TextView(context).apply {
             text = "＋  Add / Manage Wallet"; textSize = 14f; setTypeface(null, Typeface.BOLD)
-            setTextColor(ThemeManager.getColorTheme(context).accent); setPadding(14, 16, 14, 16); isClickable = true
+            setTextColor(theme.accent); setPadding(14, 16, 14, 16); isClickable = true
             setOnClickListener { if (onManageWallet != null) onManageWallet() else context.startActivity(Intent(context, AddWalletActivity::class.java)) }
         })
     }
