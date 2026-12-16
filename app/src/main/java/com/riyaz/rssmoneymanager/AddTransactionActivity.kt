@@ -104,6 +104,7 @@ class AddTransactionActivity : AppCompatActivity() {
     private var pendingCalcOp: Char? = null
     private var pendingCalcFirst: BigDecimal? = null
     private var isApplyingSmartAmount: Boolean = false
+    private var isApplyingSmartDescription: Boolean = false
     private var isAmountManuallyEdited: Boolean = false
     private var lastAutoFilledAmountText: String? = null
     private var isApplyingItemSmartAmount: Boolean = false
@@ -823,6 +824,7 @@ class AddTransactionActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val query = s?.toString()?.trim().orEmpty()
+                if (isApplyingSmartDescription) return
                 if (query.length >= 2 && selectedType != "Transfer") {
                     val amountMatch = if (editTransactionId == 0L && lineItems.isEmpty()) {
                         smartMemory.suggestAmountEntry(query)
@@ -838,6 +840,31 @@ class AddTransactionActivity : AppCompatActivity() {
                     }
 
                     val match = amountMatch ?: smartMemory.suggest(query)
+
+                    // Smart Memory completes the saved description as well as its price.
+                    // Only complete a true prefix, so typing a word from the middle of a
+                    // description never unexpectedly replaces the user's text.
+                    val normalizedQuery = query.lowercase()
+                        .replace(Regex("[^\\\\p{L}\\\\p{Nd}\\\\s]"), "")
+                        .replace(Regex("\\\\s+"), " ")
+                        .trim()
+                    val rememberedDescription = match?.sampleDescription?.trim().orEmpty()
+                    val normalizedRemembered = rememberedDescription.lowercase()
+                        .replace(Regex("[^\\\\p{L}\\\\p{Nd}\\\\s]"), "")
+                        .replace(Regex("\\\\s+"), " ")
+                        .trim()
+                    if (normalizedQuery.length >= 3 &&
+                        rememberedDescription.isNotBlank() &&
+                        normalizedRemembered.startsWith(normalizedQuery) &&
+                        !query.equals(rememberedDescription, ignoreCase = true)
+                    ) {
+                        isApplyingSmartDescription = true
+                        binding.entryDescriptionInput.setText(rememberedDescription)
+                        binding.entryDescriptionInput.setSelection(rememberedDescription.length)
+                        isApplyingSmartDescription = false
+                        return
+                    }
+
                     val suggestedCategory = match?.category
                     val categoryNeedsSwitch = suggestedCategory != null && !suggestedCategory.equals(selectedCategory, true)
                     val rememberedAmount = match?.lastUnitAmountMinor ?: 0L
