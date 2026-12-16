@@ -845,13 +845,13 @@ class AddTransactionActivity : AppCompatActivity() {
                     // Only complete a true prefix, so typing a word from the middle of a
                     // description never unexpectedly replaces the user's text.
                     val normalizedQuery = query.lowercase()
-                        .replace(Regex("[^\\\\p{L}\\\\p{Nd}\\\\s]"), "")
-                        .replace(Regex("\\\\s+"), " ")
+                        .replace(Regex("[^\\p{L}\\p{Nd}\\s]"), "")
+                        .replace(Regex("\\s+"), " ")
                         .trim()
                     val rememberedDescription = match?.sampleDescription?.trim().orEmpty()
                     val normalizedRemembered = rememberedDescription.lowercase()
-                        .replace(Regex("[^\\\\p{L}\\\\p{Nd}\\\\s]"), "")
-                        .replace(Regex("\\\\s+"), " ")
+                        .replace(Regex("[^\\p{L}\\p{Nd}\\s]"), "")
+                        .replace(Regex("\\s+"), " ")
                         .trim()
                     if (normalizedQuery.length >= 3 &&
                         rememberedDescription.isNotBlank() &&
