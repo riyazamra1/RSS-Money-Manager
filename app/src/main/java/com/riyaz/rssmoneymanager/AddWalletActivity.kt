@@ -39,7 +39,7 @@ class AddWalletActivity : AppCompatActivity() {
     private lateinit var binding: ActivityAddWalletBinding
     private val prefs by lazy { getSharedPreferences("money_manager", MODE_PRIVATE) }
 
-    private val accountTypes = listOf("Cash", "Bank", "Card", "Savings", "Credit", "Investment", "Other")
+    private val accountTypes = listOf("Cash", "Bank", "Card", "Savings", "Credit Card", "Investment", "Other")
 
     private var editingOriginalName: String? = null
     private var selectedType: String = "Bank"
@@ -51,6 +51,7 @@ class AddWalletActivity : AppCompatActivity() {
     private var userManuallyPickedIcon: Boolean = false
     private var userManuallyPickedColor: Boolean = false
     private var showAllIcons: Boolean = false
+    private var showAllBankIcons: Boolean = false
     private var isSavingWallet: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -302,7 +303,22 @@ class AddWalletActivity : AppCompatActivity() {
                 setPadding(0, dp(4), 0, dp(10))
             })
     
-            SriLankanBankCatalog.banks.chunked(3).forEach { bankRow ->
+            val availableBanks = if (showAllBankIcons) SriLankanBankCatalog.banks else SriLankanBankCatalog.banks.take(12)
+            binding.walletIconGridContainer.addView(TextView(this).apply {
+                text = if (showAllBankIcons) "Show Fewer Banks ▴" else "More Bank Icons (${SriLankanBankCatalog.banks.size - availableBanks.size} more) ▾"
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_text))
+                setPadding(0, dp(4), 0, dp(10))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    showAllBankIcons = !showAllBankIcons
+                    renderIconGrid()
+                }
+            })
+            availableBanks.chunked(3).forEach { bankRow ->
     
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
