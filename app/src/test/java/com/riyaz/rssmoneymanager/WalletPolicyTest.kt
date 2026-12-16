@@ -6,13 +6,13 @@ import org.junit.Test
 
 class WalletPolicyTest {
     @Test
-    fun bankLogosAreLimitedToBankCardAndCreditCardWalletTypes() {
+    fun bankLogosAreLimitedToBankCardSavingsAndCreditCardWalletTypes() {
         assertTrue(WalletPolicy.supportsBankLogo("Bank"))
         assertTrue(WalletPolicy.supportsBankLogo("Card"))
-        assertTrue(WalletPolicy.supportsBankLogo("Credit"))
+        assertTrue(WalletPolicy.supportsBankLogo("Savings"))
         assertTrue(WalletPolicy.supportsBankLogo("Credit Card"))
+        assertTrue(WalletPolicy.supportsBankLogo("Credit"))
         assertFalse(WalletPolicy.supportsBankLogo("Cash"))
-        assertFalse(WalletPolicy.supportsBankLogo("Savings"))
         assertFalse(WalletPolicy.supportsBankLogo("Investment"))
         assertFalse(WalletPolicy.supportsBankLogo("Other"))
     }
