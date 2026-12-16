@@ -2184,9 +2184,6 @@ class AddTransactionActivity : AppCompatActivity() {
         val total = calculateCurrentTotalMinor()
         binding.entryTotalValue.text = if (total == Long.MAX_VALUE) "—" else CurrencyManager.formatMinor(this, total)
         val hasValidAmount = CurrencyManager.parseMinor(binding.entryAmountInput.text.toString()) > 0L
-        binding.entryTopSaveButton.setTextColor(
-            ContextCompat.getColor(this, if (hasValidAmount) R.color.rss_text else R.color.rss_muted)
-        )
         updateSplitSummary()
     }
 
@@ -2352,7 +2349,6 @@ class AddTransactionActivity : AppCompatActivity() {
         rawDesc: String = ""
     ) {
         binding.entrySaveButton.isEnabled = false
-        binding.entryTopSaveButton.isEnabled = false
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
                 if (editTransactionId > 0L && !isDuplicate) {
