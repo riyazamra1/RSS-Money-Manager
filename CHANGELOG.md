@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33] - 2026-12-16
+- Open saved transactions in the same full-page editor layout used for editing, keeping transaction viewing and editing consistent.
+- Replace the edit-screen duplicate action with a clearly labeled Copy control.
+- Place the Split control beside the wallet selector for quicker access to split-wallet allocation.
+- Refine the amount, operator, quantity, and total row into a compact single-row layout while retaining the existing transaction details.
+- Keep restore behavior unchanged in this update.
+
 ## [1.31] - 2026-12-15
 - After CSV, local, and Google Drive restores, reset the transaction history filter to All so the full restored history is visible instead of a stale daily filter.
 - Reload restored transactions from Room without parsing the 10k+ row SharedPreferences JSON snapshot on the UI thread, preventing the post-restore app freeze.
