@@ -1026,7 +1026,27 @@ class MainActivity : AppCompatActivity() {
         actionsRow.addView(firstActionRow)
         actionsRow.addView(secondActionRow)
         }
-        if (showActions && transaction.id > 0L) container.addView(actionsRow)
+        if (showActions && transaction.id > 0L) {
+            container.addView(actionsRow)
+            val closeButton = TextView(this).apply {
+                text = "Close"
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                isClickable = true
+                isFocusable = true
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(12).toFloat()
+                    setColor(ContextCompat.getColor(this@MainActivity, R.color.rss_surface_soft))
+                }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+                setOnClickListener { sheet.dismiss() }
+            }
+            container.addView(closeButton)
+        }
         // Keep transaction details anchored to the bottom as a large,
         // scrollable bottom sheet. Leave the upper part of the current screen visible.
         detailScroll = ScrollView(this).apply {
