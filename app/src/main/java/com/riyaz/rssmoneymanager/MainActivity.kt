@@ -3897,5 +3897,6 @@ class MainActivity : AppCompatActivity() {
         private const val PHOTO_REQUEST = 7001
         private const val KEY_CURRENT_TAB = "current_tab"
         private const val KEY_SESSION_UNLOCKED = "session_unlocked"
+        private const val KEY_SYNC_SUCCESS_NOTICE_SHOWN = "rss_core_sync_success_notice_shown"
     }
 }
