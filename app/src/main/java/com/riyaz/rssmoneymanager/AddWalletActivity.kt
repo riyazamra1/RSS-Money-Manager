@@ -450,10 +450,33 @@ class AddWalletActivity : AppCompatActivity() {
         binding.walletPreviewName.text = rawName.ifBlank { "New Wallet" }
         val exclNote = if (isExcludedWallet) " • Excluded" else ""
         binding.walletPreviewType.text = "$selectedType Account$exclNote"
-        binding.walletPreviewIcon.text = selectedIcon
-        binding.walletPreviewIcon.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(selectedColor)
+        val selectedBank = if (WalletPolicy.supportsBankLogo(selectedType) && selectedBankLogoId.isNotBlank()) {
+            SriLankanBankCatalog.banks.firstOrNull { it.id == selectedBankLogoId }
+        } else null
+        if (selectedBank != null && !selectedBank.imageUrl.isNullOrBlank()) {
+            binding.walletPreviewIcon.visibility = View.GONE
+            binding.walletPreviewBankLogo.visibility = View.VISIBLE
+            binding.walletPreviewBankLogo.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.WHITE)
+                setStroke(dp(1), ContextCompat.getColor(this@AddWalletActivity, R.color.rss_card_border))
+            }
+            BankLogoImageLoader.load(
+                this,
+                binding.walletPreviewBankLogo,
+                selectedBank.id,
+                selectedBank.imageUrl
+            )
+        } else {
+            binding.walletPreviewBankLogo.tag = null
+            binding.walletPreviewBankLogo.setImageDrawable(null)
+            binding.walletPreviewBankLogo.visibility = View.GONE
+            binding.walletPreviewIcon.visibility = View.VISIBLE
+            binding.walletPreviewIcon.text = selectedIcon
+            binding.walletPreviewIcon.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(selectedColor)
+            }
         }
         val openingMinor = parseSignedMinor(binding.walletOpeningInput.text?.toString().orEmpty())
         val activeCur = CurrencyManager.findByCode(selectedCurrencyCode)
