@@ -24,7 +24,7 @@ object SriLankanBankCatalog {
         BankLogoEntry("cargills", "Cargills Bank PLC", APBSL + "cargills-bank-logo.png"),
         BankLogoEntry("citi", "Citibank, N.A.", APBSL + "citibank-logo.png"),
         BankLogoEntry("commercial", "Commercial Bank of Ceylon PLC", APBSL + "Commercial-Bank-of-Ceylon-PLC-logo.png"),
-        BankLogoEntry("deutsche", "Deutsche Bank AG", APBSL + "deutsche-bank-logo.png"),
+        BankLogoEntry("deutsche", "Deutsche Bank AG", APBSL + "deutsche-bank-logo.jpg"),
         BankLogoEntry("dfcc", "DFCC Bank PLC", APBSL + "DFCC-logo.jpg"),
         BankLogoEntry("hbl", "Habib Bank Ltd", APBSL + "hbl-bank-logo.png"),
         BankLogoEntry("hnb", "Hatton National Bank PLC", APBSL + "hatton-national-bank-logo.png"),
