@@ -500,16 +500,20 @@ class AddTransactionActivity : AppCompatActivity() {
                 isFocusable = true
                 layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.15f).apply { marginEnd = dp(8) }
                 setOnClickListener {
-                    CategoryWalletPickerHelper.showWalletPicker(
-                        this@AddTransactionActivity, findViewById(android.R.id.content), activeOverlays,
-                        draft.wallet, walletLabel = { formatWalletWithBalance(it) },
-                        onManageWallet = { launchWalletManager("split") }
-                    ) { picked ->
-                        draft.wallet = picked
-                        text = "${draft.wallet} ▾"
-                        updateDropdownLabels()
-                        updateSplitSummary()
+                    if (wallets.isEmpty()) {
+                        Snackbar.make(binding.root, "Create a wallet before assigning a split.", Snackbar.LENGTH_SHORT).show()
+                        return@setOnClickListener
                     }
+                    MaterialAlertDialogBuilder(this@AddTransactionActivity)
+                        .setTitle("Select wallet")
+                        .setItems(wallets.toTypedArray()) { _, which ->
+                            draft.wallet = wallets[which]
+                            renderSplitWalletRows()
+                            updateDropdownLabels()
+                            updateSplitSummary()
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
                 }
             }
 

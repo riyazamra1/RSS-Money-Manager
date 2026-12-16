@@ -209,7 +209,11 @@ object CategoryWalletPickerHelper {
         handle.content.addView(TextView(context).apply {
             text = "＋  Add / Manage Wallet"; textSize = 14f; setTypeface(null, Typeface.BOLD)
             setTextColor(theme.accent); setPadding(14, 16, 14, 16); isClickable = true
-            setOnClickListener { if (onManageWallet != null) onManageWallet() else context.startActivity(Intent(context, AddWalletActivity::class.java)) }
+            setOnClickListener {
+                handle.dismiss()
+                if (onManageWallet != null) onManageWallet()
+                else context.startActivity(Intent(context, AddWalletActivity::class.java))
+            }
         })
     }
 }
