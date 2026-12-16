@@ -39,7 +39,7 @@ class AddWalletActivity : AppCompatActivity() {
     private lateinit var binding: ActivityAddWalletBinding
     private val prefs by lazy { getSharedPreferences("money_manager", MODE_PRIVATE) }
 
-    private val accountTypes = listOf("Cash", "Bank", "Card", "Savings", "Credit Card", "Investment", "Other")
+    private val accountTypes = listOf("Cash", "Bank", "Card", "Savings", "Credit", "Investment", "Other")
 
     private var editingOriginalName: String? = null
     private var selectedType: String = "Bank"
