@@ -19,6 +19,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.riyaz.rssmoneymanager.databinding.ActivityAddWalletBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
@@ -405,37 +406,58 @@ class AddWalletActivity : AppCompatActivity() {
 
     private fun confirmDeleteWallet() {
         val targetName = editingOriginalName ?: return
-        MaterialAlertDialogBuilder(this)
-            .setIcon(R.drawable.ic_action_delete)
-            .setTitle("Delete Wallet")
-            .setMessage("Delete \"$targetName\"? Existing transaction history will be preserved.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ ->
-                val arr = loadWalletsArray()
-                val kept = JSONArray()
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    if (!obj.optString("name").equals(targetName, ignoreCase = true)) {
-                        kept.put(obj)
+        lifecycleScope.launch {
+            val inUse = withContext(Dispatchers.IO) {
+                val roomTransactions = runCatching {
+                    AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
+                }.getOrDefault(emptyList())
+                val preferenceTransactions = runCatching {
+                    val array = JSONArray(prefs.getString("transactions", null) ?: "[]")
+                    (0 until array.length()).mapNotNull { index ->
+                        array.optJSONObject(index)?.let { obj ->
+                            Triple(obj.optString("type"), obj.optString("wallet"), obj.optString("walletSplitsJson"))
+                        }
                     }
+                }.getOrDefault(emptyList())
+                roomTransactions.any { tx ->
+                    WalletSplitHelper.matchesWallet(tx.type, targetName, tx.wallet, tx.walletSplitsJson)
+                } || preferenceTransactions.any { tx ->
+                    WalletSplitHelper.matchesWallet(tx.first, targetName, tx.second, tx.third)
                 }
-                if (kept.length() == 0) {
-                    kept.put(JSONObject().apply {
-                        put("name", "Cash")
-                        put("type", "Cash")
-                        put("openingMinor", 0L)
-                        put("icon", "💵")
-                        put("color", Color.parseColor("#FF5722"))
-                    })
-                }
-                renameWalletReferences(targetName, "Deleted wallet")
-                prefs.edit().putString("wallets", kept.toString()).putString("wallets_json", kept.toString()).apply()
-                WidgetDataHelper.refreshAllWidgetsAsync(this)
-                RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
-                setResult(RESULT_OK)
-                finish()
             }
-            .show()
+            if (inUse) {
+                MaterialAlertDialogBuilder(this@AddWalletActivity)
+                    .setIcon(R.drawable.ic_action_delete)
+                    .setTitle("Wallet is in use")
+                    .setMessage("\"$targetName\" has transaction history, a split allocation, or a transfer reference. Move or remove those transactions before deleting this wallet.")
+                    .setPositiveButton("OK", null).show()
+                return@launch
+            }
+            MaterialAlertDialogBuilder(this@AddWalletActivity)
+                .setIcon(R.drawable.ic_action_delete)
+                .setTitle("Delete Wallet")
+                .setMessage("Delete \"$targetName\"? This wallet has no linked transactions.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete") { _, _ ->
+                    val arr = loadWalletsArray()
+                    val kept = JSONArray()
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        if (!obj.optString("name").equals(targetName, ignoreCase = true)) kept.put(obj)
+                    }
+                    if (kept.length() == 0) {
+                        kept.put(JSONObject().apply {
+                            put("name", "Cash"); put("type", "Cash"); put("openingMinor", 0L)
+                            put("icon", "💵"); put("color", Color.parseColor("#FF5722"))
+                        })
+                    }
+                    prefs.edit().putString("wallets", kept.toString()).putString("wallets_json", kept.toString()).apply()
+                    WidgetDataHelper.refreshAllWidgetsAsync(this@AddWalletActivity)
+                    RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
+                    setResult(RESULT_OK)
+                    finish()
+                }.show()
+        }
     }
 
     private fun renameWalletReferences(oldName: String, newName: String) {
