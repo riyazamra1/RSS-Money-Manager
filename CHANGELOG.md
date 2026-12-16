@@ -6,6 +6,9 @@
 - Replace the edit-screen duplicate action with a clearly labeled Copy control.
 - Place the Split control beside the wallet selector for quicker access to split-wallet allocation.
 - Refine the amount, operator, quantity, and total row into a compact single-row layout while retaining the existing transaction details.
+- Move **+ Add line item** into the short-description field on the same row.
+- Remove the duplicate top Save action; retain the bottom **Save Transaction** button.
+- Match the wallet picker to the category picker with Grid and Tree views, using each wallet's configured icon and color.
 - Keep restore behavior unchanged in this update.
 
 ## [1.31] - 2026-12-15
