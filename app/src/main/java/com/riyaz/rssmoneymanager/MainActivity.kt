@@ -360,7 +360,12 @@ class MainActivity : AppCompatActivity() {
         reloadTransactionsFromRoomImmediately()
         refreshAllScreens()
         updateSlideDrawerHeaderAndFooter()
-        Snackbar.make(binding.root, "☁️ $statusMessage", Snackbar.LENGTH_SHORT).show()
+        // Show the automatic cloud-sync notice only once per installation.
+        // Background sync continues normally; repeated successful syncs stay silent.
+        if (!prefs.getBoolean(KEY_HAS_SHOWN_FIRST_SYNC_NOTICE, false)) {
+            prefs.edit().putBoolean(KEY_HAS_SHOWN_FIRST_SYNC_NOTICE, true).apply()
+            Snackbar.make(binding.root, "☁️ $statusMessage", Snackbar.LENGTH_SHORT).show()
+        }
     }
 
     private fun startForegroundAutoSyncLoop() {
@@ -3889,6 +3894,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val KEY_HAS_SHOWN_FIRST_SYNC_NOTICE = "has_shown_first_sync_notice"
         private const val PHOTO_REQUEST = 7001
         private const val KEY_CURRENT_TAB = "current_tab"
         private const val KEY_SESSION_UNLOCKED = "session_unlocked"
