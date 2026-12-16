@@ -18,11 +18,11 @@ class LineItemOrderTest {
     @Test
     fun calculatesLineItemTotalsExactlyAndRejectsOverflow() {
         val items = listOf(
-            LineItemDraft("eggs", 5, 250L),
-            LineItemDraft("milk", 2, 125L)
+            5L to 250L,
+            2L to 125L
         )
         assertEquals(1_500L, LineItemOrder.totalMinor(items))
-        assertEquals(null, LineItemOrder.totalMinor(listOf(LineItemDraft("overflow", Long.MAX_VALUE, 2L))))
+        assertEquals(null, LineItemOrder.totalMinor(listOf(Long.MAX_VALUE to 2L)))
     }
 
     @Test
