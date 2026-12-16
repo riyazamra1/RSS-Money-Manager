@@ -373,16 +373,8 @@ class AddTransactionActivity : AppCompatActivity() {
         }
 
         binding.entryFromWalletDropdown.setOnClickListener {
-            CategoryWalletPickerHelper.showWalletPicker(
-                this, findViewById(android.R.id.content), activeOverlays, selectedFromWallet,
-                walletLabel = { formatWalletWithBalance(it) },
-                onManageWallet = { launchWalletManager("from") }
-            ) { picked ->
-                selectedFromWallet = picked
-                refreshAutoTransferFeeCategory()
-                updateDropdownLabels()
-                renderWalletChips()
-            }
+            isWalletDropdownExpanded = !isWalletDropdownExpanded
+            renderWalletGrid("from")
         }
 
         binding.entrySwapWalletsButton.setOnClickListener {
@@ -395,15 +387,8 @@ class AddTransactionActivity : AppCompatActivity() {
         }
 
         binding.entryToWalletDropdown.setOnClickListener {
-            CategoryWalletPickerHelper.showWalletPicker(
-                this, findViewById(android.R.id.content), activeOverlays, selectedToWallet,
-                walletLabel = { formatWalletWithBalance(it) },
-                onManageWallet = { launchWalletManager("to") }
-            ) { picked ->
-                selectedToWallet = picked
-                updateDropdownLabels()
-                renderWalletChips()
-            }
+            isWalletDropdownExpanded = !isWalletDropdownExpanded
+            renderWalletGrid("to")
         }
     }
 
@@ -1571,11 +1556,15 @@ class AddTransactionActivity : AppCompatActivity() {
 
 
     /** Inline wallet picker with the same Grid/Tree layout and selected states as Category. */
-    private fun renderWalletGrid() {
-        val host = binding.entryWalletGrid
+    private fun renderWalletGrid(target: String = "main") {
+        val host = when (target) { "from" -> binding.entryFromWalletGrid; "to" -> binding.entryToWalletGrid; else -> binding.entryWalletGrid }
+        binding.entryWalletGrid.visibility = View.GONE
+        binding.entryFromWalletGrid.visibility = View.GONE
+        binding.entryToWalletGrid.visibility = View.GONE
+        val selectedName = when (target) { "from" -> selectedFromWallet; "to" -> selectedToWallet; else -> selectedWallet }
         host.removeAllViews()
-        binding.entryWalletCaret.text = if (isWalletDropdownExpanded && !isSplitWalletMode) "▴" else "▾"
-        if (!isWalletDropdownExpanded || isSplitWalletMode || selectedType == "Transfer") {
+        if (target == "main") binding.entryWalletCaret.text = if (isWalletDropdownExpanded && !isSplitWalletMode) "▴" else "▾"
+        if (!isWalletDropdownExpanded || isSplitWalletMode || (target == "main" && selectedType == "Transfer")) {
             host.visibility = View.GONE
             return
         }
@@ -1601,11 +1590,11 @@ class AddTransactionActivity : AppCompatActivity() {
         val borderColor = ContextCompat.getColor(this, R.color.rss_card_border)
         val theme = ThemeManager.getColorTheme(this)
         fun choose(name: String) {
-            selectedWallet = name
+            when (target) { "from" -> { selectedFromWallet = name; refreshAutoTransferFeeCategory() }; "to" -> selectedToWallet = name; else -> selectedWallet = name }
             isWalletDropdownExpanded = false
             updateDropdownLabels()
             renderWalletChips()
-            renderWalletGrid()
+            renderWalletGrid(target)
         }
         if (walletViewMode == "GRID") {
             wallets.chunked(3).forEach { names ->
@@ -1616,7 +1605,7 @@ class AddTransactionActivity : AppCompatActivity() {
                     val badge = CategoryIconHelper.badgeForWallet(name)
                     val icon = meta[name.lowercase()]?.first ?: badge.emoji
                     val color = meta[name.lowercase()]?.second ?: badge.accentColor
-                    val chosen = name.equals(selectedWallet, true)
+                    val chosen = name.equals(selectedName, true)
                     val cell = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; minimumHeight = dp(82)
                         setPadding(dp(6), dp(8), dp(6), dp(8))
@@ -1647,7 +1636,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 val badge = CategoryIconHelper.badgeForWallet(name)
                 val icon = meta[name.lowercase()]?.first ?: badge.emoji
                 val color = meta[name.lowercase()]?.second ?: badge.accentColor
-                val chosen = name.equals(selectedWallet, true)
+                val chosen = name.equals(selectedName, true)
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                     minimumHeight = dp(52); setPadding(dp(10), dp(6), dp(12), dp(6))
@@ -1682,7 +1671,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 setTextColor(if (walletViewMode == mode) theme.accent else mutedColor)
                 setPadding(dp(16), dp(8), dp(16), dp(8))
                 background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(if (walletViewMode == mode) theme.accentSoft(ThemeManager.isDarkActive(this@AddTransactionActivity)) else Color.TRANSPARENT) }
-                isClickable = true; isFocusable = true; setOnClickListener { walletViewMode = mode; renderWalletGrid() }
+                isClickable = true; isFocusable = true; setOnClickListener { walletViewMode = mode; renderWalletGrid(target) }
             })
         }
         host.addView(toggle)
@@ -1690,7 +1679,7 @@ class AddTransactionActivity : AppCompatActivity() {
             text = "＋  Add / Manage Wallet"; textSize = 14f; setTypeface(null, Typeface.BOLD)
             setTextColor(theme.accent); setPadding(dp(14), dp(16), dp(14), dp(16))
             isClickable = true; isFocusable = true
-            setOnClickListener { isWalletDropdownExpanded = false; renderWalletGrid(); launchWalletManager("main") }
+            setOnClickListener { isWalletDropdownExpanded = false; renderWalletGrid(target); launchWalletManager(target) }
         })
     }
 
