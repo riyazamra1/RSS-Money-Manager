@@ -195,6 +195,7 @@ class AddWalletActivity : AppCompatActivity() {
         val mutedText = ContextCompat.getColor(this, R.color.rss_muted)
         val navyText = ContextCompat.getColor(this, R.color.rss_navy)
 
+        val primaryCashLocked = editingOriginalName?.let { isPrimaryCashWallet(it) } == true
         accountTypes.forEach { type ->
             val selected = type.equals(selectedType, ignoreCase = true)
             val chip = TextView(this).apply {
@@ -202,8 +203,9 @@ class AddWalletActivity : AppCompatActivity() {
                 textSize = 13f
                 setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
                 gravity = Gravity.CENTER
-                isClickable = true
-                isFocusable = true
+                isClickable = !(primaryCashLocked && !type.equals("Cash", ignoreCase = true))
+                isFocusable = isClickable
+                alpha = if (isClickable) 1f else 0.45f
                 setPadding(dp(16), dp(9), dp(16), dp(9))
                 layoutParams = LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(8) }
                 if (selected) {
@@ -215,6 +217,7 @@ class AddWalletActivity : AppCompatActivity() {
                     setTextColor(mutedText)
                 }
                 setOnClickListener {
+                    if (primaryCashLocked && !type.equals("Cash", ignoreCase = true)) return@setOnClickListener
                     selectedType = type
                     if (!WalletPolicy.supportsBankLogo(type) && selectedBankLogoId.isNotBlank()) {
                         selectedBankLogoId = ""
@@ -465,7 +468,7 @@ class AddWalletActivity : AppCompatActivity() {
         val arr = loadWalletsArray()
         var existingIdx = -1
         for (i in 0 until arr.length()) {
-            val obj = arr.getJSONObject(i)
+            val obj = arr.optJSONObject(i) ?: continue
             val wName = obj.optString("name")
             if (editingOriginalName != null && wName.equals(editingOriginalName, ignoreCase = true)) {
                 existingIdx = i
@@ -636,7 +639,7 @@ class AddWalletActivity : AppCompatActivity() {
     }
 
     private fun loadWalletsArray(): JSONArray {
-        val raw = prefs.getString("wallets", null)
+        val raw = prefs.getString("wallets", prefs.getString("wallets_json", null))
         if (!raw.isNullOrBlank()) {
             runCatching { return JSONArray(raw) }
         }
