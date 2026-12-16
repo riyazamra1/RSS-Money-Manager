@@ -3003,7 +3003,8 @@ class MainActivity : AppCompatActivity() {
             currencyCode = wallet.currencyCode,
             icon = wallet.icon,
             color = wallet.color,
-            currentBalanceMinor = currentBal
+            currentBalanceMinor = currentBal,
+            initialAmountHistory = wallet.initialAmountHistory.toList()
         )
         MainAnalyticsAndDetailHelper.showWalletDetailScreen(
             context = this,
@@ -3080,7 +3081,13 @@ class MainActivity : AppCompatActivity() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (choices.checkedRadioButtonId == openingChoice.id) {
                     val transactionMovement = currentBalanceMinor - wallet.openingMinor
-                    wallet.openingMinor = targetMinor - transactionMovement
+                    val updatedInitial = targetMinor - transactionMovement
+                    if (updatedInitial != wallet.openingMinor) {
+                        wallet.initialAmountHistory.add(
+                            WalletInitialAmountChange(wallet.openingMinor, updatedInitial, System.currentTimeMillis())
+                        )
+                        wallet.openingMinor = updatedInitial
+                    }
                     persistState()
                     refreshAllScreens()
                     Snackbar.make(binding.root, "Initial amount updated. Existing transactions were preserved.", Snackbar.LENGTH_LONG).show()
@@ -3717,6 +3724,15 @@ class MainActivity : AppCompatActivity() {
                         if (w.currencyCode.isNotBlank()) put("currencyCode", w.currencyCode)
                         if (w.icon.isNotBlank()) put("icon", w.icon)
                         if (w.color != 0) put("color", w.color)
+                        put("initialAmountHistory", JSONArray().apply {
+                            w.initialAmountHistory.forEach { change ->
+                                put(JSONObject().apply {
+                                    put("previousMinor", change.previousMinor)
+                                    put("newMinor", change.newMinor)
+                                    put("timestampMillis", change.timestampMillis)
+                                })
+                            }
+                        })
                     })
                 }
             }.toString())
@@ -3777,7 +3793,18 @@ class MainActivity : AppCompatActivity() {
                             color = obj.optInt("color", 0),
                             excluded = obj.optBoolean("excluded", false),
                             currencyCode = obj.optString("currencyCode", ""),
-                            bankLogoId = obj.optString("bankLogoId", "")
+                            bankLogoId = obj.optString("bankLogoId", ""),
+                            initialAmountHistory = mutableListOf<WalletInitialAmountChange>().apply {
+                                val history = obj.optJSONArray("initialAmountHistory") ?: JSONArray()
+                                for (historyIndex in 0 until history.length()) {
+                                    val item = history.optJSONObject(historyIndex) ?: continue
+                                    add(WalletInitialAmountChange(
+                                        previousMinor = item.optLong("previousMinor", 0L),
+                                        newMinor = item.optLong("newMinor", 0L),
+                                        timestampMillis = item.optLong("timestampMillis", 0L)
+                                    ))
+                                }
+                            }
                         )
                     )
                 }
@@ -3974,7 +4001,8 @@ class MainActivity : AppCompatActivity() {
         var color: Int = 0,
         var excluded: Boolean = false,
         var currencyCode: String = "",
-        var bankLogoId: String = ""
+        var bankLogoId: String = "",
+        var initialAmountHistory: MutableList<WalletInitialAmountChange> = mutableListOf()
     )
     private data class TransactionItem(val name: String, val quantity: Long, val unitMinor: Long, val totalMinor: Long)
 
