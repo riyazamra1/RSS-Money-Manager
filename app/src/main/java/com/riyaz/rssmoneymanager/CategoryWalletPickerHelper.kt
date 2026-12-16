@@ -211,4 +211,5 @@ object CategoryWalletPickerHelper {
             setTextColor(theme.accent); setPadding(14, 16, 14, 16); isClickable = true
             setOnClickListener { if (onManageWallet != null) onManageWallet() else context.startActivity(Intent(context, AddWalletActivity::class.java)) }
         })
-    }}
+    }
+}
