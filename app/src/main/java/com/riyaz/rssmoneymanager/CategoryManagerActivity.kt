@@ -862,6 +862,10 @@ class CategoryManagerActivity : AppCompatActivity() {
                 if (selectMode) returnSelectedCategory(catName)
                 else openEditor(existingCategoryName = catName)
             }
+            setOnLongClickListener {
+                if (!selectMode) showCategoryLongPressActions(catName)
+                true
+            }
         }
 
         if (isSubCategory) {
@@ -912,6 +916,44 @@ class CategoryManagerActivity : AppCompatActivity() {
         return row
     }
 
+    private fun showCategoryLongPressActions(catName: String) {
+        val isDefault = CategoryIconHelper.isDefaultCategory(catName)
+        val badge = CategoryIconHelper.badgeForCategory(catName, this, activeCategoryType())
+        val parent = CategoryIconHelper.getParentCategory(this, catName, activeCategoryType())
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(catName)
+            .setItems(arrayOf("View", "Edit", "Duplicate", "Delete")) { _, which ->
+                when (which) {
+                    0 -> IconColorPickerHelper.showActionInfo(this, badge.emoji, catName, "Type: ${activeCategoryType()}\nParent: ${parent.ifBlank { "Top level" }}\n${if (isDefault) "Built-in default category" else "Custom category"}")
+                    1 -> openEditor(existingCategoryName = catName)
+                    2 -> {
+                        var copyName = "$catName (Copy)"
+                        var suffix = 2
+                        while (categories.any { it.equals(copyName, true) }) { copyName = "$catName (Copy $suffix)"; suffix++ }
+                        val index = categories.indexOfFirst { it.equals(catName, true) }
+                        categories.add((index + 1).coerceIn(0, categories.size), copyName)
+                        CategoryIconHelper.setCategoryType(this, copyName, activeCategoryType())
+                        if (parent.isNotBlank()) CategoryIconHelper.setParentCategory(this, copyName, parent)
+                        persistCategories()
+                        renderCategories()
+                        android.widget.Toast.makeText(this, "Duplicated as $copyName", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    3 -> {
+                        if (isDefault) android.widget.Toast.makeText(this, "Default categories cannot be deleted", android.widget.Toast.LENGTH_SHORT).show()
+                        else com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                            .setTitle("Delete category?")
+                            .setMessage("Delete '$catName'? Existing transactions will keep their saved category text.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Delete") { _, _ ->
+                                categories.removeAll { it.equals(catName, true) }
+                                CategoryIconHelper.deleteCustomStyle(this, catName, activeCategoryType())
+                                persistCategories()
+                                renderCategories()
+                            }.show()
+                    }
+                }
+            }.show()
+    }
     private fun moveCategoryInVisibleOrder(filtered: List<String>, catName: String, delta: Int) {
         val visibleIdx = filtered.indexOfFirst { it.equals(catName, true) }
         val targetVisibleIdx = visibleIdx + delta
@@ -946,6 +988,10 @@ class CategoryManagerActivity : AppCompatActivity() {
                     if (isReorderMode) return@setOnClickListener
                     if (selectMode) returnSelectedCategory(catName)
                     else openEditor(existingCategoryName = catName)
+                }
+                setOnLongClickListener {
+                    if (!isReorderMode && !selectMode) showCategoryLongPressActions(catName)
+                    true
                 }
             }
             val iconCircle = TextView(this).apply {
@@ -1065,7 +1111,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                         else openEditor(existingCategoryName = catName)
                     }
                     setOnLongClickListener {
-                        if (!isReorderMode) openEditor(existingCategoryName = catName)
+                        if (!isReorderMode && !selectMode) showCategoryLongPressActions(catName)
                         true
                     }
                 }

@@ -17,6 +17,7 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -363,20 +364,43 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private fun setupCategoryAndWalletDropdowns() {
         binding.entryCategoryDropdown.setOnClickListener {
-            isCategoryDropdownExpanded = !isCategoryDropdownExpanded
-            renderCategoryGrid()
+            val overlayRoot = findViewById<ViewGroup>(android.R.id.content) ?: return@setOnClickListener
+            CategoryWalletPickerHelper.showCategoryPicker(this, overlayRoot, activeOverlays, selectedType, selectedCategory) { picked ->
+                selectedCategory = picked
+                isCategoryDropdownExpanded = false
+                updateDropdownLabels()
+                renderCategoryGrid()
+            }
         }
-
         binding.entryWalletDropdown.setOnClickListener {
-            isWalletDropdownExpanded = !isWalletDropdownExpanded
-            renderWalletGrid()
+            val overlayRoot = findViewById<ViewGroup>(android.R.id.content) ?: return@setOnClickListener
+            CategoryWalletPickerHelper.showWalletPicker(
+                this, overlayRoot, activeOverlays, selectedWallet,
+                walletLabel = { formatWalletWithBalance(it) },
+                onSplitMode = { enableSplitWalletMode() },
+                onManageWallet = { launchWalletManager("main") }
+            ) { picked ->
+                selectedWallet = picked
+                isWalletDropdownExpanded = false
+                updateDropdownLabels()
+                renderWalletChips()
+                renderWalletGrid()
+            }
         }
-
         binding.entryFromWalletDropdown.setOnClickListener {
-            isWalletDropdownExpanded = !isWalletDropdownExpanded
-            renderWalletGrid("from")
+            val overlayRoot = findViewById<ViewGroup>(android.R.id.content) ?: return@setOnClickListener
+            CategoryWalletPickerHelper.showWalletPicker(
+                this, overlayRoot, activeOverlays, selectedFromWallet,
+                walletLabel = { formatWalletWithBalance(it) },
+                onManageWallet = { launchWalletManager("from") }
+            ) { picked ->
+                selectedFromWallet = picked
+                isWalletDropdownExpanded = false
+                refreshAutoTransferFeeCategory()
+                updateDropdownLabels()
+                renderWalletChips()
+            }
         }
-
         binding.entrySwapWalletsButton.setOnClickListener {
             val previousFromWallet = selectedFromWallet
             selectedFromWallet = selectedToWallet
@@ -385,10 +409,18 @@ class AddTransactionActivity : AppCompatActivity() {
             updateDropdownLabels()
             renderWalletChips()
         }
-
         binding.entryToWalletDropdown.setOnClickListener {
-            isWalletDropdownExpanded = !isWalletDropdownExpanded
-            renderWalletGrid("to")
+            val overlayRoot = findViewById<ViewGroup>(android.R.id.content) ?: return@setOnClickListener
+            CategoryWalletPickerHelper.showWalletPicker(
+                this, overlayRoot, activeOverlays, selectedToWallet,
+                walletLabel = { formatWalletWithBalance(it) },
+                onManageWallet = { launchWalletManager("to") }
+            ) { picked ->
+                selectedToWallet = picked
+                isWalletDropdownExpanded = false
+                updateDropdownLabels()
+                renderWalletChips()
+            }
         }
     }
 
@@ -504,16 +536,17 @@ class AddTransactionActivity : AppCompatActivity() {
                         Snackbar.make(binding.root, "Create a wallet before assigning a split.", Snackbar.LENGTH_SHORT).show()
                         return@setOnClickListener
                     }
-                    MaterialAlertDialogBuilder(this@AddTransactionActivity)
-                        .setTitle("Select wallet")
-                        .setItems(wallets.toTypedArray()) { _, which ->
-                            draft.wallet = wallets[which]
-                            renderSplitWalletRows()
-                            updateDropdownLabels()
-                            updateSplitSummary()
-                        }
-                        .setNegativeButton("Cancel", null)
-                        .show()
+                    val overlayRoot = findViewById<ViewGroup>(android.R.id.content)
+                        ?: return@setOnClickListener
+                    CategoryWalletPickerHelper.showWalletPicker(
+                        this@AddTransactionActivity, overlayRoot, activeOverlays,
+                        draft.wallet, walletLabel = { formatWalletWithBalance(it) }
+                    ) { picked ->
+                        draft.wallet = picked
+                        renderSplitWalletRows()
+                        updateDropdownLabels()
+                        updateSplitSummary()
+                    }
                 }
             }
 

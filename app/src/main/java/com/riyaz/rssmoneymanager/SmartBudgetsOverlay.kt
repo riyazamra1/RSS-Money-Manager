@@ -3,6 +3,8 @@ package com.riyaz.rssmoneymanager
 import android.app.Activity
 import android.content.Context
 import android.graphics.Typeface
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -154,7 +156,6 @@ object SmartBudgetsOverlay {
         }
         toolbar.addView(backBtn)
         toolbar.addView(titleView)
-        toolbar.addView(topAddBtn)
         content.addView(toolbar)
 
         val monthLabel = SimpleDateFormat("MMM", Locale.getDefault()).format(Calendar.getInstance().time) + " ▾"
@@ -240,7 +241,6 @@ object SmartBudgetsOverlay {
             isFocusable = true
             contentDescription = "Add category budget"
         }
-        catHeader.addView(catAddBtn)
         content.addView(catHeader)
 
         val categoryBudgetList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -502,8 +502,6 @@ object SmartBudgetsOverlay {
             }
         }
 
-        topAddBtn.setOnClickListener { openBudgetEditor() }
-        catAddBtn.setOnClickListener { openBudgetEditor() }
         heroCard.setOnClickListener {
             val idx = budgets.indexOfFirst { it.category.equals("Overall", true) }
             if (idx >= 0) openBudgetEditor(budgets[idx], idx)
@@ -562,6 +560,43 @@ object SmartBudgetsOverlay {
                         isClickable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
                         setOnClickListener { openBudgetEditor(budget, realIndex) }
+                        setOnLongClickListener {
+                            val used = expenseForCategory(budget.category)
+                            val remaining = budget.limitMinor - used
+                            MaterialAlertDialogBuilder(context)
+                                .setTitle(budget.name.ifBlank { budget.category })
+                                .setItems(arrayOf("View", "Edit", "Duplicate", "Delete")) { _, which ->
+                                    when (which) {
+                                        0 -> IconColorPickerHelper.showActionInfo(
+                                            context, emoji, budget.name.ifBlank { budget.category },
+                                            "Category: ${budget.category}\nBudget: ${CurrencyManager.formatMinor(context, budget.limitMinor)}\nSpent: ${CurrencyManager.formatMinor(context, used)}\nRemaining: ${CurrencyManager.formatMinor(context, remaining)}\nPeriod: ${budget.period}"
+                                        )
+                                        1 -> openBudgetEditor(budget, realIndex)
+                                        2 -> {
+                                            var copyName = "${budget.name.ifBlank { budget.category }} (Copy)"
+                                            var suffix = 2
+                                            while (budgets.any { it.name.equals(copyName, true) }) {
+                                                copyName = "${budget.name.ifBlank { budget.category }} (Copy $suffix)"
+                                                suffix++
+                                            }
+                                            budgets.add((realIndex + 1).coerceIn(0, budgets.size), budget.copy(name = copyName))
+                                            onBudgetsChanged()
+                                            refresh()
+                                        }
+                                        3 -> IconColorPickerHelper.showActionConfirm(
+                                            context, "🗑️", "Delete Budget?",
+                                            "Delete the budget for \"${budget.category}\"?",
+                                            "Delete", danger = true
+                                        ) {
+                                            val index = budgets.indexOf(budget)
+                                            if (index >= 0) budgets.removeAt(index)
+                                            onBudgetsChanged()
+                                            refresh()
+                                        }
+                                    }
+                                }.show()
+                            true
+                        }
                     }
                     val rowTop = LinearLayout(context).apply {
                         orientation = LinearLayout.HORIZONTAL
@@ -642,6 +677,24 @@ object SmartBudgetsOverlay {
         refresh()
         scroll.addView(content)
         page.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        val budgetFab = TextView(context).apply {
+            text = "+"
+            textSize = 26f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            contentDescription = "Add budget"
+            elevation = dp(6).toFloat()
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ThemeManager.getColorTheme(context).accent)
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply {
+                setMargins(0, 0, dp(20), dp(22))
+            }
+            setOnClickListener { openBudgetEditor() }
+        }
+        page.addView(budgetFab)
         root.addView(page, ViewGroup.LayoutParams(-1, -1))
         activeOverlays?.add(page)
     }

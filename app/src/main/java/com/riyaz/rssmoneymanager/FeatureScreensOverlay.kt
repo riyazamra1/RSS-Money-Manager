@@ -894,6 +894,40 @@ object FeatureScreensOverlay {
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
                         setOnClickListener { openGoalDetail(realIdx) }
+                        setOnLongClickListener {
+                            com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+                                .setTitle(g.name)
+                                .setItems(arrayOf("View", "Edit", "Duplicate", "Delete")) { _, which ->
+                                    when (which) {
+                                        0 -> openGoalDetail(realIdx)
+                                        1 -> openGoalEditor(g, realIdx)
+                                        2 -> {
+                                            var copyName = "${g.name} (Copy)"
+                                            var copyNumber = 2
+                                            while (goals.any { it.name.equals(copyName, true) }) {
+                                                copyName = "${g.name} (Copy $copyNumber)"
+                                                copyNumber++
+                                            }
+                                            goals.add(0, g.copy(name = copyName, currentMinor = 0L, achievedDate = "", deposits = mutableListOf()))
+                                            selectedTab = "ONGOING"
+                                            styleTabs()
+                                            onGoalsChanged()
+                                            refreshList()
+                                        }
+                                        3 -> IconColorPickerHelper.showActionConfirm(
+                                            context, "🗑️", "Delete Goal?",
+                                            "“${g.name}” and its saved progress will be removed.",
+                                            "Delete", danger = true
+                                        ) {
+                                            val currentIndex = goals.indexOfFirst { it.name.equals(g.name, true) }
+                                            if (currentIndex >= 0) goals.removeAt(currentIndex)
+                                            onGoalsChanged()
+                                            refreshList()
+                                        }
+                                    }
+                                }.show()
+                            true
+                        }
                     }
 
                     val header = LinearLayout(context).apply {
@@ -1038,10 +1072,7 @@ object FeatureScreensOverlay {
             activeOverlays = activeOverlays,
             title = "Debt Tracking",
             screenTag = "debt_tracking_fullscreen",
-            slideMenuKey = "debts",
-            rightActionLabel = "+ Add Debt",
-            rightActionTag = "debt_tracking_add_button",
-            onRightAction = { openDebtEditor(null) }
+            slideMenuKey = "debts"
         )
 
         val summaryCard = LinearLayout(context).apply {
@@ -1073,6 +1104,24 @@ object FeatureScreensOverlay {
 
         val listContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         handle.content.addView(listContainer)
+        val debtFab = TextView(context).apply {
+            text = "+"
+            textSize = 26f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            contentDescription = "Add Debt"
+            elevation = dp(6).toFloat()
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ThemeManager.getColorTheme(context).accent)
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply {
+                setMargins(0, 0, dp(20), dp(22))
+            }
+            setOnClickListener { openDebtEditor(null) }
+        }
+        handle.page.addView(debtFab)
 
         openDebtEditor = { existing ->
             var chosenType = existing?.type?.takeIf { it.equals("Borrowed", true) } ?: "Lent"
@@ -1320,6 +1369,43 @@ object FeatureScreensOverlay {
                             val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\nWallet: ${if (debt.dontUseWallet) "Not used" else debt.walletName.ifBlank { "Not selected" }}\n\n${debt.notes.ifBlank { "No notes" }}"
                             IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
                         }
+                        setOnLongClickListener {
+                            com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+                                .setTitle(debt.personName)
+                                .setItems(arrayOf("View", "Edit", "Duplicate", "Delete")) { _, which ->
+                                    when (which) {
+                                        0 -> performClick()
+                                        1 -> openDebtEditor(debt)
+                                        2 -> {
+                                            var copyName = "${debt.personName} (Copy)"
+                                            var suffix = 2
+                                            while (debtManager.getAllDebts().any { it.personName.equals(copyName, true) }) {
+                                                copyName = "${debt.personName} (Copy $suffix)"
+                                                suffix++
+                                            }
+                                            debtManager.addDebt(debt.copy(
+                                                id = java.util.UUID.randomUUID().toString(),
+                                                personName = copyName,
+                                                remainingMinor = debt.initialMinor,
+                                                isSettled = false,
+                                                timestampMillis = System.currentTimeMillis()
+                                            ))
+                                            onDebtsChanged()
+                                            refreshList()
+                                        }
+                                        3 -> IconColorPickerHelper.showActionConfirm(
+                                            context, "🗑️", "Delete Debt?",
+                                            "Delete record for \"${debt.personName}\"? This cannot be undone.",
+                                            "Delete", danger = true
+                                        ) {
+                                            debtManager.deleteDebt(debt.id)
+                                            onDebtsChanged()
+                                            refreshList()
+                                        }
+                                    }
+                                }.show()
+                            true
+                        }
                     }
 
                     val topRow = LinearLayout(context).apply {
@@ -1494,14 +1580,29 @@ object FeatureScreensOverlay {
             activeOverlays = activeOverlays,
             title = "Recurring Schedules",
             screenTag = "recurring_schedules_fullscreen",
-            slideMenuKey = "recurring",
-            rightActionLabel = "+ Add",
-            rightActionTag = "recurring_schedules_add_button",
-            onRightAction = { openRecurringEditor(null) }
+            slideMenuKey = "recurring"
         )
 
         val listContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         handle.content.addView(listContainer)
+        val recurringFab = TextView(context).apply {
+            text = "+"
+            textSize = 26f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            contentDescription = "Add recurring schedule"
+            elevation = dp(6).toFloat()
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ThemeManager.getColorTheme(context).accent)
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply {
+                setMargins(0, 0, dp(20), dp(22))
+            }
+            setOnClickListener { openRecurringEditor(null) }
+        }
+        handle.page.addView(recurringFab)
 
         openRecurringEditor = { existing ->
             var chosenType = existing?.type ?: "Expense"
@@ -1826,6 +1927,37 @@ object FeatureScreensOverlay {
                         setOnClickListener {
                             val detail = "${s.type} • ${formatMinor(s.totalMinor)}\n${s.frequency} • ${s.category}\nWallet: ${s.wallet}\nNext due: ${dateFmt.format(Date(s.nextDueDateMillis))}\nStatus: ${if (s.isActive) "Active" else "Paused"}\n\n${s.memo.ifBlank { "No memo" }}"
                             IconColorPickerHelper.showActionInfo(context, emoji, s.description, detail)
+                        }
+                        setOnLongClickListener {
+                            com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+                                .setTitle(s.description)
+                                .setItems(arrayOf("View", "Edit", "Duplicate", "Delete")) { _, which ->
+                                    when (which) {
+                                        0 -> performClick()
+                                        1 -> openRecurringEditor(s)
+                                        2 -> {
+                                            var copyDescription = "${s.description} (Copy)"
+                                            var copyNumber = 2
+                                            while (recManager.getAll().any { it.description.equals(copyDescription, true) }) {
+                                                copyDescription = "${s.description} (Copy $copyNumber)"
+                                                copyNumber++
+                                            }
+                                            recManager.add(s.copy(id = java.util.UUID.randomUUID().toString(), description = copyDescription, isActive = true))
+                                            refreshList()
+                                            onScheduleChanged()
+                                        }
+                                        3 -> IconColorPickerHelper.showActionConfirm(
+                                            context, "🗑️", "Delete Schedule?",
+                                            "Remove “${s.description}” from your recurring schedules?",
+                                            "Delete", danger = true
+                                        ) {
+                                            recManager.delete(s.id)
+                                            refreshList()
+                                            onScheduleChanged()
+                                        }
+                                    }
+                                }.show()
+                            true
                         }
                     }
 

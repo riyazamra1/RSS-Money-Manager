@@ -2707,7 +2707,7 @@ class MainActivity : AppCompatActivity() {
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         // Fixed row height keeps wallet cards (and the add-wallet tile) identical.
-                        layoutParams = LinearLayout.LayoutParams(-1, dp(136)).apply { bottomMargin = dp(8) }
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(122)).apply { bottomMargin = dp(8) }
                     }
                     pairRow.forEachIndexed { colIdx, item ->
                         if (item == null) {
@@ -2755,7 +2755,7 @@ class MainActivity : AppCompatActivity() {
                                 isClickable = true
                                 isFocusable = true
                                 minimumHeight = dp(96)
-                                setPadding(dp(12), dp(8), dp(12), dp(8))
+                                setPadding(dp(10), dp(5), dp(10), dp(5))
                                 background = GradientDrawable().apply {
                                     shape = GradientDrawable.RECTANGLE
                                     cornerRadius = dp(16).toFloat()
@@ -2774,7 +2774,7 @@ class MainActivity : AppCompatActivity() {
                                 layoutParams = LinearLayout.LayoutParams(-1, -2)
                             }
                             topLine.addView(View(this).apply {
-                                layoutParams = LinearLayout.LayoutParams(0, dp(20), 1f)
+                                layoutParams = LinearLayout.LayoutParams(0, dp(16), 1f)
                             })
                             // Keep the first Cash wallet as the permanent default account.
                             if (!WalletPolicy.isPrimaryCashWallet(wallets.map { it.name to it.type }, wallet.name)) {
@@ -2796,31 +2796,31 @@ class MainActivity : AppCompatActivity() {
                                 })
                             }
                             card.addView(topLine)
-                            card.addView(walletIconView(wallet, badge, 46).apply {
-                                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply {
+                            card.addView(walletIconView(wallet, badge, 52).apply {
+                                layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply {
                                     gravity = Gravity.CENTER_HORIZONTAL
                                     topMargin = 0
                                 }
                             })
                             card.addView(TextView(this).apply {
                                 text = wallet.name
-                                textSize = 13f
+                                textSize = 13.5f
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
                                 gravity = Gravity.CENTER
                                 setTypeface(null, Typeface.BOLD)
                                 setTextColor(Color.WHITE)
-                                setPadding(0, dp(3), 0, 0)
+                                setPadding(0, dp(2), 0, 0)
                             })
                             card.addView(TextView(this).apply {
                                 text = formatWalletDisplayMinor(wallet, bal)
-                                textSize = 14f
+                                textSize = 14.5f
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
                                 gravity = Gravity.CENTER
                                 setTypeface(null, Typeface.BOLD)
                                 setTextColor(Color.WHITE)
-                                setPadding(0, dp(1), 0, 0)
+                                setPadding(0, 0, 0, 0)
                             })
                             if (wallet.excluded) {
                                 card.addView(TextView(this).apply {
