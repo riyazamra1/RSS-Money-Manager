@@ -12,9 +12,9 @@ class HistoricalCurrencyConversionTest {
     @Test fun convertsForeignMinorUnitsUsingScaledRate() {
         // USD 1.00 at LKR 300.00 => LKR 30,000.00 in minor units.
         assertEquals(
-            3_000_000L,
+            30_000L,
             HistoricalCurrencyConversion.convertMinorToLkr(
-                100L, "USD", 30_000L * HistoricalCurrencyConversion.RATE_SCALE
+                100L, "USD", 300L * HistoricalCurrencyConversion.RATE_SCALE
             )
         )
     }
@@ -36,9 +36,9 @@ class HistoricalCurrencyConversionTest {
     }
 
     @Test fun snapshotRetainsTransactionCurrencyAndRate() {
-        val result = HistoricalCurrencyConversion.snapshot(250L, "USD", 30_000L * 100_000_000L, 0L)
+        val result = HistoricalCurrencyConversion.snapshot(250L, "USD", 300L * 100_000_000L, 0L)
         assertEquals("USD", result.currencyCode)
-        assertEquals(7_500_000L, result.lkrAmountMinor)
+        assertEquals(75_000L, result.lkrAmountMinor)
         assertEquals(30_000L * 100_000_000L, result.rateToLkrScaled)
         assertEquals("1970-01-01", result.rateDate)
     }
