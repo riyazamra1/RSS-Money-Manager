@@ -217,7 +217,9 @@ object MainAnalyticsAndDetailHelper {
 
             val matched = transactions.filter { tx ->
                 val matchPeriod = periodFilter.matches(tx.timestampMillis)
-                val matchCat = selectedCategory == null || tx.category.equals(selectedCategory, ignoreCase = true)
+                val matchCat = selectedCategory == null ||
+                    (tx.category.equals(selectedCategory, ignoreCase = true) &&
+                        tx.type.equals(selectedCategoryType, ignoreCase = true))
                 val matchWallet = selectedWallet == null ||
                     WalletSplitHelper.matchesWallet(tx.type, selectedWallet!!, tx.wallet, tx.walletSplitsJson)
                 val matchQuery = q.isEmpty() ||
