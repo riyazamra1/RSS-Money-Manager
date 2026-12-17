@@ -51,7 +51,7 @@ class AddWalletActivity : AppCompatActivity() {
     private var userManuallyPickedIcon: Boolean = false
     private var userManuallyPickedColor: Boolean = false
     private var showAllIcons: Boolean = false
-    private var showAllBankIcons: Boolean = false
+    private var visibleBankCount: Int = 12
     private var isSavingWallet: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -303,9 +303,10 @@ class AddWalletActivity : AppCompatActivity() {
                 setPadding(0, dp(4), 0, dp(10))
             })
     
-            val availableBanks = if (showAllBankIcons) SriLankanBankCatalog.banks else SriLankanBankCatalog.banks.take(12)
+            val totalBanks = SriLankanBankCatalog.banks.size
+            val availableBanks = SriLankanBankCatalog.banks.take(visibleBankCount.coerceIn(12, totalBanks))
             binding.walletIconGridContainer.addView(TextView(this).apply {
-                text = if (showAllBankIcons) "Show Fewer Banks ▴" else "More Bank Icons (${SriLankanBankCatalog.banks.size - availableBanks.size} more) ▾"
+                text = if (availableBanks.size >= totalBanks) "Show Fewer Banks ▴" else "More Bank Icons (${totalBanks - availableBanks.size} more) ▾"
                 textSize = 12f
                 setTypeface(null, Typeface.BOLD)
                 gravity = Gravity.CENTER
@@ -314,7 +315,7 @@ class AddWalletActivity : AppCompatActivity() {
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
-                    showAllBankIcons = !showAllBankIcons
+                    visibleBankCount = if (visibleBankCount >= totalBanks) 12 else (visibleBankCount + 12).coerceAtMost(totalBanks)
                     renderIconGrid()
                 }
             })

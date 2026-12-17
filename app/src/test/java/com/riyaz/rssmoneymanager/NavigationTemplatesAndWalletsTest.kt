@@ -220,4 +220,35 @@ class NavigationTemplatesAndWalletsTest {
         assertEquals(View.VISIBLE, mainActivity2.findViewById<View>(R.id.add_transaction_fab).visibility)
         main2.pause().stop().destroy()
     }
+    @Test
+    fun moreBankIconsExpandsInBatchesWithoutClosingWalletScreen() {
+        val controller = Robolectric.buildActivity(AddWalletActivity::class.java).setup()
+        val activity = controller.get()
+        val iconContainer = activity.findViewById<LinearLayout>(R.id.wallet_icon_grid_container)
+
+        fun findMoreButton(): TextView? {
+            for (index in 0 until iconContainer.childCount) {
+                val child = iconContainer.getChildAt(index)
+                if (child is TextView && child.text.toString().startsWith("More Bank Icons")) return child
+            }
+            return null
+        }
+
+        val firstMoreButton = findMoreButton()
+        assertNotNull("Bank icon expansion control should be visible", firstMoreButton)
+        firstMoreButton!!.performClick()
+        ShadowLooper.idleMainLooper()
+
+        assertFalse("Expanding bank logos must not finish the wallet screen", activity.isFinishing)
+        val otherIconsHeaderIndex = (0 until iconContainer.childCount).firstOrNull {
+            val child = iconContainer.getChildAt(it)
+            child is TextView && child.text.toString() == "Other Wallet Icons"
+        } ?: -1
+        assertTrue("The next bank batch control should remain available", findMoreButton() != null)
+        assertEquals("The first expansion should show 24 banks (8 rows of 3)", 8, otherIconsHeaderIndex - 2)
+
+        controller.pause().stop().destroy()
+    }
+
+
 }
