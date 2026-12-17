@@ -354,6 +354,19 @@ object MainAnalyticsAndDetailHelper {
                         categoryDialog?.dismiss()
                     }
                 }
+                categoryList.addView(TextView(context).apply {
+                    text = "All transaction categories"
+                    textSize = 14f
+                    setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                    setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
+                    isClickable = true
+                    setOnClickListener {
+                        selectedCategory = null
+                        selectedTypeFilter = null
+                        renderResults()
+                        categoryDialog?.dismiss()
+                    }
+                })
                 categoryList.addView(allRow)
                 available.forEach { category ->
                     val badge = CategoryIconHelper.badgeForCategory(category, context, selectedCategoryType)
