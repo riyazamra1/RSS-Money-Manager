@@ -104,6 +104,7 @@ class AddTransactionActivity : AppCompatActivity() {
     private var pendingCalcOp: Char? = null
     private var pendingCalcFirst: BigDecimal? = null
     private var isApplyingSmartAmount: Boolean = false
+    private var isApplyingSmartDescription: Boolean = false
     private var isAmountManuallyEdited: Boolean = false
     private var lastAutoFilledAmountText: String? = null
     private var isApplyingItemSmartAmount: Boolean = false
@@ -823,6 +824,7 @@ class AddTransactionActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val query = s?.toString()?.trim().orEmpty()
+                if (isApplyingSmartDescription) return
                 if (query.length >= 2 && selectedType != "Transfer") {
                     val amountMatch = if (editTransactionId == 0L && lineItems.isEmpty()) {
                         smartMemory.suggestAmountEntry(query)
@@ -838,6 +840,31 @@ class AddTransactionActivity : AppCompatActivity() {
                     }
 
                     val match = amountMatch ?: smartMemory.suggest(query)
+
+                    // Smart Memory completes the saved description as well as its price.
+                    // Only complete a true prefix, so typing a word from the middle of a
+                    // description never unexpectedly replaces the user's text.
+                    val normalizedQuery = query.lowercase()
+                        .replace(Regex("[^\\p{L}\\p{Nd}\\s]"), "")
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                    val rememberedDescription = match?.sampleDescription?.trim().orEmpty()
+                    val normalizedRemembered = rememberedDescription.lowercase()
+                        .replace(Regex("[^\\p{L}\\p{Nd}\\s]"), "")
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                    if (normalizedQuery.length >= 3 &&
+                        rememberedDescription.isNotBlank() &&
+                        normalizedRemembered.startsWith(normalizedQuery) &&
+                        !query.equals(rememberedDescription, ignoreCase = true)
+                    ) {
+                        isApplyingSmartDescription = true
+                        binding.entryDescriptionInput.setText(rememberedDescription)
+                        binding.entryDescriptionInput.setSelection(rememberedDescription.length)
+                        isApplyingSmartDescription = false
+                        return
+                    }
+
                     val suggestedCategory = match?.category
                     val categoryNeedsSwitch = suggestedCategory != null && !suggestedCategory.equals(selectedCategory, true)
                     val rememberedAmount = match?.lastUnitAmountMinor ?: 0L
@@ -2351,9 +2378,7 @@ class AddTransactionActivity : AppCompatActivity() {
         val feeMinor = if (selectedType == "Transfer" && binding.entryFeeSwitch.isChecked) {
             CurrencyManager.parseMinor(binding.entryFeeInput.text.toString())
         } else 0L
-        val feeCategory = if (feeMinor > 0L) {
-            "Bank Commission"
-        } else ""
+        val feeCategory = if (feeMinor > 0L) "Bank - Commission" else ""
 
         val memo = buildString {
             val baseMemo = binding.entryMemoInput.text.toString().trim()
@@ -2369,6 +2394,10 @@ class AddTransactionActivity : AppCompatActivity() {
             val amountMinor = CurrencyManager.parseMinor(binding.entryAmountInput.text.toString())
             if (amountMinor <= 0L || selectedFromWallet.isBlank() || selectedToWallet.isBlank() || selectedFromWallet == selectedToWallet || loadWallets().none { it.equals(selectedFromWallet, true) } || loadWallets().none { it.equals(selectedToWallet, true) }) {
                 Snackbar.make(binding.root, "Enter a valid amount and two different wallets", Snackbar.LENGTH_SHORT).show()
+                return
+            }
+            if (feeMinor > 0L && (!isBankWallet(selectedFromWallet) || !isBankWallet(selectedToWallet))) {
+                Snackbar.make(binding.root, "Bank - Commission is available only for transfers between bank wallets", Snackbar.LENGTH_LONG).show()
                 return
             }
             entity = Transaction(
@@ -2510,39 +2539,25 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entrySaveButton.isEnabled = false
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
-                if (editTransactionId > 0L && !isDuplicate) {
+                val savedTransferId = if (editTransactionId > 0L && !isDuplicate) {
                     transactionRepository.update(entity.copy(id = editTransactionId))
+                    editTransactionId
                 } else {
                     transactionRepository.insert(entity.copy(id = 0L))
                 }
 
-                // When Transfer has a non-zero fee, record it as Bank › Bank Commission
-                // and charge it against the source wallet.
-                if (entity.type == "Transfer" && transferFeeMinor > 0L && (editTransactionId == 0L || isDuplicate)) {
-                    // The fee is always classified as Bank Commission, independent of the source wallet name.
-                    val resolvedFeeCat = transferFeeCategory.ifBlank { "Bank Commission" }
-                    val feeDesc = if (rawDesc.isNotBlank()) {
-                        "$rawDesc (Transfer Fee)"
-                    } else {
-                        "Transfer Fee ($selectedFromWallet → $selectedToWallet)"
-                    }
-                    transactionRepository.insert(
-                        Transaction(
-                            id = 0L,
-                            amount = transferFeeMinor,
-                            description = feeDesc,
-                            category = resolvedFeeCat,
-                            date = entity.date,
-                            type = "Expense",
-                            count = 1L,
-                            unitMinor = transferFeeMinor,
-                            wallet = selectedFromWallet,
-                            walletSplitsJson = "",
-                            memo = "Transfer fee ($selectedFromWallet → $selectedToWallet)",
-                            recurring = false,
-                            itemsJson = "[]"
-                        )
+                if (entity.type == "Transfer") {
+                    val feeDescription = if (rawDesc.isNotBlank()) "$rawDesc (Transfer Fee)" else "Bank transfer commission"
+                    transactionRepository.syncLinkedTransferFee(
+                        transferId = savedTransferId,
+                        amountMinor = transferFeeMinor,
+                        date = entity.date,
+                        sourceWallet = selectedFromWallet,
+                        targetWallet = selectedToWallet,
+                        description = feeDescription
                     )
+                } else if (editTransactionId > 0L && !isDuplicate) {
+                    transactionRepository.deleteLinkedTransferFee(editTransactionId)
                 }
 
                 if (entity.recurring && entity.type != "Transfer" && (editTransactionId == 0L || isDuplicate)) {
@@ -2674,6 +2689,18 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun loadCategories(): List<String> = CategoryIconHelper.loadOrderedCategories(this, selectedType)
+
+    private fun isBankWallet(walletName: String): Boolean {
+        val raw = prefs.getString("wallets", prefs.getString("wallets_json", null)) ?: return false
+        return runCatching {
+            val wallets = JSONArray(raw)
+            (0 until wallets.length()).any { index ->
+                val wallet = wallets.getJSONObject(index)
+                wallet.optString("name").equals(walletName, ignoreCase = true) &&
+                    wallet.optString("type").equals("Bank", ignoreCase = true)
+            }
+        }.getOrDefault(false)
+    }
 
     private fun loadWallets(): List<String> {
         val raw = prefs.getString("wallets_json", prefs.getString("wallets", null))

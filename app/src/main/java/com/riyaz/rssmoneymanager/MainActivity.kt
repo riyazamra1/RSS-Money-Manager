@@ -3003,7 +3003,8 @@ class MainActivity : AppCompatActivity() {
             currencyCode = wallet.currencyCode,
             icon = wallet.icon,
             color = wallet.color,
-            currentBalanceMinor = currentBal
+            currentBalanceMinor = currentBal,
+            initialAmountHistory = wallet.initialAmountHistory.toList()
         )
         MainAnalyticsAndDetailHelper.showWalletDetailScreen(
             context = this,
@@ -3040,6 +3041,52 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun showWalletAdjustmentCategoryPicker(type: String, onSelected: (String) -> Unit) {
+        val categoriesForType = CategoryIconHelper.loadOrderedCategories(this, type).toMutableList()
+        val options = (categoriesForType + "＋ Create category").toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("$type adjustment category")
+            .setItems(options) { _, which ->
+                if (which < categoriesForType.size) {
+                    onSelected(categoriesForType[which])
+                } else {
+                    val input = EditText(this).apply {
+                        hint = "Category name"
+                        setSingleLine(true)
+                        setPadding(dp(16), dp(12), dp(16), dp(12))
+                    }
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("Create $type category")
+                        .setView(input)
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Save", null)
+                        .create().also { dialog ->
+                            dialog.setOnShowListener {
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                    val name = input.text.toString().trim()
+                                    if (name.isBlank()) {
+                                        input.error = "Enter a category name"
+                                        return@setOnClickListener
+                                    }
+                                    val latest = CategoryIconHelper.loadOrderedCategories(this, type).toMutableList()
+                                    if (latest.any { it.trim().equals(name, ignoreCase = true) }) {
+                                        input.error = "This $type category already exists"
+                                        return@setOnClickListener
+                                    }
+                                    latest.add(name)
+                                    CategoryIconHelper.saveOrderedCategories(this, latest, type)
+                                    CategoryIconHelper.setCategoryType(this, name, type, type)
+                                    RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
+                                    onSelected(name)
+                                    dialog.dismiss()
+                                }
+                            }
+                        }.show()
+                }
+            }
+            .show()
+    }
+
     private fun showBalanceAdjustmentMethodDialog(wallet: Wallet, targetMinor: Long, currentBalanceMinor: Long) {
         val choices = android.widget.RadioGroup(this).apply {
             orientation = android.widget.RadioGroup.VERTICAL
@@ -3070,9 +3117,39 @@ class MainActivity : AppCompatActivity() {
         choices.addView(openingChoice)
         choices.check(transactionChoice.id)
 
+        var selectedAdjustmentCategory = "Adjustment"
+        val selectionContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            addView(choices)
+        }
+        lateinit var categoryButton: TextView
+        categoryButton = TextView(this).apply {
+            text = "Category: $selectedAdjustmentCategory  ▾"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setBackgroundResource(R.drawable.surface_card)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                val type = if (choices.checkedRadioButtonId == transactionChoice.id) {
+                    if (targetMinor >= currentBalanceMinor) "Income" else "Expense"
+                } else {
+                    "Expense"
+                }
+                showWalletAdjustmentCategoryPicker(type) { picked ->
+                    selectedAdjustmentCategory = picked
+                    categoryButton.text = "Category: $selectedAdjustmentCategory  ▾"
+                }
+            }
+        }
+        selectionContainer.addView(categoryButton)
+
         val dialog = MaterialAlertDialogBuilder(this)
             .setTitle("How should the balance be adjusted?")
-            .setView(choices)
+            .setView(selectionContainer)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Continue", null)
             .create()
@@ -3080,7 +3157,13 @@ class MainActivity : AppCompatActivity() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (choices.checkedRadioButtonId == openingChoice.id) {
                     val transactionMovement = currentBalanceMinor - wallet.openingMinor
-                    wallet.openingMinor = targetMinor - transactionMovement
+                    val updatedInitial = targetMinor - transactionMovement
+                    if (updatedInitial != wallet.openingMinor) {
+                        wallet.initialAmountHistory.add(
+                            WalletInitialAmountChange(wallet.openingMinor, updatedInitial, System.currentTimeMillis())
+                        )
+                        wallet.openingMinor = updatedInitial
+                    }
                     persistState()
                     refreshAllScreens()
                     Snackbar.make(binding.root, "Initial amount updated. Existing transactions were preserved.", Snackbar.LENGTH_LONG).show()
@@ -3094,7 +3177,7 @@ class MainActivity : AppCompatActivity() {
                             unitMinor = adjAmt,
                             totalMinor = adjAmt,
                             description = "Balance Adjustment",
-                            category = "Other",
+                            category = selectedAdjustmentCategory,
                             wallet = wallet.name,
                             memo = "Manual wallet balance adjustment",
                             items = emptyList(),
@@ -3567,6 +3650,11 @@ class MainActivity : AppCompatActivity() {
                     wallets.add(Wallet(newName, newType, newOpening))
                 } else {
                     val oldName = existing.name
+                    if (existing.openingMinor != newOpening) {
+                        existing.initialAmountHistory.add(
+                            WalletInitialAmountChange(existing.openingMinor, newOpening, System.currentTimeMillis())
+                        )
+                    }
                     existing.name = newName; existing.type = newType; existing.openingMinor = newOpening
                     recentTransactions.forEach { tx ->
                         if (tx.type == "Transfer") {
@@ -3717,6 +3805,15 @@ class MainActivity : AppCompatActivity() {
                         if (w.currencyCode.isNotBlank()) put("currencyCode", w.currencyCode)
                         if (w.icon.isNotBlank()) put("icon", w.icon)
                         if (w.color != 0) put("color", w.color)
+                        put("initialAmountHistory", JSONArray().apply {
+                            w.initialAmountHistory.forEach { change ->
+                                put(JSONObject().apply {
+                                    put("previousMinor", change.previousMinor)
+                                    put("newMinor", change.newMinor)
+                                    put("timestampMillis", change.timestampMillis)
+                                })
+                            }
+                        })
                     })
                 }
             }.toString())
@@ -3777,7 +3874,18 @@ class MainActivity : AppCompatActivity() {
                             color = obj.optInt("color", 0),
                             excluded = obj.optBoolean("excluded", false),
                             currencyCode = obj.optString("currencyCode", ""),
-                            bankLogoId = obj.optString("bankLogoId", "")
+                            bankLogoId = obj.optString("bankLogoId", ""),
+                            initialAmountHistory = mutableListOf<WalletInitialAmountChange>().apply {
+                                val history = obj.optJSONArray("initialAmountHistory") ?: JSONArray()
+                                for (historyIndex in 0 until history.length()) {
+                                    val item = history.optJSONObject(historyIndex) ?: continue
+                                    add(WalletInitialAmountChange(
+                                        previousMinor = item.optLong("previousMinor", 0L),
+                                        newMinor = item.optLong("newMinor", 0L),
+                                        timestampMillis = item.optLong("timestampMillis", 0L)
+                                    ))
+                                }
+                            }
                         )
                     )
                 }
@@ -3974,7 +4082,8 @@ class MainActivity : AppCompatActivity() {
         var color: Int = 0,
         var excluded: Boolean = false,
         var currencyCode: String = "",
-        var bankLogoId: String = ""
+        var bankLogoId: String = "",
+        var initialAmountHistory: MutableList<WalletInitialAmountChange> = mutableListOf()
     )
     private data class TransactionItem(val name: String, val quantity: Long, val unitMinor: Long, val totalMinor: Long)
 

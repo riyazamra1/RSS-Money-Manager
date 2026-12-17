@@ -40,6 +40,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun getTransactionById(id: Long): Transaction?
 
+    @Query("SELECT * FROM transactions WHERE memo LIKE '%' || :marker || '%' LIMIT 1")
+    suspend fun getTransactionWithMemoMarker(marker: String): Transaction?
+
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun getTransactionCount(): Int
 }

@@ -74,6 +74,23 @@ class SmartMemoryTest {
     }
 
     @Test
+    fun testPartialDescriptionCompletesSavedSmartMemoryDescriptionAndAmount() {
+        smartMemory.learn("Cigarette 🚬", "Other", 10500L)
+
+        val controller = Robolectric.buildActivity(AddTransactionActivity::class.java).setup()
+        val activity = controller.get()
+        val descInput = activity.findViewById<EditText>(R.id.entry_description_input)
+        val amountInput = activity.findViewById<EditText>(R.id.entry_amount_input)
+
+        descInput.setText("cig")
+
+        assertEquals("Cigarette 🚬", descInput.text.toString())
+        assertEquals("105", amountInput.text.toString())
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun testAddTransactionAutoFillsRememberedAmountAndAllowsEdit() {
         smartMemory.learn("cigarette", "Other", 16000L)
 
