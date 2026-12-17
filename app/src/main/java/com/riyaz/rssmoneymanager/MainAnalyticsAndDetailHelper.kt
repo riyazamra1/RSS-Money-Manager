@@ -104,6 +104,8 @@ object MainAnalyticsAndDetailHelper {
 
         var periodFilter = initialPeriod
         var selectedCategory: String? = null
+        var selectedTypeFilter: String? = null
+        var selectedCategoryType = "Expense"
         var selectedWallet: String? = null
 
         val outer = LinearLayout(context).apply {
@@ -216,7 +218,10 @@ object MainAnalyticsAndDetailHelper {
 
             val matched = transactions.filter { tx ->
                 val matchPeriod = periodFilter.matches(tx.timestampMillis)
-                val matchCat = selectedCategory == null || tx.category.equals(selectedCategory, ignoreCase = true)
+                val matchCatType = selectedTypeFilter == null ||
+                    tx.type.equals(selectedTypeFilter, ignoreCase = true)
+                val matchCat = selectedCategory == null ||
+                    tx.category.equals(selectedCategory, ignoreCase = true)
                 val matchWallet = selectedWallet == null ||
                     WalletSplitHelper.matchesWallet(tx.type, selectedWallet!!, tx.wallet, tx.walletSplitsJson)
                 val matchQuery = q.isEmpty() ||
@@ -226,7 +231,7 @@ object MainAnalyticsAndDetailHelper {
                     tx.wallet.lowercase(Locale.US).contains(q) ||
                     tx.walletSplitsJson.lowercase(Locale.US).contains(q) ||
                     tx.memo.lowercase(Locale.US).contains(q)
-                matchPeriod && matchCat && matchWallet && matchQuery
+                matchPeriod && matchCatType && matchCat && matchWallet && matchQuery
             }.sortedByDescending { it.timestampMillis }
 
             if (matched.isEmpty()) {
@@ -317,28 +322,171 @@ object MainAnalyticsAndDetailHelper {
             }
         }
         catChip.setOnClickListener {
-            val opts = (listOf("All Categories") + categories.distinct()).toTypedArray()
-            val cur = if (selectedCategory == null) 0 else opts.indexOfFirst { it.equals(selectedCategory, true) }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(context)
-                .setTitle("Filter Category")
-                .setSingleChoiceItems(opts, cur) { d, which ->
-                    selectedCategory = if (which == 0) null else opts[which]
-                    d.dismiss()
+            val dialogContent = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(context, 18), dp(context, 8), dp(context, 18), dp(context, 8))
+            }
+            val categoryTabs = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            val categoryList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            val categoryScroll = ScrollView(context).apply {
+                isFillViewport = true
+                addView(categoryList)
+            }
+            var categoryDialog: androidx.appcompat.app.AlertDialog? = null
+            fun renderCategoryChoices() {
+                categoryList.removeAllViews()
+                val available = CategoryIconHelper.loadOrderedCategories(context, selectedCategoryType)
+                    .ifEmpty { categories.filter { CategoryIconHelper.getCategoryType(context, it).equals(selectedCategoryType, true) } }
+                    .distinct()
+                val allRow = TextView(context).apply {
+                    text = "All ${selectedCategoryType} categories"
+                    textSize = 15f
+                    setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                    setPadding(dp(context, 14), dp(context, 14), dp(context, 14), dp(context, 14))
+                    isClickable = true
+                    setOnClickListener {
+                        selectedCategory = null
+                        selectedTypeFilter = selectedCategoryType
+                        renderResults()
+                        categoryDialog?.dismiss()
+                    }
+                }
+                categoryList.addView(TextView(context).apply {
+                    text = "All transaction categories"
+                    textSize = 14f
+                    setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                    setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
+                    isClickable = true
+                    setOnClickListener {
+                        selectedCategory = null
+                        selectedTypeFilter = null
+                        renderResults()
+                        categoryDialog?.dismiss()
+                    }
+                })
+                categoryList.addView(allRow)
+                available.forEach { category ->
+                    val badge = CategoryIconHelper.badgeForCategory(category, context, selectedCategoryType)
+                    val row = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(context, 10), dp(context, 10), dp(context, 10), dp(context, 10))
+                        isClickable = true
+                        background = if (selectedCategory.equals(category, true))
+                            android.graphics.drawable.GradientDrawable().apply {
+                                cornerRadius = dp(context, 10).toFloat()
+                                setColor(ContextCompat.getColor(context, R.color.rss_surface_soft))
+                            } else null
+                        setOnClickListener {
+                            selectedCategory = category
+                            renderResults()
+                            categoryDialog?.dismiss()
+                        }
+                    }
+                    row.addView(TextView(context).apply {
+                        text = badge.emoji
+                        textSize = 19f
+                        gravity = Gravity.CENTER
+                        background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+                        layoutParams = LinearLayout.LayoutParams(dp(context, 38), dp(context, 38)).apply {
+                            marginEnd = dp(context, 12)
+                        }
+                    })
+                    row.addView(TextView(context).apply {
+                        text = category
+                        textSize = 15f
+                        setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                    })
+                    categoryList.addView(row)
+                }
+            }
+            fun categoryTab(label: String, type: String) = TextView(context).apply {
+                text = label
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(dp(context, 18), dp(context, 12), dp(context, 18), dp(context, 12))
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                isClickable = true
+                setOnClickListener {
+                    selectedCategoryType = type
+                    selectedTypeFilter = type
+                    if (selectedCategory != null &&
+                        CategoryIconHelper.getCategoryType(context, selectedCategory!!) != type
+                    ) selectedCategory = null
+                    categoryTabs.getChildAt(0).alpha = if (type == "Income") 1f else 0.55f
+                    categoryTabs.getChildAt(1).alpha = if (type == "Expense") 1f else 0.55f
+                    renderCategoryChoices()
                     renderResults()
                 }
-                .show()
+            }
+            val incomeTab = categoryTab("INCOME", "Income")
+            val expenseTab = categoryTab("EXPENSE", "Expense")
+            categoryTabs.addView(incomeTab, LinearLayout.LayoutParams(0, -2, 1f))
+            categoryTabs.addView(expenseTab, LinearLayout.LayoutParams(0, -2, 1f))
+            incomeTab.alpha = if (selectedCategoryType == "Income") 1f else 0.55f
+            expenseTab.alpha = if (selectedCategoryType == "Expense") 1f else 0.55f
+            dialogContent.addView(categoryTabs)
+            dialogContent.addView(categoryScroll, LinearLayout.LayoutParams(-1, dp(context, 360)))
+            categoryDialog = MaterialAlertDialogBuilder(context)
+                .setTitle("Filter Category")
+                .setView(dialogContent)
+                .setNegativeButton("Close", null)
+                .create()
+            renderCategoryChoices()
+            categoryDialog?.show()
         }
         walletChip.setOnClickListener {
-            val opts = (listOf("All Wallets") + wallets.distinct()).toTypedArray()
-            val cur = if (selectedWallet == null) 0 else opts.indexOfFirst { it.equals(selectedWallet, true) }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(context)
-                .setTitle("Filter Wallet")
-                .setSingleChoiceItems(opts, cur) { d, which ->
-                    selectedWallet = if (which == 0) null else opts[which]
-                    d.dismiss()
-                    renderResults()
+            val walletContent = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(context, 18), dp(context, 8), dp(context, 18), dp(context, 8))
+            }
+            val walletScroll = ScrollView(context).apply {
+                isFillViewport = true
+                addView(walletContent)
+            }
+            var walletDialog: androidx.appcompat.app.AlertDialog? = null
+            fun walletChoice(label: String, isAll: Boolean) {
+                val badge = if (isAll) CategoryBadge("👛", Color.parseColor("#0D8BFF"), Color.parseColor("#E6F4FF"))
+                    else CategoryIconHelper.badgeForCategory(label, context)
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(context, 10), dp(context, 10), dp(context, 10), dp(context, 10))
+                    isClickable = true
+                    setOnClickListener {
+                        selectedWallet = if (isAll) null else label
+                        renderResults()
+                        walletDialog?.dismiss()
+                    }
                 }
-                .show()
+                row.addView(TextView(context).apply {
+                    text = badge.emoji
+                    textSize = 19f
+                    gravity = Gravity.CENTER
+                    background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+                    layoutParams = LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)).apply {
+                        marginEnd = dp(context, 12)
+                    }
+                })
+                row.addView(TextView(context).apply {
+                    text = label
+                    textSize = 15f
+                    setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                })
+                walletContent.addView(row)
+            }
+            walletDialog = MaterialAlertDialogBuilder(context)
+                .setTitle("Filter Wallet")
+                .setView(walletScroll)
+                .setNegativeButton("Close", null)
+                .create()
+            walletChoice("All wallets", true)
+            wallets.distinct().forEach { walletChoice(it, false) }
+            walletDialog?.show()
         }
         searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
