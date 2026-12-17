@@ -1366,7 +1366,11 @@ object FeatureScreensOverlay {
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
                         setOnClickListener {
-                            val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\nWallet: ${if (debt.dontUseWallet) "Not used" else debt.walletName.ifBlank { "Not selected" }}\n\n${debt.notes.ifBlank { "No notes" }}"
+                            val historyText = debt.repayments.sortedByDescending { it.timestampMillis }.joinToString("\\n") { repayment ->
+                                val date = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(repayment.timestampMillis))
+                                "• $date — ${formatMinor(repayment.amountMinor)}${repayment.note.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
+                            }.ifBlank { "No repayments recorded" }
+                            val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\nWallet: ${if (debt.dontUseWallet) "Not used" else debt.walletName.ifBlank { "Not selected" }}\n\nRepayment history:\n$historyText\n\n${debt.notes.ifBlank { "No notes" }}"
                             IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
                         }
                         setOnLongClickListener {
@@ -1388,7 +1392,8 @@ object FeatureScreensOverlay {
                                                 personName = copyName,
                                                 remainingMinor = debt.initialMinor,
                                                 isSettled = false,
-                                                timestampMillis = System.currentTimeMillis()
+                                                timestampMillis = System.currentTimeMillis(),
+                                                repayments = emptyList()
                                             ))
                                             onDebtsChanged()
                                             refreshList()
@@ -1472,9 +1477,14 @@ object FeatureScreensOverlay {
                                     context, "Repayment amount", "",
                                     InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
                                 )
+                                val repayNoteInput = IconColorPickerHelper.styledEditText(
+                                    context, "Note (optional)", "", InputType.TYPE_CLASS_TEXT
+                                )
                                 val wrap = LinearLayout(context).apply {
+                                    orientation = LinearLayout.VERTICAL
                                     setPadding(dp(20), dp(12), dp(20), 0)
                                     addView(repayInput)
+                                    addView(repayNoteInput)
                                 }
                                 MaterialAlertDialogBuilder(context)
                                     .setTitle("Record Repayment")
@@ -1483,8 +1493,12 @@ object FeatureScreensOverlay {
                                     .setPositiveButton("Record") { _, _ ->
                                         val amt = parseMinor(repayInput.text.toString())
                                         if (amt > 0L) {
-                                            debtManager.recordRepayment(debt.id, amt)
-                                            refreshList()
+                                            if (debtManager.recordRepayment(debt.id, amt, repayNoteInput.text.toString())) {
+                                                onDebtsChanged()
+                                                refreshList()
+                                            } else {
+                                                Snackbar.make(handle.content, "Repayment must be greater than zero and cannot exceed the remaining balance.", Snackbar.LENGTH_LONG).show()
+                                            }
                                         }
                                     }
                                     .show()
@@ -1516,7 +1530,11 @@ object FeatureScreensOverlay {
                             setOnClickListener { callback() }
                         }
                     actionRow.addView(actionChip("View", String.format(Locale.US, "#%06X", 0xFFFFFF and ThemeManager.getColorTheme(context).accent)) {
-                        val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\n\n${debt.notes.ifBlank { "No notes" }}"
+                        val historyText = debt.repayments.sortedByDescending { it.timestampMillis }.joinToString("\\n") { repayment ->
+                            val date = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(repayment.timestampMillis))
+                            "• $date — ${formatMinor(repayment.amountMinor)}${repayment.note.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
+                        }.ifBlank { "No repayments recorded" }
+                        val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\n\nRepayment history:\n$historyText\n\n${debt.notes.ifBlank { "No notes" }}"
                         IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
                     })
                     actionRow.addView(actionChip("Edit", "#7C3AED") { openDebtEditor(debt) })
@@ -1526,7 +1544,8 @@ object FeatureScreensOverlay {
                             personName = if (debt.personName.endsWith("(Copy)")) debt.personName else "${debt.personName} (Copy)",
                             remainingMinor = debt.initialMinor,
                             isSettled = false,
-                            timestampMillis = System.currentTimeMillis()
+                            timestampMillis = System.currentTimeMillis(),
+                            repayments = emptyList()
                         )
                         debtManager.addDebt(copyDebt)
                         onDebtsChanged()
