@@ -4137,7 +4137,10 @@ class MainActivity : AppCompatActivity() {
         memo = memo,
         recurring = recurring,
         timestampMillis = timestampMillis,
-        walletSplitsJson = walletSplitsJson
+        walletSplitsJson = walletSplitsJson,
+        currencyCode = currencyCode,
+        lkrAmountMinor = lkrAmountMinor,
+        exchangeRateToLkrScaled = exchangeRateToLkrScaled
     )
 
     private data class UiTransaction(
