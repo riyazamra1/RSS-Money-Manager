@@ -1366,7 +1366,11 @@ object FeatureScreensOverlay {
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
                         setOnClickListener {
-                            val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\nWallet: ${if (debt.dontUseWallet) "Not used" else debt.walletName.ifBlank { "Not selected" }}\n\n${debt.notes.ifBlank { "No notes" }}"
+                            val historyText = debt.repayments.sortedByDescending { it.timestampMillis }.joinToString("\\n") { repayment ->
+                                val date = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(repayment.timestampMillis))
+                                "• $date — ${formatMinor(repayment.amountMinor)}${repayment.note.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
+                            }.ifBlank { "No repayments recorded" }
+                            val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\nWallet: ${if (debt.dontUseWallet) "Not used" else debt.walletName.ifBlank { "Not selected" }}\n\nRepayment history:\n$historyText\n\n${debt.notes.ifBlank { "No notes" }}"
                             IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
                         }
                         setOnLongClickListener {
@@ -1525,7 +1529,11 @@ object FeatureScreensOverlay {
                             setOnClickListener { callback() }
                         }
                     actionRow.addView(actionChip("View", String.format(Locale.US, "#%06X", 0xFFFFFF and ThemeManager.getColorTheme(context).accent)) {
-                        val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\n\n${debt.notes.ifBlank { "No notes" }}"
+                        val historyText = debt.repayments.sortedByDescending { it.timestampMillis }.joinToString("\\n") { repayment ->
+                            val date = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(repayment.timestampMillis))
+                            "• $date — ${formatMinor(repayment.amountMinor)}${repayment.note.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
+                        }.ifBlank { "No repayments recorded" }
+                        val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\n\nRepayment history:\n$historyText\n\n${debt.notes.ifBlank { "No notes" }}"
                         IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
                     })
                     actionRow.addView(actionChip("Edit", "#7C3AED") { openDebtEditor(debt) })
