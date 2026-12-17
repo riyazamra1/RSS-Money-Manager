@@ -226,6 +226,7 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
 
         loadPersistedState()
+        refreshOnlineExchangeRates()
         observeTransactionsFromDatabase()
         applyActiveColorTheme()
         refreshAllScreens()
@@ -544,7 +545,7 @@ class MainActivity : AppCompatActivity() {
         val stickyTop = dp(8).toFloat()
         val compactDistance = dp(88).toFloat()
         val compactHeight = dp(116)
-        val stickyElevation = dp(12).toFloat()
+        val stickyElevation = dp(4).toFloat()
         val scrollContent = scroll.getChildAt(0) as? ViewGroup
         scroll.clipChildren = false
         scroll.clipToPadding = false
@@ -1513,8 +1514,8 @@ class MainActivity : AppCompatActivity() {
             val c = Calendar.getInstance().apply { timeInMillis = tx.timestampMillis }
             c.get(Calendar.YEAR) == calendarYear && c.get(Calendar.MONTH) == calendarMonth
         }
-        val monthIncomeMinor = monthTx.filter { it.type == "Income" }.sumOf { it.totalMinor }
-        val monthExpenseMinor = monthTx.filter { it.type == "Expense" }.sumOf { it.totalMinor }
+        val monthIncomeMinor = monthTx.filter { it.type == "Income" }.sumOf { it.lkrAmountMinor }
+        val monthExpenseMinor = monthTx.filter { it.type == "Expense" }.sumOf { it.lkrAmountMinor }
         val monthNetMinor = monthIncomeMinor - monthExpenseMinor
 
         binding.calendarMonthIncome.text = formatMinor(monthIncomeMinor)
@@ -1629,8 +1630,8 @@ class MainActivity : AppCompatActivity() {
                 })
 
                 val dayTx = byDay[dayNumber].orEmpty()
-                val dayInc = dayTx.filter { it.type == "Income" }.sumOf { it.totalMinor }
-                val dayExp = dayTx.filter { it.type == "Expense" }.sumOf { it.totalMinor }
+                val dayInc = dayTx.filter { it.type == "Income" }.sumOf { it.lkrAmountMinor }
+                val dayExp = dayTx.filter { it.type == "Expense" }.sumOf { it.lkrAmountMinor }
                 val dayNet = dayInc - dayExp
 
                 if (dayInc > 0L) {
@@ -2241,18 +2242,18 @@ class MainActivity : AppCompatActivity() {
         val nowMs = System.currentTimeMillis()
         val eligible = recentTransactions.filter { !ignoreFuture || it.timestampMillis <= nowMs }
         val periodTx = eligible.filter(::inSelectedPeriod)
-        val periodIncome = periodTx.filter { it.type == "Income" }.sumOf { it.totalMinor }
-        val periodExpense = periodTx.filter { it.type == "Expense" }.sumOf { it.totalMinor }
+        val periodIncome = periodTx.filter { it.type == "Income" }.sumOf { it.lkrAmountMinor }
+        val periodExpense = periodTx.filter { it.type == "Expense" }.sumOf { it.lkrAmountMinor }
 
         val netBalance = when {
             periodFilterState.mode == PeriodMode.ALL -> balanceMinor
             carryOver -> {
                 val endMs = periodFilterState.dateRangeMillis()?.second ?: nowMs
-                val includedOpening = wallets.filter { !it.excluded }.sumOf { it.openingMinor }
+                val includedOpening = wallets.filter { !it.excluded }.sumOf { walletOpeningBalanceLkr(it) }
                 val upToPeriod = eligible.filter { it.timestampMillis <= endMs }
                 includedOpening +
-                    upToPeriod.filter { it.type == "Income" }.sumOf { it.totalMinor } -
-                    upToPeriod.filter { it.type == "Expense" }.sumOf { it.totalMinor }
+                    upToPeriod.filter { it.type == "Income" }.sumOf { it.lkrAmountMinor } -
+                    upToPeriod.filter { it.type == "Expense" }.sumOf { it.lkrAmountMinor }
             }
             else -> periodIncome - periodExpense
         }
@@ -3771,13 +3772,62 @@ class MainActivity : AppCompatActivity() {
         return balance
     }
 
+    private fun walletOpeningBalanceLkr(wallet: Wallet): Long {
+        val code = wallet.currencyCode.ifBlank { CurrencyManager.getSelectedCurrency(this).code }
+        val rate = if (code.equals("LKR", true)) HistoricalCurrencyConversion.RATE_SCALE else {
+            OnlineExchangeRateManager.cachedRateToLkr(this, code).takeIf { it > 0L }
+                ?: recentTransactions.firstOrNull { it.currencyCode.equals(code, true) }
+                    ?.exchangeRateToLkrScaled?.takeIf { it > 0L }
+                ?: 0L
+        }
+        if (rate <= 0L) return 0L
+        return runCatching {
+            HistoricalCurrencyConversion.convertMinorToLkr(wallet.openingMinor, code, rate)
+        }.getOrDefault(0L)
+    }
+
+    private fun refreshOnlineExchangeRates() {
+        val codes = (wallets.map { it.currencyCode } + recentTransactions.map { it.currencyCode })
+            .filter { it.isNotBlank() && !it.equals("LKR", true) }
+            .toSet()
+        if (codes.isEmpty()) return
+        lifecycleScope.launch {
+            OnlineExchangeRateManager.refreshRates(this@MainActivity, codes)
+            recalculateFinancialState()
+            refreshAllScreens()
+        }
+    }
+
     private fun recalculateFinancialState() {
         val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
         val nowMs = System.currentTimeMillis()
         val eligible = recentTransactions.filter { !ignoreFuture || it.timestampMillis <= nowMs }
-        balanceMinor = wallets.filter { !it.excluded }.sumOf { walletBalance(it) }
-        incomeMinor = eligible.filter { it.type == "Income" }.sumOf { it.totalMinor }
-        expenseMinor = eligible.filter { it.type == "Expense" }.sumOf { it.totalMinor }
+        val includedWallets = wallets.filter { !it.excluded }
+        val openingLkr = includedWallets.sumOf { walletOpeningBalanceLkr(it) }
+        val movementLkr = eligible.sumOf { tx ->
+            includedWallets.sumOf { wallet ->
+                val delta = WalletSplitHelper.signedDeltaForWallet(
+                    type = tx.type,
+                    targetWallet = wallet.name,
+                    totalMinor = tx.totalMinor,
+                    walletField = tx.wallet,
+                    walletSplitsJson = tx.walletSplitsJson
+                )
+                if (delta == 0L) 0L else {
+                    val converted = runCatching {
+                        HistoricalCurrencyConversion.convertMinorToLkr(
+                            kotlin.math.abs(delta),
+                            tx.currencyCode,
+                            tx.exchangeRateToLkrScaled
+                        )
+                    }.getOrDefault(0L)
+                    if (delta < 0L) -converted else converted
+                }
+            }
+        }
+        balanceMinor = Math.addExact(openingLkr, movementLkr)
+        incomeMinor = eligible.filter { it.type == "Income" }.sumOf { it.lkrAmountMinor }
+        expenseMinor = eligible.filter { it.type == "Expense" }.sumOf { it.lkrAmountMinor }
     }
 
     private fun persistState(triggerSync: Boolean = true) {
