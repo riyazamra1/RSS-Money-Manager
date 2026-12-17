@@ -113,6 +113,11 @@ class DebtManager(private val context: Context) {
             Math.addExact(total, repayment.amountMinor)
         }
         require(paid <= debt.initialMinor) { "Repayments cannot exceed the original debt amount." }
+        if (debt.repayments.isNotEmpty()) {
+            require(paid == Math.subtractExact(debt.initialMinor, debt.remainingMinor)) {
+                "Repayment history must reconcile with the remaining debt balance."
+            }
+        }
     }
 
     private fun validateDebt(debt: Debt) {
