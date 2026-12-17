@@ -88,4 +88,63 @@ class DebtManagerValidationTest {
         assertTrue(reloaded.isSettled)
         assertEquals(0L, DebtManager(context).getTotalBorrowedMinor())
     }
+    @Test
+    fun repaymentsKeepDatedNotesAndSurviveReload() {
+        val debt = Debt(id = "debt-history", personName = "Sam", type = "Lent", initialMinor = 10000L, remainingMinor = 10000L)
+        manager.addDebt(debt)
+        assertTrue(manager.recordRepayment(debt.id, 2500L, "First payment"))
+        assertTrue(manager.recordRepayment(debt.id, 1500L, "Cash received"))
+        val saved = manager.getAllDebts().single()
+        assertEquals(6000L, saved.remainingMinor)
+        assertEquals(2, saved.repayments.size)
+        assertEquals(4000L, saved.repayments.sumOf { it.amountMinor })
+        val history = DebtManager(context).getRepaymentHistory(debt.id)
+        assertEquals(2, history.size)
+        assertEquals("Cash received", history.first().note)
+        assertEquals(1500L, history.first().amountMinor)
+    }
+
+    @Test
+    fun editingDebtCannotRewriteRecordedRepaymentTotal() {
+        val debt = Debt(id = "debt-edit-history", personName = "Sam", type = "Borrowed", initialMinor = 10000L, remainingMinor = 10000L)
+        manager.addDebt(debt)
+        assertTrue(manager.recordRepayment(debt.id, 3000L))
+        val edited = manager.getAllDebts().single().copy(initialMinor = 12000L, remainingMinor = 8000L)
+        assertThrows(IllegalArgumentException::class.java) { manager.updateDebt(edited) }
+        assertEquals(7000L, manager.getAllDebts().single().remainingMinor)
+        assertEquals(1, manager.getAllDebts().single().repayments.size)
+    }
+
+    @Test
+    fun debtEditsPreserveHistoryWhenPaidTotalStillMatches() {
+        val debt = Debt(id = "debt-edit-preserve", personName = "Sam", type = "Lent", initialMinor = 10000L, remainingMinor = 10000L)
+        manager.addDebt(debt)
+        assertTrue(manager.recordRepayment(debt.id, 3000L, "Part payment"))
+        val edited = manager.getAllDebts().single().copy(personName = "Samuel", initialMinor = 12000L, remainingMinor = 9000L)
+        manager.updateDebt(edited)
+        val updated = manager.getAllDebts().single()
+        assertEquals("Samuel", updated.personName)
+        assertEquals(1, updated.repayments.size)
+        assertEquals(3000L, updated.repayments.single().amountMinor)
+    }
+
+    @Test
+    fun loadsLegacyDebtRecordsWithoutRepaymentArray() {
+        context.getSharedPreferences("money_manager_debts", Context.MODE_PRIVATE)
+            .edit()
+            .putString("debts_list", """[{"id":"legacy-debt","personName":"Old record","type":"Lent","initialMinor":5000,"remainingMinor":3000,"isSettled":false}]""")
+            .commit()
+        val legacy = DebtManager(context).getAllDebts().single()
+        assertEquals("legacy-debt", legacy.id)
+        assertEquals(3000L, legacy.remainingMinor)
+        assertTrue(legacy.repayments.isEmpty())
+    }
+
+    @Test
+    fun debtSummaryUsesOverflowCheckedAddition() {
+        manager.addDebt(Debt(id = "large-1", personName = "A", type = "Lent", initialMinor = Long.MAX_VALUE, remainingMinor = Long.MAX_VALUE))
+        manager.addDebt(Debt(id = "large-2", personName = "B", type = "Lent", initialMinor = 1L, remainingMinor = 1L))
+        assertThrows(ArithmeticException::class.java) { manager.getTotalLentMinor() }
+    }
+
 }
