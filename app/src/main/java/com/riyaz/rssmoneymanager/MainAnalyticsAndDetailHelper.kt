@@ -332,6 +332,7 @@ object MainAnalyticsAndDetailHelper {
             }
         }
         catChip.setOnClickListener {
+            var categoryDialog: Dialog? = null
             val categoryPage = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
@@ -387,8 +388,6 @@ object MainAnalyticsAndDetailHelper {
                 addView(categoryList)
             }
             categoryPage.addView(categoryScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-            var categoryDialog: Dialog? = null
-
             fun applyCategory(category: String?, type: String?) {
                 selectedCategory = category
                 selectedTypeFilter = type
@@ -515,7 +514,6 @@ object MainAnalyticsAndDetailHelper {
 
             categoryDialog = Dialog(context).apply {
                 setContentView(categoryPage)
-                setOnDismissListener { renderResults() }
             }
             renderCategoryChoices()
             categoryDialog?.show()
