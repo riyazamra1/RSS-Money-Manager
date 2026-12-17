@@ -395,8 +395,8 @@ object MainAnalyticsAndDetailHelper {
                 isClickable = true
                 setOnClickListener {
                     selectedCategoryType = type
-                    incomeTab.alpha = if (type == "Income") 1f else 0.55f
-                    expenseTab.alpha = if (type == "Expense") 1f else 0.55f
+                    categoryTabs.getChildAt(0).alpha = if (type == "Income") 1f else 0.55f
+                    categoryTabs.getChildAt(1).alpha = if (type == "Expense") 1f else 0.55f
                     renderCategoryChoices()
                 }
             }
