@@ -1472,9 +1472,14 @@ object FeatureScreensOverlay {
                                     context, "Repayment amount", "",
                                     InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
                                 )
+                                val repayNoteInput = IconColorPickerHelper.styledEditText(
+                                    context, "Note (optional)", "", InputType.TYPE_CLASS_TEXT
+                                )
                                 val wrap = LinearLayout(context).apply {
+                                    orientation = LinearLayout.VERTICAL
                                     setPadding(dp(20), dp(12), dp(20), 0)
                                     addView(repayInput)
+                                    addView(repayNoteInput)
                                 }
                                 MaterialAlertDialogBuilder(context)
                                     .setTitle("Record Repayment")
@@ -1483,8 +1488,12 @@ object FeatureScreensOverlay {
                                     .setPositiveButton("Record") { _, _ ->
                                         val amt = parseMinor(repayInput.text.toString())
                                         if (amt > 0L) {
-                                            debtManager.recordRepayment(debt.id, amt)
-                                            refreshList()
+                                            if (debtManager.recordRepayment(debt.id, amt, repayNoteInput.text.toString())) {
+                                                onDebtsChanged()
+                                                refreshList()
+                                            } else {
+                                                Snackbar.make(handle.content, "Repayment must be greater than zero and cannot exceed the remaining balance.", Snackbar.LENGTH_LONG).show()
+                                            }
                                         }
                                     }
                                     .show()
