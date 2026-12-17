@@ -240,14 +240,12 @@ class NavigationTemplatesAndWalletsTest {
         ShadowLooper.idleMainLooper()
 
         assertFalse("Expanding bank logos must not finish the wallet screen", activity.isFinishing)
-        assertTrue(
-            "The next batch control should remain available until all banks are shown",
-            (0 until iconContainer.childCount).any {
-                val child = iconContainer.getChildAt(it)
-                child is TextView && (child.text.toString().startsWith("More Bank Icons") || child.text.toString().startsWith("Show Fewer Banks"))
-            }
-        )
-        assertTrue("The additional bank logos should be rendered", iconContainer.childCount > 8)
+        val otherIconsHeaderIndex = (0 until iconContainer.childCount).firstOrNull {
+            val child = iconContainer.getChildAt(it)
+            child is TextView && child.text.toString() == "Other Wallet Icons"
+        } ?: -1
+        assertTrue("The next bank batch control should remain available", findMoreButton() != null)
+        assertEquals("The first expansion should show 24 banks (8 rows of 3)", 8, otherIconsHeaderIndex - 2)
 
         controller.pause().stop().destroy()
     }
