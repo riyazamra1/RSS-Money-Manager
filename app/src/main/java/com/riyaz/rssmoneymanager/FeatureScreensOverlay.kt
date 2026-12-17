@@ -372,10 +372,33 @@ object FeatureScreensOverlay {
                     layoutParams = LinearLayout.LayoutParams(-1, dp(46))
                 }
                 detailCard.addView(depositBtn)
+                val withdrawBtn = TextView(context).apply {
+                    text = "− Withdraw"
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ThemeManager.getColorTheme(context).accent)
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(24).toFloat()
+                        setColor(Color.TRANSPARENT)
+                        setStroke(dp(1), ThemeManager.getColorTheme(context).accent)
+                    }
+                    layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) }
+                }
+                detailCard.addView(withdrawBtn)
                 detailHandle.content.addView(detailCard)
 
-                // Deposit History Section
-                detailHandle.content.addView(IconColorPickerHelper.sectionLabel(context, "Deposit History"))
+                // Keep withdrawals separate from legacy deposit records for safe backward compatibility.
+                fun withdrawalPrefsKey(goal: SavingsGoalRecord): String =
+                    "goal_withdrawals_" + goal.name.trim().lowercase(Locale.ROOT) + "_" + goal.currencyCode.uppercase(Locale.ROOT)
+                fun loadWithdrawals(goal: SavingsGoalRecord): JSONArray = runCatching {
+                    context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+                        .getString(withdrawalPrefsKey(goal), "[]")?.let(::JSONArray) ?: JSONArray()
+                }.getOrDefault(JSONArray())
+
+                detailHandle.content.addView(IconColorPickerHelper.sectionLabel(context, "Goal Activity History"))
                 val historyContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 detailHandle.content.addView(historyContainer)
 
@@ -406,6 +429,22 @@ object FeatureScreensOverlay {
                     }
 
                     historyContainer.removeAllViews()
+                    val withdrawalHistory = loadWithdrawals(curGoal)
+                    for (withdrawalIndex in withdrawalHistory.length() - 1 downTo 0) {
+                        val event = withdrawalHistory.optJSONObject(withdrawalIndex) ?: continue
+                        val amount = event.optLong("amountMinor", 0L)
+                        val whenText = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+                            .format(Date(event.optLong("timestampMillis", 0L)))
+                        historyContainer.addView(TextView(context).apply {
+                            text = "− ${formatGoalMinor(curGoal, amount)}  •  $whenText" +
+                                event.optString("note").takeIf { it.isNotBlank() }?.let { "\n$it" }.orEmpty()
+                            textSize = 13f
+                            setTextColor(Color.rgb(220, 80, 80))
+                            setBackgroundResource(R.drawable.surface_card)
+                            setPadding(dp(14), dp(12), dp(14), dp(12))
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
+                        })
+                    }
                     if (curGoal.deposits.isEmpty() && curGoal.currentMinor > 0L) {
                         historyContainer.addView(TextView(context).apply {
                             text = "🐷  Initial / Saved Balance • ${formatGoalMinor(curGoal, curGoal.currentMinor)}"
@@ -599,6 +638,48 @@ object FeatureScreensOverlay {
                             historyContainer.addView(rowCard)
                         }
                     }
+                }
+
+                withdrawBtn.setOnClickListener {
+                    val amtInput = IconColorPickerHelper.styledEditText(
+                        context, "Withdrawal amount", "",
+                        InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                    )
+                    val noteInput = IconColorPickerHelper.styledEditText(context, "Note (optional)", "")
+                    val wrap = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(20), dp(12), dp(20), 0)
+                        addView(amtInput)
+                        addView(noteInput)
+                    }
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle("Withdraw from ${g.name}")
+                        .setMessage("Available goal balance: ${formatGoalMinor(g, g.currentMinor)}")
+                        .setView(wrap)
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Withdraw") { _, _ ->
+                            val amount = parseMinor(amtInput.text.toString())
+                            if (amount <= 0L) {
+                                android.widget.Toast.makeText(context, "Enter a withdrawal amount greater than zero.", android.widget.Toast.LENGTH_SHORT).show()
+                            } else if (amount > g.currentMinor) {
+                                android.widget.Toast.makeText(context, "Withdrawal exceeds the available goal balance.", android.widget.Toast.LENGTH_LONG).show()
+                            } else {
+                                val history = loadWithdrawals(g)
+                                history.put(JSONObject().apply {
+                                    put("amountMinor", amount)
+                                    put("timestampMillis", System.currentTimeMillis())
+                                    put("note", noteInput.text.toString().trim())
+                                })
+                                context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+                                    .edit().putString(withdrawalPrefsKey(g), history.toString()).apply()
+                                g.currentMinor = Math.subtractExact(g.currentMinor, amount)
+                                if (!g.isAchieved()) g.achievedDate = ""
+                                onGoalsChanged()
+                                refreshDetail()
+                                refreshList()
+                            }
+                        }
+                        .show()
                 }
 
                 depositBtn.setOnClickListener {
