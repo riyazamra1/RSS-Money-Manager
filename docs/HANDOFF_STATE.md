@@ -265,3 +265,14 @@ Continue RSS Money Manager from the latest repository state. First read docs/HAN
 - Real-device registration, existing-account login and forgot-password OTP delivery through the deployed RSS Core Worker remain unverified in this checkpoint.
 - Google Drive OAuth, backup upload and restore still require real-device/network acceptance.
 - Continue with a bounded, testable feature from REQUIREMENTS.md; do not mark these external/device acceptance items complete without direct evidence.
+
+
+## 2026-12-17 — Historical multi-currency implementation (PR #130, in progress)
+
+- Added transaction snapshot columns: `currencyCode`, `lkrAmountMinor`, and `exchangeRateToLkrScaled`.
+- Added Room migration 4→5. Existing rows retain their previous amount as their LKR snapshot; no ledger rows are deleted.
+- Added exact BigDecimal conversion primitives and arithmetic tests.
+- New transactions read the selected wallet's currency. For non-LKR entries, the form requests the LKR-per-unit rate for the transaction date, saves it date-specifically, and stores the immutable converted LKR amount and rate on the transaction.
+- History shows the original wallet-currency amount and stored LKR equivalent.
+- Cross-currency transfers and split transactions spanning multiple currencies are explicitly blocked pending a complete exchange/allocation workflow.
+- Not yet complete: dashboard/wallet native balances plus LKR equivalents, reports/budgets/goals/recurring/export conversion, rate-management screen, sync/backup compatibility and migration/device acceptance. Do not merge or release until these pass.
