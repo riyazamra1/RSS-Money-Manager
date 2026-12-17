@@ -26,7 +26,7 @@ data class Debt(
     var color: Int = 0,
     var walletName: String = "",
     var dontUseWallet: Boolean = true,
-    val repayments: List<DebtRepayment> = emptyList()
+    var repayments: List<DebtRepayment> = emptyList()
 )
 
 class DebtManager(private val context: Context) {
