@@ -28,10 +28,10 @@ interface TransactionDao {
     @Query("DELETE FROM transactions")
     suspend fun deleteAllTransactions()
 
-    @Query("SELECT * FROM transactions WHERE type = 'Expense' ORDER BY date DESC")
+    @Query("SELECT * FROM transactions WHERE type = 'Expense' ORDER BY date DESC, CASE WHEN memo LIKE '%[[RSS_TRANSFER_FEE_FOR:%' THEN 1 ELSE 0 END ASC, id DESC")
     fun getAllExpenses(): Flow<List<Transaction>>
 
-    @Query("SELECT * FROM transactions ORDER BY date DESC")
+    @Query("SELECT * FROM transactions ORDER BY date DESC, CASE WHEN memo LIKE '%[[RSS_TRANSFER_FEE_FOR:%' THEN 1 ELSE 0 END ASC, id DESC")
     fun getAllTransactions(): Flow<List<Transaction>>
 
     @Query("SELECT * FROM transactions ORDER BY date DESC")
