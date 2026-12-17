@@ -314,7 +314,7 @@ object MainAnalyticsAndDetailHelper {
                 row.addView(TextView(context).apply {
                     val sign = if (tx.type == "Income") "+" else if (tx.type == "Expense") "-" else "⇄ "
                     // Keep individual transaction amounts visible even when balance visibility is hidden
-                    text = "$sign${formatMinor(tx.totalMinor)}"
+                    text = "$sign${formatWithOptionalWalletCurrency(context, tx.totalMinor, tx.currencyCode, formatMinor)}"
                     textSize = 15f
                     setTypeface(null, Typeface.BOLD)
                     val colRes = when (tx.type) {
@@ -371,7 +371,7 @@ object MainAnalyticsAndDetailHelper {
             val categorySearch = EditText(context).apply {
                 hint = "Search categories"
                 textSize = 15f
-                singleLine = true
+                setSingleLine(true)
                 inputType = InputType.TYPE_CLASS_TEXT
                 setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
                 background = GradientDrawable().apply {
@@ -648,8 +648,8 @@ object MainAnalyticsAndDetailHelper {
         container.addView(balCard)
 
         // Card 2: Overview Card
-        val periodIncome = periodTx.filter { it.type == "Income" }.sumOf { it.totalMinor }
-        val periodExpense = periodTx.filter { it.type == "Expense" }.sumOf { it.totalMinor }
+        val periodIncome = periodTx.filter { it.type == "Income" }.sumOf { it.lkrAmountMinor }
+        val periodExpense = periodTx.filter { it.type == "Expense" }.sumOf { it.lkrAmountMinor }
         val netFlow = periodIncome - periodExpense
 
         val overviewCard = LinearLayout(context).apply {
@@ -726,7 +726,7 @@ object MainAnalyticsAndDetailHelper {
             .filter { it.type == "Expense" }
             .groupBy { it.category.ifBlank { "Other" } }
             .entries
-            .map { (cat, list) -> cat to list.sumOf { it.totalMinor } }
+            .map { (cat, list) -> cat to list.sumOf { it.lkrAmountMinor } }
             .sortedByDescending { it.second }
 
         val stBody = LinearLayout(context).apply {
