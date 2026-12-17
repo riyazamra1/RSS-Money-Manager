@@ -2559,6 +2559,9 @@ class MainActivity : AppCompatActivity() {
         if (bank != null) {
             val frame = FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+                clipChildren = true
+                clipToPadding = true
+                clipToOutline = true
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(Color.WHITE)
@@ -2576,8 +2579,9 @@ class MainActivity : AppCompatActivity() {
                 })
             } else {
                 val logo = ImageView(this).apply {
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    setPadding(dp(5), dp(5), dp(5), dp(5))
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    adjustViewBounds = true
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
                     layoutParams = FrameLayout.LayoutParams(-1, -1)
                     contentDescription = bank.name
                 }
