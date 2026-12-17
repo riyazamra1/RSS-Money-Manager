@@ -2395,10 +2395,7 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private fun savedRateToLkr(code: String, timestamp: Long): Long {
         if (code.equals("LKR", true)) return HistoricalCurrencyConversion.RATE_SCALE
-        return prefs.getLong(
-            currencyRatePreferenceKey(code, timestamp),
-            OnlineExchangeRateManager.cachedRateToLkr(this, code)
-        )
+        return prefs.getLong(currencyRatePreferenceKey(code, timestamp), 0L)
     }
 
     private fun ensureHistoricalRate(code: String, onReady: () -> Unit) {
