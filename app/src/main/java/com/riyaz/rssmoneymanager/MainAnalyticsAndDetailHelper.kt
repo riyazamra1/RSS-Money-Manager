@@ -104,6 +104,7 @@ object MainAnalyticsAndDetailHelper {
 
         var periodFilter = initialPeriod
         var selectedCategory: String? = null
+        var selectedTypeFilter: String? = null
         var selectedCategoryType = "Expense"
         var selectedWallet: String? = null
 
@@ -217,9 +218,10 @@ object MainAnalyticsAndDetailHelper {
 
             val matched = transactions.filter { tx ->
                 val matchPeriod = periodFilter.matches(tx.timestampMillis)
+                val matchCatType = selectedTypeFilter == null ||
+                    tx.type.equals(selectedTypeFilter, ignoreCase = true)
                 val matchCat = selectedCategory == null ||
-                    (tx.category.equals(selectedCategory, ignoreCase = true) &&
-                        tx.type.equals(selectedCategoryType, ignoreCase = true))
+                    tx.category.equals(selectedCategory, ignoreCase = true)
                 val matchWallet = selectedWallet == null ||
                     WalletSplitHelper.matchesWallet(tx.type, selectedWallet!!, tx.wallet, tx.walletSplitsJson)
                 val matchQuery = q.isEmpty() ||
@@ -229,7 +231,7 @@ object MainAnalyticsAndDetailHelper {
                     tx.wallet.lowercase(Locale.US).contains(q) ||
                     tx.walletSplitsJson.lowercase(Locale.US).contains(q) ||
                     tx.memo.lowercase(Locale.US).contains(q)
-                matchPeriod && matchCat && matchWallet && matchQuery
+                matchPeriod && matchCatType && matchCat && matchWallet && matchQuery
             }.sortedByDescending { it.timestampMillis }
 
             if (matched.isEmpty()) {
@@ -347,6 +349,7 @@ object MainAnalyticsAndDetailHelper {
                     isClickable = true
                     setOnClickListener {
                         selectedCategory = null
+                        selectedTypeFilter = selectedCategoryType
                         renderResults()
                         categoryDialog?.dismiss()
                     }
@@ -397,9 +400,14 @@ object MainAnalyticsAndDetailHelper {
                 isClickable = true
                 setOnClickListener {
                     selectedCategoryType = type
+                    selectedTypeFilter = type
+                    if (selectedCategory != null &&
+                        CategoryIconHelper.getCategoryType(context, selectedCategory!!) != type
+                    ) selectedCategory = null
                     categoryTabs.getChildAt(0).alpha = if (type == "Income") 1f else 0.55f
                     categoryTabs.getChildAt(1).alpha = if (type == "Expense") 1f else 0.55f
                     renderCategoryChoices()
+                    renderResults()
                 }
             }
             val incomeTab = categoryTab("INCOME", "Income")
