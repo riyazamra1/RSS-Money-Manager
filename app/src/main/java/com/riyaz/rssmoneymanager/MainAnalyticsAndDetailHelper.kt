@@ -35,7 +35,10 @@ data class AnalyticsTxSnapshot(
     val memo: String,
     val recurring: Boolean,
     val timestampMillis: Long,
-    val walletSplitsJson: String = ""
+    val walletSplitsJson: String = "",
+    val currencyCode: String = "LKR",
+    val lkrAmountMinor: Long = totalMinor,
+    val exchangeRateToLkrScaled: Long = HistoricalCurrencyConversion.RATE_SCALE
 )
 
 data class WalletInitialAmountChange(
