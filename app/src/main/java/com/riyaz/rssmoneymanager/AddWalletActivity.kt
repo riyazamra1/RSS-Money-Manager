@@ -50,7 +50,7 @@ class AddWalletActivity : AppCompatActivity() {
     private var isExcludedWallet: Boolean = false
     private var userManuallyPickedIcon: Boolean = false
     private var userManuallyPickedColor: Boolean = false
-    private var showAllIcons: Boolean = false
+    private var visibleWalletIconCount: Int = 48
     private var visibleBankCount: Int = 12
     private var isSavingWallet: Boolean = false
 
@@ -139,9 +139,9 @@ class AddWalletActivity : AppCompatActivity() {
         binding.walletDeleteButton.setOnClickListener { confirmDeleteWallet() }
 
         binding.walletMoreIconsToggle.setOnClickListener {
-            showAllIcons = !showAllIcons
-            binding.walletMoreIconsToggle.text = if (showAllIcons) "Wallet Icons ▴" else "More Icons ▾"
-            renderIconGrid()
+            val totalIcons = (CategoryIconHelper.WALLET_ICONS + CategoryIconHelper.AVAILABLE_EMOJIS).distinct().size
+            visibleWalletIconCount = if (visibleWalletIconCount >= totalIcons) 48 else (visibleWalletIconCount + 48).coerceAtMost(totalIcons)
+            rerenderIconGridKeepingScroll()
         }
 
         binding.walletCurrencySelectorRow.setOnClickListener {
@@ -289,6 +289,14 @@ class AddWalletActivity : AppCompatActivity() {
         }
     }
 
+    private fun rerenderIconGridKeepingScroll() {
+        val scrollY = binding.walletFormScroll.scrollY
+        renderIconGrid()
+        binding.walletFormScroll.post {
+            binding.walletFormScroll.scrollTo(0, scrollY)
+        }
+    }
+
     private fun renderIconGrid() {
         binding.walletIconGridContainer.removeAllViews()
         val strokeColor = ContextCompat.getColor(this, R.color.rss_text)
@@ -316,7 +324,7 @@ class AddWalletActivity : AppCompatActivity() {
                 isFocusable = true
                 setOnClickListener {
                     visibleBankCount = if (visibleBankCount >= totalBanks) 12 else (visibleBankCount + 12).coerceAtMost(totalBanks)
-                    renderIconGrid()
+                    rerenderIconGridKeepingScroll()
                 }
             })
             availableBanks.chunked(3).forEach { bankRow ->
@@ -335,6 +343,9 @@ class AddWalletActivity : AppCompatActivity() {
                 }
                 val logoFrame = FrameLayout(this).apply {
                     layoutParams = LinearLayout.LayoutParams(dp(58), dp(58))
+                    clipChildren = true
+                    clipToPadding = true
+                    clipToOutline = true
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
                         setColor(Color.WHITE)
@@ -346,8 +357,9 @@ class AddWalletActivity : AppCompatActivity() {
                 }
                 if (bank.imageUrl != null) {
                     val logo = ImageView(this).apply {
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        setPadding(dp(7), dp(7), dp(7), dp(7))
+                        scaleType = ImageView.ScaleType.CENTER_INSIDE
+                        adjustViewBounds = true
+                        setPadding(dp(9), dp(9), dp(9), dp(9))
                         layoutParams = FrameLayout.LayoutParams(-1, -1)
                     }
                     logoFrame.addView(logo)
@@ -395,10 +407,12 @@ class AddWalletActivity : AppCompatActivity() {
             setPadding(0, dp(10), 0, dp(10))
         })
 
-        val icons = if (showAllIcons) {
-            (CategoryIconHelper.WALLET_ICONS + CategoryIconHelper.AVAILABLE_EMOJIS).distinct()
-        } else {
-            CategoryIconHelper.WALLET_ICONS
+        val allWalletIcons = (CategoryIconHelper.WALLET_ICONS + CategoryIconHelper.AVAILABLE_EMOJIS).distinct()
+        val icons = allWalletIcons.take(visibleWalletIconCount)
+        binding.walletMoreIconsToggle.text = when {
+            visibleWalletIconCount >= allWalletIcons.size -> "Show Fewer ▴"
+            visibleWalletIconCount > 48 -> "More Icons (" + (allWalletIcons.size - visibleWalletIconCount) + " left) ▾"
+            else -> "More Icons ▾"
         }
         icons.chunked(6).forEach { rowIcons ->
             val row = LinearLayout(this).apply {

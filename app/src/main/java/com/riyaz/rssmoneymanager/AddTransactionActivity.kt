@@ -82,6 +82,7 @@ class AddTransactionActivity : AppCompatActivity() {
     private var selectedFromWallet: String = ""
     private var selectedToWallet: String = ""
     private var selectedTimestampMillis: Long = System.currentTimeMillis()
+    private var rateFetchInProgress: Boolean = false
     private var isRecurring: Boolean = false
     private var recurringSpec: RecurringSpec = RecurringSpec(frequency = "None")
     private var attachedPhotoPath: String = ""
@@ -2402,31 +2403,29 @@ class AddTransactionActivity : AppCompatActivity() {
             onReady()
             return
         }
-        val rateInput = EditText(this).apply {
-            hint = "Example: 300.00"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setSingleLine(true)
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Exchange rate required")
-            .setMessage("Enter the historical rate for $code on the transaction date: how many LKR for 1 $code. This rate will be saved with the transaction and will not change later.")
-            .setView(rateInput)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save rate") { _, _ ->
-                val rate = runCatching {
-                    BigDecimal(rateInput.text.toString().trim())
-                        .multiply(BigDecimal.valueOf(HistoricalCurrencyConversion.RATE_SCALE))
-                        .setScale(0, RoundingMode.HALF_UP)
-                        .longValueExact()
-                }.getOrDefault(0L)
-                if (rate <= 0L) {
-                    Snackbar.make(binding.root, "Enter a valid exchange rate.", Snackbar.LENGTH_LONG).show()
-                } else {
-                    prefs.edit().putLong(currencyRatePreferenceKey(code, selectedTimestampMillis), rate).apply()
-                    onReady()
-                }
+        if (rateFetchInProgress) return
+        rateFetchInProgress = true
+        Snackbar.make(binding.root, "Getting the latest " + code + " exchange rate online…", Snackbar.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val rate = OnlineExchangeRateManager.rateToLkr(this@AddTransactionActivity, code)
+            rateFetchInProgress = false
+            if (rate == null || rate <= 0L) {
+                Snackbar.make(
+                    binding.root,
+                    "Could not retrieve an exchange rate for " + code + ". Check your internet connection and try again.",
+                    Snackbar.LENGTH_LONG
+                ).show()
+                return@launch
             }
-            .show()
+            prefs.edit().putLong(currencyRatePreferenceKey(code, selectedTimestampMillis), rate).apply()
+            val displayRate = BigDecimal.valueOf(rate, 8).stripTrailingZeros().toPlainString()
+            Snackbar.make(
+                binding.root,
+                "Rate loaded automatically: 1 " + code + " = " + displayRate + " LKR",
+                Snackbar.LENGTH_LONG
+            ).show()
+            onReady()
+        }
     }
 
     private fun saveTransaction() {

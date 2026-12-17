@@ -37,6 +37,15 @@
             android:textSize="15sp"
             android:textStyle="bold" />
 
+        <TextView
+            android:id="@+id/transaction_exchange_rate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:textColor="@color/rss_muted"
+            android:textSize="10sp"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/transaction_subtitle_row"
             android:layout_width="match_parent"

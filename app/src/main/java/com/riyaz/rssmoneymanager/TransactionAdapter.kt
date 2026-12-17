@@ -60,6 +60,15 @@ class TransactionAdapter(
                 CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
 
             binding.transactionDescription.text = transaction.description.ifBlank { transaction.category }
+            if (!transaction.currencyCode.equals("LKR", true) && transaction.exchangeRateToLkrScaled > 0L) {
+                val rateText = java.math.BigDecimal.valueOf(transaction.exchangeRateToLkrScaled, 8)
+                    .stripTrailingZeros().toPlainString()
+                binding.transactionExchangeRate.text = "1 ${transaction.currencyCode.uppercase(Locale.ROOT)} = Rs. $rateText"
+                binding.transactionExchangeRate.visibility = View.VISIBLE
+            } else {
+                binding.transactionExchangeRate.text = ""
+                binding.transactionExchangeRate.visibility = View.GONE
+            }
 
             val walletBadge = CategoryIconHelper.badgeForWallet(transaction.wallet)
             val categoryDisplay = CategoryIconHelper.formatCategoryWithParent(context, transaction.category)
