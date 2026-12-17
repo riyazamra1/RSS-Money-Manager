@@ -2378,9 +2378,7 @@ class AddTransactionActivity : AppCompatActivity() {
         val feeMinor = if (selectedType == "Transfer" && binding.entryFeeSwitch.isChecked) {
             CurrencyManager.parseMinor(binding.entryFeeInput.text.toString())
         } else 0L
-        val feeCategory = if (feeMinor > 0L) {
-            "Bank Commission"
-        } else ""
+        val feeCategory = if (feeMinor > 0L) "Bank - Commission" else ""
 
         val memo = buildString {
             val baseMemo = binding.entryMemoInput.text.toString().trim()
@@ -2396,6 +2394,10 @@ class AddTransactionActivity : AppCompatActivity() {
             val amountMinor = CurrencyManager.parseMinor(binding.entryAmountInput.text.toString())
             if (amountMinor <= 0L || selectedFromWallet.isBlank() || selectedToWallet.isBlank() || selectedFromWallet == selectedToWallet || loadWallets().none { it.equals(selectedFromWallet, true) } || loadWallets().none { it.equals(selectedToWallet, true) }) {
                 Snackbar.make(binding.root, "Enter a valid amount and two different wallets", Snackbar.LENGTH_SHORT).show()
+                return
+            }
+            if (feeMinor > 0L && (!isBankWallet(selectedFromWallet) || !isBankWallet(selectedToWallet))) {
+                Snackbar.make(binding.root, "Bank - Commission is available only for transfers between bank wallets", Snackbar.LENGTH_LONG).show()
                 return
             }
             entity = Transaction(
@@ -2537,39 +2539,25 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entrySaveButton.isEnabled = false
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
-                if (editTransactionId > 0L && !isDuplicate) {
+                val savedTransferId = if (editTransactionId > 0L && !isDuplicate) {
                     transactionRepository.update(entity.copy(id = editTransactionId))
+                    editTransactionId
                 } else {
                     transactionRepository.insert(entity.copy(id = 0L))
                 }
 
-                // When Transfer has a non-zero fee, record it as Bank › Bank Commission
-                // and charge it against the source wallet.
-                if (entity.type == "Transfer" && transferFeeMinor > 0L && (editTransactionId == 0L || isDuplicate)) {
-                    // The fee is always classified as Bank Commission, independent of the source wallet name.
-                    val resolvedFeeCat = transferFeeCategory.ifBlank { "Bank Commission" }
-                    val feeDesc = if (rawDesc.isNotBlank()) {
-                        "$rawDesc (Transfer Fee)"
-                    } else {
-                        "Transfer Fee ($selectedFromWallet → $selectedToWallet)"
-                    }
-                    transactionRepository.insert(
-                        Transaction(
-                            id = 0L,
-                            amount = transferFeeMinor,
-                            description = feeDesc,
-                            category = resolvedFeeCat,
-                            date = entity.date,
-                            type = "Expense",
-                            count = 1L,
-                            unitMinor = transferFeeMinor,
-                            wallet = selectedFromWallet,
-                            walletSplitsJson = "",
-                            memo = "Transfer fee ($selectedFromWallet → $selectedToWallet)",
-                            recurring = false,
-                            itemsJson = "[]"
-                        )
+                if (entity.type == "Transfer") {
+                    val feeDescription = if (rawDesc.isNotBlank()) "$rawDesc (Transfer Fee)" else "Bank transfer commission"
+                    transactionRepository.syncLinkedTransferFee(
+                        transferId = savedTransferId,
+                        amountMinor = transferFeeMinor,
+                        date = entity.date,
+                        sourceWallet = selectedFromWallet,
+                        targetWallet = selectedToWallet,
+                        description = feeDescription
                     )
+                } else if (editTransactionId > 0L && !isDuplicate) {
+                    transactionRepository.deleteLinkedTransferFee(editTransactionId)
                 }
 
                 if (entity.recurring && entity.type != "Transfer" && (editTransactionId == 0L || isDuplicate)) {
@@ -2701,6 +2689,18 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun loadCategories(): List<String> = CategoryIconHelper.loadOrderedCategories(this, selectedType)
+
+    private fun isBankWallet(walletName: String): Boolean {
+        val raw = prefs.getString("wallets", prefs.getString("wallets_json", null)) ?: return false
+        return runCatching {
+            val wallets = JSONArray(raw)
+            (0 until wallets.length()).any { index ->
+                val wallet = wallets.getJSONObject(index)
+                wallet.optString("name").equals(walletName, ignoreCase = true) &&
+                    wallet.optString("type").equals("Bank", ignoreCase = true)
+            }
+        }.getOrDefault(false)
+    }
 
     private fun loadWallets(): List<String> {
         val raw = prefs.getString("wallets_json", prefs.getString("wallets", null))
