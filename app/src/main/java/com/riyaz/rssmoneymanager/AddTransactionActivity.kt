@@ -2442,7 +2442,7 @@ class AddTransactionActivity : AppCompatActivity() {
         val memo = if (selectedType == "Transfer") {
             enteredMemo
                 .replace(
-                    Regex("""(?i)(?:\\s*[•·]\\s*)?Fee:\\s*(?:(?:[A-Z]{3}|Rs\\.?)\\s*)?[\\d,]+(?:\\.\\d{1,2})?"""),
+                    Regex("""(?i)(?:\s*[•·]\s*)?Fee:\s*(?:(?:[A-Z]{3}|Rs\.?)\s*)?[\d,]+(?:\.\d{1,2})?"""),
                     ""
                 )
                 .trim()
