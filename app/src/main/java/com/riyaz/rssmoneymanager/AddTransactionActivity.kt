@@ -2437,9 +2437,18 @@ class AddTransactionActivity : AppCompatActivity() {
         val feeCategory = if (feeMinor > 0L) "Bank - Commission" else ""
 
         // Transfer commission is stored as its own linked Expense transaction.
-        // Never copy fee amounts into the transfer memo: editing a fee would leave stale
-        // fee text behind and make the memo look like an accumulating fee history.
-        val memo = binding.entryMemoInput.text.toString().trim()
+        // Remove legacy fee fragments written by older versions when an existing transfer is edited.
+        val enteredMemo = binding.entryMemoInput.text.toString().trim()
+        val memo = if (selectedType == "Transfer") {
+            enteredMemo
+                .replace(
+                    Regex("""(?i)(?:\\s*[•·]\\s*)?Fee:\\s*(?:(?:[A-Z]{3}|Rs\\.?)\\s*)?[\\d,]+(?:\\.\\d{1,2})?"""),
+                    ""
+                )
+                .trim()
+                .trim('•', '·')
+                .trim()
+        } else enteredMemo
 
         val transactionWalletForCurrency = if (selectedType == "Transfer") selectedFromWallet else selectedWallet
         val transactionCurrencyCode = walletCurrencyCode(transactionWalletForCurrency)
