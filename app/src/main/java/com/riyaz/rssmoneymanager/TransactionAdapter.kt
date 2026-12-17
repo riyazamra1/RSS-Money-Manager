@@ -147,7 +147,9 @@ class TransactionAdapter(
             }
             binding.transactionAmount.setTextColor(amountColor)
             // Keep individual transaction amounts visible even when balance visibility is hidden
-            binding.transactionAmount.text = "$sign${formatAmount(transaction.amount)}"
+            val transactionCurrency = CurrencyManager.findByCode(transaction.currencyCode)
+                ?: CurrencyManager.getSelectedCurrency(context)
+            binding.transactionAmount.text = "$sign${CurrencyManager.formatMinor(transaction.amount, transactionCurrency)}"
 
             binding.transactionDate.text = dateFormat.format(Date(transaction.date))
 
@@ -251,7 +253,11 @@ class TransactionAdapter(
             }.getOrNull()
 
             val notePart = itemsSummary ?: transaction.memo.trim().takeIf { it.isNotEmpty() }
-            return listOfNotNull(splitLine, notePart).takeIf { it.isNotEmpty() }?.joinToString(" • ")
+            val lkrCurrency = CurrencyManager.findByCode("LKR")!!
+            val lkrLine = if (!transaction.currencyCode.equals("LKR", true)) {
+                "≈ ${CurrencyManager.formatMinor(transaction.lkrAmountMinor, lkrCurrency)}"
+            } else null
+            return listOfNotNull(lkrLine, splitLine, notePart).takeIf { it.isNotEmpty() }?.joinToString(" • ")
         }
     }
 

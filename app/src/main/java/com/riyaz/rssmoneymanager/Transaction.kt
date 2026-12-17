@@ -19,5 +19,11 @@ data class Transaction(
     val recurring: Boolean = false,
     val itemsJson: String = "[]",
     val walletSplitsJson: String = "",
-    val photoPath: String = ""
+    val photoPath: String = "",
+    /** ISO currency code used by the wallet when this transaction was recorded. */
+    val currencyCode: String = "LKR",
+    /** LKR minor units captured at save time; never recomputed for historical rows. */
+    val lkrAmountMinor: Long = amount,
+    /** LKR major units per one source-currency major unit, scaled by 1e8. */
+    val exchangeRateToLkrScaled: Long = 100_000_000L
 )
