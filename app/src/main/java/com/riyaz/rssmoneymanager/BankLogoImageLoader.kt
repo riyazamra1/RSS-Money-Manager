@@ -39,17 +39,15 @@ object BankLogoImageLoader {
             return
         }
 
-        val targets: CopyOnWriteArrayList<WeakReference<ImageView>>
         synchronized(pendingViews) {
             val existing = pendingViews[bankId]
             if (existing != null) {
                 existing.add(WeakReference(imageView))
                 return
             }
-            targets = CopyOnWriteArrayList<WeakReference<ImageView>>().apply {
+            pendingViews[bankId] = CopyOnWriteArrayList<WeakReference<ImageView>>().apply {
                 add(WeakReference(imageView))
             }
-            pendingViews[bankId] = targets
         }
 
         executor.execute {
