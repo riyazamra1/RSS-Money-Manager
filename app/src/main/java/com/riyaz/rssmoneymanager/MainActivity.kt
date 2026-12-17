@@ -2370,7 +2370,9 @@ class MainActivity : AppCompatActivity() {
                     timestampMillis = tx.timestampMillis,
                     category = tx.category,
                     wallet = tx.wallet,
-                    walletSplitsJson = tx.walletSplitsJson
+                    walletSplitsJson = tx.walletSplitsJson,
+                    lkrAmountMinor = tx.lkrAmountMinor,
+                    currencyCode = tx.currencyCode
                 )
             }
         )
@@ -3774,6 +3776,9 @@ class MainActivity : AppCompatActivity() {
                 put("memo", t.memo)
                 put("recurring", t.recurring)
                 put("timestampMillis", t.timestampMillis)
+                put("currencyCode", t.currencyCode)
+                put("lkrAmountMinor", t.lkrAmountMinor)
+                put("exchangeRateToLkrScaled", t.exchangeRateToLkrScaled)
                 if (t.walletSplitsJson.isNotBlank()) put("walletSplitsJson", t.walletSplitsJson)
                 val items = JSONArray()
                 t.items.forEach { item ->
@@ -3920,7 +3925,10 @@ class MainActivity : AppCompatActivity() {
                                 items = items,
                                 recurring = obj.optBoolean("recurring", false),
                                 timestampMillis = obj.optLong("timestampMillis", System.currentTimeMillis()),
-                                walletSplitsJson = obj.optString("walletSplitsJson", "")
+                                walletSplitsJson = obj.optString("walletSplitsJson", ""),
+                                currencyCode = obj.optString("currencyCode", "LKR"),
+                                lkrAmountMinor = obj.optLong("lkrAmountMinor", obj.optLong("totalMinor", 0L)),
+                                exchangeRateToLkrScaled = obj.optLong("exchangeRateToLkrScaled", 100_000_000L)
                             )
                         )
                     }
@@ -4014,7 +4022,10 @@ class MainActivity : AppCompatActivity() {
             items = parsedItems,
             recurring = recurring,
             timestampMillis = date,
-            walletSplitsJson = walletSplitsJson
+            walletSplitsJson = walletSplitsJson,
+            currencyCode = currencyCode,
+            lkrAmountMinor = lkrAmountMinor,
+            exchangeRateToLkrScaled = exchangeRateToLkrScaled
         )
     }
 
@@ -4041,7 +4052,10 @@ class MainActivity : AppCompatActivity() {
             memo = memo,
             recurring = recurring,
             itemsJson = itemsArray.toString(),
-            walletSplitsJson = walletSplitsJson
+            walletSplitsJson = walletSplitsJson,
+            currencyCode = currencyCode,
+            lkrAmountMinor = lkrAmountMinor,
+            exchangeRateToLkrScaled = exchangeRateToLkrScaled
         )
     }
 
@@ -4071,7 +4085,10 @@ class MainActivity : AppCompatActivity() {
         val items: List<TransactionItem>,
         val recurring: Boolean,
         val timestampMillis: Long = System.currentTimeMillis(),
-        var walletSplitsJson: String = ""
+        var walletSplitsJson: String = "",
+        val currencyCode: String = "LKR",
+        val lkrAmountMinor: Long = totalMinor,
+        val exchangeRateToLkrScaled: Long = 100_000_000L
     )
 
     private data class Wallet(
