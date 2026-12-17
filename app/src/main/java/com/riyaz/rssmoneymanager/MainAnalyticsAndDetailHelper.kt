@@ -367,7 +367,7 @@ object MainAnalyticsAndDetailHelper {
                         setOnClickListener {
                             selectedCategory = category
                             renderResults()
-                            categoryDialog.dismiss()
+                            categoryDialog?.dismiss()
                         }
                     }
                     row.addView(TextView(context).apply {
@@ -416,7 +416,7 @@ object MainAnalyticsAndDetailHelper {
                 .setNegativeButton("Close", null)
                 .create()
             renderCategoryChoices()
-            categoryDialog.show()
+            categoryDialog?.show()
         }
         walletChip.setOnClickListener {
             val walletContent = LinearLayout(context).apply {
@@ -465,7 +465,7 @@ object MainAnalyticsAndDetailHelper {
                 .create()
             walletChoice("All wallets", true)
             wallets.distinct().forEach { walletChoice(it, false) }
-            walletDialog.show()
+            walletDialog?.show()
         }
         searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
