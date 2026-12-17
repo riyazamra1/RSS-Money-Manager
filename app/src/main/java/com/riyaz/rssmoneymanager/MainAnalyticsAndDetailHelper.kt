@@ -331,7 +331,7 @@ object MainAnalyticsAndDetailHelper {
                 isFillViewport = true
                 addView(categoryList)
             }
-            lateinit var categoryDialog: android.app.AlertDialog
+            var categoryDialog: androidx.appcompat.app.AlertDialog? = null
             fun renderCategoryChoices() {
                 categoryList.removeAllViews()
                 val available = CategoryIconHelper.loadOrderedCategories(context, selectedCategoryType)
@@ -346,7 +346,7 @@ object MainAnalyticsAndDetailHelper {
                     setOnClickListener {
                         selectedCategory = null
                         renderResults()
-                        categoryDialog.dismiss()
+                        categoryDialog?.dismiss()
                     }
                 }
                 categoryList.addView(allRow)
@@ -395,9 +395,8 @@ object MainAnalyticsAndDetailHelper {
                 isClickable = true
                 setOnClickListener {
                     selectedCategoryType = type
-                    categoryTabs.childrenSequence().filterIsInstance<TextView>().forEach {
-                        it.alpha = if (it === this) 1f else 0.55f
-                    }
+                    incomeTab.alpha = if (type == "Income") 1f else 0.55f
+                    expenseTab.alpha = if (type == "Expense") 1f else 0.55f
                     renderCategoryChoices()
                 }
             }
@@ -405,10 +404,8 @@ object MainAnalyticsAndDetailHelper {
             val expenseTab = categoryTab("EXPENSE", "Expense")
             categoryTabs.addView(incomeTab, LinearLayout.LayoutParams(0, -2, 1f))
             categoryTabs.addView(expenseTab, LinearLayout.LayoutParams(0, -2, 1f))
-            categoryTabs.childrenSequence().filterIsInstance<TextView>().forEach {
-                it.alpha = if ((selectedCategoryType == "Income" && it === incomeTab) ||
-                    (selectedCategoryType == "Expense" && it === expenseTab)) 1f else 0.55f
-            }
+            incomeTab.alpha = if (selectedCategoryType == "Income") 1f else 0.55f
+            expenseTab.alpha = if (selectedCategoryType == "Expense") 1f else 0.55f
             dialogContent.addView(categoryTabs)
             dialogContent.addView(categoryScroll, LinearLayout.LayoutParams(-1, dp(context, 360)))
             categoryDialog = MaterialAlertDialogBuilder(context)
@@ -428,7 +425,7 @@ object MainAnalyticsAndDetailHelper {
                 isFillViewport = true
                 addView(walletContent)
             }
-            lateinit var walletDialog: android.app.AlertDialog
+            var walletDialog: androidx.appcompat.app.AlertDialog? = null
             fun walletChoice(label: String, isAll: Boolean) {
                 val badge = if (isAll) CategoryBadge("👛", Color.parseColor("#0D8BFF"), Color.parseColor("#E6F4FF"))
                     else CategoryIconHelper.badgeForCategory(label, context)
@@ -440,7 +437,7 @@ object MainAnalyticsAndDetailHelper {
                     setOnClickListener {
                         selectedWallet = if (isAll) null else label
                         renderResults()
-                        walletDialog.dismiss()
+                        walletDialog?.dismiss()
                     }
                 }
                 row.addView(TextView(context).apply {
