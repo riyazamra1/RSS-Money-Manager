@@ -139,12 +139,12 @@ class DebtManager(private val context: Context) {
     @Synchronized
     fun getTotalLentMinor(): Long =
         debts.filter { it.type.equals("Lent", ignoreCase = true) && !it.isSettled }
-            .sumOf { it.remainingMinor }
+            .fold(0L) { total, debt -> Math.addExact(total, debt.remainingMinor) }
 
     @Synchronized
     fun getTotalBorrowedMinor(): Long =
         debts.filter { it.type.equals("Borrowed", ignoreCase = true) && !it.isSettled }
-            .sumOf { it.remainingMinor }
+            .fold(0L) { total, debt -> Math.addExact(total, debt.remainingMinor) }
 
     private fun load() {
         debts.clear()
