@@ -315,4 +315,49 @@ class TransactionDatabaseTest {
         assertEquals("/private/receipt_photos/receipt_test.img", saved!!.photoPath)
     }
 
+
+    @Test
+    fun editingTransferFeeDoesNotPolluteMemoAndFeeAppearsAfterParent() = runBlocking {
+        dao.deleteAllTransactions()
+        val transferDate = 1_800_000_000_000L
+        val transferId = repository.insert(
+            Transaction(
+                amount = 480_000L,
+                description = "Transfer",
+                category = "Transfer",
+                date = transferDate,
+                type = "Transfer",
+                wallet = "HNB → BOC",
+                memo = "User memo"
+            )
+        )
+
+        repository.syncLinkedTransferFee(
+            transferId = transferId,
+            amountMinor = 2_500L,
+            date = transferDate,
+            sourceWallet = "HNB",
+            targetWallet = "BOC",
+            description = "Bank transfer commission"
+        )
+        repository.syncLinkedTransferFee(
+            transferId = transferId,
+            amountMinor = 2_000L,
+            date = transferDate,
+            sourceWallet = "HNB",
+            targetWallet = "BOC",
+            description = "Bank transfer commission"
+        )
+
+        val rows = repository.getAllSnapshot()
+        assertEquals(2, rows.size)
+        assertEquals("Transfer", rows[0].type)
+        assertEquals(transferId, rows[0].id)
+        assertEquals("User memo", rows[0].memo)
+        assertEquals("Expense", rows[1].type)
+        assertEquals("Bank - Commission", rows[1].category)
+        assertEquals(2_000L, rows[1].amount)
+        assertTrue(rows[1].memo.contains("[[RSS_TRANSFER_FEE_FOR:$transferId]]"))
+        assertFalse(rows[0].memo.contains("Fee:"))
+    }
 }
