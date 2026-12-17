@@ -28,8 +28,8 @@ object HistoricalCurrencyConversion {
     ): Long {
         require(sourceAmountMinor >= 0L) { "Amount cannot be negative." }
         require(sourceCurrency.isNotBlank()) { "Currency code is required." }
-        require(rateToLkrScaled > 0L) { "A valid exchange rate is required." }
         if (sourceCurrency.equals("LKR", ignoreCase = true)) return sourceAmountMinor
+        require(rateToLkrScaled > 0L) { "A valid exchange rate is required." }
         return BigDecimal.valueOf(sourceAmountMinor)
             .multiply(BigDecimal.valueOf(rateToLkrScaled))
             .divide(BigDecimal.valueOf(RATE_SCALE), 0, RoundingMode.HALF_UP)
