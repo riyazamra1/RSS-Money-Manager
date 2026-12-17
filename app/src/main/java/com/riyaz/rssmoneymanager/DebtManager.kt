@@ -5,6 +5,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
+data class DebtRepayment(
+    val id: String = UUID.randomUUID().toString(),
+    val amountMinor: Long,
+    val timestampMillis: Long = System.currentTimeMillis(),
+    val note: String = ""
+)
+
 data class Debt(
     val id: String = UUID.randomUUID().toString(),
     var personName: String,
@@ -18,7 +25,8 @@ data class Debt(
     var icon: String = "",
     var color: Int = 0,
     var walletName: String = "",
-    var dontUseWallet: Boolean = true
+    var dontUseWallet: Boolean = true,
+    val repayments: List<DebtRepayment> = emptyList()
 )
 
 class DebtManager(private val context: Context) {
@@ -35,13 +43,14 @@ class DebtManager(private val context: Context) {
     }
 
     @Synchronized
-    fun getAllDebts(): List<Debt> = debts.toList()
+    fun getAllDebts(): List<Debt> = debts.map { it.copy(repayments = it.repayments.toList()) }
 
     @Synchronized
     fun addDebt(debt: Debt) {
         validateDebt(debt)
         require(debts.none { it.id == debt.id }) { "A debt with this ID already exists." }
-        debts.add(0, debt.copy())
+        validateRepaymentHistory(debt)
+        debts.add(0, debt.copy(repayments = debt.repayments.toList()))
         save()
     }
 
@@ -50,7 +59,18 @@ class DebtManager(private val context: Context) {
         validateDebt(debt)
         val index = debts.indexOfFirst { it.id == debt.id }
         if (index != -1) {
-            debts[index] = debt.copy()
+            val previous = debts[index]
+            if (previous.repayments.isNotEmpty()) {
+                val previousPaid = previous.repayments.fold(0L) { total, repayment ->
+                    Math.addExact(total, repayment.amountMinor)
+                }
+                val updatedPaid = Math.subtractExact(debt.initialMinor, debt.remainingMinor)
+                require(updatedPaid == previousPaid) {
+                    "The original and remaining amounts cannot change the recorded repayment total. Add a repayment entry instead."
+                }
+            }
+            validateRepaymentHistory(debt)
+            debts[index] = debt.copy(repayments = previous.repayments.toList())
             save()
         }
     }
@@ -62,15 +82,37 @@ class DebtManager(private val context: Context) {
     }
 
     @Synchronized
-    fun recordRepayment(debtId: String, repaymentMinor: Long): Boolean {
+    fun recordRepayment(debtId: String, repaymentMinor: Long, note: String = ""): Boolean {
         if (repaymentMinor <= 0L) return false
         val debt = debts.find { it.id == debtId } ?: return false
         if (debt.isSettled || repaymentMinor > debt.remainingMinor) return false
 
-        debt.remainingMinor = Math.subtractExact(debt.remainingMinor, repaymentMinor)
-        debt.isSettled = debt.remainingMinor == 0L
+        val updatedRemaining = runCatching { Math.subtractExact(debt.remainingMinor, repaymentMinor) }
+            .getOrNull() ?: return false
+        debt.repayments = debt.repayments + DebtRepayment(
+            amountMinor = repaymentMinor,
+            note = note.trim()
+        )
+        debt.remainingMinor = updatedRemaining
+        debt.isSettled = updatedRemaining == 0L
         save()
         return true
+    }
+
+    @Synchronized
+    fun getRepaymentHistory(debtId: String): List<DebtRepayment> =
+        debts.firstOrNull { it.id == debtId }?.repayments?.sortedByDescending { it.timestampMillis }.orEmpty()
+
+    private fun validateRepaymentHistory(debt: Debt) {
+        require(debt.repayments.all { it.amountMinor > 0L && it.id.isNotBlank() }) {
+            "Repayment history contains an invalid entry."
+        }
+        val ids = debt.repayments.map { it.id }
+        require(ids.distinct().size == ids.size) { "Repayment history contains duplicate entries." }
+        val paid = debt.repayments.fold(0L) { total, repayment ->
+            Math.addExact(total, repayment.amountMinor)
+        }
+        require(paid <= debt.initialMinor) { "Repayments cannot exceed the original debt amount." }
     }
 
     private fun validateDebt(debt: Debt) {
@@ -120,7 +162,19 @@ class DebtManager(private val context: Context) {
                         icon = obj.optString("icon", ""),
                         color = obj.optInt("color", 0),
                         walletName = obj.optString("walletName", ""),
-                        dontUseWallet = obj.optBoolean("dontUseWallet", true)
+                        dontUseWallet = obj.optBoolean("dontUseWallet", true),
+                        repayments = obj.optJSONArray("repayments")?.let { history ->
+                            (0 until history.length()).mapNotNull { index ->
+                                history.optJSONObject(index)?.let { entry ->
+                                    DebtRepayment(
+                                        id = entry.optString("id", UUID.randomUUID().toString()),
+                                        amountMinor = entry.optLong("amountMinor", 0L),
+                                        timestampMillis = entry.optLong("timestampMillis", System.currentTimeMillis()),
+                                        note = entry.optString("note", "")
+                                    )
+                                }
+                            }
+                        }.orEmpty()
                     )
                 )
             }
@@ -146,6 +200,16 @@ class DebtManager(private val context: Context) {
                 if (debt.color != 0) put("color", debt.color)
                 put("walletName", debt.walletName)
                 put("dontUseWallet", debt.dontUseWallet)
+                put("repayments", JSONArray().apply {
+                    debt.repayments.forEach { repayment ->
+                        put(JSONObject().apply {
+                            put("id", repayment.id)
+                            put("amountMinor", repayment.amountMinor)
+                            put("timestampMillis", repayment.timestampMillis)
+                            put("note", repayment.note)
+                        })
+                    }
+                })
             })
         }
         prefs.edit().putString(KEY_DEBTS, array.toString()).apply()
