@@ -7,7 +7,6 @@ on:
   workflow_run:
     workflows: ["RSS Money Manager Android Debug APK"]
     types: [completed]
-    branches: [main]
 
 permissions:
   contents: write
