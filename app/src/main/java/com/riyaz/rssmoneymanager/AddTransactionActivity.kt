@@ -2436,14 +2436,10 @@ class AddTransactionActivity : AppCompatActivity() {
         } else 0L
         val feeCategory = if (feeMinor > 0L) "Bank - Commission" else ""
 
-        val memo = buildString {
-            val baseMemo = binding.entryMemoInput.text.toString().trim()
-            if (baseMemo.isNotEmpty()) append(baseMemo)
-            if (feeMinor > 0L) {
-                if (isNotEmpty()) append(" • ")
-                append("Fee: ${CurrencyManager.formatMinor(this@AddTransactionActivity, feeMinor)}")
-            }
-        }
+        // Transfer commission is stored as its own linked Expense transaction.
+        // Never copy fee amounts into the transfer memo: editing a fee would leave stale
+        // fee text behind and make the memo look like an accumulating fee history.
+        val memo = binding.entryMemoInput.text.toString().trim()
 
         val transactionWalletForCurrency = if (selectedType == "Transfer") selectedFromWallet else selectedWallet
         val transactionCurrencyCode = walletCurrencyCode(transactionWalletForCurrency)
