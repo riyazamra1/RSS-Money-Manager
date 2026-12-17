@@ -89,8 +89,13 @@ class DebtManager(private val context: Context) {
 
         val updatedRemaining = runCatching { Math.subtractExact(debt.remainingMinor, repaymentMinor) }
             .getOrNull() ?: return false
+        val nextTimestamp = maxOf(
+            System.currentTimeMillis(),
+            debt.repayments.maxOfOrNull { it.timestampMillis }?.let { Math.addExact(it, 1L) } ?: 0L
+        )
         debt.repayments = debt.repayments + DebtRepayment(
             amountMinor = repaymentMinor,
+            timestampMillis = nextTimestamp,
             note = note.trim()
         )
         debt.remainingMinor = updatedRemaining
