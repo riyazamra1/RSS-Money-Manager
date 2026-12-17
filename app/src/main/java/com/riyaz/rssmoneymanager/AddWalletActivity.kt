@@ -141,7 +141,7 @@ class AddWalletActivity : AppCompatActivity() {
         binding.walletMoreIconsToggle.setOnClickListener {
             val totalIcons = (CategoryIconHelper.WALLET_ICONS + CategoryIconHelper.AVAILABLE_EMOJIS).distinct().size
             visibleWalletIconCount = if (visibleWalletIconCount >= totalIcons) 48 else (visibleWalletIconCount + 48).coerceAtMost(totalIcons)
-            renderIconGrid()
+            rerenderIconGridKeepingScroll()
         }
 
         binding.walletCurrencySelectorRow.setOnClickListener {
@@ -289,6 +289,14 @@ class AddWalletActivity : AppCompatActivity() {
         }
     }
 
+    private fun rerenderIconGridKeepingScroll() {
+        val scrollY = binding.walletFormScroll.scrollY
+        renderIconGrid()
+        binding.walletFormScroll.post {
+            binding.walletFormScroll.scrollTo(0, scrollY)
+        }
+    }
+
     private fun renderIconGrid() {
         binding.walletIconGridContainer.removeAllViews()
         val strokeColor = ContextCompat.getColor(this, R.color.rss_text)
@@ -316,7 +324,7 @@ class AddWalletActivity : AppCompatActivity() {
                 isFocusable = true
                 setOnClickListener {
                     visibleBankCount = if (visibleBankCount >= totalBanks) 12 else (visibleBankCount + 12).coerceAtMost(totalBanks)
-                    renderIconGrid()
+                    rerenderIconGridKeepingScroll()
                 }
             })
             availableBanks.chunked(3).forEach { bankRow ->
