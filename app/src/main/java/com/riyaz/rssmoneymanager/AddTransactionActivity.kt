@@ -2373,6 +2373,62 @@ class AddTransactionActivity : AppCompatActivity() {
         updateSplitSummary()
     }
 
+    private fun walletCurrencyCode(walletName: String): String {
+        val raw = prefs.getString("wallets", prefs.getString("wallets_json", "[]")) ?: "[]"
+        val wallets = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+        for (i in 0 until wallets.length()) {
+            val item = wallets.optJSONObject(i) ?: continue
+            if (item.optString("name").equals(walletName, ignoreCase = true)) {
+                return item.optString("currencyCode", CurrencyManager.getSelectedCurrency(this).code)
+                    .ifBlank { CurrencyManager.getSelectedCurrency(this).code }
+                    .uppercase(Locale.ROOT)
+            }
+        }
+        return CurrencyManager.getSelectedCurrency(this).code
+    }
+
+    private fun currencyRatePreferenceKey(code: String, timestamp: Long): String {
+        val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(timestamp))
+        return "fx_rate_to_lkr_${code.uppercase(Locale.ROOT)}_$day"
+    }
+
+    private fun savedRateToLkr(code: String, timestamp: Long): Long {
+        if (code.equals("LKR", true)) return HistoricalCurrencyConversion.RATE_SCALE
+        return prefs.getLong(currencyRatePreferenceKey(code, timestamp), 0L)
+    }
+
+    private fun ensureHistoricalRate(code: String, onReady: () -> Unit) {
+        if (code.equals("LKR", true) || savedRateToLkr(code, selectedTimestampMillis) > 0L) {
+            onReady()
+            return
+        }
+        val rateInput = EditText(this).apply {
+            hint = "Example: 300.00"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Exchange rate required")
+            .setMessage("Enter the historical rate for $code on the transaction date: how many LKR for 1 $code. This rate will be saved with the transaction and will not change later.")
+            .setView(rateInput)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save rate") { _, _ ->
+                val rate = runCatching {
+                    BigDecimal(rateInput.text.toString().trim())
+                        .multiply(BigDecimal.valueOf(HistoricalCurrencyConversion.RATE_SCALE))
+                        .setScale(0, RoundingMode.HALF_UP)
+                        .longValueExact()
+                }.getOrDefault(0L)
+                if (rate <= 0L) {
+                    Snackbar.make(binding.root, "Enter a valid exchange rate.", Snackbar.LENGTH_LONG).show()
+                } else {
+                    prefs.edit().putLong(currencyRatePreferenceKey(code, selectedTimestampMillis), rate).apply()
+                    onReady()
+                }
+            }
+            .show()
+    }
+
     private fun saveTransaction() {
         val descInput = binding.entryDescriptionInput.text.toString().trim()
         val feeMinor = if (selectedType == "Transfer" && binding.entryFeeSwitch.isChecked) {
@@ -2389,6 +2445,25 @@ class AddTransactionActivity : AppCompatActivity() {
             }
         }
 
+        val transactionWalletForCurrency = if (selectedType == "Transfer") selectedFromWallet else selectedWallet
+        val transactionCurrencyCode = walletCurrencyCode(transactionWalletForCurrency)
+        val targetCurrencyCode = if (selectedType == "Transfer") walletCurrencyCode(selectedToWallet) else transactionCurrencyCode
+        if (selectedType == "Transfer" && transactionCurrencyCode != targetCurrencyCode) {
+            Snackbar.make(binding.root, "Transfers between different wallet currencies need a currency exchange workflow. Use wallets with the same currency for now.", Snackbar.LENGTH_LONG).show()
+            return
+        }
+        if (isSplitWalletMode) {
+            val splitCurrencies = splitDrafts.map { walletCurrencyCode(it.wallet) }.distinct()
+            if (splitCurrencies.size > 1) {
+                Snackbar.make(binding.root, "A split transaction must use wallets with the same currency.", Snackbar.LENGTH_LONG).show()
+                return
+            }
+        }
+        val rateScaled = savedRateToLkr(transactionCurrencyCode, selectedTimestampMillis)
+        if (!transactionCurrencyCode.equals("LKR", true) && rateScaled <= 0L) {
+            ensureHistoricalRate(transactionCurrencyCode) { saveTransaction() }
+            return
+        }
         val entity: Transaction
         if (selectedType == "Transfer") {
             val amountMinor = CurrencyManager.parseMinor(binding.entryAmountInput.text.toString())
@@ -2413,7 +2488,10 @@ class AddTransactionActivity : AppCompatActivity() {
                 walletSplitsJson = "",
                 memo = memo,
                 recurring = false,
-                itemsJson = "[]"
+                itemsJson = "[]",
+                currencyCode = transactionCurrencyCode,
+                lkrAmountMinor = HistoricalCurrencyConversion.convertMinorToLkr(amountMinor, transactionCurrencyCode, rateScaled),
+                exchangeRateToLkrScaled = if (transactionCurrencyCode.equals("LKR", true)) HistoricalCurrencyConversion.RATE_SCALE else rateScaled
             )
         } else {
             val savedWallets = loadWallets()
@@ -2505,7 +2583,10 @@ class AddTransactionActivity : AppCompatActivity() {
                 walletSplitsJson = walletSplitsJson,
                 memo = memo,
                 recurring = isRecurring,
-                itemsJson = itemsArray.toString()
+                itemsJson = itemsArray.toString(),
+                currencyCode = transactionCurrencyCode,
+                lkrAmountMinor = HistoricalCurrencyConversion.convertMinorToLkr(totalMinor, transactionCurrencyCode, rateScaled),
+                exchangeRateToLkrScaled = if (transactionCurrencyCode.equals("LKR", true)) HistoricalCurrencyConversion.RATE_SCALE else rateScaled
             )
             smartMemory.learn(description, category, if (isDivideMode) totalMinor else unitMinor)
             lineItems.forEach { item ->
