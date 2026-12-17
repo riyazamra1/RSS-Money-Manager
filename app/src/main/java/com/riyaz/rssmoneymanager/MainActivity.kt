@@ -2362,8 +2362,9 @@ class MainActivity : AppCompatActivity() {
 
         // 1. Trend Line Chart Card
         val trendTx = periodTx.filter { it.type == reportTrendType }
-        val trendSummary = ReportAggregation.dailyTrend(
-            trendTx.map { tx ->
+        val trendSummary = ReportAggregation.dailyTrendLkr(
+            transactionType = reportTrendType,
+            transactions = trendTx.map { tx ->
                 ReportTransaction(
                     type = tx.type,
                     amountMinor = tx.totalMinor,
@@ -2382,15 +2383,19 @@ class MainActivity : AppCompatActivity() {
         }
         val avgMinor = trendSummary.averageDailyMinor
         val trendPrefix = if (reportTrendType == "Expense") "Expenses" else "Income"
-        binding.reportsTrendTotal.text = "$trendPrefix: ${displayMinor(totalTrendMinor)}"
-        binding.reportsTrendAvg.text = "Average: ${displayMinor(avgMinor)}"
+        val lkrCurrency = CurrencyManager.findByCode("LKR")
+        val formatLkr: (Long) -> String = { amount ->
+            lkrCurrency?.let { CurrencyManager.formatMinorWithCurrency(this, amount, it) } ?: formatMinor(amount)
+        }
+        binding.reportsTrendTotal.text = "$trendPrefix (LKR): ${formatLkr(totalTrendMinor)}"
+        binding.reportsTrendAvg.text = "Average (LKR): ${formatLkr(avgMinor)}"
         trendChartView.setData(groupedByDay, BigDecimal.valueOf(avgMinor, 2).toDouble())
 
         // 2. Category / Wallet Ranking + Pie Chart Card
         val rankTx = periodTx.filter { it.type == reportRankingType }
-        val rankTotalMinor = rankTx.sumOf { it.totalMinor }
+        val rankTotalMinor = rankTx.fold(0L) { total, tx -> Math.addExact(total, tx.lkrAmountMinor) }
         val grouped = if (reportRankingByWallet) {
-            ReportAggregation.byWallet(
+            ReportAggregation.byWalletLkr(
                 transactions = rankTx.map { tx ->
                     ReportTransaction(
                         type = tx.type,
@@ -2398,17 +2403,30 @@ class MainActivity : AppCompatActivity() {
                         timestampMillis = tx.timestampMillis,
                         category = tx.category,
                         wallet = tx.wallet,
-                        walletSplitsJson = tx.walletSplitsJson
+                        walletSplitsJson = tx.walletSplitsJson,
+                        lkrAmountMinor = tx.lkrAmountMinor,
+                        currencyCode = tx.currencyCode
                     )
                 },
                 walletNames = walletNames()
             ).map { Triple(it.label, it.amountMinor, it.transactionCount) }
         } else {
-            rankTx
-                .groupBy { it.category }
-                .entries
-                .map { (key, list) -> Triple(key, list.sumOf { it.totalMinor }, list.size) }
-                .sortedByDescending { it.second }
+            ReportAggregation.byCategory(
+                transactions = rankTx.map { tx ->
+                    ReportTransaction(
+                        type = tx.type,
+                        amountMinor = tx.totalMinor,
+                        timestampMillis = tx.timestampMillis,
+                        category = tx.category,
+                        wallet = tx.wallet,
+                        walletSplitsJson = tx.walletSplitsJson,
+                        lkrAmountMinor = tx.lkrAmountMinor,
+                        currencyCode = tx.currencyCode
+                    )
+                },
+                transactionType = reportRankingType,
+                useLkr = true
+            ).map { Triple(it.label, it.amountMinor, it.transactionCount) }
         }
 
         val slices = grouped.mapIndexed { idx, (label, minor, _) ->
