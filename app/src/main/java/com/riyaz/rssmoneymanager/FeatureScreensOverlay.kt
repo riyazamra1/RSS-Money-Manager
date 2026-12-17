@@ -1392,7 +1392,8 @@ object FeatureScreensOverlay {
                                                 personName = copyName,
                                                 remainingMinor = debt.initialMinor,
                                                 isSettled = false,
-                                                timestampMillis = System.currentTimeMillis()
+                                                timestampMillis = System.currentTimeMillis(),
+                                                repayments = emptyList()
                                             ))
                                             onDebtsChanged()
                                             refreshList()
@@ -1543,7 +1544,8 @@ object FeatureScreensOverlay {
                             personName = if (debt.personName.endsWith("(Copy)")) debt.personName else "${debt.personName} (Copy)",
                             remainingMinor = debt.initialMinor,
                             isSettled = false,
-                            timestampMillis = System.currentTimeMillis()
+                            timestampMillis = System.currentTimeMillis(),
+                            repayments = emptyList()
                         )
                         debtManager.addDebt(copyDebt)
                         onDebtsChanged()
