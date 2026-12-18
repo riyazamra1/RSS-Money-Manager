@@ -2434,7 +2434,7 @@ class AddTransactionActivity : AppCompatActivity() {
         val feeMinor = if (selectedType == "Transfer" && binding.entryFeeSwitch.isChecked) {
             CurrencyManager.parseMinor(binding.entryFeeInput.text.toString())
         } else 0L
-        val feeCategory = if (feeMinor > 0L) "Bank - Commission" else ""
+        val feeCategory = if (feeMinor > 0L) selectedFeeCategory else ""
 
         // Transfer commission is stored as its own linked Expense transaction.
         // Remove legacy fee fragments written by older versions when an existing transfer is edited.
