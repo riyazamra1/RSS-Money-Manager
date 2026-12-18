@@ -99,7 +99,7 @@ class NavigationTemplatesAndWalletsTest {
 
         // The current transaction form opens the shared full-screen category picker.
         categoryDropdown.performClick()
-        val picker = activity.findViewById<View>(android.R.id.content)
+        val picker = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
             .findViewWithTag<View>("shared_category_picker")
         assertNotNull("Category selection must open the full-screen picker", picker)
         picker!!.findViewWithTag<View>("shared_category_picker_back_button")?.performClick()
