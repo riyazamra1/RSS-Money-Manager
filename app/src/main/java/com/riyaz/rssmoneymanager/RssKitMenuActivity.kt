@@ -197,6 +197,8 @@ class RssKitMenuActivity : AppCompatActivity() {
         updateFloatingAddButtonUi()
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun updateFloatingAddButtonUi() {
         val floatingAddOn = prefs.getBoolean(KEY_FLOATING_ADD_BUTTON, false)
         binding.navAddTab.visibility = if (floatingAddOn) View.GONE else View.VISIBLE
