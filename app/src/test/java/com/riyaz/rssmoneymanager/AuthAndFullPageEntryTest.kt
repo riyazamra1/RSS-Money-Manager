@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +33,17 @@ class AuthAndFullPageEntryTest {
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
+        // Close any Room singleton left by another Robolectric test and start this
+        // class with an isolated on-disk database. This prevents SQLITE_BUSY leaks
+        // between activity/database tests.
+        AppDatabase.closeForTests()
+        context.deleteDatabase("rss_money_manager.db")
         context.getSharedPreferences("rss_auth_accounts", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @After
+    fun tearDown() {
+        AppDatabase.closeForTests()
     }
 
     @Test
