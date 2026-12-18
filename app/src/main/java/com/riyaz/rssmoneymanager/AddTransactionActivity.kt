@@ -119,6 +119,7 @@ class AddTransactionActivity : AppCompatActivity() {
     private var walletViewMode: String = "GRID"
     private val photoPickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            RssMoneyManagerApplication.externalDocumentPickerActive = false
             if (uri != null) {
                 binding.entryPhotoStatus.text = "Saving receipt photo…"
                 binding.entryPhotoStatus.visibility = View.VISIBLE
@@ -1109,7 +1110,7 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun setupPhotoPicker() {
-        val openImagePicker = { photoPickerLauncher.launch(arrayOf("image/*")) }
+        val openImagePicker = { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { photoPickerLauncher.launch(arrayOf("image/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } }
         binding.entryPhotoButton.setOnClickListener { openImagePicker() }
         binding.entryAttachPhotoCard.setOnClickListener { openImagePicker() }
     }
@@ -2433,7 +2434,7 @@ class AddTransactionActivity : AppCompatActivity() {
         val feeMinor = if (selectedType == "Transfer" && binding.entryFeeSwitch.isChecked) {
             CurrencyManager.parseMinor(binding.entryFeeInput.text.toString())
         } else 0L
-        val feeCategory = if (feeMinor > 0L) "Bank - Commission" else ""
+        val feeCategory = if (feeMinor > 0L) selectedFeeCategory else ""
 
         // Transfer commission is stored as its own linked Expense transaction.
         // Remove legacy fee fragments written by older versions when an existing transfer is edited.
@@ -2475,7 +2476,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 Snackbar.make(binding.root, "Enter a valid amount and two different wallets", Snackbar.LENGTH_SHORT).show()
                 return
             }
-            if (feeMinor > 0L && (!isBankWallet(selectedFromWallet) || !isBankWallet(selectedToWallet))) {
+            if (feeMinor > 0L && !isBankWallet(selectedFromWallet)) {
                 Snackbar.make(binding.root, "Bank - Commission is available only for transfers between bank wallets", Snackbar.LENGTH_LONG).show()
                 return
             }
@@ -2639,7 +2640,8 @@ class AddTransactionActivity : AppCompatActivity() {
                         date = entity.date,
                         sourceWallet = selectedFromWallet,
                         targetWallet = selectedToWallet,
-                        description = feeDescription
+                        description = feeDescription,
+                        feeCategory = transferFeeCategory
                     )
                 } else if (editTransactionId > 0L && !isDuplicate) {
                     transactionRepository.deleteLinkedTransferFee(editTransactionId)

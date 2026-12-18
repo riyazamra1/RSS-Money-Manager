@@ -647,7 +647,10 @@ object AccountBookManager {
 
         val localCategories = ws.optJSONArray("categories") ?: JSONArray()
         val defaultCategories = defaultWorkspace.optJSONArray("categories") ?: JSONArray()
-        if (localCategories.toString() != defaultCategories.toString()) return false
+        // A fresh install may not have persisted the built-in category list yet.
+        // An absent/empty list is therefore equivalent to the built-in defaults,
+        // not evidence of user-created workspace data.
+        if (localCategories.length() > 0 && localCategories.toString() != defaultCategories.toString()) return false
 
         if (ws.optLong("balanceMinor", 0L) != 0L ||
             ws.optLong("incomeMinor", 0L) != 0L ||

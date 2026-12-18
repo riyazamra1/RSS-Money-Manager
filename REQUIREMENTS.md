@@ -412,3 +412,111 @@ See docs/HANDOFF_STATE.md for the dated branch, PR, CI, artifact, RSS Core deplo
 6. Do not mark the lock screen complete, merge its PR, or announce it as matching until visual comparison and functional tests pass.
 
 **Current implementation is not accepted merely because it contains a white background, date/clock, logo views, PIN dots, keypad or callbacks.** Rework it against the original screenshot; do not treat the current implementation as the reference. If the original screenshot is not available in the active implementation workspace, retrieve it from the user's supplied project conversation attachment before coding. Do not guess missing visual details.
+
+## 20. Complete RSS Settings experience — mandatory user requirements (2026-12-18)
+
+The More → Settings experience must use the RSS Money Manager visual standard throughout. Do not replace it with a generic Android PreferenceScreen or default Android settings appearance.
+
+### Nine independently configurable settings sections
+
+Each section must have its own independently persisted view-mode selector:
+1. Management
+2. Configuration
+3. Backup & Restore
+4. Auto Sync
+5. Updates
+6. Security
+7. About RSS Money Manager
+8. Privacy
+9. Contact & Support
+
+For every section, support Grid, List and Icon-only modes. Changing one section must not change another. Persist all nine selections across app restarts. Each mode must produce a real layout change, not merely change the selector appearance. Preserve all existing setting actions and navigation when moving controls into the new layouts.
+
+### RSS visual standard
+
+- Apply the approved RSS Money Manager design language consistently: RSS typography, colours, icon treatments, compact custom controls, clear selected states and consistent spacing.
+- Use subtle borders/separators and minimal shadows. Avoid heavy elevation, clutter and generic Android settings rows.
+- Keep controls readable, accessible and touch-friendly in all three view modes.
+- Preserve original RSS project/company logos and proportions; do not stretch, crop, recolour or recreate approved brand assets.
+
+### Security section
+
+- PIN Lock enable/disable and set/change PIN actions.
+- Biometric authentication on/off, enabled only when a PIN exists and the device supports enrolled biometrics.
+- Configurable lock interval: Immediately, 30 seconds, 1 minute, 5 minutes and 15 minutes.
+- Show clear current status and persist selected settings.
+- Preserve existing PIN hashes and security-state compatibility; any cryptographic format change requires safe migration and must not lock existing users out.
+
+### App lock lifecycle
+
+- Internal navigation between RSS Money Manager activities/screens must not trigger a new unlock prompt.
+- Opening an Android document, image, attachment picker or file chooser and returning—whether a file is selected or cancelled—must not trigger an app-lock prompt.
+- Returning from a genuine external app, Home screen or minimized/background state must enforce the configured lock interval.
+- Immediately means lock on genuine app backgrounding; timed intervals must be measured consistently.
+- Clear picker-suppression state on selection, cancellation, failure and activity recreation. Never leave the app exempt from locking after picker failure.
+- Do not suppress locking for unrelated external-app transitions.
+
+### Settings acceptance gates
+
+- Verify all nine sections and working Grid/List/Icon-only modes.
+- Verify each preference persists independently after force-stop/relaunch.
+- Verify every moved setting still invokes its original action and saves its value.
+- Verify PIN, biometric and all lock intervals on supported and unsupported devices.
+- Verify internal navigation and picker return do not prompt for unlock; verify genuine backgrounding does.
+- Verify RSS design in Light, Dark and System themes, without excessive shadows or clipped icons.
+
+## 21. Complete feature scope and production release acceptance — mandatory (2026-12-18)
+
+A distributable update is not ready merely because the debug APK compiles or one workflow succeeds. The release target is the complete approved project requirements in this document, including the finance workflows and additions below.
+
+### Required feature completion
+
+- Complete all outstanding requirements and TODOs in this document and the repository's current project task documents. Do not narrow scope to Settings or only the most recent PR.
+- Complete savings-goal contribution and withdrawal workflows, including history, validation and correct wallet/goal accounting without double-counting.
+- Complete reports and statistics with reconciled totals, useful date ranges and category/wallet breakdowns.
+- Complete debt tracking validation, repayment history, balances and UI acceptance.
+- Complete More-screen Search, Export/Backup and Settings with functional controls.
+- Complete the safe Room migration from existing SharedPreferences/JSON financial data, including migration safeguards and tests proving existing user data is retained.
+- Complete Google Drive backup/restore and sync only against the approved account/authentication contract; report truthful progress, success and failure states.
+- Complete the nine-section RSS Settings experience, security controls and app-lock lifecycle in Section 20.
+- Resolve all compile, unit-test, instrumentation-test, lint and release-build failures. Do not skip, quarantine, weaken or mark deterministic tests non-blocking merely to obtain a green workflow.
+- Fix known test regressions—including full-screen feature navigation/tag expectations, transfer-fee naming/validation expectations and SQLite database-lock contention—and add regression coverage. Verify product behavior before changing a test expectation.
+- Verify transaction fees remain separate from memo/notes and edits/history do not create duplicate or stale fee records.
+- Verify wallet balances, transaction history, recurring schedules, savings goals, debt, budgets and reports after create/edit/delete, restart, migration, backup and restore.
+- Verify all navigation entry points, including More-screen entries, work in all applicable view modes.
+- Preserve existing financial data and backwards compatibility. Never require users to clear app data to upgrade.
+
+### Production release and publication
+
+- Create a versioned production release, not only a debug artifact or prerelease. Increment versionName and monotonically increasing versionCode.
+- Build and validate the signed release APK and Android App Bundle (AAB) using protected signing credentials. Never commit or expose signing keys/passwords.
+- Publish a non-draft, non-prerelease GitHub Release with the APK, AAB where appropriate, machine-readable version/build metadata and complete What's New notes sourced from CHANGELOG.md.
+- Keep release assets and update metadata consistent: package ID, versionName, versionCode, supported Android versions, checksums and download URLs must match the uploaded artifacts.
+- Do not publish a release as available to users until required CI checks and release validation pass.
+- Preserve the installed application identity: com.riyaz.rssmoneymanager.
+
+### In-app update delivery
+
+- The Updates section must provide a working manual Check for Updates action and truthful current/latest version and build information.
+- Detect the latest eligible published stable release from the configured source; ignore drafts and prereleases for normal users.
+- Show release What's New notes before the user chooses to download/install an available update.
+- Download the actual APK from the published release, validate the download and package/version metadata, and invoke Android's user-confirmed package installation flow. Never claim silent installation or bypass Android installation controls.
+- Handle install permission, download progress, cancellation, offline state, server errors, corrupt/incomplete downloads, insufficient storage and installation failure with clear recoverable UI.
+- Never show false up-to-date or update-success states when version lookup, download or installation fails.
+- After installation and launch of the new version, show What's New once and persist the last acknowledged build.
+- Provide a release-notes link and display Installed version, Installed build, Latest version and Latest build separately.
+- Use HTTPS for update metadata and artifact URLs and validate downloaded artifacts before handing them to Android's installer.
+
+### Mandatory release verification
+
+1. Full Android debug and release builds succeed on the exact commit proposed for release.
+2. All unit and instrumentation tests pass; no required tests are ignored or non-blocking.
+3. Release APK and AAB are generated, signed and verified; package ID and version metadata are correct.
+4. Test upgrade from an older installed version without clearing app data; verify balances, transactions, wallets, categories, goals, debts, budgets, recurring records and settings survive.
+5. Test in-app update discovery, What's New, download, validation and Android installation handoff from an older installed build.
+6. Test backup/restore and database migration with representative existing financial data.
+7. Device-test critical flows and settings, including PIN/biometric/lock interval, picker return, external backgrounding, transfers, fees and history.
+8. Publish the GitHub Release as stable only after the preceding gates pass.
+9. Record exact release tag, commit SHA, workflow run, test results, artifact names/checksums and device-upgrade evidence.
+
+A green debug workflow is not a production release. A GitHub Release upload does not prove the in-app updater works. An update is not accepted until an older installed app can discover, download and hand off the verified new release for user-approved installation without losing existing data.

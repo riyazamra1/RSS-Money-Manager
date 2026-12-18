@@ -66,6 +66,7 @@ object CategoryWalletPickerHelper {
                                 setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
                             })
                             isClickable = true
+                            tag = "shared_category_option"
                             setOnClickListener { handle.dismiss(); onSelected(name) }
                         })
                     }
@@ -82,6 +83,7 @@ object CategoryWalletPickerHelper {
                         setTypeface(null, if (name.equals(selected, true)) Typeface.BOLD else Typeface.NORMAL)
                         setTextColor(if (name.equals(selected, true)) theme.accent else androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
                         setPadding(14, 13, 14, 13); isClickable = true
+                        tag = "shared_category_option"
                         setOnClickListener { handle.dismiss(); onSelected(name) }
                     })
                 }

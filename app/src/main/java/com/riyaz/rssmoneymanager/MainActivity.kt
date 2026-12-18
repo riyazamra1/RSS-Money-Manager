@@ -116,6 +116,7 @@ class MainActivity : AppCompatActivity() {
     private val exportRmmLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument(BackupRestoreManager.RMM_MIME_TYPE)
     ) { uri: Uri? ->
+        RssMoneyManagerApplication.externalDocumentPickerActive = false
         if (uri != null) {
             lifecycleScope.launch {
                 val ownerEmail = BackupRestoreManager.resolveCurrentUserEmail(this@MainActivity)
@@ -135,6 +136,7 @@ class MainActivity : AppCompatActivity() {
     private val importRmmLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
+        RssMoneyManagerApplication.externalDocumentPickerActive = false
         if (uri != null) {
             BackupScreensHelper.handleImportedBackupUri(
                 activity = this,
@@ -1712,7 +1714,51 @@ class MainActivity : AppCompatActivity() {
         binding.walletsViewGridBtn.setOnClickListener { setWalletViewMode("grid") }
         binding.walletsViewListBtn.setOnClickListener { setWalletViewMode("list") }
         binding.walletsViewIconBtn.setOnClickListener { setWalletViewMode("icon") }
+        setupWalletBalanceCardCollapse()
         updateWalletViewModeButtons()
+    }
+
+    /**
+     * The wallet balance summary stays fixed above the scrolling wallet list.
+     * As the list scrolls, collapse its secondary totals/branding and animate
+     * the card height so the primary balance remains visible in a compact header.
+     */
+    private fun setupWalletBalanceCardCollapse() {
+        val card = binding.accountsBalanceCard
+        val details = binding.accountsAssetsDebtsRow
+        val divider = binding.accountsBalanceDivider
+        val branding = binding.accountsBalanceBranding
+        val balance = binding.netAssetsText
+        var expandedHeight = 0
+        var compact = false
+        card.post { expandedHeight = card.height }
+
+        binding.accountsWalletScroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            val shouldCompact = scrollY > dp(24)
+            if (shouldCompact == compact) return@setOnScrollChangeListener
+            compact = shouldCompact
+            if (expandedHeight <= 0) expandedHeight = card.height
+            if (expandedHeight <= 0) return@setOnScrollChangeListener
+
+            details.visibility = if (compact) View.GONE else View.VISIBLE
+            divider.visibility = if (compact) View.GONE else View.VISIBLE
+            branding.visibility = if (compact) View.GONE else View.VISIBLE
+            balance.textSize = if (compact) 22f else 30f
+            card.setPadding(dp(12), dp(if (compact) 8 else 14), dp(12), dp(if (compact) 8 else 14))
+
+            val targetHeight = if (compact) dp(82) else expandedHeight
+            val startHeight = card.height.coerceAtLeast(dp(82))
+            android.animation.ValueAnimator.ofInt(startHeight, targetHeight).apply {
+                duration = 190L
+                addUpdateListener { animation ->
+                    card.layoutParams = card.layoutParams.apply {
+                        height = animation.animatedValue as Int
+                    }
+                    card.requestLayout()
+                }
+                start()
+            }
+        }
     }
 
     private fun openAddWalletScreen(existing: Wallet?) {
@@ -3529,7 +3575,7 @@ class MainActivity : AppCompatActivity() {
                         root = root,
                         activeOverlays = activeOverlays,
                         lifecycleScope = lifecycleScope,
-                        onPickExternalBackupFile = { importRmmLauncher.launch(arrayOf("*/*")) },
+                        onPickExternalBackupFile = { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } },
                         onExportRmmExternal = {
                             if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
                                 MaterialAlertDialogBuilder(this)
@@ -3538,7 +3584,7 @@ class MainActivity : AppCompatActivity() {
                                     .setPositiveButton("OK", null)
                                     .show()
                             } else {
-                                exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName())
+                                RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
                             }
                         },
                         onRestored = {
@@ -3546,7 +3592,7 @@ class MainActivity : AppCompatActivity() {
                             refreshAllScreens()
                         }
                     )
-                    2 -> importRmmLauncher.launch(arrayOf("*/*"))
+                    2 -> { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } }
                     3 -> {
                         if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
                             MaterialAlertDialogBuilder(this)
@@ -3555,7 +3601,7 @@ class MainActivity : AppCompatActivity() {
                                 .setPositiveButton("OK", null)
                                 .show()
                         } else {
-                            exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName())
+                            RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
                         }
                     }
                     4 -> exportCsv()

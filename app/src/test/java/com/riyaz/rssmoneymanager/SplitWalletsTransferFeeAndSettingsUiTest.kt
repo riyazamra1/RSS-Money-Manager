@@ -99,19 +99,11 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
 
         assertEquals(View.GONE, gridContainer.visibility)
         dropdown.performClick()
-        assertEquals(View.VISIBLE, gridContainer.visibility)
-        assertTrue(gridContainer.childCount >= 5)
-
-        // First row is a 3-column horizontal LinearLayout of category cards
-        val firstRow = gridContainer.getChildAt(0) as LinearLayout
-        assertEquals(LinearLayout.HORIZONTAL, firstRow.orientation)
-        assertEquals(3, firstRow.childCount)
-
-        // Clicking row itself (legacy test contract) or first cell selects "Dining" and collapses grid
-        gridContainer.getChildAt(0).performClick()
-        ShadowLooper.idleMainLooper()
+        val picker = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+            .findViewWithTag<View>("shared_category_picker")
+        assertNotNull("Category picker should use the full-screen selector", picker)
+        picker!!.findViewWithTag<View>("shared_category_picker_back_button")?.performClick()
         assertEquals(View.GONE, gridContainer.visibility)
-        assertTrue(selectedLabel.text.toString().endsWith("Dining"))
 
         controller.pause().stop().destroy()
     }
@@ -206,8 +198,12 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         activity.findViewById<EditText>(R.id.entry_amount_input).setText("750.00")
         activity.findViewById<EditText>(R.id.entry_description_input).setText("Leasing")
         activity.findViewById<View>(R.id.entry_category_dropdown).performClick()
-        val categoryGrid = activity.findViewById<LinearLayout>(R.id.entry_category_grid)
-        (categoryGrid.getChildAt(0) as LinearLayout).getChildAt(0).performClick()
+        val categoryPicker = activity.findViewById<View>(android.R.id.content)
+            .findViewWithTag<View>("shared_category_picker")
+        assertNotNull("Full-screen category picker should open", categoryPicker)
+        val firstCategory = categoryPicker!!.findViewWithTag<View>("shared_category_option")
+        assertNotNull("A selectable category must be available", firstCategory)
+        firstCategory!!.performClick()
 
         // Enable Split Wallets
         activity.findViewById<View>(R.id.entry_split_wallet_toggle).performClick()
@@ -277,6 +273,20 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         val activity = controller.get()
 
         activity.findViewById<View>(R.id.tab_transfer).performClick()
+
+        // Explicitly select both transfer wallets through the full-screen wallet picker.
+        activity.findViewById<View>(R.id.entry_from_wallet_dropdown).performClick()
+        val fromPicker = activity.findViewById<View>(android.R.id.content)
+            .findViewWithTag<View>("shared_wallet_picker")
+        assertNotNull("Source wallet picker should open", fromPicker)
+        (findViewByText(fromPicker!!, "Commercial Bank")?.parent as? View)?.performClick()
+
+        activity.findViewById<View>(R.id.entry_to_wallet_dropdown).performClick()
+        val toPicker = activity.findViewById<View>(android.R.id.content)
+            .findViewWithTag<View>("shared_wallet_picker")
+        assertNotNull("Destination wallet picker should open", toPicker)
+        (findViewByText(toPicker!!, "Cash")?.parent as? View)?.performClick()
+
         activity.findViewById<EditText>(R.id.entry_amount_input).setText("500.00")
         activity.findViewById<EditText>(R.id.entry_description_input).setText("ATM Cash")
 

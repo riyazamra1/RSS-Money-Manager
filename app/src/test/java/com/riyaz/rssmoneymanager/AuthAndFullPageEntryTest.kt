@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +33,17 @@ class AuthAndFullPageEntryTest {
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
+        // Close any Room singleton left by another Robolectric test and start this
+        // class with an isolated on-disk database. This prevents SQLITE_BUSY leaks
+        // between activity/database tests.
+        AppDatabase.closeForTests()
+        context.deleteDatabase("rss_money_manager.db")
         context.getSharedPreferences("rss_auth_accounts", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @After
+    fun tearDown() {
+        AppDatabase.closeForTests()
     }
 
     @Test
@@ -367,8 +378,12 @@ class AuthAndFullPageEntryTest {
         val controller = Robolectric.buildActivity(AddTransactionActivity::class.java).setup()
         val activity = controller.get()
         activity.findViewById<View>(R.id.entry_category_dropdown).performClick()
-        val categoryGrid = activity.findViewById<android.widget.LinearLayout>(R.id.entry_category_grid)
-        (categoryGrid.getChildAt(0) as android.widget.LinearLayout).getChildAt(0).performClick()
+        val categoryPicker = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+            .findViewWithTag<View>("shared_category_picker")
+        assertNotNull("Full-screen category picker should open", categoryPicker)
+        val firstCategory = categoryPicker!!.findViewWithTag<View>("shared_category_option")
+        assertNotNull("A selectable category must be available", firstCategory)
+        firstCategory!!.performClick()
 
         activity.findViewById<EditText>(R.id.entry_count_input).setText("5")
         activity.findViewById<EditText>(R.id.entry_amount_input).setText("25")

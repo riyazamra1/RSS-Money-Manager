@@ -54,7 +54,9 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
                 activityReferences = (activityReferences - 1).coerceAtLeast(0)
                 if (activityReferences == 0 && !isActivityChangingConfigurations) {
                     // App genuinely moved to background (minimized / recent apps / home screen)
-                    SecurityManager.getInstance(activity).markMinimized()
+                    if (!externalDocumentPickerActive) {
+                        SecurityManager.getInstance(activity).markMinimized()
+                    }
                     RssCoreSyncManager.flushPendingSyncAsync(applicationContext)
                 }
             }
@@ -183,6 +185,7 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
     }
 
     companion object {
+        @Volatile var externalDocumentPickerActive: Boolean = false
         private val PERSISTED_KEYS = setOf("balanceMinor", "incomeMinor", "expenseMinor", "transactions")
     }
 }
