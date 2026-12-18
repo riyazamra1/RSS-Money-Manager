@@ -33,7 +33,7 @@ object CategoryWalletPickerHelper {
             val handle = IconColorPickerHelper.openFullScreenOverlay(
                 context, root, activeOverlays, title, screenTag, slideMenuKey, elevationDp = 48f
             )
-            return PickerSurface(surface.content, handle.dismiss)
+            return PickerSurface(handle.content, handle.dismiss)
         }
 
         val dialog = Dialog(context)
