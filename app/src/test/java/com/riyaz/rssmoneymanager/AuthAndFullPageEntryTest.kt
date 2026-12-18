@@ -367,7 +367,7 @@ class AuthAndFullPageEntryTest {
         val controller = Robolectric.buildActivity(AddTransactionActivity::class.java).setup()
         val activity = controller.get()
         activity.findViewById<View>(R.id.entry_category_dropdown).performClick()
-        val categoryPicker = activity.findViewById<View>(android.R.id.content)
+        val categoryPicker = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
             .findViewWithTag<View>("shared_category_picker")
         assertNotNull("Full-screen category picker should open", categoryPicker)
         categoryPicker!!.findViewWithTag<View>("shared_category_picker_back_button")?.performClick()
