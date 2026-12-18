@@ -907,7 +907,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             root = root,
             activeOverlays = activeOverlays,
             lifecycleScope = lifecycleScope,
-            onPickExternalBackupFile = { importRmmLauncher.launch(arrayOf("*/*")) },
+            onPickExternalBackupFile = { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } },
             onExportRmmExternal = {
                 if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
                     MaterialAlertDialogBuilder(this)
@@ -916,7 +916,7 @@ class RssKitMenuActivity : AppCompatActivity() {
                         .setPositiveButton("OK", null)
                         .show()
                 } else {
-                    exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName())
+                    RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
                 }
             },
             onRestored = { refreshAllSettingsValues() }
