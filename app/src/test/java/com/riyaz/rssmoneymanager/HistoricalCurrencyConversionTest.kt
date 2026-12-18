@@ -39,7 +39,7 @@ class HistoricalCurrencyConversionTest {
         val result = HistoricalCurrencyConversion.snapshot(250L, "USD", 300L * 100_000_000L, 0L)
         assertEquals("USD", result.currencyCode)
         assertEquals(75_000L, result.lkrAmountMinor)
-        assertEquals(30_000L * 100_000_000L, result.rateToLkrScaled)
+        assertEquals(300L * 100_000_000L, result.rateToLkrScaled)
         assertEquals("1970-01-01", result.rateDate)
     }
 }
