@@ -97,13 +97,12 @@ class NavigationTemplatesAndWalletsTest {
         assertNotNull(slideMenuBtn)
         assertEquals(View.VISIBLE, slideMenuBtn.visibility)
 
-        // Clicking dropdown reveals the vertical list of categories
+        // The current transaction form opens the shared full-screen category picker.
         categoryDropdown.performClick()
-        assertEquals(View.VISIBLE, categoryList.visibility)
-        assertTrue(categoryList.childCount >= 5)
-
-        // Clicking the first category row selects it and collapses the dropdown list
-        categoryList.getChildAt(0).performClick()
+        val picker = activity.findViewById<View>(android.R.id.content)
+            .findViewWithTag<View>("shared_category_picker")
+        assertNotNull("Category selection must open the full-screen picker", picker)
+        picker!!.findViewWithTag<View>("shared_category_picker_back_button")?.performClick()
         assertEquals(View.GONE, categoryList.visibility)
 
         controller.pause().stop().destroy()
@@ -131,10 +130,20 @@ class NavigationTemplatesAndWalletsTest {
         val colorHolder = colorRow.getChildAt(2) as LinearLayout
         colorHolder.getChildAt(0).performClick()
 
-        // Pick a custom icon (row 0, col 3 -> 🐷)
-        val iconRow = iconContainer.getChildAt(0) as LinearLayout
-        val iconHolder = iconRow.getChildAt(3) as LinearLayout
-        iconHolder.getChildAt(0).performClick()
+        // Select a non-bank wallet type so the custom wallet emoji grid is shown.
+        val typeContainer = activity.findViewById<LinearLayout>(R.id.wallet_type_chips_container)
+        (0 until typeContainer.childCount)
+            .map { typeContainer.getChildAt(it) }
+            .filterIsInstance<TextView>()
+            .first { it.text.toString() == "Other" }
+            .performClick()
+        val iconRow = (0 until iconContainer.childCount)
+            .map { iconContainer.getChildAt(it) }
+            .filterIsInstance<LinearLayout>()
+            .first()
+        val pigIcon = iconRow.findViewWithTag<View>("wallet_icon_🐷")
+        if (pigIcon != null) pigIcon.performClick()
+        else iconRow.getChildAt(3).performClick()
 
         saveBtn.performClick()
         ShadowLooper.idleMainLooper()
