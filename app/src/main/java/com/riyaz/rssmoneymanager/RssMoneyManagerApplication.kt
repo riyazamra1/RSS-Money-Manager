@@ -16,9 +16,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class RssMoneyManagerApplication : Application(), Configuration.Provider {
-    companion object {
-        @Volatile var externalDocumentPickerActive: Boolean = false
-    }
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setMinimumLoggingLevel(if (BuildConfig.DEBUG) Log.DEBUG else Log.INFO)
@@ -188,6 +185,7 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
     }
 
     companion object {
+        @Volatile var externalDocumentPickerActive: Boolean = false
         private val PERSISTED_KEYS = setOf("balanceMinor", "incomeMinor", "expenseMinor", "transactions")
     }
 }
