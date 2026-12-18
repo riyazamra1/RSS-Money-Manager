@@ -3530,7 +3530,7 @@ class MainActivity : AppCompatActivity() {
                         root = root,
                         activeOverlays = activeOverlays,
                         lifecycleScope = lifecycleScope,
-                        onPickExternalBackupFile = { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } },
+                        onPickExternalBackupFile = { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } },
                         onExportRmmExternal = {
                             if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
                                 MaterialAlertDialogBuilder(this)
