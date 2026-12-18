@@ -119,6 +119,7 @@ class AddTransactionActivity : AppCompatActivity() {
     private var walletViewMode: String = "GRID"
     private val photoPickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            RssMoneyManagerApplication.externalDocumentPickerActive = false
             if (uri != null) {
                 binding.entryPhotoStatus.text = "Saving receipt photo…"
                 binding.entryPhotoStatus.visibility = View.VISIBLE
@@ -1109,7 +1110,7 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun setupPhotoPicker() {
-        val openImagePicker = { photoPickerLauncher.launch(arrayOf("image/*")) }
+        val openImagePicker = { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { photoPickerLauncher.launch(arrayOf("image/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } }
         binding.entryPhotoButton.setOnClickListener { openImagePicker() }
         binding.entryAttachPhotoCard.setOnClickListener { openImagePicker() }
     }
@@ -2475,7 +2476,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 Snackbar.make(binding.root, "Enter a valid amount and two different wallets", Snackbar.LENGTH_SHORT).show()
                 return
             }
-            if (feeMinor > 0L && (!isBankWallet(selectedFromWallet) || !isBankWallet(selectedToWallet))) {
+            if (feeMinor > 0L && !isBankWallet(selectedFromWallet)) {
                 Snackbar.make(binding.root, "Bank - Commission is available only for transfers between bank wallets", Snackbar.LENGTH_LONG).show()
                 return
             }
