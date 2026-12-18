@@ -44,7 +44,8 @@ class TransactionRepository(private val transactionDao: TransactionDao) {
         date: Long,
         sourceWallet: String,
         targetWallet: String,
-        description: String
+        description: String,
+        feeCategory: String = "Bank Commission"
     ) {
         if (transferId <= 0L) return
         val marker = transferFeeMarker(transferId)
@@ -57,7 +58,7 @@ class TransactionRepository(private val transactionDao: TransactionDao) {
             id = existing?.id ?: 0L,
             amount = amountMinor,
             description = description.ifBlank { "Bank transfer commission" },
-            category = "Bank - Commission",
+            category = feeCategory.ifBlank { "Bank Commission" },
             date = date,
             type = "Expense",
             count = 1L,
