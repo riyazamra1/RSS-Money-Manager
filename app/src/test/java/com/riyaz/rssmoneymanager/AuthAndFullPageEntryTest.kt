@@ -370,7 +370,9 @@ class AuthAndFullPageEntryTest {
         val categoryPicker = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
             .findViewWithTag<View>("shared_category_picker")
         assertNotNull("Full-screen category picker should open", categoryPicker)
-        categoryPicker!!.findViewWithTag<View>("shared_category_picker_back_button")?.performClick()
+        val firstCategory = categoryPicker!!.findViewWithTag<View>("shared_category_option")
+        assertNotNull("A selectable category must be available", firstCategory)
+        firstCategory!!.performClick()
 
         activity.findViewById<EditText>(R.id.entry_count_input).setText("5")
         activity.findViewById<EditText>(R.id.entry_amount_input).setText("25")
