@@ -2,7 +2,7 @@ name: RSS Pull Request Auto Ready and Merge
 
 on:
   pull_request_target:
-    types: [opened, reopened, ready_for_review, synchronize]
+    types: [opened, reopened, ready_for_review]
     branches: [main]
   workflow_run:
     workflows: ["RSS Money Manager Android Debug APK"]
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   mark-ready:
-    if: github.event_name == 'pull_request_target' && github.event.action == 'opened' && github.event.pull_request.draft == true
+    if: github.event_name == 'pull_request_target'
     runs-on: ubuntu-24.04
     steps:
       - name: Automatically mark new pull requests ready for review
@@ -28,11 +28,15 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh api --method PATCH "repos/$REPOSITORY/pulls/$PR_NUMBER" -f draft=false
-          echo "Pull request #$PR_NUMBER was automatically changed from Draft to Ready for review."
+          if [ "${{ github.event.pull_request.draft }}" = "true" ]; then
+            gh api --method PATCH "repos/$REPOSITORY/pulls/$PR_NUMBER" -f draft=false
+            echo "Pull request #$PR_NUMBER was automatically changed from Draft to Ready for review."
+          else
+            echo "Pull request #$PR_NUMBER is already ready for review."
+          fi
 
   merge-after-android-ci:
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.name == 'RSS Money Manager Android Debug APK'
+    if: github.event_name == 'workflow_run'
     runs-on: ubuntu-24.04
     steps:
       - name: Merge only the exact PR commit whose Android build passed
@@ -41,6 +45,10 @@ jobs:
           github-token: ${{ github.token }}
           script: |
             const run = context.payload.workflow_run;
+            if (run.name !== 'RSS Money Manager Android Debug APK' || run.conclusion !== 'success') {
+              core.info(`Workflow ${run.name} concluded ${run.conclusion}; no merge will be attempted.`);
+              return;
+            }
             if (run.event !== 'pull_request') {
               core.info(`Workflow event ${run.event} is not a pull_request; skipping auto-merge.`);
               return;
