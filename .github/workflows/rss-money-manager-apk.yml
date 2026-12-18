@@ -160,7 +160,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace testGithubDebugUnitTest
+          ./gradlew --no-daemon --max-workers=1 --console=plain --stacktrace testGithubDebugUnitTest
 
       - name: Prepare stable GitHub APK filename
         if: success()
