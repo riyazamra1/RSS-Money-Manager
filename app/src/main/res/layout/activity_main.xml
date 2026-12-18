@@ -1174,6 +1174,7 @@
                             android:background="@color/rss_card_border" />
 
                         <LinearLayout
+                            android:id="@+id/accounts_balance_branding"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
