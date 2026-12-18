@@ -2476,7 +2476,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 Snackbar.make(binding.root, "Enter a valid amount and two different wallets", Snackbar.LENGTH_SHORT).show()
                 return
             }
-            if (feeMinor > 0L && (!isBankWallet(selectedFromWallet) || !isBankWallet(selectedToWallet))) {
+            if (feeMinor > 0L && !isBankWallet(selectedFromWallet)) {
                 Snackbar.make(binding.root, "Bank - Commission is available only for transfers between bank wallets", Snackbar.LENGTH_LONG).show()
                 return
             }
