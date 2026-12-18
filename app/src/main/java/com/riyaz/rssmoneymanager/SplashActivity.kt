@@ -59,7 +59,7 @@ class SplashActivity : AppCompatActivity() {
         title?.apply {
             alpha = 0f
             translationY = 10f
-            animate().alpha(1f).translationY(0f).setStartDelay(if (isReturningRun) 60L else 120L).setDuration(animDuration).start()
+            animate().alpha(1f).translationY(0f).setStartDelay(if (isFirstAppLaunch) 120L else 0L).setDuration(animDuration).start()
         }
 
         handler.postDelayed(proceedRunnable, splashDelay)
