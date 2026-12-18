@@ -277,13 +277,13 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         val fromPicker = activity.findViewById<View>(android.R.id.content)
             .findViewWithTag<View>("shared_wallet_picker")
         assertNotNull("Source wallet picker should open", fromPicker)
-        findViewByText(fromPicker!!, "Commercial Bank")?.parent?.performClick()
+        (findViewByText(fromPicker!!, "Commercial Bank")?.parent as? View)?.performClick()
 
         activity.findViewById<View>(R.id.entry_to_wallet_dropdown).performClick()
         val toPicker = activity.findViewById<View>(android.R.id.content)
             .findViewWithTag<View>("shared_wallet_picker")
         assertNotNull("Destination wallet picker should open", toPicker)
-        findViewByText(toPicker!!, "Cash")?.parent?.performClick()
+        (findViewByText(toPicker!!, "Cash")?.parent as? View)?.performClick()
 
         activity.findViewById<EditText>(R.id.entry_amount_input).setText("500.00")
         activity.findViewById<EditText>(R.id.entry_description_input).setText("ATM Cash")
