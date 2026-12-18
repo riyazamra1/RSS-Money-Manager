@@ -80,8 +80,8 @@ abstract class AppDatabase : RoomDatabase() {
                         .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                         .setTransactionExecutor(transactionExecutor)
                         .addCallback(object : RoomDatabase.Callback() {
-                            override fun onConfigure(db: SupportSQLiteDatabase) {
-                                super.onConfigure(db)
+                            override fun onOpen(db: SupportSQLiteDatabase) {
+                                super.onOpen(db)
                                 // Wait for another Room connection instead of failing immediately with SQLITE_BUSY.
                                 db.execSQL("PRAGMA busy_timeout=10000")
                             }
