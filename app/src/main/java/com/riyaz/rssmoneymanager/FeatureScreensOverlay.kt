@@ -1194,6 +1194,7 @@ object FeatureScreensOverlay {
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             contentDescription = "Add Debt"
+            tag = "debt_tracking_add_button"
             elevation = dp(6).toFloat()
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
