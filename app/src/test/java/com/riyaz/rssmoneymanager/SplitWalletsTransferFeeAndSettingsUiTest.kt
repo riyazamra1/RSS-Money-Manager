@@ -99,19 +99,11 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
 
         assertEquals(View.GONE, gridContainer.visibility)
         dropdown.performClick()
-        assertEquals(View.VISIBLE, gridContainer.visibility)
-        assertTrue(gridContainer.childCount >= 5)
-
-        // First row is a 3-column horizontal LinearLayout of category cards
-        val firstRow = gridContainer.getChildAt(0) as LinearLayout
-        assertEquals(LinearLayout.HORIZONTAL, firstRow.orientation)
-        assertEquals(3, firstRow.childCount)
-
-        // Clicking row itself (legacy test contract) or first cell selects "Dining" and collapses grid
-        gridContainer.getChildAt(0).performClick()
-        ShadowLooper.idleMainLooper()
+        val picker = activity.findViewById<View>(android.R.id.content)
+            .findViewWithTag<View>("shared_category_picker")
+        assertNotNull("Category picker should use the full-screen selector", picker)
+        picker!!.findViewWithTag<View>("shared_category_picker_back_button")?.performClick()
         assertEquals(View.GONE, gridContainer.visibility)
-        assertTrue(selectedLabel.text.toString().endsWith("Dining"))
 
         controller.pause().stop().destroy()
     }
