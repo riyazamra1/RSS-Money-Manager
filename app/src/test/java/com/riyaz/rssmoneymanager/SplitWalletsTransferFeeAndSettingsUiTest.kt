@@ -99,7 +99,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
 
         assertEquals(View.GONE, gridContainer.visibility)
         dropdown.performClick()
-        val picker = activity.findViewById<View>(android.R.id.content)
+        val picker = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
             .findViewWithTag<View>("shared_category_picker")
         assertNotNull("Category picker should use the full-screen selector", picker)
         picker!!.findViewWithTag<View>("shared_category_picker_back_button")?.performClick()
