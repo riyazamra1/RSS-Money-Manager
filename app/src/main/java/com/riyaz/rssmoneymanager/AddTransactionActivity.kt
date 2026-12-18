@@ -119,6 +119,7 @@ class AddTransactionActivity : AppCompatActivity() {
     private var walletViewMode: String = "GRID"
     private val photoPickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            RssMoneyManagerApplication.externalDocumentPickerActive = false
             if (uri != null) {
                 binding.entryPhotoStatus.text = "Saving receipt photo…"
                 binding.entryPhotoStatus.visibility = View.VISIBLE
@@ -1109,7 +1110,7 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun setupPhotoPicker() {
-        val openImagePicker = { photoPickerLauncher.launch(arrayOf("image/*")) }
+        val openImagePicker = { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { photoPickerLauncher.launch(arrayOf("image/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } }
         binding.entryPhotoButton.setOnClickListener { openImagePicker() }
         binding.entryAttachPhotoCard.setOnClickListener { openImagePicker() }
     }
