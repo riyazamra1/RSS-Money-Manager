@@ -16,6 +16,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class RssMoneyManagerApplication : Application(), Configuration.Provider {
+    companion object {
+        @Volatile var externalDocumentPickerActive: Boolean = false
+    }
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setMinimumLoggingLevel(if (BuildConfig.DEBUG) Log.DEBUG else Log.INFO)
@@ -54,7 +57,9 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
                 activityReferences = (activityReferences - 1).coerceAtLeast(0)
                 if (activityReferences == 0 && !isActivityChangingConfigurations) {
                     // App genuinely moved to background (minimized / recent apps / home screen)
-                    SecurityManager.getInstance(activity).markMinimized()
+                    if (!externalDocumentPickerActive) {
+                        SecurityManager.getInstance(activity).markMinimized()
+                    }
                     RssCoreSyncManager.flushPendingSyncAsync(applicationContext)
                 }
             }
