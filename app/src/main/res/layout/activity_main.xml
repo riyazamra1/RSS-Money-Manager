@@ -1170,7 +1170,7 @@
                             android:id="@+id/accounts_balance_divider"
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:layout_marginTop="14dp">
+                            android:layout_marginTop="14dp"
                             android:background="@color/rss_card_border" />
 
                         <LinearLayout
