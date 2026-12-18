@@ -7,6 +7,8 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +35,9 @@ class RssKitMenuActivity : AppCompatActivity() {
     private val appUpdateController by lazy { AppUpdateController(this) }
     private var isUpdatingSwitches = false
     private val activeOverlays = mutableListOf<View>()
+    private var securityBiometricValue: TextView? = null
+    private var securityIntervalValue: TextView? = null
+    private val originalSettingTextVisibility = java.util.WeakHashMap<View, Int>()
 
     private val exportRmmLauncher =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -140,6 +145,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         setupConfigurationSection()
         setupBackupAutoSyncAndUpdatesSection()
         setupAboutPrivacyAndContactSection()
+        buildRssSettingsSections()
         refreshAllSettingsValues()
 
         when (intent.getStringExtra(EXTRA_INITIAL_PAGE)) {
@@ -261,6 +267,245 @@ class RssKitMenuActivity : AppCompatActivity() {
         }
     }
 
+
+    /**
+     * RSS-native settings hub: nine independent cards with persisted Grid/List/Icon-only
+     * layouts. Existing row instances are reparented so their current actions stay wired.
+     */
+    private fun buildRssSettingsSections() {
+        val content = binding.settingsScrollView.getChildAt(0) as? LinearLayout ?: return
+        val status = binding.settingsStatus
+        val footer = findViewById<View>(R.id.settings_footer_brand_logo)?.parent as? View
+
+        data class SectionSpec(val key: String, val title: String, val ids: List<Int>)
+        val specs = listOf(
+            SectionSpec("management", "MANAGEMENT", listOf(R.id.mgmt_account_row, R.id.mgmt_wallet_row, R.id.setting_currency_selector, R.id.mgmt_category_row, R.id.mgmt_budget_row, R.id.mgmt_goal_row, R.id.mgmt_debt_row, R.id.mgmt_recurring_row)),
+            SectionSpec("configuration", "CONFIGURATION", listOf(R.id.cfg_first_day_week_row, R.id.cfg_first_day_month_row, R.id.cfg_startup_screen_row, R.id.cfg_language_row, R.id.cfg_smart_reminder_row, R.id.setting_color_theme_selector, R.id.cfg_income_expense_colors_row, R.id.cfg_keyboard_zero_row, R.id.cfg_currency_format_row, R.id.cfg_floating_add_row, R.id.cfg_carry_over_row, R.id.cfg_ignore_future_row)),
+            SectionSpec("security", "SECURITY", listOf(R.id.cfg_password_row)),
+            SectionSpec("backup", "BACKUP & RESTORE", listOf(R.id.cfg_sd_card_row, R.id.cfg_exports_row, R.id.cfg_backup_restore_row)),
+            SectionSpec("autosync", "AUTO SYNC", listOf(R.id.cfg_auto_sync_row, R.id.cfg_sync_interval_row, R.id.cfg_google_drive_row)),
+            SectionSpec("updates", "UPDATES", listOf(R.id.cfg_auto_update_row, R.id.cfg_check_updates_row, R.id.cfg_initial_setup_row)),
+            SectionSpec("about", "ABOUT RSS MONEY MANAGER", listOf(R.id.cfg_about_row)),
+            SectionSpec("privacy", "PRIVACY", listOf(R.id.cfg_privacy_row, R.id.clear_local_data)),
+            SectionSpec("support", "CONTACT & SUPPORT", listOf(R.id.cfg_contact_row))
+        )
+        val rows = linkedMapOf<String, MutableList<View>>()
+        specs.forEach { spec ->
+            rows[spec.key] = spec.ids.mapNotNull { id ->
+                findViewById<View>(id)?.also { (it.parent as? ViewGroup)?.removeView(it) }
+            }.toMutableList()
+        }
+
+        val pinRow = rows["security"]?.firstOrNull()
+        if (pinRow != null) {
+            findFirstSettingsLabel(pinRow)?.text = "PIN Lock"
+            pinRow.contentDescription = "PIN Lock settings"
+            pinRow.setOnClickListener { showPinLockDialog() }
+        }
+        val biometric = createSecurityActionRow("◉", "Biometric Authentication", "Use enrolled fingerprint or face")
+        securityBiometricValue = biometric.second
+        biometric.first.setOnClickListener {
+            if (!securityManager.isPinEnabled()) {
+                Snackbar.make(binding.root, "Set a PIN before enabling biometric authentication.", Snackbar.LENGTH_LONG).show()
+                promptSetNewPin()
+            } else if (!securityManager.isBiometricAvailableOnDevice()) {
+                Snackbar.make(binding.root, "No enrolled biometric credential is available on this device.", Snackbar.LENGTH_LONG).show()
+            } else {
+                securityManager.setBiometricEnabled(!securityManager.isBiometricEnabled())
+                refreshAllSettingsValues()
+            }
+        }
+        val interval = createSecurityActionRow("⏱", "Lock Interval", securityManager.getLockIntervalLabel())
+        securityIntervalValue = interval.second
+        interval.first.setOnClickListener { showLockIntervalPickerDialog() }
+        rows["security"]?.add(biometric.first)
+        rows["security"]?.add(interval.first)
+
+        content.removeAllViews()
+        specs.forEach { spec ->
+            content.addView(
+                createRssSettingsSectionCard(spec.title, spec.key, rows[spec.key].orEmpty()),
+                LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(7), dp(12), dp(7)) }
+            )
+        }
+        content.addView(status, LinearLayout.LayoutParams(-1, -2))
+        if (footer != null) {
+            (footer.parent as? ViewGroup)?.removeView(footer)
+            content.addView(footer, LinearLayout.LayoutParams(-1, -2))
+        }
+    }
+
+    private fun createRssSettingsSectionCard(title: String, key: String, rows: List<View>): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(11), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(15).toFloat()
+                setColor(getColor(R.color.rss_surface_soft))
+                setStroke(dp(1), getColor(R.color.rss_card_border))
+            }
+        }
+        card.addView(TextView(this).apply {
+            text = title
+            textSize = 12.5f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(R.color.rss_text))
+            letterSpacing = 0.06f
+            setPadding(dp(3), 0, dp(3), dp(7))
+        })
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        val host = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        listOf("Grid", "List", "Icon-only").forEachIndexed { index, mode ->
+            controls.addView(TextView(this).apply {
+                text = mode
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(7), dp(8), dp(7))
+                tag = "rss_mode_$mode"
+                setOnClickListener {
+                    prefs.edit().putString("settings_section_view_$key", mode).apply()
+                    renderRssSectionRows(host, rows, mode)
+                    updateRssModeSelectors(controls, mode)
+                }
+            }, LinearLayout.LayoutParams(0, dp(32), 1f).apply { if (index > 0) marginStart = dp(5) })
+        }
+        card.addView(controls)
+        card.addView(host)
+        val saved = prefs.getString("settings_section_view_$key", "List") ?: "List"
+        val mode = if (saved in listOf("Grid", "List", "Icon-only")) saved else "List"
+        renderRssSectionRows(host, rows, mode)
+        updateRssModeSelectors(controls, mode)
+        return card
+    }
+
+    private fun updateRssModeSelectors(controls: LinearLayout, selected: String) {
+        for (i in 0 until controls.childCount) {
+            val view = controls.getChildAt(i) as? TextView ?: continue
+            val active = view.text.toString() == selected
+            view.background = GradientDrawable().apply {
+                cornerRadius = dp(9).toFloat()
+                setColor(if (active) Color.parseColor("#FFF0CF") else getColor(R.color.rss_surface_soft))
+                if (active) setStroke(dp(1), Color.parseColor("#D5A441"))
+            }
+            view.setTextColor(if (active) Color.parseColor("#805B16") else getColor(R.color.rss_muted))
+            view.setTypeface(view.typeface, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        }
+    }
+
+    private fun renderRssSectionRows(host: LinearLayout, rows: List<View>, mode: String) {
+        host.removeAllViews()
+        rows.forEach { setIconOnlyTextVisibility(it, mode == "Icon-only") }
+        when (mode) {
+            "Grid", "Icon-only" -> {
+                val columns = if (mode == "Grid") 2 else 4
+                val grid = GridLayout(this).apply { columnCount = columns; useDefaultMargins = false }
+                rows.forEach { row ->
+                    (row.parent as? ViewGroup)?.removeView(row)
+                    grid.addView(row, GridLayout.LayoutParams(
+                        GridLayout.spec(GridLayout.UNDEFINED, 1f),
+                        GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    ).apply {
+                        width = 0
+                        height = dp(if (mode == "Grid") 88 else 70)
+                        setMargins(dp(2), dp(2), dp(2), dp(2))
+                    })
+                    row.minimumHeight = dp(if (mode == "Grid") 78 else 64)
+                    row.setPadding(dp(6), dp(5), dp(6), dp(5))
+                    if (mode == "Icon-only") row.gravity = Gravity.CENTER
+                }
+                host.addView(grid, LinearLayout.LayoutParams(-1, -2))
+            }
+            else -> rows.forEach { row ->
+                (row.parent as? ViewGroup)?.removeView(row)
+                row.minimumHeight = 0
+                host.addView(row, LinearLayout.LayoutParams(-1, -2))
+            }
+        }
+    }
+
+    private fun setIconOnlyTextVisibility(view: View, iconOnly: Boolean) {
+        if (view is TextView && view.tag != "setting_row_icon") {
+            if (!originalSettingTextVisibility.containsKey(view)) originalSettingTextVisibility[view] = view.visibility
+            view.visibility = if (iconOnly) View.GONE else originalSettingTextVisibility[view] ?: View.VISIBLE
+        }
+        if (view is ViewGroup) for (i in 0 until view.childCount) setIconOnlyTextVisibility(view.getChildAt(i), iconOnly)
+    }
+
+    private fun createSecurityActionRow(icon: String, title: String, subtitle: String): Pair<LinearLayout, TextView> {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(9), dp(10), dp(9), dp(10))
+            minimumHeight = dp(62)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(getColor(R.color.rss_surface_soft))
+                setStroke(dp(1), getColor(R.color.rss_card_border))
+            }
+        }
+        row.addView(TextView(this).apply {
+            text = icon
+            tag = "setting_row_icon"
+            gravity = Gravity.CENTER
+            textSize = 18f
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#22D5A441"))
+                setStroke(dp(1), Color.parseColor("#66D5A441"))
+            }
+        }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
+        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        labels.addView(TextView(this).apply {
+            text = title
+            textSize = 14f
+            setTextColor(getColor(R.color.rss_text))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        val value = TextView(this).apply {
+            text = subtitle
+            textSize = 11.5f
+            setTextColor(getColor(R.color.rss_muted))
+            tag = "rss_security_value"
+        }
+        labels.addView(value)
+        row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(TextView(this).apply { text = "›"; textSize = 22f; setTextColor(getColor(R.color.rss_muted)) })
+        return row to value
+    }
+
+    private fun findFirstSettingsLabel(root: View): TextView? {
+        if (root !is ViewGroup) return null
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i)
+            if (child is TextView && child.id != R.id.cfg_password_value && child.tag != "setting_row_icon") return child
+            findFirstSettingsLabel(child)?.let { return it }
+        }
+        return null
+    }
+
+    private fun showPinLockDialog() {
+        val options = if (securityManager.isPinEnabled()) arrayOf("Change PIN", "Turn PIN Lock OFF") else arrayOf("Set 4-digit PIN", "Cancel")
+        MaterialAlertDialogBuilder(this).setTitle("PIN Lock").setItems(options) { dialog, which ->
+            when (which) {
+                0 -> promptSetNewPin()
+                1 -> if (securityManager.isPinEnabled()) {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("Disable PIN Lock?")
+                        .setMessage("This will also disable biometric authentication.")
+                        .setNegativeButton("Keep enabled", null)
+                        .setPositiveButton("Turn off") { _, _ -> securityManager.disablePin(); refreshAllSettingsValues() }
+                        .show()
+                } else dialog.dismiss()
+            }
+        }.show()
+    }
+
     private fun setupManagementSection() {
         binding.mgmtAccountRow.setOnClickListener {
             AccountBooksUiHelper.showAccountManagerSheet(this) {
@@ -344,7 +589,7 @@ class RssKitMenuActivity : AppCompatActivity() {
                 .show()
         }
 
-        binding.cfgPasswordRow.setOnClickListener { showPasswordAndBiometricDialog() }
+        binding.cfgPasswordRow.setOnClickListener { showPinLockDialog() }
 
         binding.cfgSmartReminderRow.setOnClickListener {
             val saved = prefs.getString(KEY_REMINDER_TIME, "19:00") ?: "19:00"
@@ -722,6 +967,8 @@ class RssKitMenuActivity : AppCompatActivity() {
         binding.cfgStartupScreenValue.text = prefs.getString(KEY_STARTUP_SCREEN, "Transaction") ?: "Transaction"
         binding.cfgLanguageValue.text = prefs.getString(KEY_LANGUAGE, "System default") ?: "System default"
         binding.cfgPasswordValue.text = securityManager.getSecuritySummary()
+        securityBiometricValue?.text = when { !securityManager.isPinEnabled() -> "Requires PIN Lock"; securityManager.isBiometricEnabled() -> "Enabled"; !securityManager.isBiometricAvailableOnDevice() -> "Not available on this device"; else -> "Off • Tap to enable" }
+        securityIntervalValue?.text = securityManager.getLockIntervalLabel()
 
         val reminderTime = prefs.getString(KEY_REMINDER_TIME, "19:00") ?: "19:00"
         binding.cfgSmartReminderValue.text = "Fire remind notification at $reminderTime"
