@@ -201,7 +201,9 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         val categoryPicker = activity.findViewById<View>(android.R.id.content)
             .findViewWithTag<View>("shared_category_picker")
         assertNotNull("Full-screen category picker should open", categoryPicker)
-        categoryPicker!!.findViewWithTag<View>("shared_category_picker_back_button")?.performClick()
+        val firstCategory = categoryPicker!!.findViewWithTag<View>("shared_category_option")
+        assertNotNull("A selectable category must be available", firstCategory)
+        firstCategory!!.performClick()
 
         // Enable Split Wallets
         activity.findViewById<View>(R.id.entry_split_wallet_toggle).performClick()
