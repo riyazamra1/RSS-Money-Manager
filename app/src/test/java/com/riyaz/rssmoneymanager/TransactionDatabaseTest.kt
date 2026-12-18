@@ -355,7 +355,7 @@ class TransactionDatabaseTest {
         assertEquals(transferId, rows[0].id)
         assertEquals("User memo", rows[0].memo)
         assertEquals("Expense", rows[1].type)
-        assertEquals("Bank - Commission", rows[1].category)
+        assertEquals("Bank Commission", rows[1].category)
         assertEquals(2_000L, rows[1].amount)
         assertTrue(rows[1].memo.contains("[[RSS_TRANSFER_FEE_FOR:$transferId]]"))
         assertTrue(!rows[0].memo.contains("Fee:"))
