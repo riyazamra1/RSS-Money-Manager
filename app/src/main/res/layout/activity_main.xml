@@ -1084,8 +1084,9 @@
                             android:src="@drawable/ic_square_plus" />
                     </LinearLayout>
 
-                    <!-- Net Assets Hero Card -->
+                    <!-- Net Assets Hero Card: sticky header that compresses during wallet scrolling -->
                     <LinearLayout
+                        android:id="@+id/accounts_balance_card"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
@@ -1207,6 +1208,7 @@
                     </LinearLayout>
 
                     <ScrollView
+                        android:id="@+id/accounts_wallet_scroll"
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
                         android:layout_weight="1"
