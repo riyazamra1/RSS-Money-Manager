@@ -1111,6 +1111,7 @@
                             android:textStyle="bold" />
 
                         <LinearLayout
+                            android:id="@+id/accounts_assets_debts_row"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="16dp"
@@ -1166,9 +1167,10 @@
                         </LinearLayout>
 
                         <View
+                            android:id="@+id/accounts_balance_divider"
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:layout_marginTop="14dp"
+                            android:layout_marginTop="14dp">
                             android:background="@color/rss_card_border" />
 
                         <LinearLayout
