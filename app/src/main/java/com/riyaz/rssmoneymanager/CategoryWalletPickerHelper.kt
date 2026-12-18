@@ -66,7 +66,9 @@ object CategoryWalletPickerHelper {
                                 setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
                             })
                             isClickable = true
-                            setOnClickListener { handle.dismiss(); onSelected(name) }
+                            tag = "shared_category_option"
+                            tag = "shared_category_option"
+                        setOnClickListener { handle.dismiss(); onSelected(name) }
                         })
                     }
                     repeat(3 - chunk.size) { row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f)) }
