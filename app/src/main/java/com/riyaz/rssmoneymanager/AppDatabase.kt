@@ -83,7 +83,7 @@ abstract class AppDatabase : RoomDatabase() {
                             override fun onOpen(db: SupportSQLiteDatabase) {
                                 super.onOpen(db)
                                 // Wait for another Room connection instead of failing immediately with SQLITE_BUSY.
-                                db.execSQL("PRAGMA busy_timeout=10000")
+                                db.query("PRAGMA busy_timeout=10000").close()
                             }
                         })
                         .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
