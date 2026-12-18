@@ -16,7 +16,7 @@ import org.json.JSONArray
 
 /** Shared, data-backed selectors for categories and wallets. */
 object CategoryWalletPickerHelper {
-    private data class WalletOption(val name: String, val icon: String, val color: Int)
+    private data class WalletOption(val name: String, val type: String, val icon: String, val color: Int)
     private data class PickerSurface(val content: LinearLayout, val dismiss: () -> Unit)
 
     private fun createSurface(
@@ -183,7 +183,7 @@ object CategoryWalletPickerHelper {
                     val name = obj.optString("name").trim()
                     if (name.isNotEmpty()) {
                         val fallback = CategoryIconHelper.badgeForWallet(name)
-                        add(WalletOption(name, obj.optString("icon").ifBlank { fallback.emoji }, obj.optInt("color", fallback.accentColor)))
+                        add(WalletOption(name, obj.optString("type").ifBlank { "Other" }, obj.optString("icon").ifBlank { fallback.emoji }, obj.optInt("color", fallback.accentColor)))
                     }
                 }
             }
@@ -244,31 +244,45 @@ object CategoryWalletPickerHelper {
                     list.addView(row)
                 }
             } else {
-                wallets.forEach { wallet ->
-                    val chosen = wallet.name.equals(selected, true)
-                    list.addView(LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
-                        background = GradientDrawable().apply {
-                            cornerRadius = 14f
-                            setColor(if (chosen) theme.accentSoft(ThemeManager.isDarkActive(context)) else Color.TRANSPARENT)
-                            if (chosen) setStroke(2, theme.accent)
-                        }
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 8) }
-                        addView(TextView(context).apply {
-                            text = wallet.icon; textSize = 27f; gravity = Gravity.CENTER
-                            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(wallet.color) }
-                            layoutParams = LinearLayout.LayoutParams(dp(context, 54), dp(context, 54)).apply { marginEnd = dp(context, 12) }
-                        })
-                        addView(TextView(context).apply {
-                            text = walletLabel?.invoke(wallet.name) ?: wallet.name; textSize = 14f
-                            setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
-                            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
-                            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                        })
-                        addView(TextView(context).apply { text = if (chosen) "✓" else "○"; textSize = 18f; setTextColor(theme.accent) })
-                        isClickable = true; isFocusable = true
-                        setOnClickListener { surface.dismiss(); onSelected(wallet.name) }
+                wallets.groupBy { it.type.ifBlank { "Other" } }.forEach { (walletType, groupedWallets) ->
+                    list.addView(TextView(context).apply {
+                        text = walletType.uppercase()
+                        textSize = 12f
+                        setTypeface(null, Typeface.BOLD)
+                        letterSpacing = 0.08f
+                        setTextColor(theme.accent)
+                        setPadding(dp(context, 5), dp(context, 12), dp(context, 5), dp(context, 7))
                     })
+                    groupedWallets.forEach { wallet ->
+                        val chosen = wallet.name.equals(selected, true)
+                        list.addView(LinearLayout(context).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
+                            background = GradientDrawable().apply {
+                                cornerRadius = dp(context, 14).toFloat()
+                                setColor(if (chosen) theme.accentSoft(ThemeManager.isDarkActive(context)) else androidx.core.content.ContextCompat.getColor(context, R.color.rss_surface))
+                                if (chosen) setStroke(dp(context, 2), theme.accent)
+                                else setStroke(dp(context, 1), androidx.core.content.ContextCompat.getColor(context, R.color.rss_card_border))
+                            }
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 8) }
+                            addView(TextView(context).apply {
+                                text = wallet.icon; textSize = 27f; gravity = Gravity.CENTER
+                                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(wallet.color) }
+                                layoutParams = LinearLayout.LayoutParams(dp(context, 54), dp(context, 54)).apply { marginEnd = dp(context, 12) }
+                            })
+                            addView(TextView(context).apply {
+                                text = walletLabel?.invoke(wallet.name) ?: wallet.name; textSize = 15f
+                                setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
+                                setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
+                                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                            })
+                            addView(TextView(context).apply { text = if (chosen) "✓" else "○"; textSize = 18f; setTextColor(theme.accent) })
+                            isClickable = true; isFocusable = true
+                            contentDescription = "Select " + wallet.name + ", " + wallet.type
+                            setOnClickListener { surface.dismiss(); onSelected(wallet.name) }
+                        })
+                    }
                 }
             }
         }
