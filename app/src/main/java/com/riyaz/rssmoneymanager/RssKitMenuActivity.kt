@@ -941,7 +941,7 @@ class RssKitMenuActivity : AppCompatActivity() {
                 when (which) {
                     0 -> openGoogleDriveScreen()
                     1 -> openSdCardScreen()
-                    2 -> RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
+                    2 -> { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } }
                     3 -> {
                         if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
                             MaterialAlertDialogBuilder(this)
