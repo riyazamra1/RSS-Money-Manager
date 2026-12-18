@@ -116,6 +116,7 @@ class MainActivity : AppCompatActivity() {
     private val exportRmmLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument(BackupRestoreManager.RMM_MIME_TYPE)
     ) { uri: Uri? ->
+        RssMoneyManagerApplication.externalDocumentPickerActive = false
         if (uri != null) {
             lifecycleScope.launch {
                 val ownerEmail = BackupRestoreManager.resolveCurrentUserEmail(this@MainActivity)
@@ -135,6 +136,7 @@ class MainActivity : AppCompatActivity() {
     private val importRmmLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
+        RssMoneyManagerApplication.externalDocumentPickerActive = false
         if (uri != null) {
             BackupScreensHelper.handleImportedBackupUri(
                 activity = this,
@@ -3529,7 +3531,7 @@ class MainActivity : AppCompatActivity() {
                         root = root,
                         activeOverlays = activeOverlays,
                         lifecycleScope = lifecycleScope,
-                        onPickExternalBackupFile = { importRmmLauncher.launch(arrayOf("*/*")) },
+                        onPickExternalBackupFile = { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } },
                         onExportRmmExternal = {
                             if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
                                 MaterialAlertDialogBuilder(this)
@@ -3538,7 +3540,7 @@ class MainActivity : AppCompatActivity() {
                                     .setPositiveButton("OK", null)
                                     .show()
                             } else {
-                                exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName())
+                                RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
                             }
                         },
                         onRestored = {
@@ -3546,7 +3548,7 @@ class MainActivity : AppCompatActivity() {
                             refreshAllScreens()
                         }
                     )
-                    2 -> importRmmLauncher.launch(arrayOf("*/*"))
+                    2 -> { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } }
                     3 -> {
                         if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
                             MaterialAlertDialogBuilder(this)
@@ -3555,7 +3557,7 @@ class MainActivity : AppCompatActivity() {
                                 .setPositiveButton("OK", null)
                                 .show()
                         } else {
-                            exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName())
+                            RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
                         }
                     }
                     4 -> exportCsv()
