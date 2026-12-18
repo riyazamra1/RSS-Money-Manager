@@ -198,8 +198,10 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         activity.findViewById<EditText>(R.id.entry_amount_input).setText("750.00")
         activity.findViewById<EditText>(R.id.entry_description_input).setText("Leasing")
         activity.findViewById<View>(R.id.entry_category_dropdown).performClick()
-        val categoryGrid = activity.findViewById<LinearLayout>(R.id.entry_category_grid)
-        (categoryGrid.getChildAt(0) as LinearLayout).getChildAt(0).performClick()
+        val categoryPicker = activity.findViewById<View>(android.R.id.content)
+            .findViewWithTag<View>("shared_category_picker")
+        assertNotNull("Full-screen category picker should open", categoryPicker)
+        categoryPicker!!.findViewWithTag<View>("shared_category_picker_back_button")?.performClick()
 
         // Enable Split Wallets
         activity.findViewById<View>(R.id.entry_split_wallet_toggle).performClick()
@@ -269,6 +271,20 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         val activity = controller.get()
 
         activity.findViewById<View>(R.id.tab_transfer).performClick()
+
+        // Explicitly select both transfer wallets through the full-screen wallet picker.
+        activity.findViewById<View>(R.id.entry_from_wallet_dropdown).performClick()
+        val fromPicker = activity.findViewById<View>(android.R.id.content)
+            .findViewWithTag<View>("shared_wallet_picker")
+        assertNotNull("Source wallet picker should open", fromPicker)
+        findViewByText(fromPicker!!, "Commercial Bank")?.parent?.performClick()
+
+        activity.findViewById<View>(R.id.entry_to_wallet_dropdown).performClick()
+        val toPicker = activity.findViewById<View>(android.R.id.content)
+            .findViewWithTag<View>("shared_wallet_picker")
+        assertNotNull("Destination wallet picker should open", toPicker)
+        findViewByText(toPicker!!, "Cash")?.parent?.performClick()
+
         activity.findViewById<EditText>(R.id.entry_amount_input).setText("500.00")
         activity.findViewById<EditText>(R.id.entry_description_input).setText("ATM Cash")
 
