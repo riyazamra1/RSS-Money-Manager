@@ -351,7 +351,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         }
         card.addView(TextView(this).apply {
             text = title
-            textSize = 12.5f
+            textSize = 14f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(getColor(R.color.rss_text))
             letterSpacing = 0.06f
@@ -366,16 +366,16 @@ class RssKitMenuActivity : AppCompatActivity() {
         listOf("Grid", "List", "Icon-only").forEachIndexed { index, mode ->
             controls.addView(TextView(this).apply {
                 text = mode
-                textSize = 11f
+                textSize = 13f
                 gravity = Gravity.CENTER
-                setPadding(dp(8), dp(7), dp(8), dp(7))
+                setPadding(dp(10), dp(9), dp(10), dp(9))
                 tag = "rss_mode_$mode"
                 setOnClickListener {
                     prefs.edit().putString("settings_section_view_$key", mode).apply()
                     renderRssSectionRows(host, rows, mode)
                     updateRssModeSelectors(controls, mode)
                 }
-            }, LinearLayout.LayoutParams(0, dp(32), 1f).apply { if (index > 0) marginStart = dp(5) })
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { if (index > 0) marginStart = dp(7) })
         }
         card.addView(controls)
         card.addView(host)
@@ -414,10 +414,10 @@ class RssKitMenuActivity : AppCompatActivity() {
                         GridLayout.spec(GridLayout.UNDEFINED, 1f)
                     ).apply {
                         width = 0
-                        height = dp(if (mode == "Grid") 88 else 70)
+                        height = dp(if (mode == "Grid") 104 else 84)
                         setMargins(dp(2), dp(2), dp(2), dp(2))
                     })
-                    row.minimumHeight = dp(if (mode == "Grid") 78 else 64)
+                    row.minimumHeight = dp(if (mode == "Grid") 96 else 78)
                     row.setPadding(dp(6), dp(5), dp(6), dp(5))
                     if (mode == "Icon-only") (row as? LinearLayout)?.gravity = Gravity.CENTER
                 }
