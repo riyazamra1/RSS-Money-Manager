@@ -415,7 +415,7 @@ class RssKitMenuActivity : AppCompatActivity() {
                     })
                     row.minimumHeight = dp(if (mode == "Grid") 78 else 64)
                     row.setPadding(dp(6), dp(5), dp(6), dp(5))
-                    if (mode == "Icon-only") row.gravity = Gravity.CENTER
+                    if (mode == "Icon-only") (row as? LinearLayout)?.gravity = Gravity.CENTER
                 }
                 host.addView(grid, LinearLayout.LayoutParams(-1, -2))
             }
