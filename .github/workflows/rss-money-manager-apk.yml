@@ -227,30 +227,12 @@ jobs:
           gh release edit "$TAG" --draft=false --prerelease=false
           gh release view "$TAG" --json isDraft,isPrerelease --jq 'if .isDraft == false and .isPrerelease == false then "Published release is eligible for in-app updates." else error("Release is still draft/prerelease.") end'
 
-      - name: Run Android unit tests (non-blocking validation)
-        timeout-minutes: 15
+      - name: Run Android unit tests (blocking validation)
+        timeout-minutes: 8
         shell: bash
         run: |
-          set +e
-          set -uo pipefail
-          for attempt in 1 2 3; do
-            echo "Android unit-test attempt $attempt/3"
-            if [ "$attempt" -eq 1 ]; then
-              ./gradlew --no-daemon --max-workers=1 --stacktrace testGithubDebugUnitTest
-            else
-              ./gradlew --no-daemon --max-workers=1 --refresh-dependencies --stacktrace testGithubDebugUnitTest
-            fi
-            result=$?
-            if [ "$result" -eq 0 ]; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Unit tests failed (exit $result); waiting 30 seconds before retry."
-              sleep 30
-            fi
-          done
-          echo "::error::Android unit tests failed after 3 attempts. Review the test report artifact."
-          exit 1
+          set -euo pipefail
+          ./gradlew --no-daemon --max-workers=1 --stacktrace testGithubDebugUnitTest
 
       - name: Upload Android unit test reports
         if: ${{ always() }}
