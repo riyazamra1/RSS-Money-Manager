@@ -2640,7 +2640,8 @@ class AddTransactionActivity : AppCompatActivity() {
                         date = entity.date,
                         sourceWallet = selectedFromWallet,
                         targetWallet = selectedToWallet,
-                        description = feeDescription
+                        description = feeDescription,
+                        feeCategory = transferFeeCategory
                     )
                 } else if (editTransactionId > 0L && !isDuplicate) {
                     transactionRepository.deleteLinkedTransferFee(editTransactionId)
