@@ -79,6 +79,13 @@ abstract class AppDatabase : RoomDatabase() {
                     Room.databaseBuilder(appCtx, AppDatabase::class.java, "rss_money_manager.db")
                         .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                         .setTransactionExecutor(transactionExecutor)
+                        .addCallback(object : RoomDatabase.Callback() {
+                            override fun onConfigure(db: SupportSQLiteDatabase) {
+                                super.onConfigure(db)
+                                // Wait for another Room connection instead of failing immediately with SQLITE_BUSY.
+                                db.execSQL("PRAGMA busy_timeout=10000")
+                            }
+                        })
                         .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                         .fallbackToDestructiveMigration(dropAllTables = false)
                         .build()
