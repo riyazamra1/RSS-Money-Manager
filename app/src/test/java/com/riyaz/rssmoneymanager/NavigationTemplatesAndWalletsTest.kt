@@ -141,10 +141,7 @@ class NavigationTemplatesAndWalletsTest {
             .map { iconContainer.getChildAt(it) }
             .filterIsInstance<LinearLayout>()
             .first()
-        val pigIcon = iconRow.findViewWithTag<View>("wallet_icon_🐷")
-        if (pigIcon != null) pigIcon.performClick()
-        else iconRow.getChildAt(3).findViewById<View>(android.R.id.content)?.performClick()
-            ?: (iconRow.getChildAt(3) as ViewGroup).getChildAt(0).performClick()
+        (iconRow.getChildAt(3) as ViewGroup).getChildAt(0).performClick()
 
         saveBtn.performClick()
         ShadowLooper.idleMainLooper()
