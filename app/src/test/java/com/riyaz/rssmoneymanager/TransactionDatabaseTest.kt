@@ -122,7 +122,11 @@ class TransactionDatabaseTest {
 
     @Test
     fun mainScreenRecyclerViewDisplaysTransactionsFromAppDatabase(): Unit = runBlocking {
-        val context = RuntimeEnvironment.getApplication()
+        // MainActivity and Application share the process-wide Room singleton.
+        // Wait for Application's asynchronous legacy-state migration to finish
+        // before this test writes to the same database, avoiding a startup race.
+        val context = RuntimeEnvironment.getApplication() as RssMoneyManagerApplication
+        assertTrue("Application database initialization did not finish", context.awaitInitialDatabaseSetup())
         val appDb = AppDatabase.getInstance(context)
         val appDao = appDb.transactionDao()
         appDao.deleteAllTransactions()

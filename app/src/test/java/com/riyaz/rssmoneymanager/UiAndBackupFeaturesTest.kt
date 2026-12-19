@@ -41,6 +41,13 @@ class UiAndBackupFeaturesTest {
     @Before
     fun setUp() {
         appContext = RuntimeEnvironment.getApplication()
+        // Application performs a one-time asynchronous migration against the process-wide
+        // Room database. Wait for it before clearing preferences or opening the database
+        // so this test class cannot race that startup transaction.
+        val application = appContext as? RssMoneyManagerApplication
+        check(application == null || application.awaitInitialDatabaseSetup()) {
+            "Application database initialization did not finish before test setup"
+        }
         appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("money_manager_budgets", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("money_manager_recurring", Context.MODE_PRIVATE).edit().clear().apply()
@@ -139,6 +146,48 @@ class UiAndBackupFeaturesTest {
         val summary = ExternalCsvImporter.applyCsvImport(appContext, preview, replaceExisting = true)
         assertEquals(3, summary.importedTransactions)
         assertEquals("Food", CategoryIconHelper.getParentCategory(appContext, "Lunch"))
+    }
+
+    @Test
+    fun categoryOrderPersistsIndependentlyForIncomeAndExpensePickers() {
+        val expenseOrder = listOf("Transport", "Dining", "Groceries", "Other")
+        val incomeOrder = listOf("Salary", "Bonus", "Interest")
+
+        CategoryIconHelper.saveOrderedCategories(appContext, expenseOrder, "Expense")
+        CategoryIconHelper.saveOrderedCategories(appContext, incomeOrder, "Income")
+
+        assertEquals(expenseOrder, CategoryIconHelper.loadOrderedCategories(appContext, "Expense"))
+        assertEquals(incomeOrder, CategoryIconHelper.loadOrderedCategories(appContext, "Income"))
+    }
+
+    @Test
+    fun recurringSchedulesPersistAndCanBePausedResumedUpdatedAndDeleted() {
+        val manager = RecurringTransactionManager(appContext)
+        val schedule = RecurringSchedule(
+            description = "Monthly rent",
+            type = "Expense",
+            unitMinor = 8500000L,
+            totalMinor = 8500000L,
+            category = "House Expenses",
+            wallet = "Cash",
+            frequency = "Monthly",
+            nextDueDateMillis = 1_800_000_000_000L
+        )
+
+        manager.add(schedule)
+        assertEquals(schedule.id, RecurringTransactionManager(appContext).getAll().single().id)
+
+        manager.toggleActive(schedule.id)
+        assertFalse(RecurringTransactionManager(appContext).getAll().single().isActive)
+
+        val updated = schedule.copy(description = "Updated monthly rent", memo = "Paid to landlord")
+        manager.update(updated)
+        val reloaded = RecurringTransactionManager(appContext).getAll().single()
+        assertEquals("Updated monthly rent", reloaded.description)
+        assertEquals("Paid to landlord", reloaded.memo)
+
+        manager.delete(schedule.id)
+        assertTrue(RecurringTransactionManager(appContext).getAll().isEmpty())
     }
 
     @Test

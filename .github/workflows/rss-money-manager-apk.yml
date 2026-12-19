@@ -13,6 +13,11 @@ on:
         type: boolean
         required: false
         default: false
+  # The auto-merge workflow uses GITHUB_TOKEN, whose merge does not emit a
+  # push event. Build from the updated default branch after that workflow finishes.
+  workflow_run:
+    workflows: ["RSS Pull Request Auto Ready and Merge"]
+    types: [completed]
 
 permissions:
   contents: write
@@ -155,7 +160,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon --max-workers=2 --console=plain --stacktrace testGithubDebugUnitTest
+          ./gradlew --no-daemon --max-workers=1 --console=plain --stacktrace testGithubDebugUnitTest
 
       - name: Prepare stable GitHub APK filename
         if: success()
@@ -198,7 +203,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: "Publish APK as a GitHub repository release"
-        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.stable_signing.outputs.enabled == 'true' }}
+        if: ${{ success() && steps.stable_signing.outputs.enabled == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'RSS Pull Request Auto Ready and Merge' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_sha != github.sha)) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
