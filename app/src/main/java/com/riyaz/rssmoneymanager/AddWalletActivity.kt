@@ -290,10 +290,18 @@ class AddWalletActivity : AppCompatActivity() {
     }
 
     private fun rerenderIconGridKeepingScroll() {
-        val scrollY = binding.walletFormScroll.scrollY
-        renderIconGrid()
-        binding.walletFormScroll.post {
-            binding.walletFormScroll.scrollTo(0, scrollY)
+        // Rebuild the icon catalog in-place. Do not restart or finish AddWalletActivity:
+        // both the bank-logo "More Bank Icons" row and the wallet "More Icons" control
+        // must keep the user on this form with the current selection intact.
+        if (isFinishing || isDestroyed) return
+        val scroll = binding.walletFormScroll
+        val scrollY = scroll.scrollY
+        binding.walletIconGridContainer.post {
+            if (isFinishing || isDestroyed) return@post
+            renderIconGrid()
+            scroll.post {
+                if (!isFinishing && !isDestroyed) scroll.scrollTo(0, scrollY)
+            }
         }
     }
 
