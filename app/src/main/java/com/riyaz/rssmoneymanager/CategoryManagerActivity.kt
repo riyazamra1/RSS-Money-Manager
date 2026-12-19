@@ -77,7 +77,12 @@ class CategoryManagerActivity : AppCompatActivity() {
         val requestedType = intent.getStringExtra(EXTRA_INITIAL_TYPE).orEmpty()
         val openCreateDirectly = intent.getBooleanExtra(EXTRA_OPEN_CREATE, false)
 
-        viewMode = when (prefs.getString("category_view_mode", "grid")) {\n            "list" -> "LIST"\n            "icon" -> "ICON"\n            else -> "GRID"\n        }\n        if (selectMode) {
+        viewMode = when (prefs.getString("category_view_mode", "grid")) {
+            "list" -> "LIST"
+            "icon" -> "ICON"
+            else -> "GRID"
+        }
+        if (selectMode) {
             activeTypeTab = when {
                 requestedType.equals("Income", true) -> "INCOME"
                 requestedType.equals("Expense", true) -> "EXPENSE"
@@ -1055,7 +1060,9 @@ class CategoryManagerActivity : AppCompatActivity() {
             .setTitle(catName)
             .setItems(arrayOf("View", "Edit", "Duplicate", "Delete")) { _, which ->
                 when (which) {
-                    0 -> IconColorPickerHelper.showActionInfo(this, badge.emoji, catName, "Type: ${activeCategoryType()}\nParent: ${parent.ifBlank { "Top level" }}\n${if (isDefault) "Built-in default category" else "Custom category"}")
+                    0 -> IconColorPickerHelper.showActionInfo(this, badge.emoji, catName, "Type: ${activeCategoryType()}
+Parent: ${parent.ifBlank { "Top level" }}
+${if (isDefault) "Built-in default category" else "Custom category"}")
                     1 -> openEditor(existingCategoryName = catName)
                     2 -> {
                         var copyName = "$catName (Copy)"
