@@ -237,7 +237,18 @@ object MainAnalyticsAndDetailHelper {
                     tx.walletSplitsJson.lowercase(Locale.US).contains(q) ||
                     tx.memo.lowercase(Locale.US).contains(q)
                 matchPeriod && matchCatType && matchCat && matchWallet && matchQuery
-            }.sortedByDescending { it.timestampMillis }
+            }.sortedWith { left, right ->
+                val dateOrder = right.timestampMillis.compareTo(left.timestampMillis)
+                if (dateOrder != 0) dateOrder else {
+                    val leftIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(left.memo)
+                    val rightIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(right.memo)
+                    when {
+                        leftIsFee && !rightIsFee -> 1
+                        !leftIsFee && rightIsFee -> -1
+                        else -> left.id.compareTo(right.id)
+                    }
+                }
+            }
 
             if (matched.isEmpty()) {
                 val emptyWrap = LinearLayout(context).apply {
@@ -295,10 +306,15 @@ object MainAnalyticsAndDetailHelper {
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(context, R.color.rss_text))
                 })
-                if (!tx.currencyCode.equals("LKR", true) && tx.exchangeRateToLkrScaled > 0L) {
+                val transferCurrency = if (tx.type == "Transfer")
+                    WalletSplitHelper.parseTransferCurrencyDetails(tx.walletSplitsJson) else null
+                val showTargetRate = transferCurrency != null && !transferCurrency.targetCurrencyCode.equals("LKR", true)
+                val rateCode = if (showTargetRate) transferCurrency!!.targetCurrencyCode else tx.currencyCode
+                val rateScaled = if (showTargetRate) transferCurrency!!.targetExchangeRateToLkrScaled else tx.exchangeRateToLkrScaled
+                if (!rateCode.equals("LKR", true) && rateScaled > 0L) {
                     body.addView(TextView(context).apply {
-                        val rateText = BigDecimal.valueOf(tx.exchangeRateToLkrScaled, 8).stripTrailingZeros().toPlainString()
-                        text = "1 " + tx.currencyCode.uppercase(Locale.ROOT) + " = Rs. " + rateText
+                        val rateText = BigDecimal.valueOf(rateScaled, 8).stripTrailingZeros().toPlainString()
+                        text = "1 " + rateCode.uppercase(Locale.ROOT) + " = Rs. " + rateText
                         textSize = 10f
                         setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
                     })
@@ -314,7 +330,9 @@ object MainAnalyticsAndDetailHelper {
                 row.addView(TextView(context).apply {
                     val sign = if (tx.type == "Income") "+" else if (tx.type == "Expense") "-" else "⇄ "
                     // Keep individual transaction amounts visible even when balance visibility is hidden
-                    text = "$sign${formatWithOptionalWalletCurrency(context, tx.totalMinor, tx.currencyCode, formatMinor)}"
+                    val lkrCurrency = CurrencyManager.findByCode("LKR")!!
+                    val amountInLkr = if (tx.currencyCode.equals("LKR", true)) tx.totalMinor else tx.lkrAmountMinor
+                    text = "$sign${CurrencyManager.formatMinor(amountInLkr, lkrCurrency)}"
                     textSize = 15f
                     setTypeface(null, Typeface.BOLD)
                     val colRes = when (tx.type) {
