@@ -185,7 +185,7 @@ object CategoryWalletPickerHelper {
                         textSize = 15f
                         maxLines = 1
                         ellipsize = android.text.TextUtils.TruncateAt.END
-                        setTypeface(null, if (chosen) Typeface.BOLD else Typeface.MEDIUM)
+                        setTypeface(if (chosen) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-medium", Typeface.NORMAL))
                         setTextColor(if (chosen) theme.accent else androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
                     })
                     if (parent.isNotBlank()) labels.addView(TextView(context).apply {
@@ -301,7 +301,7 @@ object CategoryWalletPickerHelper {
                             gravity = Gravity.CENTER
                             maxLines = 2
                             ellipsize = android.text.TextUtils.TruncateAt.END
-                            setTypeface(null, if (chosen) Typeface.BOLD else Typeface.MEDIUM)
+                            setTypeface(if (chosen) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-medium", Typeface.NORMAL))
                             setTextColor(if (chosen) theme.accent else androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
                             setPadding(0, dp(context, 9), 0, 0)
                         })
