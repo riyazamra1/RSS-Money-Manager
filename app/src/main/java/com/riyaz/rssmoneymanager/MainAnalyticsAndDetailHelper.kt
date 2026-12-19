@@ -1177,7 +1177,18 @@ object MainAnalyticsAndDetailHelper {
         )
         val matchedTxs = allTransactions.filter { tx ->
             WalletSplitHelper.matchesWallet(tx.type, wallet.name, tx.wallet, tx.walletSplitsJson)
-        }.sortedByDescending { it.timestampMillis }
+        }.sortedWith { left, right ->
+            val dateOrder = right.timestampMillis.compareTo(left.timestampMillis)
+            if (dateOrder != 0) dateOrder else {
+                val leftIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(left.memo)
+                val rightIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(right.memo)
+                when {
+                    leftIsFee && !rightIsFee -> 1
+                    !leftIsFee && rightIsFee -> -1
+                    else -> left.id.compareTo(right.id)
+                }
+            }
+        }
 
         fun dispWallet(minor: Long): String =
             if (hideAmounts) "••••••"
@@ -1401,7 +1412,13 @@ object MainAnalyticsAndDetailHelper {
             "-${dispWalletUnmasked(expTxs.sumOf { WalletSplitHelper.amountShareForWallet(it.type, wallet.name, it.totalMinor, it.wallet, it.walletSplitsJson) })}",
             ContextCompat.getColor(context, R.color.rss_expense)
         )
-        addStatLine("Transfer (${xferTxs.size})", dispWalletUnmasked(xferTxs.sumOf { it.totalMinor }), blueAccent)
+        addStatLine(
+            "Transfer (${xferTxs.size})",
+            dispWalletUnmasked(xferTxs.sumOf {
+                WalletSplitHelper.amountShareForWallet(it.type, wallet.name, it.totalMinor, it.wallet, it.walletSplitsJson)
+            }),
+            blueAccent
+        )
         content.addView(statsCard)
 
         // Initial amount changes are intentionally kept separate from Transaction History.
@@ -1521,7 +1538,7 @@ object MainAnalyticsAndDetailHelper {
                 })
                 val catLabel = CategoryIconHelper.formatCategoryWithParent(context, tx.category)
                 val walletShareMinor = WalletSplitHelper.amountShareForWallet(tx.type, wallet.name, tx.totalMinor, tx.wallet, tx.walletSplitsJson)
-                val isSplitShare = walletShareMinor > 0L && walletShareMinor < tx.totalMinor
+                val isSplitShare = tx.type != "Transfer" && walletShareMinor > 0L && walletShareMinor < tx.totalMinor
                 meta.addView(TextView(context).apply {
                     text = if (isSplitShare) {
                         "$catLabel • Split share of ${dispWalletUnmasked(tx.totalMinor)} • ${dateFmt.format(Date(tx.timestampMillis))}"
@@ -1534,7 +1551,7 @@ object MainAnalyticsAndDetailHelper {
                 row.addView(meta)
                 row.addView(TextView(context).apply {
                     val sign = if (tx.type == "Income") "+" else if (tx.type == "Expense") "-" else "⇄ "
-                    val displayAmt = if (isSplitShare) walletShareMinor else tx.totalMinor
+                    val displayAmt = if (tx.type == "Transfer" || isSplitShare) walletShareMinor else tx.totalMinor
                     text = "$sign${dispWalletUnmasked(displayAmt)}"
                     textSize = 14.5f
                     setTypeface(null, Typeface.BOLD)
