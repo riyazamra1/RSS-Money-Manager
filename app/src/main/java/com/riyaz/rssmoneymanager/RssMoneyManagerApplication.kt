@@ -7,11 +7,9 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import android.util.Log
 import androidx.work.Configuration
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import org.json.JSONArray
+import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -23,9 +21,9 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
             .setMinimumLoggingLevel(if (BuildConfig.DEBUG) Log.DEBUG else Log.INFO)
             .build()
 
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executorLock = Any()
+    @Volatile private var executor = Executors.newSingleThreadExecutor()
     private val initialDatabaseSetup = CountDownLatch(1)
-    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val restoring = AtomicBoolean(false)
 
     val database: AppDatabase by lazy { AppDatabase.getInstance(this) }
@@ -74,7 +72,7 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
         val prefs = getSharedPreferences("money_manager", MODE_PRIVATE)
         val dao = database.appStateDao()
 
-        executor.execute {
+        executeDatabaseTask {
             try {
                 runCatching {
                     val roomState = retryDatabaseLocked { dao.getState() }
@@ -102,7 +100,7 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
 
         prefs.registerOnSharedPreferenceChangeListener { sharedPreferences, key ->
             if (!restoring.get() && key in PERSISTED_KEYS) {
-                executor.execute {
+                executeDatabaseTask {
                     runCatching {
                         migratePreferencesToRoom(sharedPreferences, dao, seedTransactionsIfEmpty = false)
                     }
@@ -158,39 +156,46 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
     }
 
     private fun seedRoomTransactionsIfEmpty(transactionsJson: String) {
-        applicationScope.launch {
-            runCatching {
-                if (transactionRepository.getCount() > 0) return@launch
-                val array = JSONArray(transactionsJson)
-                if (array.length() == 0) return@launch
-                val entities = buildList {
-                    for (i in 0 until array.length()) {
-                        val obj = array.getJSONObject(i)
-                        val totalMinor = obj.optLong("totalMinor", 0L)
-                        add(
-                            Transaction(
-                                amount = totalMinor,
-                                description = obj.optString("description", ""),
-                                category = obj.optString("category", "Other"),
-                                date = obj.optLong("timestampMillis", System.currentTimeMillis()),
-                                type = obj.optString("type", "Expense"),
-                                count = obj.optLong("count", 1L),
-                                unitMinor = obj.optLong("unitMinor", totalMinor),
-                                wallet = obj.optString("wallet", "Cash"),
-                                memo = obj.optString("memo", ""),
-                                recurring = obj.optBoolean("recurring", false),
-                                itemsJson = obj.optJSONArray("items")?.toString() ?: "[]"
-                            )
-                        )
-                    }
+        // Complete legacy transaction seeding before initialDatabaseSetup is released.
+        // This prevents restore/import operations from racing a background seed transaction.
+        runBlocking(Dispatchers.IO) {
+            if (transactionRepository.getCount() > 0) return@runBlocking
+            val array = JSONArray(transactionsJson)
+            if (array.length() == 0) return@runBlocking
+            val entities = buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    val totalMinor = obj.optLong("totalMinor", 0L)
+                    add(Transaction(
+                        amount = totalMinor,
+                        description = obj.optString("description", ""),
+                        category = obj.optString("category", "Other"),
+                        date = obj.optLong("timestampMillis", System.currentTimeMillis()),
+                        type = obj.optString("type", "Expense"),
+                        count = obj.optLong("count", 1L),
+                        unitMinor = obj.optLong("unitMinor", totalMinor),
+                        wallet = obj.optString("wallet", "Cash"),
+                        memo = obj.optString("memo", ""),
+                        recurring = obj.optBoolean("recurring", false),
+                        itemsJson = obj.optJSONArray("items")?.toString() ?: "[]"
+                    ))
                 }
-                transactionRepository.insertAll(entities)
             }
+            transactionRepository.insertAll(entities)
+        }
+    }
+
+    private fun executeDatabaseTask(task: () -> Unit) {
+        synchronized(executorLock) {
+            if (executor.isShutdown || executor.isTerminated) {
+                executor = Executors.newSingleThreadExecutor()
+            }
+            executor.execute(task)
         }
     }
 
     override fun onTerminate() {
-        executor.shutdown()
+        synchronized(executorLock) { executor.shutdown() }
         super.onTerminate()
     }
 
