@@ -36,6 +36,27 @@ object HistoricalCurrencyConversion {
             .longValueExact()
     }
 
+    fun convertMinorBetweenCurrencies(
+        sourceAmountMinor: Long,
+        sourceCurrency: String,
+        sourceRateToLkrScaled: Long,
+        targetCurrency: String,
+        targetRateToLkrScaled: Long
+    ): Long {
+        require(sourceAmountMinor >= 0L) { "Amount cannot be negative." }
+        val sourceCode = sourceCurrency.trim().uppercase(Locale.ROOT)
+        val targetCode = targetCurrency.trim().uppercase(Locale.ROOT)
+        require(sourceCode.isNotBlank() && targetCode.isNotBlank()) { "Currency codes are required." }
+        if (sourceCode == targetCode) return sourceAmountMinor
+        val sourceRate = if (sourceCode == "LKR") RATE_SCALE else sourceRateToLkrScaled
+        val targetRate = if (targetCode == "LKR") RATE_SCALE else targetRateToLkrScaled
+        require(sourceRate > 0L && targetRate > 0L) { "Valid exchange rates are required for both currencies." }
+        return BigDecimal.valueOf(sourceAmountMinor)
+            .multiply(BigDecimal.valueOf(sourceRate))
+            .divide(BigDecimal.valueOf(targetRate), 0, RoundingMode.HALF_UP)
+            .longValueExact()
+    }
+
     fun snapshot(
         sourceAmountMinor: Long,
         sourceCurrency: String,

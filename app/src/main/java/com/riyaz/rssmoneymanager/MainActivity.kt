@@ -735,7 +735,7 @@ class MainActivity : AppCompatActivity() {
     private fun showTransactionActionSheet(transaction: Transaction, showActions: Boolean = true) {
         val sheet = BottomSheetDialog(this)
         val label = transaction.description.ifBlank { transaction.category.ifBlank { transaction.type } }
-        val amountLabel = formatMinor(transaction.amount)
+        val amountLabel = formatTransactionAmountInLkr(transaction)
         val badgeKey = if (transaction.type == "Transfer") "Transfer" else transaction.category
         val badge = CategoryIconHelper.badgeForCategory(badgeKey, this)
 
@@ -859,9 +859,9 @@ class MainActivity : AppCompatActivity() {
         addDetailField("Wallet", walletLabel)
         addDetailField("Date & time", dateStr)
         addDetailField("Quantity", if (transaction.count > 1L) transaction.count.toString() else "")
-        addDetailField("Unit amount", if (transaction.count > 1L) formatMinor(transaction.unitMinor) else "")
+        addDetailField("Unit amount", if (transaction.count > 1L) formatTransactionAmountInLkr(transaction, transaction.unitMinor) else "")
         addDetailField("Recurring", if (transaction.recurring) "Yes" else "")
-        addDetailField("Note", transaction.memo)
+        addDetailField("Note", WalletSplitHelper.displayableMemo(transaction.memo))
         if (transaction.itemsJson.isNotBlank() && transaction.itemsJson != "[]") {
             val itemLines = runCatching {
                 val items = JSONArray(transaction.itemsJson)
@@ -1131,7 +1131,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmEditTransaction(transaction: Transaction) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = formatMinor(transaction.amount)
+        val amountLabel = formatTransactionAmountInLkr(transaction)
         IconColorPickerHelper.showActionConfirm(
             this, "✏️", "Edit Transaction?",
             "Open “$label” ($amountLabel) with its items and details.",
@@ -1143,7 +1143,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmDuplicateTransaction(transaction: Transaction) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = formatMinor(transaction.amount)
+        val amountLabel = formatTransactionAmountInLkr(transaction)
         IconColorPickerHelper.showActionConfirm(
             this, "📄", "Duplicate Transaction?",
             "Create a copy of “$label” ($amountLabel) dated today, then open it for editing?",
@@ -1177,7 +1177,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmSwipeEditTransaction(transaction: Transaction, adapterPosition: Int) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = formatMinor(transaction.amount)
+        val amountLabel = formatTransactionAmountInLkr(transaction)
         restoreSwipedTransactionRow(adapterPosition)
         IconColorPickerHelper.showActionConfirm(
             this, "✏️", "Edit Transaction?",
@@ -1214,7 +1214,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmDeleteTransactionDirect(transaction: Transaction) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = formatMinor(transaction.amount)
+        val amountLabel = formatTransactionAmountInLkr(transaction)
         IconColorPickerHelper.showActionConfirm(
             this, "🗑️", "Delete Transaction?",
             "Delete “$label” ($amountLabel)? You can use Undo after deletion.",
@@ -1226,7 +1226,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmSwipeDeleteTransaction(transaction: Transaction, adapterPosition: Int) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = formatMinor(transaction.amount)
+        val amountLabel = formatTransactionAmountInLkr(transaction)
         restoreSwipedTransactionRow(adapterPosition)
         IconColorPickerHelper.showActionConfirm(
             this, "🗑️", "Delete Transaction?",
@@ -1520,12 +1520,12 @@ class MainActivity : AppCompatActivity() {
         val monthExpenseMinor = monthTx.filter { it.type == "Expense" }.sumOf { it.lkrAmountMinor }
         val monthNetMinor = monthIncomeMinor - monthExpenseMinor
 
-        binding.calendarMonthIncome.text = formatMinor(monthIncomeMinor)
-        binding.calendarMonthExpense.text = formatMinor(monthExpenseMinor)
+        binding.calendarMonthIncome.text = formatLkrMinor(monthIncomeMinor)
+        binding.calendarMonthExpense.text = formatLkrMinor(monthExpenseMinor)
         binding.calendarMonthTotal.text = if (monthNetMinor < 0L) {
             "-${formatMinor(-monthNetMinor)}"
         } else {
-            formatMinor(monthNetMinor)
+            formatLkrMinor(monthNetMinor)
         }
 
         val firstDaySetting = prefs.getString("cfg_first_day_week", "Monday") ?: "Monday"
@@ -1719,45 +1719,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * The wallet balance summary stays fixed above the scrolling wallet list.
-     * As the list scrolls, collapse its secondary totals/branding and animate
-     * the card height so the primary balance remains visible in a compact header.
+     * Keep the complete wallet summary pinned above the independently scrolling
+     * wallet list. Assets, Debt and the RSS barcode branding remain visible.
      */
     private fun setupWalletBalanceCardCollapse() {
         val card = binding.accountsBalanceCard
-        val details = binding.accountsAssetsDebtsRow
-        val divider = binding.accountsBalanceDivider
-        val branding = binding.accountsBalanceBranding
-        val balance = binding.netAssetsText
-        var expandedHeight = 0
-        var compact = false
-        card.post { expandedHeight = card.height }
-
-        binding.accountsWalletScroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            val shouldCompact = scrollY > dp(24)
-            if (shouldCompact == compact) return@setOnScrollChangeListener
-            compact = shouldCompact
-            if (expandedHeight <= 0) expandedHeight = card.height
-            if (expandedHeight <= 0) return@setOnScrollChangeListener
-
-            details.visibility = if (compact) View.GONE else View.VISIBLE
-            divider.visibility = if (compact) View.GONE else View.VISIBLE
-            branding.visibility = if (compact) View.GONE else View.VISIBLE
-            balance.textSize = if (compact) 22f else 30f
-            card.setPadding(dp(12), dp(if (compact) 8 else 14), dp(12), dp(if (compact) 8 else 14))
-
-            val targetHeight = if (compact) dp(82) else expandedHeight
-            val startHeight = card.height.coerceAtLeast(dp(82))
-            android.animation.ValueAnimator.ofInt(startHeight, targetHeight).apply {
-                duration = 190L
-                addUpdateListener { animation ->
-                    card.layoutParams = card.layoutParams.apply {
-                        height = animation.animatedValue as Int
-                    }
-                    card.requestLayout()
-                }
-                start()
-            }
+        card.clipChildren = false
+        card.clipToPadding = false
+        card.elevation = dp(5).toFloat()
+        binding.accountsAssetsDebtsRow.visibility = View.VISIBLE
+        binding.accountsBalanceDivider.visibility = View.VISIBLE
+        binding.accountsBalanceBranding.visibility = View.VISIBLE
+        binding.netAssetsText.textSize = 30f
+        card.setPadding(dp(16), dp(14), dp(16), dp(14))
+        // The card is outside accountsWalletScroll in activity_main.xml, so it
+        // naturally stays fixed while the wallet cards scroll underneath it.
+        binding.accountsWalletScroll.setOnScrollChangeListener { _, _, _, _, _ ->
+            card.elevation = dp(5).toFloat()
         }
     }
 
@@ -2304,10 +2282,10 @@ class MainActivity : AppCompatActivity() {
             else -> periodIncome - periodExpense
         }
 
-        binding.balanceText.text = displayMinor(netBalance)
+        binding.balanceText.text = displayLkrMinor(netBalance)
         binding.balanceText.setTextColor(ContextCompat.getColor(this, if (netBalance < 0L) R.color.rss_expense else R.color.rss_navy))
-        binding.incomeText.text = formatMinor(periodIncome)
-        binding.expenseText.text = formatMinor(periodExpense)
+        binding.incomeText.text = formatLkrMinor(periodIncome)
+        binding.expenseText.text = formatLkrMinor(periodExpense)
         val incomeExpensePalette = when (prefs.getString("cfg_income_expense_colors", "Green/Red")) {
             "Blue/Orange" -> "#2563EB" to "#EA580C"
             "Emerald/Crimson" -> "#059669" to "#E11D48"
@@ -2349,7 +2327,19 @@ class MainActivity : AppCompatActivity() {
             matchesPeriod && matchesQuery
         }
 
-        val sorted = if (historySortDescending) filtered.sortedByDescending { it.date } else filtered.sortedBy { it.date }
+        val sorted = filtered.sortedWith { left, right ->
+            val dateOrder = if (historySortDescending) right.date.compareTo(left.date)
+                else left.date.compareTo(right.date)
+            if (dateOrder != 0) dateOrder else {
+                val leftIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(left.memo)
+                val rightIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(right.memo)
+                when {
+                    leftIsFee && !rightIsFee -> 1
+                    !leftIsFee && rightIsFee -> -1
+                    else -> left.id.compareTo(right.id)
+                }
+            }
+        }
         binding.transactionCount.text = "${sorted.size} transaction${if (sorted.size == 1) "" else "s"}"
         binding.transactionsEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
         binding.transactionsRecyclerView.visibility = if (sorted.isEmpty()) View.GONE else View.VISIBLE
@@ -3828,6 +3818,11 @@ class MainActivity : AppCompatActivity() {
             OnlineExchangeRateManager.cachedRateToLkr(this, code).takeIf { it > 0L }
                 ?: recentTransactions.firstOrNull { it.currencyCode.equals(code, true) }
                     ?.exchangeRateToLkrScaled?.takeIf { it > 0L }
+                ?: recentTransactions.asSequence()
+                    .mapNotNull { WalletSplitHelper.parseTransferCurrencyDetails(it.walletSplitsJson) }
+                    .firstOrNull { it.targetCurrencyCode.equals(code, true) }
+                    ?.targetExchangeRateToLkrScaled
+                    ?.takeIf { it > 0L }
                 ?: 0L
         }
         if (rate <= 0L) return 0L
@@ -3864,11 +3859,17 @@ class MainActivity : AppCompatActivity() {
                     walletSplitsJson = tx.walletSplitsJson
                 )
                 if (delta == 0L) 0L else {
+                    val transferDetails = if (tx.type == "Transfer")
+                        WalletSplitHelper.parseTransferCurrencyDetails(tx.walletSplitsJson) else null
+                    val isDestinationWallet = tx.type == "Transfer" &&
+                        tx.wallet.substringAfter("→", "").trim().equals(wallet.name, true)
+                    val amountCurrency = if (isDestinationWallet && transferDetails != null)
+                        transferDetails.targetCurrencyCode else tx.currencyCode
+                    val amountRate = if (isDestinationWallet && transferDetails != null)
+                        transferDetails.targetExchangeRateToLkrScaled else tx.exchangeRateToLkrScaled
                     val converted = runCatching {
                         HistoricalCurrencyConversion.convertMinorToLkr(
-                            kotlin.math.abs(delta),
-                            tx.currencyCode,
-                            tx.exchangeRateToLkrScaled
+                            kotlin.math.abs(delta), amountCurrency, amountRate
                         )
                     }.getOrDefault(0L)
                     if (delta < 0L) -converted else converted
@@ -4088,6 +4089,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun parseMinor(value: String): Long = CurrencyManager.parseMinor(value)
     private fun formatMinor(value: Long): String = CurrencyManager.formatMinor(this, value)
+    private fun formatLkrMinor(value: Long): String =
+        CurrencyManager.formatMinor(value, CurrencyManager.findByCode("LKR")!!)
+    private fun displayLkrMinor(value: Long): String = if (hideAmounts) "••••••" else formatLkrMinor(value)
+    private fun formatTransactionAmountInLkr(transaction: Transaction, amountMinor: Long = transaction.amount): String {
+        val localCurrency = CurrencyManager.findByCode("LKR")!!
+        val localMinor = if (amountMinor == transaction.amount) {
+            transaction.lkrAmountMinor
+        } else {
+            HistoricalCurrencyConversion.convertMinorToLkr(
+                amountMinor, transaction.currencyCode, transaction.exchangeRateToLkrScaled
+            )
+        }
+        return CurrencyManager.formatMinor(localMinor, localCurrency)
+    }
     private fun displayMinor(value: Long): String = if (hideAmounts) "••••••" else formatMinor(value)
     private fun formatDateTime(millis: Long): String = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(Date(millis))
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()

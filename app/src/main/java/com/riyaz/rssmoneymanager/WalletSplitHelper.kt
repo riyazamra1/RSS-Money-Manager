@@ -9,6 +9,12 @@ data class WalletSplit(
     val amountMinor: Long
 )
 
+data class TransferCurrencyDetails(
+    val targetAmountMinor: Long,
+    val targetCurrencyCode: String,
+    val targetExchangeRateToLkrScaled: Long
+)
+
 /**
  * Helper for single-transaction multi-wallet (split account) payments.
  * Example: Expense "Leasing" total 75,000 split across Cash (40,000) + Bank (35,000).
@@ -99,6 +105,44 @@ object WalletSplitHelper {
         }
     }
 
+    fun encodeTransferCurrencyDetails(
+        targetAmountMinor: Long,
+        targetCurrencyCode: String,
+        targetExchangeRateToLkrScaled: Long
+    ): String {
+        require(targetAmountMinor >= 0L)
+        require(targetCurrencyCode.isNotBlank())
+        require(targetExchangeRateToLkrScaled > 0L)
+        return JSONObject().apply {
+            put("kind", "rss_transfer_currency_v1")
+            put("targetAmountMinor", targetAmountMinor)
+            put("targetCurrencyCode", targetCurrencyCode.trim().uppercase())
+            put("targetExchangeRateToLkrScaled", targetExchangeRateToLkrScaled)
+        }.toString()
+    }
+
+    fun parseTransferCurrencyDetails(walletSplitsJson: String): TransferCurrencyDetails? {
+        return runCatching {
+            val obj = JSONObject(walletSplitsJson)
+            if (obj.optString("kind") != "rss_transfer_currency_v1") {
+                null
+            } else {
+                val amount = obj.optLong("targetAmountMinor", -1L)
+                val code = obj.optString("targetCurrencyCode").trim().uppercase()
+                val rate = obj.optLong("targetExchangeRateToLkrScaled", 0L)
+                if (amount < 0L || code.isBlank() || rate <= 0L) null
+                else TransferCurrencyDetails(amount, code, rate)
+            }
+        }.getOrNull()
+    }
+
+    fun isLinkedTransferFeeMemo(memo: String): Boolean =
+        Regex("""\[\[RSS_TRANSFER_FEE_FOR:\d+]]""").containsMatchIn(memo)
+
+    /** Internal fee-link markers are never user-facing notes. */
+    fun displayableMemo(memo: String): String =
+        if (isLinkedTransferFeeMemo(memo)) "" else memo.trim()
+
     fun signedDeltaForWallet(
         type: String,
         targetWallet: String,
@@ -109,10 +153,10 @@ object WalletSplitHelper {
         if (type == "Transfer") {
             val parts = walletField.split("→").map { it.trim() }
             if (parts.size == 2) {
-                var delta = 0L
-                if (parts[0].equals(targetWallet, ignoreCase = true)) delta -= totalMinor
-                if (parts[1].equals(targetWallet, ignoreCase = true)) delta += totalMinor
-                return delta
+                if (parts[0].equals(targetWallet, ignoreCase = true)) return -totalMinor
+                if (parts[1].equals(targetWallet, ignoreCase = true)) {
+                    return parseTransferCurrencyDetails(walletSplitsJson)?.targetAmountMinor ?: totalMinor
+                }
             }
             return 0L
         }
@@ -139,7 +183,15 @@ object WalletSplitHelper {
         walletField: String,
         walletSplitsJson: String
     ): Long {
-        if (type == "Transfer") return totalMinor
+        if (type == "Transfer") {
+            val parts = walletField.split("→").map { it.trim() }
+            if (parts.size != 2) return 0L
+            if (parts[0].equals(targetWallet, ignoreCase = true)) return totalMinor
+            if (parts[1].equals(targetWallet, ignoreCase = true)) {
+                return parseTransferCurrencyDetails(walletSplitsJson)?.targetAmountMinor ?: totalMinor
+            }
+            return 0L
+        }
         val explicit = parseExplicitSplits(walletSplitsJson)
         return if (explicit.isNotEmpty()) {
             explicit.filter { it.wallet.equals(targetWallet, ignoreCase = true) }.sumOf { it.amountMinor }

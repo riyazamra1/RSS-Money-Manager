@@ -256,22 +256,21 @@ class AddTransactionActivity : AppCompatActivity() {
             val map = mutableMapOf<String, Long>()
             loadWallets().forEach { map[it] = 0L }
             allTx.forEach { tx ->
-                when (tx.type) {
-                    "Income", "Expense" -> {
-                        val sign = if (tx.type == "Income") 1L else -1L
-                        val splits = WalletSplitHelper.parseSplits(tx.walletSplitsJson, tx.wallet, tx.amount)
-                        splits.forEach { sp ->
-                            map[sp.wallet] = (map[sp.wallet] ?: 0L) + sign * sp.amountMinor
-                        }
+                if (tx.type == "Transfer") {
+                    map.keys.toList().forEach { walletName ->
+                        map[walletName] = (map[walletName] ?: 0L) + WalletSplitHelper.signedDeltaForWallet(
+                            type = tx.type,
+                            targetWallet = walletName,
+                            totalMinor = tx.amount,
+                            walletField = tx.wallet,
+                            walletSplitsJson = tx.walletSplitsJson
+                        )
                     }
-                    "Transfer" -> {
-                        if (tx.wallet.contains("→")) {
-                            val parts = tx.wallet.split("→").map { it.trim() }
-                            val from = parts.getOrNull(0).orEmpty()
-                            val to = parts.getOrNull(1).orEmpty()
-                            if (from.isNotEmpty()) map[from] = (map[from] ?: 0L) - tx.amount
-                            if (to.isNotEmpty()) map[to] = (map[to] ?: 0L) + tx.amount
-                        }
+                } else {
+                    val sign = if (tx.type == "Income") 1L else -1L
+                    val splits = WalletSplitHelper.parseSplits(tx.walletSplitsJson, tx.wallet, tx.amount)
+                    splits.forEach { sp ->
+                        map[sp.wallet] = (map[sp.wallet] ?: 0L) + sign * sp.amountMinor
                     }
                 }
             }
@@ -305,6 +304,12 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryFromWalletSelectedText.text = formatWalletWithBalance(selectedFromWallet)
         binding.entryToWalletSelectedText.text = formatWalletWithBalance(selectedToWallet)
         binding.entryFeeCategoryText.text = CategoryIconHelper.formatCategoryWithParent(this, selectedFeeCategory)
+        val amountCurrencyCode = if (selectedType == "Transfer") walletCurrencyCode(selectedFromWallet)
+            else walletCurrencyCode(selectedWallet)
+        val amountCurrency = CurrencyManager.findByCode(amountCurrencyCode)
+            ?: CurrencyManager.getSelectedCurrency(this)
+        binding.entryCurrencyPrefix.text = amountCurrency.symbol
+        binding.entryFeeInput.hint = "${amountCurrency.symbol} 0.00"
     }
 
     private var transactionSwipeStartX = 0f
@@ -720,7 +725,7 @@ class AddTransactionActivity : AppCompatActivity() {
             binding.entryFeeSummaryText.visibility = View.VISIBLE
             binding.entryFeeCategoryRow.visibility = if (isChecked) View.VISIBLE else View.GONE
             if (isChecked) {
-                binding.entryFeeSummaryText.text = CurrencyManager.getSelectedCurrency(this).symbol
+                binding.entryFeeSummaryText.text = "${CurrencyManager.findByCode(walletCurrencyCode(selectedFromWallet))?.symbol ?: CurrencyManager.getSelectedCurrency(this).symbol} 0"
                 if (binding.entryFeeInput.text.isNullOrBlank()) binding.entryFeeInput.setText("0.00")
                 refreshAutoTransferFeeCategory()
             } else {
@@ -734,7 +739,8 @@ class AddTransactionActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val feeMinor = CurrencyManager.parseMinor(s?.toString().orEmpty())
-                binding.entryFeeSummaryText.text = if (binding.entryFeeSwitch.isChecked) CurrencyManager.getSelectedCurrency(this@AddTransactionActivity).symbol else CurrencyManager.formatMinor(this@AddTransactionActivity, feeMinor)
+                val feeCurrency = CurrencyManager.findByCode(walletCurrencyCode(selectedFromWallet)) ?: CurrencyManager.getSelectedCurrency(this@AddTransactionActivity)
+                binding.entryFeeSummaryText.text = if (binding.entryFeeSwitch.isChecked) CurrencyManager.formatMinor(feeMinor, feeCurrency) else CurrencyManager.formatMinor(this@AddTransactionActivity, feeMinor)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
@@ -1318,7 +1324,7 @@ class AddTransactionActivity : AppCompatActivity() {
             val unitValue = if (tx.unitMinor > 0L) tx.unitMinor else tx.amount
             binding.entryAmountInput.setText(formatMinorAsInput(unitValue))
             binding.entryDescriptionInput.setText(tx.description)
-            binding.entryMemoInput.setText(tx.memo)
+            binding.entryMemoInput.setText(WalletSplitHelper.displayableMemo(tx.memo))
             attachedPhotoPath = tx.photoPath
             if (attachedPhotoPath.isNotBlank()) updateReceiptPhotoStatus()
 
@@ -2453,10 +2459,6 @@ class AddTransactionActivity : AppCompatActivity() {
         val transactionWalletForCurrency = if (selectedType == "Transfer") selectedFromWallet else selectedWallet
         val transactionCurrencyCode = walletCurrencyCode(transactionWalletForCurrency)
         val targetCurrencyCode = if (selectedType == "Transfer") walletCurrencyCode(selectedToWallet) else transactionCurrencyCode
-        if (selectedType == "Transfer" && transactionCurrencyCode != targetCurrencyCode) {
-            Snackbar.make(binding.root, "Transfers between different wallet currencies need a currency exchange workflow. Use wallets with the same currency for now.", Snackbar.LENGTH_LONG).show()
-            return
-        }
         if (isSplitWalletMode) {
             val splitCurrencies = splitDrafts.map { walletCurrencyCode(it.wallet) }.distinct()
             if (splitCurrencies.size > 1) {
@@ -2467,6 +2469,15 @@ class AddTransactionActivity : AppCompatActivity() {
         val rateScaled = savedRateToLkr(transactionCurrencyCode, selectedTimestampMillis)
         if (!transactionCurrencyCode.equals("LKR", true) && rateScaled <= 0L) {
             ensureHistoricalRate(transactionCurrencyCode) { saveTransaction() }
+            return
+        }
+        val targetRateScaled = if (targetCurrencyCode.equals(transactionCurrencyCode, true)) {
+            rateScaled
+        } else {
+            savedRateToLkr(targetCurrencyCode, selectedTimestampMillis)
+        }
+        if (selectedType == "Transfer" && !targetCurrencyCode.equals("LKR", true) && targetRateScaled <= 0L) {
+            ensureHistoricalRate(targetCurrencyCode) { saveTransaction() }
             return
         }
         val entity: Transaction
@@ -2490,7 +2501,16 @@ class AddTransactionActivity : AppCompatActivity() {
                 count = 1L,
                 unitMinor = amountMinor,
                 wallet = "$selectedFromWallet → $selectedToWallet",
-                walletSplitsJson = "",
+                walletSplitsJson = if (transactionCurrencyCode.equals(targetCurrencyCode, true)) "" else {
+                    WalletSplitHelper.encodeTransferCurrencyDetails(
+                        targetAmountMinor = HistoricalCurrencyConversion.convertMinorBetweenCurrencies(
+                            amountMinor, transactionCurrencyCode, rateScaled,
+                            targetCurrencyCode, targetRateScaled
+                        ),
+                        targetCurrencyCode = targetCurrencyCode,
+                        targetExchangeRateToLkrScaled = targetRateScaled
+                    )
+                },
                 memo = memo,
                 recurring = false,
                 itemsJson = "[]",
@@ -2641,7 +2661,9 @@ class AddTransactionActivity : AppCompatActivity() {
                         sourceWallet = selectedFromWallet,
                         targetWallet = selectedToWallet,
                         description = feeDescription,
-                        feeCategory = transferFeeCategory
+                        feeCategory = transferFeeCategory,
+                        currencyCode = entity.currencyCode,
+                        exchangeRateToLkrScaled = entity.exchangeRateToLkrScaled
                     )
                 } else if (editTransactionId > 0L && !isDuplicate) {
                     transactionRepository.deleteLinkedTransferFee(editTransactionId)
