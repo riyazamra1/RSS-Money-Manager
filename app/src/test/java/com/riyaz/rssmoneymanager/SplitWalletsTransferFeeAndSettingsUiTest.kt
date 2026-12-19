@@ -36,6 +36,10 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
     @Before
     fun setUp() {
         appContext = RuntimeEnvironment.getApplication()
+        assertTrue(
+            "Application Room migration must finish before the test touches the database",
+            (appContext.applicationContext as RssMoneyManagerApplication).awaitInitialDatabaseSetup()
+        )
         appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("rss_category_styles", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("money_manager_budgets", Context.MODE_PRIVATE).edit().clear().apply()
