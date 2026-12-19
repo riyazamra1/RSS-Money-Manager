@@ -861,7 +861,7 @@ class MainActivity : AppCompatActivity() {
         addDetailField("Quantity", if (transaction.count > 1L) transaction.count.toString() else "")
         addDetailField("Unit amount", if (transaction.count > 1L) formatMinor(transaction.unitMinor) else "")
         addDetailField("Recurring", if (transaction.recurring) "Yes" else "")
-        addDetailField("Note", transaction.memo)
+        addDetailField("Note", WalletSplitHelper.displayableMemo(transaction.memo))
         if (transaction.itemsJson.isNotBlank() && transaction.itemsJson != "[]") {
             val itemLines = runCatching {
                 val items = JSONArray(transaction.itemsJson)
