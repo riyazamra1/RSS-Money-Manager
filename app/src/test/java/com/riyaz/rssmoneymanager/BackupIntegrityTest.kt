@@ -23,6 +23,10 @@ class BackupIntegrityTest {
     @Test
     fun restoreTransactionsRestoresCompleteDateRangeAndVerifiesCount() {
         val context = RuntimeEnvironment.getApplication()
+        val application = context as? RssMoneyManagerApplication
+        check(application == null || application.awaitInitialDatabaseSetup()) {
+            "Application database initialization did not finish before backup restore test"
+        }
         val rows = JSONArray()
         val firstDate = 1_700_000_000_000L
         repeat(40) { index ->
