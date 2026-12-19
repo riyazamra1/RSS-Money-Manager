@@ -122,7 +122,12 @@ class TransactionDatabaseTest {
 
     @Test
     fun mainScreenRecyclerViewDisplaysTransactionsFromAppDatabase(): Unit = runBlocking {
+        // MainActivity uses the process-wide Room singleton. Reset it before this
+        // integration test so a prior Robolectric activity/test cannot retain a
+        // connection and intermittently lock the on-disk database.
+        AppDatabase.closeForTests()
         val context = RuntimeEnvironment.getApplication()
+        context.deleteDatabase("rss_money_manager.db")
         val appDb = AppDatabase.getInstance(context)
         val appDao = appDb.transactionDao()
         appDao.deleteAllTransactions()
@@ -202,6 +207,7 @@ class TransactionDatabaseTest {
 
         appDao.deleteAllTransactions()
         controller.pause().stop().destroy()
+        AppDatabase.closeForTests()
         Unit
     }
 
