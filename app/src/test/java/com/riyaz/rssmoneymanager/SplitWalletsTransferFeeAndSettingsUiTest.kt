@@ -36,10 +36,10 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
     @Before
     fun setUp() {
         appContext = RuntimeEnvironment.getApplication()
-        val application = appContext as? RssMoneyManagerApplication
-        check(application == null || application.awaitInitialDatabaseSetup()) {
-            "Application database initialization did not finish before test setup"
-        }
+        assertTrue(
+            "Application Room migration must finish before the test touches the database",
+            (appContext.applicationContext as RssMoneyManagerApplication).awaitInitialDatabaseSetup()
+        )
         appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("rss_category_styles", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("money_manager_budgets", Context.MODE_PRIVATE).edit().clear().apply()
