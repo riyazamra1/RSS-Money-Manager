@@ -2327,7 +2327,19 @@ class MainActivity : AppCompatActivity() {
             matchesPeriod && matchesQuery
         }
 
-        val sorted = if (historySortDescending) filtered.sortedByDescending { it.date } else filtered.sortedBy { it.date }
+        val sorted = filtered.sortedWith { left, right ->
+            val dateOrder = if (historySortDescending) right.date.compareTo(left.date)
+                else left.date.compareTo(right.date)
+            if (dateOrder != 0) dateOrder else {
+                val leftIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(left.memo)
+                val rightIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(right.memo)
+                when {
+                    leftIsFee && !rightIsFee -> 1
+                    !leftIsFee && rightIsFee -> -1
+                    else -> left.id.compareTo(right.id)
+                }
+            }
+        }
         binding.transactionCount.text = "${sorted.size} transaction${if (sorted.size == 1) "" else "s"}"
         binding.transactionsEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
         binding.transactionsRecyclerView.visibility = if (sorted.isEmpty()) View.GONE else View.VISIBLE
@@ -3806,6 +3818,11 @@ class MainActivity : AppCompatActivity() {
             OnlineExchangeRateManager.cachedRateToLkr(this, code).takeIf { it > 0L }
                 ?: recentTransactions.firstOrNull { it.currencyCode.equals(code, true) }
                     ?.exchangeRateToLkrScaled?.takeIf { it > 0L }
+                ?: recentTransactions.asSequence()
+                    .mapNotNull { WalletSplitHelper.parseTransferCurrencyDetails(it.walletSplitsJson) }
+                    .firstOrNull { it.targetCurrencyCode.equals(code, true) }
+                    ?.targetExchangeRateToLkrScaled
+                    ?.takeIf { it > 0L }
                 ?: 0L
         }
         if (rate <= 0L) return 0L
@@ -3842,11 +3859,17 @@ class MainActivity : AppCompatActivity() {
                     walletSplitsJson = tx.walletSplitsJson
                 )
                 if (delta == 0L) 0L else {
+                    val transferDetails = if (tx.type == "Transfer")
+                        WalletSplitHelper.parseTransferCurrencyDetails(tx.walletSplitsJson) else null
+                    val isDestinationWallet = tx.type == "Transfer" &&
+                        tx.wallet.substringAfter("→", "").trim().equals(wallet.name, true)
+                    val amountCurrency = if (isDestinationWallet && transferDetails != null)
+                        transferDetails.targetCurrencyCode else tx.currencyCode
+                    val amountRate = if (isDestinationWallet && transferDetails != null)
+                        transferDetails.targetExchangeRateToLkrScaled else tx.exchangeRateToLkrScaled
                     val converted = runCatching {
                         HistoricalCurrencyConversion.convertMinorToLkr(
-                            kotlin.math.abs(delta),
-                            tx.currencyCode,
-                            tx.exchangeRateToLkrScaled
+                            kotlin.math.abs(delta), amountCurrency, amountRate
                         )
                     }.getOrDefault(0L)
                     if (delta < 0L) -converted else converted
