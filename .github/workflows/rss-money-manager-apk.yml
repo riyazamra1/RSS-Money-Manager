@@ -37,11 +37,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           cache: gradle
 
       - name: Set up Android SDK
@@ -160,6 +160,39 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          DUMP_DIR="$RUNNER_TEMP/rss-test-thread-dumps"
+          mkdir -p "$DUMP_DIR"
+          WATCHDOG_PID=""
+          stop_watchdog() {
+            if [ -n "$WATCHDOG_PID" ]; then
+              kill "$WATCHDOG_PID" 2>/dev/null || true
+              wait "$WATCHDOG_PID" 2>/dev/null || true
+            fi
+          }
+          trap stop_watchdog EXIT
+          (
+            while true; do
+              sleep 90
+              timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+              {
+                echo "=== Thread dump $timestamp ==="
+                echo "--- Java processes ---"
+                jcmd -l || true
+                echo "--- Gradle test executor dumps ---"
+              } >> "$DUMP_DIR/watchdog.log"
+              pids="$(pgrep -f 'Gradle Test Executor' || true)"
+              if [ -z "$pids" ]; then
+                pids="$(jcmd -l 2>/dev/null | awk '/GradleWorkerMain|GradleDaemon/ {print $1}' || true)"
+              fi
+              for pid in $pids; do
+                {
+                  echo "### PID $pid"
+                  jcmd "$pid" Thread.print
+                } >> "$DUMP_DIR/thread-$timestamp-$pid.txt" 2>&1 || true
+              done
+            done
+          ) &
+          WATCHDOG_PID=$!
           ./gradlew --no-daemon --max-workers=1 --console=plain --stacktrace testGithubDebugUnitTest
 
       - name: Prepare stable GitHub APK filename
@@ -247,6 +280,15 @@ jobs:
           path: |
             app/build/reports/tests/testGithubDebugUnitTest/
             app/build/test-results/testGithubDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload stalled-test JVM thread dumps
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rss-money-manager-test-thread-dumps
+          path: ${{ runner.temp }}/rss-test-thread-dumps/
           if-no-files-found: ignore
           retention-days: 7
 
