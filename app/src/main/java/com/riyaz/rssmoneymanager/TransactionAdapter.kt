@@ -60,10 +60,14 @@ class TransactionAdapter(
                 CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
 
             binding.transactionDescription.text = transaction.description.ifBlank { transaction.category }
-            if (!transaction.currencyCode.equals("LKR", true) && transaction.exchangeRateToLkrScaled > 0L) {
-                val rateText = java.math.BigDecimal.valueOf(transaction.exchangeRateToLkrScaled, 8)
+            val transferCurrency = if (transaction.type == "Transfer")
+                WalletSplitHelper.parseTransferCurrencyDetails(transaction.walletSplitsJson) else null
+            val displayedRateCode = transferCurrency?.targetCurrencyCode ?: transaction.currencyCode
+            val displayedRate = transferCurrency?.targetExchangeRateToLkrScaled ?: transaction.exchangeRateToLkrScaled
+            if (!displayedRateCode.equals("LKR", true) && displayedRate > 0L) {
+                val rateText = java.math.BigDecimal.valueOf(displayedRate, 8)
                     .stripTrailingZeros().toPlainString()
-                binding.transactionExchangeRate.text = "1 ${transaction.currencyCode.uppercase(Locale.ROOT)} = Rs. $rateText"
+                binding.transactionExchangeRate.text = "1 ${displayedRateCode.uppercase(Locale.ROOT)} = Rs. $rateText"
                 binding.transactionExchangeRate.visibility = View.VISIBLE
             } else {
                 binding.transactionExchangeRate.text = ""
@@ -81,6 +85,12 @@ class TransactionAdapter(
             val subtitle = buildString {
                 if (transaction.type == "Transfer") {
                     append("⇄ ${transaction.wallet}")
+                    if (transferCurrency != null) {
+                        val targetCurrency = CurrencyManager.findByCode(transferCurrency.targetCurrencyCode)
+                        if (targetCurrency != null) {
+                            append(" • → ${CurrencyManager.formatMinor(transferCurrency.targetAmountMinor, targetCurrency)}")
+                        }
+                    }
                 } else {
                     append("$categoryDisplay • ${walletBadge.emoji} $walletDisplay")
                 }
@@ -156,9 +166,10 @@ class TransactionAdapter(
             }
             binding.transactionAmount.setTextColor(amountColor)
             // Keep individual transaction amounts visible even when balance visibility is hidden
-            val transactionCurrency = CurrencyManager.findByCode(transaction.currencyCode)
-                ?: CurrencyManager.getSelectedCurrency(context)
-            binding.transactionAmount.text = "$sign${CurrencyManager.formatMinor(transaction.amount, transactionCurrency)}"
+            val localCurrency = CurrencyManager.findByCode("LKR")!!
+            val displayAmount = if (transaction.currencyCode.equals("LKR", true))
+                transaction.amount else transaction.lkrAmountMinor
+            binding.transactionAmount.text = "$sign${CurrencyManager.formatMinor(displayAmount, localCurrency)}"
 
             binding.transactionDate.text = dateFormat.format(Date(transaction.date))
 
@@ -261,12 +272,8 @@ class TransactionAdapter(
                 }.takeIf { it.isNotEmpty() }?.joinToString(", ")
             }.getOrNull()
 
-            val notePart = itemsSummary ?: transaction.memo.trim().takeIf { it.isNotEmpty() }
-            val lkrCurrency = CurrencyManager.findByCode("LKR")!!
-            val lkrLine = if (!transaction.currencyCode.equals("LKR", true)) {
-                "≈ ${CurrencyManager.formatMinor(transaction.lkrAmountMinor, lkrCurrency)}"
-            } else null
-            return listOfNotNull(lkrLine, splitLine, notePart).takeIf { it.isNotEmpty() }?.joinToString(" • ")
+            val notePart = itemsSummary ?: WalletSplitHelper.displayableMemo(transaction.memo).takeIf { it.isNotEmpty() }
+            return listOfNotNull(splitLine, notePart).takeIf { it.isNotEmpty() }?.joinToString(" • ")
         }
     }
 
