@@ -1324,7 +1324,7 @@ class AddTransactionActivity : AppCompatActivity() {
             val unitValue = if (tx.unitMinor > 0L) tx.unitMinor else tx.amount
             binding.entryAmountInput.setText(formatMinorAsInput(unitValue))
             binding.entryDescriptionInput.setText(tx.description)
-            binding.entryMemoInput.setText(tx.memo)
+            binding.entryMemoInput.setText(WalletSplitHelper.displayableMemo(tx.memo))
             attachedPhotoPath = tx.photoPath
             if (attachedPhotoPath.isNotBlank()) updateReceiptPhotoStatus()
 
