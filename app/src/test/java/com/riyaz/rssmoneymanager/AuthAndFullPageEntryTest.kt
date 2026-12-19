@@ -33,6 +33,10 @@ class AuthAndFullPageEntryTest {
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
+        val application = context as? RssMoneyManagerApplication
+        check(application == null || application.awaitInitialDatabaseSetup()) {
+            "Application database initialization did not finish before test setup"
+        }
         // Close any Room singleton left by another Robolectric test and start this
         // class with an isolated on-disk database. This prevents SQLITE_BUSY leaks
         // between activity/database tests.
