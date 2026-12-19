@@ -12,7 +12,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.json.JSONArray
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class RssMoneyManagerApplication : Application(), Configuration.Provider {
@@ -22,6 +24,7 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
             .build()
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val initialDatabaseSetup = CountDownLatch(1)
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val restoring = AtomicBoolean(false)
 
@@ -72,24 +75,28 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
         val dao = database.appStateDao()
 
         executor.execute {
-            runCatching {
-                val roomState = retryDatabaseLocked { dao.getState() }
-                if (roomState != null) {
-                    restoring.set(true)
-                    try {
-                        prefs.edit()
-                            .putLong("balanceMinor", roomState.balanceMinor)
-                            .putLong("incomeMinor", roomState.incomeMinor)
-                            .putLong("expenseMinor", roomState.expenseMinor)
-                            .putString("transactions", roomState.transactionsJson)
-                            .apply()
-                    } finally {
-                        restoring.set(false)
+            try {
+                runCatching {
+                    val roomState = retryDatabaseLocked { dao.getState() }
+                    if (roomState != null) {
+                        restoring.set(true)
+                        try {
+                            prefs.edit()
+                                .putLong("balanceMinor", roomState.balanceMinor)
+                                .putLong("incomeMinor", roomState.incomeMinor)
+                                .putLong("expenseMinor", roomState.expenseMinor)
+                                .putString("transactions", roomState.transactionsJson)
+                                .apply()
+                        } finally {
+                            restoring.set(false)
+                        }
+                        seedRoomTransactionsIfEmpty(roomState.transactionsJson)
+                    } else {
+                        migratePreferencesToRoom(prefs, dao, seedTransactionsIfEmpty = true)
                     }
-                    seedRoomTransactionsIfEmpty(roomState.transactionsJson)
-                } else {
-                    migratePreferencesToRoom(prefs, dao, seedTransactionsIfEmpty = true)
                 }
+            } finally {
+                initialDatabaseSetup.countDown()
             }
         }
 
@@ -103,6 +110,9 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
             }
         }
     }
+
+    internal fun awaitInitialDatabaseSetup(timeoutMillis: Long = 15_000L): Boolean =
+        initialDatabaseSetup.await(timeoutMillis, TimeUnit.MILLISECONDS)
 
     private fun migratePreferencesToRoom(
         prefs: SharedPreferences,
