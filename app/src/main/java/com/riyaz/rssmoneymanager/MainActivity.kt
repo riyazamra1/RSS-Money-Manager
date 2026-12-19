@@ -1719,45 +1719,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * The wallet balance summary stays fixed above the scrolling wallet list.
-     * As the list scrolls, collapse its secondary totals/branding and animate
-     * the card height so the primary balance remains visible in a compact header.
+     * Keep the complete wallet summary pinned above the independently scrolling
+     * wallet list. Assets, Debt and the RSS barcode branding remain visible.
      */
     private fun setupWalletBalanceCardCollapse() {
         val card = binding.accountsBalanceCard
-        val details = binding.accountsAssetsDebtsRow
-        val divider = binding.accountsBalanceDivider
-        val branding = binding.accountsBalanceBranding
-        val balance = binding.netAssetsText
-        var expandedHeight = 0
-        var compact = false
-        card.post { expandedHeight = card.height }
-
-        binding.accountsWalletScroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            val shouldCompact = scrollY > dp(24)
-            if (shouldCompact == compact) return@setOnScrollChangeListener
-            compact = shouldCompact
-            if (expandedHeight <= 0) expandedHeight = card.height
-            if (expandedHeight <= 0) return@setOnScrollChangeListener
-
-            details.visibility = if (compact) View.GONE else View.VISIBLE
-            divider.visibility = if (compact) View.GONE else View.VISIBLE
-            branding.visibility = if (compact) View.GONE else View.VISIBLE
-            balance.textSize = if (compact) 22f else 30f
-            card.setPadding(dp(12), dp(if (compact) 8 else 14), dp(12), dp(if (compact) 8 else 14))
-
-            val targetHeight = if (compact) dp(82) else expandedHeight
-            val startHeight = card.height.coerceAtLeast(dp(82))
-            android.animation.ValueAnimator.ofInt(startHeight, targetHeight).apply {
-                duration = 190L
-                addUpdateListener { animation ->
-                    card.layoutParams = card.layoutParams.apply {
-                        height = animation.animatedValue as Int
-                    }
-                    card.requestLayout()
-                }
-                start()
-            }
+        card.clipChildren = false
+        card.clipToPadding = false
+        card.elevation = dp(5).toFloat()
+        binding.accountsAssetsDebtsRow.visibility = View.VISIBLE
+        binding.accountsBalanceDivider.visibility = View.VISIBLE
+        binding.accountsBalanceBranding.visibility = View.VISIBLE
+        binding.netAssetsText.textSize = 30f
+        card.setPadding(dp(16), dp(14), dp(16), dp(14))
+        // The card is outside accountsWalletScroll in activity_main.xml, so it
+        // naturally stays fixed while the wallet cards scroll underneath it.
+        binding.accountsWalletScroll.setOnScrollChangeListener { _, _, _, _, _ ->
+            card.elevation = dp(5).toFloat()
         }
     }
 
