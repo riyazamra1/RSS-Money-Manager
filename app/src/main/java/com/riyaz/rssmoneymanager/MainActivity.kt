@@ -1520,12 +1520,12 @@ class MainActivity : AppCompatActivity() {
         val monthExpenseMinor = monthTx.filter { it.type == "Expense" }.sumOf { it.lkrAmountMinor }
         val monthNetMinor = monthIncomeMinor - monthExpenseMinor
 
-        binding.calendarMonthIncome.text = formatMinor(monthIncomeMinor)
-        binding.calendarMonthExpense.text = formatMinor(monthExpenseMinor)
+        binding.calendarMonthIncome.text = formatLkrMinor(monthIncomeMinor)
+        binding.calendarMonthExpense.text = formatLkrMinor(monthExpenseMinor)
         binding.calendarMonthTotal.text = if (monthNetMinor < 0L) {
             "-${formatMinor(-monthNetMinor)}"
         } else {
-            formatMinor(monthNetMinor)
+            formatLkrMinor(monthNetMinor)
         }
 
         val firstDaySetting = prefs.getString("cfg_first_day_week", "Monday") ?: "Monday"
@@ -2282,10 +2282,10 @@ class MainActivity : AppCompatActivity() {
             else -> periodIncome - periodExpense
         }
 
-        binding.balanceText.text = displayMinor(netBalance)
+        binding.balanceText.text = displayLkrMinor(netBalance)
         binding.balanceText.setTextColor(ContextCompat.getColor(this, if (netBalance < 0L) R.color.rss_expense else R.color.rss_navy))
-        binding.incomeText.text = formatMinor(periodIncome)
-        binding.expenseText.text = formatMinor(periodExpense)
+        binding.incomeText.text = formatLkrMinor(periodIncome)
+        binding.expenseText.text = formatLkrMinor(periodExpense)
         val incomeExpensePalette = when (prefs.getString("cfg_income_expense_colors", "Green/Red")) {
             "Blue/Orange" -> "#2563EB" to "#EA580C"
             "Emerald/Crimson" -> "#059669" to "#E11D48"
@@ -4089,6 +4089,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun parseMinor(value: String): Long = CurrencyManager.parseMinor(value)
     private fun formatMinor(value: Long): String = CurrencyManager.formatMinor(this, value)
+    private fun formatLkrMinor(value: Long): String =
+        CurrencyManager.formatMinor(value, CurrencyManager.findByCode("LKR")!!)
+    private fun displayLkrMinor(value: Long): String = if (hideAmounts) "••••••" else formatLkrMinor(value)
     private fun formatTransactionAmountInLkr(transaction: Transaction, amountMinor: Long = transaction.amount): String {
         val localCurrency = CurrencyManager.findByCode("LKR")!!
         val localMinor = if (amountMinor == transaction.amount) {
