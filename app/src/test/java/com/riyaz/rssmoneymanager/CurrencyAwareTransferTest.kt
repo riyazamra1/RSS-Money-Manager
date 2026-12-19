@@ -54,6 +54,16 @@ class CurrencyAwareTransferTest {
             WalletSplitHelper.signedDeltaForWallet("Transfer", "USD Wallet", 500_000L,
                 "Local Cash → USD Wallet", details)
         )
+        assertEquals(
+            500_000L,
+            WalletSplitHelper.amountShareForWallet("Transfer", "Local Cash", 500_000L,
+                "Local Cash → USD Wallet", details)
+        )
+        assertEquals(
+            1_667L,
+            WalletSplitHelper.amountShareForWallet("Transfer", "USD Wallet", 500_000L,
+                "Local Cash → USD Wallet", details)
+        )
     }
 
     @Test
