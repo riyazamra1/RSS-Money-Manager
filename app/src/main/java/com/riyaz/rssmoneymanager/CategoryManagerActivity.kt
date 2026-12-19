@@ -1060,9 +1060,16 @@ class CategoryManagerActivity : AppCompatActivity() {
             .setTitle(catName)
             .setItems(arrayOf("View", "Edit", "Duplicate", "Delete")) { _, which ->
                 when (which) {
-                    0 -> IconColorPickerHelper.showActionInfo(this, badge.emoji, catName, "Type: ${activeCategoryType()}
-Parent: ${parent.ifBlank { "Top level" }}
-${if (isDefault) "Built-in default category" else "Custom category"}")
+                    0 -> IconColorPickerHelper.showActionInfo(
+                        this,
+                        badge.emoji,
+                        catName,
+                        listOf(
+                            "Type: ${activeCategoryType()}",
+                            "Parent: ${parent.ifBlank { "Top level" }}",
+                            if (isDefault) "Built-in default category" else "Custom category"
+                        ).joinToString("\n")
+                    )
                     1 -> openEditor(existingCategoryName = catName)
                     2 -> {
                         var copyName = "$catName (Copy)"
