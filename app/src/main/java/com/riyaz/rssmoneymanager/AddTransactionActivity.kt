@@ -304,6 +304,12 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryFromWalletSelectedText.text = formatWalletWithBalance(selectedFromWallet)
         binding.entryToWalletSelectedText.text = formatWalletWithBalance(selectedToWallet)
         binding.entryFeeCategoryText.text = CategoryIconHelper.formatCategoryWithParent(this, selectedFeeCategory)
+        val amountCurrencyCode = if (selectedType == "Transfer") walletCurrencyCode(selectedFromWallet)
+            else walletCurrencyCode(selectedWallet)
+        val amountCurrency = CurrencyManager.findByCode(amountCurrencyCode)
+            ?: CurrencyManager.getSelectedCurrency(this)
+        binding.entryCurrencyPrefix.text = amountCurrency.symbol
+        binding.entryFeeInput.hint = "${amountCurrency.symbol} 0.00"
     }
 
     private var transactionSwipeStartX = 0f
@@ -719,7 +725,7 @@ class AddTransactionActivity : AppCompatActivity() {
             binding.entryFeeSummaryText.visibility = View.VISIBLE
             binding.entryFeeCategoryRow.visibility = if (isChecked) View.VISIBLE else View.GONE
             if (isChecked) {
-                binding.entryFeeSummaryText.text = CurrencyManager.getSelectedCurrency(this).symbol
+                binding.entryFeeSummaryText.text = "${CurrencyManager.findByCode(walletCurrencyCode(selectedFromWallet))?.symbol ?: CurrencyManager.getSelectedCurrency(this).symbol} 0"
                 if (binding.entryFeeInput.text.isNullOrBlank()) binding.entryFeeInput.setText("0.00")
                 refreshAutoTransferFeeCategory()
             } else {
@@ -733,7 +739,8 @@ class AddTransactionActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val feeMinor = CurrencyManager.parseMinor(s?.toString().orEmpty())
-                binding.entryFeeSummaryText.text = if (binding.entryFeeSwitch.isChecked) CurrencyManager.getSelectedCurrency(this@AddTransactionActivity).symbol else CurrencyManager.formatMinor(this@AddTransactionActivity, feeMinor)
+                val feeCurrency = CurrencyManager.findByCode(walletCurrencyCode(selectedFromWallet)) ?: CurrencyManager.getSelectedCurrency(this@AddTransactionActivity)
+                binding.entryFeeSummaryText.text = if (binding.entryFeeSwitch.isChecked) CurrencyManager.formatMinor(feeMinor, feeCurrency) else CurrencyManager.formatMinor(this@AddTransactionActivity, feeMinor)
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
