@@ -29,6 +29,10 @@ class FullScreenFeaturesAndLockLogoTest {
     @Before
     fun setUp() {
         appContext = RuntimeEnvironment.getApplication()
+        val application = appContext as? RssMoneyManagerApplication
+        check(application == null || application.awaitInitialDatabaseSetup()) {
+            "Application database initialization did not finish before test setup"
+        }
         appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("money_manager_debts", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("money_manager_recurring", Context.MODE_PRIVATE).edit().clear().apply()

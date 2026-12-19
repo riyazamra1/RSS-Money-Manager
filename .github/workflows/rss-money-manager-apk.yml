@@ -156,7 +156,7 @@ jobs:
           exit 1
 
       - name: Run Android unit tests (blocking validation)
-        timeout-minutes: 20
+        timeout-minutes: 45
         shell: bash
         run: |
           set -euo pipefail

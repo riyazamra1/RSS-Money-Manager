@@ -34,6 +34,10 @@ class MultiAccountAndRssCoreSyncTest {
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
+        val application = context as? RssMoneyManagerApplication
+        check(application == null || application.awaitInitialDatabaseSetup()) {
+            "Application database initialization did not finish before test setup"
+        }
         RssCoreSyncManager.baseUrlOverrideForTests = null
         clearAllAppStorage()
     }
