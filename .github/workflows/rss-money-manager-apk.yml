@@ -283,6 +283,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Upload stalled-test JVM thread dumps
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rss-money-manager-test-thread-dumps
+          path: ${{ runner.temp }}/rss-test-thread-dumps/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: "Upload Gradle diagnostics"
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
