@@ -185,8 +185,12 @@ object WalletSplitHelper {
     ): Long {
         if (type == "Transfer") {
             val parts = walletField.split("→").map { it.trim() }
-            if (parts.size != 2 || !parts[1].equals(targetWallet, ignoreCase = true)) return 0L
-            return parseTransferCurrencyDetails(walletSplitsJson)?.targetAmountMinor ?: totalMinor
+            if (parts.size != 2) return 0L
+            if (parts[0].equals(targetWallet, ignoreCase = true)) return totalMinor
+            if (parts[1].equals(targetWallet, ignoreCase = true)) {
+                return parseTransferCurrencyDetails(walletSplitsJson)?.targetAmountMinor ?: totalMinor
+            }
+            return 0L
         }
         val explicit = parseExplicitSplits(walletSplitsJson)
         return if (explicit.isNotEmpty()) {
