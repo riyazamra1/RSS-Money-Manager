@@ -735,7 +735,7 @@ class MainActivity : AppCompatActivity() {
     private fun showTransactionActionSheet(transaction: Transaction, showActions: Boolean = true) {
         val sheet = BottomSheetDialog(this)
         val label = transaction.description.ifBlank { transaction.category.ifBlank { transaction.type } }
-        val amountLabel = formatMinor(transaction.amount)
+        val amountLabel = formatTransactionAmountInLkr(transaction)
         val badgeKey = if (transaction.type == "Transfer") "Transfer" else transaction.category
         val badge = CategoryIconHelper.badgeForCategory(badgeKey, this)
 
@@ -859,7 +859,7 @@ class MainActivity : AppCompatActivity() {
         addDetailField("Wallet", walletLabel)
         addDetailField("Date & time", dateStr)
         addDetailField("Quantity", if (transaction.count > 1L) transaction.count.toString() else "")
-        addDetailField("Unit amount", if (transaction.count > 1L) formatMinor(transaction.unitMinor) else "")
+        addDetailField("Unit amount", if (transaction.count > 1L) formatTransactionAmountInLkr(transaction, transaction.unitMinor) else "")
         addDetailField("Recurring", if (transaction.recurring) "Yes" else "")
         addDetailField("Note", WalletSplitHelper.displayableMemo(transaction.memo))
         if (transaction.itemsJson.isNotBlank() && transaction.itemsJson != "[]") {
@@ -1131,7 +1131,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmEditTransaction(transaction: Transaction) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = formatMinor(transaction.amount)
+        val amountLabel = formatTransactionAmountInLkr(transaction)
         IconColorPickerHelper.showActionConfirm(
             this, "✏️", "Edit Transaction?",
             "Open “$label” ($amountLabel) with its items and details.",
@@ -1143,7 +1143,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmDuplicateTransaction(transaction: Transaction) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = formatMinor(transaction.amount)
+        val amountLabel = formatTransactionAmountInLkr(transaction)
         IconColorPickerHelper.showActionConfirm(
             this, "📄", "Duplicate Transaction?",
             "Create a copy of “$label” ($amountLabel) dated today, then open it for editing?",
@@ -1177,7 +1177,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmSwipeEditTransaction(transaction: Transaction, adapterPosition: Int) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = formatMinor(transaction.amount)
+        val amountLabel = formatTransactionAmountInLkr(transaction)
         restoreSwipedTransactionRow(adapterPosition)
         IconColorPickerHelper.showActionConfirm(
             this, "✏️", "Edit Transaction?",
@@ -1214,7 +1214,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmDeleteTransactionDirect(transaction: Transaction) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = formatMinor(transaction.amount)
+        val amountLabel = formatTransactionAmountInLkr(transaction)
         IconColorPickerHelper.showActionConfirm(
             this, "🗑️", "Delete Transaction?",
             "Delete “$label” ($amountLabel)? You can use Undo after deletion.",
@@ -1226,7 +1226,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmSwipeDeleteTransaction(transaction: Transaction, adapterPosition: Int) {
         val label = transaction.description.ifBlank { transaction.category }
-        val amountLabel = formatMinor(transaction.amount)
+        val amountLabel = formatTransactionAmountInLkr(transaction)
         restoreSwipedTransactionRow(adapterPosition)
         IconColorPickerHelper.showActionConfirm(
             this, "🗑️", "Delete Transaction?",
@@ -4089,6 +4089,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun parseMinor(value: String): Long = CurrencyManager.parseMinor(value)
     private fun formatMinor(value: Long): String = CurrencyManager.formatMinor(this, value)
+    private fun formatTransactionAmountInLkr(transaction: Transaction, amountMinor: Long = transaction.amount): String {
+        val localCurrency = CurrencyManager.findByCode("LKR")!!
+        val localMinor = if (amountMinor == transaction.amount) {
+            transaction.lkrAmountMinor
+        } else {
+            HistoricalCurrencyConversion.convertMinorToLkr(
+                amountMinor, transaction.currencyCode, transaction.exchangeRateToLkrScaled
+            )
+        }
+        return CurrencyManager.formatMinor(localMinor, localCurrency)
+    }
     private fun displayMinor(value: Long): String = if (hideAmounts) "••••••" else formatMinor(value)
     private fun formatDateTime(millis: Long): String = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(Date(millis))
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
