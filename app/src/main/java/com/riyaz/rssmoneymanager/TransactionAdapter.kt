@@ -62,8 +62,9 @@ class TransactionAdapter(
             binding.transactionDescription.text = transaction.description.ifBlank { transaction.category }
             val transferCurrency = if (transaction.type == "Transfer")
                 WalletSplitHelper.parseTransferCurrencyDetails(transaction.walletSplitsJson) else null
-            val displayedRateCode = transferCurrency?.targetCurrencyCode ?: transaction.currencyCode
-            val displayedRate = transferCurrency?.targetExchangeRateToLkrScaled ?: transaction.exchangeRateToLkrScaled
+            val showDestinationRate = transferCurrency != null && !transferCurrency.targetCurrencyCode.equals("LKR", true)
+            val displayedRateCode = if (showDestinationRate) transferCurrency!!.targetCurrencyCode else transaction.currencyCode
+            val displayedRate = if (showDestinationRate) transferCurrency!!.targetExchangeRateToLkrScaled else transaction.exchangeRateToLkrScaled
             if (!displayedRateCode.equals("LKR", true) && displayedRate > 0L) {
                 val rateText = java.math.BigDecimal.valueOf(displayedRate, 8)
                     .stripTrailingZeros().toPlainString()
