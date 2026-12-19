@@ -30,6 +30,10 @@ class NavigationTemplatesAndWalletsTest {
     @Before
     fun setUp() {
         appContext = RuntimeEnvironment.getApplication()
+        val application = appContext as? RssMoneyManagerApplication
+        check(application == null || application.awaitInitialDatabaseSetup()) {
+            "Application database initialization did not finish before test setup"
+        }
         appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit().clear().apply()
     }
 
