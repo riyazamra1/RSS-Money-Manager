@@ -121,16 +121,20 @@ object WalletSplitHelper {
         }.toString()
     }
 
-    fun parseTransferCurrencyDetails(walletSplitsJson: String): TransferCurrencyDetails? =
-        runCatching {
+    fun parseTransferCurrencyDetails(walletSplitsJson: String): TransferCurrencyDetails? {
+        return runCatching {
             val obj = JSONObject(walletSplitsJson)
-            if (obj.optString("kind") != "rss_transfer_currency_v1") return null
-            val amount = obj.optLong("targetAmountMinor", -1L)
-            val code = obj.optString("targetCurrencyCode").trim().uppercase()
-            val rate = obj.optLong("targetExchangeRateToLkrScaled", 0L)
-            if (amount < 0L || code.isBlank() || rate <= 0L) null
-            else TransferCurrencyDetails(amount, code, rate)
+            if (obj.optString("kind") != "rss_transfer_currency_v1") {
+                null
+            } else {
+                val amount = obj.optLong("targetAmountMinor", -1L)
+                val code = obj.optString("targetCurrencyCode").trim().uppercase()
+                val rate = obj.optLong("targetExchangeRateToLkrScaled", 0L)
+                if (amount < 0L || code.isBlank() || rate <= 0L) null
+                else TransferCurrencyDetails(amount, code, rate)
+            }
         }.getOrNull()
+    }
 
     fun isLinkedTransferFeeMemo(memo: String): Boolean =
         Regex("""\[\[RSS_TRANSFER_FEE_FOR:\d+]]""").containsMatchIn(memo)
