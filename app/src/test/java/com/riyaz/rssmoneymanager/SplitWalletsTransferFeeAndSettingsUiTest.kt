@@ -40,6 +40,9 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         check(application == null || application.awaitInitialDatabaseSetup()) {
             "Application database initialization did not finish before test setup"
         }
+        // Close the completed startup Room instance before this Robolectric test
+        // mutates the same on-disk database, avoiding stale SQLite handles.
+        AppDatabase.closeForTests()
         appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("rss_category_styles", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("money_manager_budgets", Context.MODE_PRIVATE).edit().clear().apply()
