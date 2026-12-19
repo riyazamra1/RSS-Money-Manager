@@ -41,6 +41,13 @@ class UiAndBackupFeaturesTest {
     @Before
     fun setUp() {
         appContext = RuntimeEnvironment.getApplication()
+        // Application performs a one-time asynchronous migration against the process-wide
+        // Room database. Wait for it before clearing preferences or opening the database
+        // so this test class cannot race that startup transaction.
+        val application = appContext as? RssMoneyManagerApplication
+        check(application == null || application.awaitInitialDatabaseSetup()) {
+            "Application database initialization did not finish before test setup"
+        }
         appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("money_manager_budgets", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("money_manager_recurring", Context.MODE_PRIVATE).edit().clear().apply()
