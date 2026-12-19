@@ -45,7 +45,9 @@ class TransactionRepository(private val transactionDao: TransactionDao) {
         sourceWallet: String,
         targetWallet: String,
         description: String,
-        feeCategory: String = "Bank Commission"
+        feeCategory: String = "Bank Commission",
+        currencyCode: String = "LKR",
+        exchangeRateToLkrScaled: Long = HistoricalCurrencyConversion.RATE_SCALE
     ) {
         if (transferId <= 0L) return
         val marker = transferFeeMarker(transferId)
@@ -65,9 +67,16 @@ class TransactionRepository(private val transactionDao: TransactionDao) {
             unitMinor = amountMinor,
             wallet = sourceWallet,
             walletSplitsJson = "",
-            memo = "Transfer fee ($sourceWallet → $targetWallet) $marker",
+            // Keep the link token private in the stored memo; history/detail UI filters it.
+            memo = marker,
             recurring = false,
-            itemsJson = "[]"
+            itemsJson = "[]",
+            currencyCode = currencyCode,
+            lkrAmountMinor = HistoricalCurrencyConversion.convertMinorToLkr(
+                amountMinor, currencyCode, exchangeRateToLkrScaled
+            ),
+            exchangeRateToLkrScaled = if (currencyCode.equals("LKR", true))
+                HistoricalCurrencyConversion.RATE_SCALE else exchangeRateToLkrScaled
         )
         if (existing == null) transactionDao.insertTransaction(fee)
         else transactionDao.updateTransaction(fee)
