@@ -44,7 +44,7 @@ class CategoryManagerActivity : AppCompatActivity() {
     private val categories = mutableListOf<String>()
     private var selectMode: Boolean = false
     private var selectedCategoryName: String = ""
-    private var viewMode: String = "GRID" // "GRID" (default), "TREE", "LIST"
+    private var viewMode: String = "GRID" // GRID, LIST, ICON, TREE
     private var activeTypeTab: String = "EXPENSE" // category list is scoped by transaction type
     private var searchQuery: String = ""
     private var isReorderMode: Boolean = false
@@ -77,7 +77,11 @@ class CategoryManagerActivity : AppCompatActivity() {
         val requestedType = intent.getStringExtra(EXTRA_INITIAL_TYPE).orEmpty()
         val openCreateDirectly = intent.getBooleanExtra(EXTRA_OPEN_CREATE, false)
 
-        viewMode = "GRID"
+        viewMode = when (prefs.getString("category_view_mode", "grid")) {
+            "list" -> "LIST"
+            "icon" -> "ICON"
+            else -> "GRID"
+        }
         if (selectMode) {
             activeTypeTab = when {
                 requestedType.equals("Income", true) -> "INCOME"
@@ -818,6 +822,53 @@ class CategoryManagerActivity : AppCompatActivity() {
         }
     }
 
+
+    /** Compact colorful icon-focused category layout, matching the Wallet icon view. */
+    private fun renderIconOnlyGrid(filtered: List<String>) {
+        filtered.chunked(5).forEach { names ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+            }
+            names.forEach { name ->
+                val badge = CategoryIconHelper.badgeForCategory(name, this, activeCategoryType())
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    setPadding(dp(3), dp(6), dp(3), dp(6))
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    setOnClickListener {
+                        if (selectMode) returnSelectedCategory(name) else openEditor(existingCategoryName = name)
+                    }
+                    attachCategoryReorderGesture(this, name)
+                }
+                item.addView(TextView(this).apply {
+                    text = badge.emoji
+                    textSize = 23f
+                    gravity = Gravity.CENTER
+                    background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+                }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                item.addView(TextView(this).apply {
+                    text = name
+                    textSize = 9.5f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }
+                })
+                row.addView(item)
+            }
+            repeat(5 - names.size) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            }
+            binding.catItemsContainer.addView(row)
+        }
+    }
+
     private fun renderHierarchicalTree(filtered: List<String>) {
         // Parent groups + child items connected via dashed L/T tree connector lines (matching 003503)
         val childrenByParent = linkedMapOf<String, MutableList<String>>()
@@ -1009,7 +1060,16 @@ class CategoryManagerActivity : AppCompatActivity() {
             .setTitle(catName)
             .setItems(arrayOf("View", "Edit", "Duplicate", "Delete")) { _, which ->
                 when (which) {
-                    0 -> IconColorPickerHelper.showActionInfo(this, badge.emoji, catName, "Type: ${activeCategoryType()}\nParent: ${parent.ifBlank { "Top level" }}\n${if (isDefault) "Built-in default category" else "Custom category"}")
+                    0 -> IconColorPickerHelper.showActionInfo(
+                        this,
+                        badge.emoji,
+                        catName,
+                        listOf(
+                            "Type: ${activeCategoryType()}",
+                            "Parent: ${parent.ifBlank { "Top level" }}",
+                            if (isDefault) "Built-in default category" else "Custom category"
+                        ).joinToString("\n")
+                    )
                     1 -> openEditor(existingCategoryName = catName)
                     2 -> {
                         var copyName = "$catName (Copy)"
