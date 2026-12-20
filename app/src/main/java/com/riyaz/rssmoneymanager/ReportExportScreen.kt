@@ -177,7 +177,8 @@ object ReportExportScreen {
                     close()
                     showResult(activity, root, overlays, payload,
                         onShare = { result -> ReportExportScreen.dispatchShare(activity, result) },
-                        onSave = { result -> ReportExportScreen.dispatchSave(activity, result) }
+                        onSave = { result -> ReportExportScreen.dispatchSave(activity, result) },
+                        onAgain = { show(activity, root, overlays, walletNames, onExport) }
                     )
                 }, { message ->
                     exportButton.isEnabled = true
@@ -287,7 +288,8 @@ object ReportExportScreen {
         overlays: MutableList<View>,
         payload: ReportExportManager.ExportPayload,
         onShare: (ReportExportManager.ExportPayload) -> Unit,
-        onSave: (ReportExportManager.ExportPayload) -> Unit
+        onSave: (ReportExportManager.ExportPayload) -> Unit,
+        onAgain: () -> Unit
     ) {
         val page = FrameLayout(activity).apply {
             tag = "report_export_actions_fullscreen"
@@ -343,7 +345,7 @@ object ReportExportScreen {
             backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_gold))
             setTextColor(ContextCompat.getColor(activity, R.color.rss_navy))
             layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54))
-            setOnClickListener { close() }
+            setOnClickListener { close(); onAgain() }
         }
         column.addView(share)
         column.addView(save)
