@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.GridLayout
 import android.widget.LinearLayout
+import android.widget.Switch
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -374,85 +375,100 @@ class RssKitMenuActivity : AppCompatActivity() {
             letterSpacing = 0.06f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(getColor(R.color.rss_text))
-            setPadding(dp(2), 0, 0, dp(4))
         })
         card.addView(TextView(this).apply {
-            text = "Choose how wallets and categories appear throughout the app."
+            text = "ON: Full-screen selector  •  OFF: Compact selector"
             textSize = 12f
             setTextColor(getColor(R.color.rss_muted))
-            setPadding(dp(2), 0, 0, dp(12))
+            setPadding(0, dp(4), 0, dp(10))
         })
-        addDisplayPreferenceRow(card, "👛", "Wallet display", "wallet_view_mode")
-        val divider = View(this).apply {
+        addSelectorSizeSwitch(card, "👛", "Wallet selector", "wallet_selector_full_screen")
+        card.addView(View(this).apply {
             setBackgroundColor(getColor(R.color.rss_card_border))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
-                topMargin = dp(10); bottomMargin = dp(10)
-            }
-        }
-        card.addView(divider)
-        addDisplayPreferenceRow(card, "🏷️", "Category display", "category_view_mode")
+            layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(6); bottomMargin = dp(6) }
+        })
+        addSelectorSizeSwitch(card, "🏷️", "Category selector", "category_selector_full_screen")
+        card.addView(TextView(this).apply {
+            text = "MANAGEMENT"
+            textSize = 13f
+            letterSpacing = 0.06f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(R.color.rss_text))
+            setPadding(0, dp(14), 0, dp(4))
+        })
+        addDisplayPreferenceRow(card, "👛", "Wallet management", "wallet_view_mode")
+        addDisplayPreferenceRow(card, "🏷️", "Category management", "category_view_mode")
         return card
     }
 
-    private fun addDisplayPreferenceRow(parent: LinearLayout, emoji: String, title: String, key: String) {
-        val heading = LinearLayout(this).apply {
+    private fun addSelectorSizeSwitch(parent: LinearLayout, emoji: String, title: String, key: String) {
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(5), 0, dp(5))
         }
-        heading.addView(TextView(this).apply {
+        row.addView(TextView(this).apply {
             text = emoji
             textSize = 20f
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor(if (key == "wallet_view_mode") "#FFEDE0" else "#E8E7FF"))
+                setColor(Color.parseColor(if (key.startsWith("wallet")) "#FFEDE0" else "#E8E7FF"))
             }
-        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) })
-        heading.addView(TextView(this).apply {
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
+        val labels = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        labels.addView(TextView(this).apply {
             text = title
             textSize = 14f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(getColor(R.color.rss_text))
         })
-        parent.addView(heading)
-        val options = if (key == "category_view_mode") {
-            listOf(
-                Triple("grid", "▦", "Grid"),
-                Triple("list", "☷", "List"),
-                Triple("icon", "✿", "Icons"),
-                Triple("tree", "🌲", "Tree")
-            )
-        } else {
-            listOf(
-                Triple("grid", "▦", "Grid"),
-                Triple("list", "☷", "List"),
-                Triple("icon", "✿", "Icons")
-            )
-        }
+        row.addView(labels)
+        row.addView(Switch(this).apply {
+            isChecked = prefs.getBoolean(key, prefs.getBoolean("selector_full_screen", true))
+            contentDescription = "$title full-screen display"
+            setOnCheckedChangeListener { _, enabled ->
+                prefs.edit().putBoolean(key, enabled).apply()
+                binding.settingsStatus.text = "$title: " + if (enabled) "Full-screen" else "Compact"
+            }
+        })
+        parent.addView(row)
+    }
+
+    private fun addDisplayPreferenceRow(parent: LinearLayout, emoji: String, title: String, key: String) {
+        parent.addView(TextView(this).apply {
+            text = "$emoji  $title"
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(R.color.rss_text))
+            setPadding(0, dp(9), 0, dp(4))
+        })
+        val options = listOf(Triple("grid", "▦", "Grid"), Triple("tree", "🌳", "Tree"), Triple("icon", "✿", "Icons"))
         val selector = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
         }
         val buttons = mutableListOf<Pair<TextView, String>>()
         options.forEachIndexed { index, option ->
             val button = TextView(this).apply {
-                text = "${option.second}\n${option.third}"
+                text = "\${option.second}\\n\${option.third}"
                 textSize = 12f
                 gravity = Gravity.CENTER
-                setLineSpacing(dp(2).toFloat(), 1f)
-                setPadding(dp(4), dp(9), dp(4), dp(9))
+                setPadding(dp(4), dp(8), dp(4), dp(8))
                 isClickable = true
                 isFocusable = true
-                contentDescription = "${title}: ${option.third}"
+                contentDescription = "$title: \${option.third}"
                 setOnClickListener {
                     prefs.edit().putString(key, option.first).apply()
                     buttons.forEach { (view, value) -> styleDisplayChoice(view, value == option.first, option.first) }
-                    binding.settingsStatus.text = "${title} set to ${option.third}."
+                    binding.settingsStatus.text = "$title set to \${option.third}."
                 }
             }
             buttons.add(button to option.first)
-            selector.addView(button, LinearLayout.LayoutParams(0, dp(66), 1f).apply {
+            selector.addView(button, LinearLayout.LayoutParams(0, dp(58), 1f).apply {
                 if (index > 0) marginStart = dp(8)
             })
         }
@@ -463,7 +479,7 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun styleDisplayChoice(view: TextView, selected: Boolean, mode: String) {
-        val accents = mapOf("grid" to "#0D8BFF", "list" to "#10B981", "icon" to "#A855F7")
+        val accents = mapOf("grid" to "#0D8BFF", "tree" to "#10B981", "icon" to "#A855F7")
         val accent = Color.parseColor(accents[mode] ?: "#0D8BFF")
         view.background = GradientDrawable().apply {
             cornerRadius = dp(12).toFloat()

@@ -27,8 +27,9 @@ object CategoryWalletPickerHelper {
         screenTag: String,
         slideMenuKey: String
     ): PickerSurface {
-        val fullScreen = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-            .getBoolean("selector_full_screen", true)
+        val selectorPrefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+        val selectorKey = if (screenTag.contains("wallet", ignoreCase = true)) "wallet_selector_full_screen" else "category_selector_full_screen"
+        val fullScreen = selectorPrefs.getBoolean(selectorKey, selectorPrefs.getBoolean("selector_full_screen", true))
         if (fullScreen) {
             val handle = IconColorPickerHelper.openFullScreenOverlay(
                 context, root, activeOverlays, title, screenTag, slideMenuKey, elevationDp = 48f

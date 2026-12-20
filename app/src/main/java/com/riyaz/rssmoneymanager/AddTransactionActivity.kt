@@ -527,6 +527,8 @@ class AddTransactionActivity : AppCompatActivity() {
             }
 
             val walletBtn = TextView(this).apply {
+                tag = "split_wallet_picker_${idx}"
+                contentDescription = "Choose wallet for split row ${idx + 1}"
                 text = "${draft.wallet} ▾"
                 textSize = 14f
                 maxLines = 1
