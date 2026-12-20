@@ -418,6 +418,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        // Record a real background transition so the configured App Lock interval
+        // is enforced when another app covers RSS Money Manager or the device locks.
+        // Do not treat an Activity recreation (for example a theme change) as leaving
+        // the app; that would unexpectedly lock an authenticated session.
+        if (!isChangingConfigurations && !isFinishing) {
+            SecurityManager.getInstance(this).markMinimized()
+        }
         super.onStop()
     }
 
