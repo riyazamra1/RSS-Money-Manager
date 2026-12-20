@@ -415,11 +415,20 @@ class RssKitMenuActivity : AppCompatActivity() {
             setTextColor(getColor(R.color.rss_text))
         })
         parent.addView(heading)
-        val options = listOf(
-            Triple("grid", "▦", "Grid"),
-            Triple("list", "☷", "List"),
-            Triple("icon", "✿", "Icons")
-        )
+        val options = if (key == "category_view_mode") {
+            listOf(
+                Triple("grid", "▦", "Grid"),
+                Triple("list", "☷", "List"),
+                Triple("icon", "✿", "Icons"),
+                Triple("tree", "🌲", "Tree")
+            )
+        } else {
+            listOf(
+                Triple("grid", "▦", "Grid"),
+                Triple("list", "☷", "List"),
+                Triple("icon", "✿", "Icons")
+            )
+        }
         val selector = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
