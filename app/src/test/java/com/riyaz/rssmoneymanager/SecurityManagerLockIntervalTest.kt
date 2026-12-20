@@ -42,6 +42,30 @@ class SecurityManagerLockIntervalTest {
     }
 
     @Test
+    fun appLockSwitchCanBeEnabledBeforePinIsCreatedWithoutLockingTheApp() {
+        val security = manager()
+        security.setPinLockEnabled(true)
+
+        assertTrue(security.isPinLockSwitchOn())
+        assertFalse(security.hasPin())
+        assertFalse(security.isPinEnabled())
+    }
+
+    @Test
+    fun turningAppLockOffKeepsTheConfiguredPinForLaterReEnable() {
+        val security = manager()
+        assertTrue(security.setPin("1234"))
+        security.setPinLockEnabled(false)
+
+        assertFalse(security.isPinEnabled())
+        assertTrue(security.hasPin())
+        assertTrue(security.verifyPin("1234"))
+
+        security.setPinLockEnabled(true)
+        assertTrue(security.isPinEnabled())
+    }
+
+    @Test
     fun disablingPinClearsPendingBackgroundLockState() {
         val security = manager()
         assertTrue(security.setPin("1234"))
