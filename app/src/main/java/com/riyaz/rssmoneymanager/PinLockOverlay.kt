@@ -309,8 +309,8 @@ object PinLockOverlay {
                     }
                 }
                 cell.addView(keyView, FrameLayout.LayoutParams(
-                    if (key == "finger" || key == "delete") dpDesign(126f) else -1,
-                    if (key == "finger" || key == "delete") dpDesign(153f) else -1,
+                    if (key == "finger") dpDesign(126f) else if (key == "delete") dpDesign(187f) else -1,
+                    if (key == "finger") dpDesign(153f) else if (key == "delete") dpDesign(207f) else -1,
                     Gravity.CENTER
                 ))
                 rowLayout.addView(cell)
