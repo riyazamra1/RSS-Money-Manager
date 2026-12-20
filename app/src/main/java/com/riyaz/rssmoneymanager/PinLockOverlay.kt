@@ -69,8 +69,14 @@ object PinLockOverlay {
         val screenHeightPx = metrics.heightPixels.toFloat()
         // Uniformly scale the approved 1080x2400 artwork to fit BOTH dimensions.
         // This prevents a scroll range and keeps the company footer on-screen.
-        val designScalePx = minOf(screenWidthPx / DESIGN_WIDTH, screenHeightPx / DESIGN_HEIGHT)
-        fun dpDesign(value: Float): Int = (value * designScalePx).toInt().coerceAtLeast(1)
+        // Fill the entire edge-to-edge window. Independent axis scaling removes
+        // the letterbox bands that appeared when the device aspect ratio differed
+        // slightly from the original Canva artboard.
+        val designScaleX = screenWidthPx / DESIGN_WIDTH
+        val designScaleY = screenHeightPx / DESIGN_HEIGHT
+        val designScalePx = minOf(designScaleX, designScaleY)
+        fun dpDesignX(value: Float): Int = (value * designScaleX).toInt().coerceAtLeast(1)
+        fun dpDesignY(value: Float): Int = (value * designScaleY).toInt().coerceAtLeast(1)
         fun pxDesign(value: Float): Float = value * designScalePx
 
         val entered = StringBuilder(requiredPinLength)
@@ -85,19 +91,19 @@ object PinLockOverlay {
             tag = TAG_PIN_CARD
             setBackgroundColor(Color.WHITE)
             layoutParams = FrameLayout.LayoutParams(
-                dpDesign(DESIGN_WIDTH),
-                dpDesign(DESIGN_HEIGHT),
-                Gravity.CENTER
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.TOP or Gravity.START
             )
             contentDescription = titleText
         }
 
         fun place(view: View, left: Float, top: Float, width: Float, height: Float) {
             designCanvas.addView(view, FrameLayout.LayoutParams(
-                dpDesign(width), dpDesign(height)
+                dpDesignX(width), dpDesignY(height)
             ).apply {
-                leftMargin = dpDesign(left)
-                topMargin = dpDesign(top)
+                leftMargin = dpDesignX(left)
+                topMargin = dpDesignY(top)
             })
         }
 
