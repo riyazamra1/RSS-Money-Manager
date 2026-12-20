@@ -45,6 +45,8 @@ class CategoryManagerActivity : AppCompatActivity() {
     private var selectMode: Boolean = false
     private var selectedCategoryName: String = ""
     private var viewMode: String = "GRID" // GRID, LIST, ICON, TREE
+    private var densityMode: String = "full" // full | compact
+    private lateinit var densityToggle: TextView
     private var activeTypeTab: String = "EXPENSE" // category list is scoped by transaction type
     private var searchQuery: String = ""
     private var isReorderMode: Boolean = false
@@ -83,6 +85,7 @@ class CategoryManagerActivity : AppCompatActivity() {
             "icon" -> "ICON"
             else -> "GRID"
         }
+        densityMode = prefs.getString("category_density_mode", "full") ?: "full"
         if (selectMode) {
             activeTypeTab = when {
                 requestedType.equals("Income", true) -> "INCOME"
@@ -102,6 +105,7 @@ class CategoryManagerActivity : AppCompatActivity() {
         setupIconPickerActions()
         updateTypeTabStyles()
         updateViewToggleLabel()
+        setupDensityToggle()
         renderCategories()
 
         if (openCreateDirectly) {
@@ -134,6 +138,36 @@ class CategoryManagerActivity : AppCompatActivity() {
             "ICON" -> "✿ Icons"
             else -> "⊞ Grid"
         }
+    }
+
+    private fun setupDensityToggle() {
+        val toolbar = binding.catViewModeToggle.parent as? LinearLayout ?: return
+        densityToggle = TextView(this).apply {
+            text = if (densityMode == "compact") "Compact" else "Full"
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setPadding(dp(8), 0, dp(8), 0)
+            minHeight = dp(36)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Change category display density"
+            setBackgroundResource(if (densityMode == "compact") R.drawable.yellow_pill else R.drawable.soft_pill)
+            setOnClickListener {
+                densityMode = if (densityMode == "full") "compact" else "full"
+                prefs.edit().putString("category_density_mode", densityMode).apply()
+                updateDensityToggle()
+                renderCategories()
+            }
+        }
+        toolbar.addView(densityToggle, toolbar.indexOfChild(binding.catViewModeToggle) + 1)
+        updateDensityToggle()
+    }
+
+    private fun updateDensityToggle() {
+        if (!::densityToggle.isInitialized) return
+        densityToggle.text = if (densityMode == "compact") "Compact" else "Full"
+        densityToggle.setBackgroundResource(if (densityMode == "compact") R.drawable.yellow_pill else R.drawable.soft_pill)
+        densityToggle.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
     }
 
     private fun updateTypeTabStyles() {
@@ -1230,7 +1264,7 @@ class CategoryManagerActivity : AppCompatActivity() {
     }
 
     private fun renderColorfulGrid(filtered: List<String>) {
-        filtered.chunked(3).forEachIndexed { rowIdx, rowItems ->
+        filtered.chunked(if (densityMode == "compact") 4 else 3).forEachIndexed { rowIdx, rowItems ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
@@ -1243,7 +1277,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    setPadding(dp(8), dp(12), dp(8), dp(10))
+                    setPadding(dp(if (densityMode == "compact") 5 else 8), dp(if (densityMode == "compact") 7 else 12), dp(if (densityMode == "compact") 5 else 8), dp(if (densityMode == "compact") 6 else 10))
                     isClickable = true
                     isFocusable = true
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
@@ -1267,15 +1301,15 @@ class CategoryManagerActivity : AppCompatActivity() {
                 }
                 val iconCircle = TextView(this).apply {
                     text = badge.emoji
-                    textSize = 25f
+                    textSize = if (densityMode == "compact") 20f else 25f
                     gravity = Gravity.CENTER
-                    layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+                    layoutParams = LinearLayout.LayoutParams(dp(if (densityMode == "compact") 40 else 52), dp(if (densityMode == "compact") 40 else 52))
                     background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
                 }
                 val parentLabel = CategoryIconHelper.getParentCategory(this, catName, activeCategoryType())
                 val label = TextView(this).apply {
                     text = if (isSelected) "✓ $catName" else catName
-                    textSize = 12.5f
+                    textSize = if (densityMode == "compact") 10.5f else 12.5f
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER
