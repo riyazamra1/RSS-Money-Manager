@@ -553,7 +553,6 @@ class AddTransactionActivity : AppCompatActivity() {
                         draft.wallet, walletLabel = { formatWalletWithBalance(it) }
                     ) { picked ->
                         draft.wallet = picked
-                        walletBtn.text = "$picked ▾"
                         renderSplitWalletRows()
                         updateDropdownLabels()
                         updateSplitSummary()
