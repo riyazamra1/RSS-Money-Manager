@@ -20,6 +20,23 @@ class SecurityManagerLockIntervalTest {
     }
 
     @Test
+    fun pinLengthSupportsFourFiveAndSixDigitsAndPersistsWithPin() {
+        val security = manager()
+
+        assertTrue(security.getPinLength() == 4)
+        assertTrue(security.setPin("12345", 5))
+        assertTrue(security.getPinLength() == 5)
+        assertTrue(security.verifyPin("12345"))
+        assertFalse(security.verifyPin("1234"))
+
+        assertTrue(security.setPin("123456", 6))
+        assertTrue(security.getPinLength() == 6)
+        assertTrue(security.verifyPin("123456"))
+        assertFalse(security.setPin("123", 3))
+        assertFalse(security.setPinLength(7))
+    }
+
+    @Test
     fun configuredIntervalIsRespectedInsteadOfAlwaysLockingOnMinimize() {
         val security = manager()
         assertTrue(security.setPin("1234"))

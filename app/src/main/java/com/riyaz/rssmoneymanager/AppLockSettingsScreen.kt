@@ -11,6 +11,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.switchmaterial.SwitchMaterial
@@ -23,8 +26,11 @@ object AppLockSettingsScreen {
         overlays: MutableList<View>,
         security: SecurityManager,
         onChoosePin: (onComplete: () -> Unit) -> Unit,
-        onChangePin: (onComplete: () -> Unit) -> Unit
+        onChangePin: (onComplete: () -> Unit) -> Unit,
+        onPinLengthChange: (Int, onComplete: () -> Unit) -> Unit
     ) {
+        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+        WindowInsetsControllerCompat(activity.window, root).hide(WindowInsetsCompat.Type.systemBars())
         val page = FrameLayout(activity).apply {
             tag = "app_lock_settings_fullscreen"
             setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
@@ -35,6 +41,8 @@ object AppLockSettingsScreen {
         fun close() {
             overlays.remove(page)
             root.removeView(page)
+            WindowInsetsControllerCompat(activity.window, root).show(WindowInsetsCompat.Type.systemBars())
+            WindowCompat.setDecorFitsSystemWindows(activity.window, true)
         }
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -118,6 +126,8 @@ object AppLockSettingsScreen {
             if (!enabled) security.clearMinimized()
             pinButtons.visibility = if (enabled) View.VISIBLE else View.GONE
             pinButtons.isEnabled = enabled
+            page.findViewWithTag<View>("pin_length_row")?.visibility = if (enabled) View.VISIBLE else View.GONE
+            page.findViewWithTag<View>("pin_length_options")?.visibility = if (enabled) View.VISIBLE else View.GONE
         }
         lockBox.addView(lockSwitch)
         pinButtons = LinearLayout(activity).apply {
@@ -166,6 +176,67 @@ object AppLockSettingsScreen {
         pinButtons.addView(choose)
         pinButtons.addView(change)
         lockBox.addView(pinButtons)
+
+        val pinLengthValue = label("${security.getPinLength()} Digits", 14f, true)
+        val pinLengthRow = LinearLayout(activity).apply {
+            tag = "pin_length_row"
+            visibility = if (pinLockOn) View.VISIBLE else View.GONE
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)).apply { topMargin = dp(activity, 12) }
+        }
+        pinLengthRow.addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            addView(label("PIN Length", 16f, true))
+            addView(label("Choose 4, 5 or 6 digits", 12f).apply {
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+                setPadding(0, dp(activity, 3), 0, 0)
+            })
+        })
+        pinLengthRow.addView(pinLengthValue)
+        lockBox.addView(pinLengthRow)
+        val pinLengthOptions = LinearLayout(activity).apply {
+            tag = "pin_length_options"
+            visibility = if (pinLockOn) View.VISIBLE else View.GONE
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 46)).apply { topMargin = dp(activity, 6) }
+        }
+        val lengthButtons = mutableListOf<MaterialButton>()
+        fun renderPinLengthOptions() {
+            lengthButtons.forEach { button ->
+                val selected = button.tag == security.getPinLength()
+                button.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(activity, if (selected) R.color.rss_blue else R.color.rss_surface_soft)
+                )
+                button.setTextColor(ContextCompat.getColor(activity, if (selected) R.color.rss_surface else R.color.rss_text))
+            }
+            pinLengthValue.text = "${security.getPinLength()} Digits"
+        }
+        listOf(4, 5, 6).forEach { length ->
+            val button = MaterialButton(activity).apply {
+                text = "$length"
+                tag = length
+                isAllCaps = false
+                cornerRadius = dp(activity, 12)
+                layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
+                    if (length > 4) marginStart = dp(activity, 8)
+                }
+                setOnClickListener {
+                    if (length == security.getPinLength()) return@setOnClickListener
+                    if (!security.hasPin()) {
+                        security.setPinLength(length)
+                        renderPinLengthOptions()
+                    } else {
+                        onPinLengthChange(length) { renderPinLengthOptions() }
+                    }
+                }
+            }
+            lengthButtons.add(button)
+            pinLengthOptions.addView(button)
+        }
+        lockBox.addView(pinLengthOptions)
+        renderPinLengthOptions()
 
         val biometricCard = card()
         val biometricBox = cardContent(biometricCard)
