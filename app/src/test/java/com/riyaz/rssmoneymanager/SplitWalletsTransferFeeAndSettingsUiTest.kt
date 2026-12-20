@@ -237,7 +237,11 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
             put(JSONObject().apply { put("name", "Bank"); put("type", "Bank"); put("openingMinor", 100000L) })
         }
         appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-            .edit().putString("wallets", "[]").putString("wallets_json", walletsArr.toString()).apply()
+            .edit()
+            .putBoolean("wallet_selector_full_screen", true)
+            .putString("wallets", "[]")
+            .putString("wallets_json", walletsArr.toString())
+            .apply()
 
         val controller = Robolectric.buildActivity(AddTransactionActivity::class.java).setup()
         val activity = controller.get()
