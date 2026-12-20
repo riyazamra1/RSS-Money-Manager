@@ -186,6 +186,39 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
     }
 
     @Test
+    fun categoryDisplayModeSupportsSavedGridListIconsAndTreeChoices() {
+        val prefs = appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+        val controller = Robolectric.buildActivity(CategoryManagerActivity::class.java).setup()
+        val activity = controller.get()
+        val toggle = activity.findViewById<TextView>(R.id.cat_view_mode_toggle)
+
+        // The screen cycles all four layouts and persists each selection.
+        assertEquals("⊞ Grid", toggle.text.toString())
+        toggle.performClick()
+        assertEquals("☰ List", toggle.text.toString())
+        assertEquals("list", prefs.getString("category_view_mode", null))
+        toggle.performClick()
+        assertEquals("✿ Icons", toggle.text.toString())
+        assertEquals("icon", prefs.getString("category_view_mode", null))
+        toggle.performClick()
+        assertEquals("🌲 Tree", toggle.text.toString())
+        assertEquals("tree", prefs.getString("category_view_mode", null))
+        toggle.performClick()
+        assertEquals("⊞ Grid", toggle.text.toString())
+        assertEquals("grid", prefs.getString("category_view_mode", null))
+
+        controller.pause().stop().destroy()
+
+        prefs.edit().putString("category_view_mode", "icon").apply()
+        val iconController = Robolectric.buildActivity(CategoryManagerActivity::class.java).setup()
+        assertEquals(
+            "✿ Icons",
+            iconController.get().findViewById<TextView>(R.id.cat_view_mode_toggle).text.toString()
+        )
+        iconController.pause().stop().destroy()
+    }
+
+    @Test
     fun splitWalletTransactionSavesExactSplitJsonAndUpdatesPerWalletBalances() {
         val walletsArr = JSONArray().apply {
             put(JSONObject().apply { put("name", "Cash"); put("type", "Cash"); put("openingMinor", 100000L) })
