@@ -181,13 +181,14 @@ object AppLockSettingsScreen {
 
         val intervalCard = card()
         val intervalBox = cardContent(intervalCard)
+        val intervalValue = label(security.getLockIntervalLabel(), 14f, true)
         val intervalRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                showIntervals(activity, root, overlays, security)
+                showIntervals(activity, root, overlays, security) { selected -> intervalValue.text = selected }
             }
         }
         val intervalText = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
@@ -197,7 +198,7 @@ object AppLockSettingsScreen {
             setPadding(0, dp(activity, 4), 0, 0)
         })
         intervalRow.addView(intervalText)
-        intervalRow.addView(label(security.getLockIntervalLabel(), 14f, true))
+        intervalRow.addView(intervalValue)
         intervalRow.addView(label("›", 25f).apply { setPadding(dp(activity, 10), 0, 0, 0) })
         intervalBox.addView(intervalRow)
 
@@ -225,7 +226,8 @@ object AppLockSettingsScreen {
         activity: Activity,
         root: ViewGroup,
         overlays: MutableList<View>,
-        security: SecurityManager
+        security: SecurityManager,
+        onSelected: (String) -> Unit
     ) {
         val page = FrameLayout(activity).apply {
             tag = "lock_interval_fullscreen"
@@ -268,6 +270,7 @@ object AppLockSettingsScreen {
                 isFocusable = true
                 setOnClickListener {
                     security.setLockIntervalMillis(option.millis)
+                    onSelected(option.label)
                     close()
                 }
             }
