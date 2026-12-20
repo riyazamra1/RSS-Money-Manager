@@ -1,0 +1,291 @@
+package com.riyaz.rssmoneymanager
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.switchmaterial.SwitchMaterial
+
+/** Full-screen Security > Lock App pages. */
+object AppLockSettingsScreen {
+    fun show(
+        activity: Activity,
+        root: ViewGroup,
+        overlays: MutableList<View>,
+        security: SecurityManager,
+        onChoosePin: (onComplete: () -> Unit) -> Unit,
+        onChangePin: (onComplete: () -> Unit) -> Unit
+    ) {
+        val page = FrameLayout(activity).apply {
+            tag = "app_lock_settings_fullscreen"
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
+            elevation = 40f
+            isClickable = true
+            isFocusable = true
+        }
+        fun close() {
+            overlays.remove(page)
+            root.removeView(page)
+        }
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 18), dp(activity, 12), dp(activity, 18), dp(activity, 24))
+        }
+        val toolbar = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54))
+        }
+        val back = TextView(activity).apply {
+            text = "‹"
+            textSize = 34f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            layoutParams = LinearLayout.LayoutParams(dp(activity, 44), -1)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { close() }
+        }
+        val title = TextView(activity).apply {
+            text = "Lock App"
+            textSize = 20f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        toolbar.addView(back)
+        toolbar.addView(title)
+        content.addView(toolbar)
+
+        fun card(): MaterialCardView = MaterialCardView(activity).apply {
+            radius = dp(activity, 18).toFloat()
+            cardElevation = dp(activity, 1).toFloat()
+            strokeWidth = dp(activity, 1)
+            strokeColor = ContextCompat.getColor(activity, R.color.rss_card_border)
+            setCardBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(activity, 12)
+            }
+        }
+        fun cardContent(card: MaterialCardView): LinearLayout {
+            val box = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(activity, 16), dp(activity, 16), dp(activity, 16), dp(activity, 16))
+            }
+            card.addView(box)
+            content.addView(card)
+            return box
+        }
+        fun label(text: String, size: Float = 15f, bold: Boolean = false): TextView =
+            TextView(activity).apply {
+                this.text = text
+                textSize = size
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                if (bold) setTypeface(typeface, Typeface.BOLD)
+            }
+        fun toggleRow(titleText: String, checked: Boolean, onChanged: (Boolean, SwitchMaterial) -> Unit): LinearLayout {
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+            }
+            row.addView(label(titleText, 16f, true), LinearLayout.LayoutParams(0, -2, 1f))
+            val toggle = SwitchMaterial(activity).apply {
+                isChecked = checked
+                setOnCheckedChangeListener { _, value -> onChanged(value, this) }
+            }
+            row.addView(toggle)
+            return row
+        }
+        val lockCard = card()
+        val lockBox = cardContent(lockCard)
+        var pinExists = security.hasPin()
+        var pinLockOn = security.isPinLockSwitchOn()
+        lateinit var pinButtons: LinearLayout
+        lateinit var change: MaterialButton
+        val lockSwitch = toggleRow("App Lock", pinLockOn) { enabled, _ ->
+            pinLockOn = enabled
+            security.setPinLockEnabled(enabled)
+            if (!enabled) security.clearMinimized()
+            pinButtons.visibility = if (enabled) View.VISIBLE else View.GONE
+            pinButtons.isEnabled = enabled
+        }
+        lockBox.addView(lockSwitch)
+        pinButtons = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (pinLockOn) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(activity, 14) }
+        }
+        val choose = MaterialButton(activity).apply {
+            text = "Choose PIN"
+            isAllCaps = false
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            cornerRadius = dp(activity, 14)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_blue))
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 52))
+            setOnClickListener {
+                onChoosePin {
+                    pinExists = security.hasPin()
+                    change.isEnabled = pinExists
+                    change.alpha = if (pinExists) 1f else 0.42f
+                }
+            }
+        }
+        change = MaterialButton(activity).apply {
+            text = "Change PIN"
+            isAllCaps = false
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            cornerRadius = dp(activity, 14)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_income))
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 52)).apply {
+                topMargin = dp(activity, 10)
+            }
+            isEnabled = pinExists
+            alpha = if (pinExists) 1f else 0.42f
+            setOnClickListener {
+                onChangePin {
+                    pinExists = security.hasPin()
+                    isEnabled = pinExists
+                    alpha = if (pinExists) 1f else 0.42f
+                }
+            }
+        }
+        pinButtons.addView(choose)
+        pinButtons.addView(change)
+        lockBox.addView(pinButtons)
+
+        val biometricCard = card()
+        val biometricBox = cardContent(biometricCard)
+        val biometricSwitch = toggleRow("Unlock With Biometric", security.isBiometricEnabled()) { enabled, switch ->
+            if (enabled && !security.isBiometricAvailableOnDevice()) {
+                switch.isChecked = false
+                android.widget.Toast.makeText(activity, "No enrolled biometric is available on this device.", android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                security.setBiometricEnabled(enabled)
+            }
+        }
+        biometricBox.addView(biometricSwitch)
+
+        val intervalCard = card()
+        val intervalBox = cardContent(intervalCard)
+        val intervalValue = label(security.getLockIntervalLabel(), 14f, true)
+        val intervalRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                showIntervals(activity, root, overlays, security) { selected -> intervalValue.text = selected }
+            }
+        }
+        val intervalText = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        intervalText.addView(label("Lock Interval", 16f, true))
+        intervalText.addView(label("Choose when the app locks again", 12f).apply {
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+            setPadding(0, dp(activity, 4), 0, 0)
+        })
+        intervalRow.addView(intervalText)
+        intervalRow.addView(intervalValue)
+        intervalRow.addView(label("›", 25f).apply { setPadding(dp(activity, 10), 0, 0, 0) })
+        intervalBox.addView(intervalRow)
+
+        val scroll = android.widget.ScrollView(activity).apply { isFillViewport = true }
+        scroll.addView(content)
+        page.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        root.addView(page, ViewGroup.LayoutParams(-1, -1))
+        overlays.add(page)
+    }
+
+    private fun showIntervals(
+        activity: Activity,
+        root: ViewGroup,
+        overlays: MutableList<View>,
+        security: SecurityManager,
+        onSelected: (String) -> Unit
+    ) {
+        val page = FrameLayout(activity).apply {
+            tag = "lock_interval_fullscreen"
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
+            elevation = 48f
+            isClickable = true
+        }
+        fun close() { overlays.remove(page); root.removeView(page) }
+        val column = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 18), dp(activity, 12), dp(activity, 18), dp(activity, 24))
+        }
+        val header = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)) }
+        header.addView(TextView(activity).apply {
+            text = "‹"; textSize = 34f; gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            layoutParams = LinearLayout.LayoutParams(dp(activity, 44), -1)
+            setOnClickListener { close() }
+        })
+        header.addView(TextView(activity).apply {
+            text = "Lock Interval"; textSize = 20f; setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+        })
+        column.addView(header)
+        column.addView(TextView(activity).apply {
+            text = "Select when RSS Money Manager should lock after you leave the app."
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+            setPadding(dp(activity, 4), dp(activity, 8), dp(activity, 4), dp(activity, 16))
+        })
+        SecurityManager.LOCK_INTERVAL_OPTIONS.forEach { option ->
+            val row = MaterialCardView(activity).apply {
+                radius = dp(activity, 14).toFloat()
+                cardElevation = 0f
+                strokeWidth = dp(activity, 1)
+                strokeColor = ContextCompat.getColor(activity, R.color.rss_card_border)
+                setCardBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 58)).apply { bottomMargin = dp(activity, 9) }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    security.setLockIntervalMillis(option.millis)
+                    onSelected(option.label)
+                    close()
+                }
+            }
+            val rowContent = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(activity, 16), 0, dp(activity, 16), 0)
+            }
+            rowContent.addView(TextView(activity).apply {
+                text = option.label; textSize = 15f
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            if (option.millis == security.getLockIntervalMillis()) {
+                rowContent.addView(TextView(activity).apply {
+                    text = "✓"; textSize = 20f
+                    setTextColor(ContextCompat.getColor(activity, R.color.rss_income))
+                })
+            }
+            row.addView(rowContent, ViewGroup.LayoutParams(-1, -1))
+            column.addView(row)
+        }
+        page.addView(android.widget.ScrollView(activity).apply { addView(column) }, FrameLayout.LayoutParams(-1, -1))
+        root.addView(page, ViewGroup.LayoutParams(-1, -1))
+        overlays.add(page)
+    }
+
+    private fun dp(context: Context, value: Int): Int =
+        (value * context.resources.displayMetrics.density).toInt()
+}
