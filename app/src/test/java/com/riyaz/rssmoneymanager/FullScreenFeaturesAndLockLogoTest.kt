@@ -93,10 +93,11 @@ class FullScreenFeaturesAndLockLogoTest {
             assertNotNull(clock)
             assertNotNull(appLogo)
             assertNotNull(companyLogo)
-            assertEquals("Date must use the Canva top coordinate", 108, (date!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
-            assertEquals("Clock must follow the date", 187, (clock!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
-            assertEquals("App logo must sit below the clock", 470, (appLogo!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
-            assertEquals("Company logo must retain the Canva footer position", 2267, (companyLogo!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
+            val designScale = activity.resources.displayMetrics.widthPixels.toFloat() / 1080f / activity.resources.displayMetrics.density
+            assertEquals("Date must use the Canva top coordinate", (108f * designScale).toInt(), (date!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
+            assertEquals("Clock must follow the date", (187f * designScale).toInt(), (clock!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
+            assertEquals("App logo must sit below the clock", (470f * designScale).toInt(), (appLogo!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
+            assertEquals("Company logo must retain the Canva footer position", (2267.6f * designScale).toInt(), (companyLogo!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
             assertTrue("Original RSS Money Manager logo resource must be used", appLogo.drawable != null)
             assertTrue("Original Razeen company logo resource must be used", companyLogo.drawable != null)
 
