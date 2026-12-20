@@ -2232,14 +2232,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showNewRecoveredPinDialog() {
+        val requiredPinLength = SecurityManager.getInstance(this).getPinLength()
         val pinInput = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            hint = "New 4-digit PIN"
-            filters = arrayOf(android.text.InputFilter.LengthFilter(4))
+            hint = "New $requiredPinLength-digit PIN"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(requiredPinLength))
         }
         MaterialAlertDialogBuilder(this)
             .setTitle("Set New PIN")
-            .setMessage("Email verified by RSS Core. Choose a new 4-digit PIN.")
+            .setMessage("Email verified by RSS Core. Choose a new $requiredPinLength-digit PIN.")
             .setView(pinInput)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save PIN", null)
