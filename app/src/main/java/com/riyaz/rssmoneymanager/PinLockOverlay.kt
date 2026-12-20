@@ -71,7 +71,7 @@ object PinLockOverlay {
             tag = TAG_PIN_CARD
             setBackgroundColor(Color.WHITE)
             layoutParams = FrameLayout.LayoutParams(
-                dpDesign(DESIGN_WIDTH),
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 dpDesign(DESIGN_HEIGHT),
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
@@ -275,7 +275,7 @@ object PinLockOverlay {
                         isFocusable = true
                         setOnClickListener { triggerBiometricPrompt() }
                     }
-                    "delete" -> textView("X", 173.333f, Color.RED, true).apply {
+                    "delete" -> textView("×", 92f, Color.RED, true).apply {
                         contentDescription = "Delete PIN digit"
                         isClickable = true
                         isFocusable = true
@@ -286,7 +286,7 @@ object PinLockOverlay {
                             }
                         }
                     }
-                    else -> textView(key, 216f, Color.BLACK, false).apply {
+                    else -> textView(key, 104f, Color.BLACK, false).apply {
                         contentDescription = "Enter PIN digit $key"
                         isClickable = true
                         isFocusable = true
@@ -309,8 +309,8 @@ object PinLockOverlay {
                     }
                 }
                 cell.addView(keyView, FrameLayout.LayoutParams(
-                    if (key == "finger") dpDesign(126f) else if (key == "delete") dpDesign(187f) else -1,
-                    if (key == "finger") dpDesign(153f) else if (key == "delete") dpDesign(207f) else -1,
+                    if (key == "finger") dpDesign(126f) else if (key == "delete") dpDesign(126f) else -1,
+                    if (key == "finger") dpDesign(153f) else if (key == "delete") dpDesign(126f) else -1,
                     Gravity.CENTER
                 ))
                 rowLayout.addView(cell)
@@ -344,7 +344,7 @@ object PinLockOverlay {
             setBackgroundColor(Color.WHITE)
         }
         scroll.addView(designCanvas, ViewGroup.LayoutParams(
-            dpDesign(DESIGN_WIDTH),
+            ViewGroup.LayoutParams.MATCH_PARENT,
             dpDesign(DESIGN_HEIGHT)
         ))
         overlay.addView(scroll, FrameLayout.LayoutParams(-1, -1))
