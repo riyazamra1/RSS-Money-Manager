@@ -125,11 +125,13 @@ object AppLockSettingsScreen {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(activity, 14) }
         }
         val choose = MaterialButton(activity).apply {
-            text = "CHOOSE PIN"
+            text = "Choose PIN"
             isAllCaps = false
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
             cornerRadius = dp(activity, 14)
+            insetLeft = 0
+            insetRight = 0
             backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_blue))
             setTextColor(ContextCompat.getColor(activity, R.color.rss_surface))
             layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 52))
@@ -142,7 +144,7 @@ object AppLockSettingsScreen {
             }
         }
         change = MaterialButton(activity).apply {
-            text = "CHANGE PIN"
+            text = "Change PIN"
             isAllCaps = false
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
