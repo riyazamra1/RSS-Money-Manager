@@ -99,9 +99,9 @@ object ReportExportScreen {
                 setText(default, false)
                 setAdapter(ArrayAdapter(activity, android.R.layout.simple_dropdown_item_1line, items))
                 keyListener = null
-                isFocusable = false
                 isClickable = true
-                setOnClickListener { showDropDown() }
+                setOnClickListener { requestFocus(); showDropDown() }
+                setOnFocusChangeListener { _, focused -> if (focused) showDropDown() }
                 isSingleLine = true
                 textSize = 15f
                 setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
