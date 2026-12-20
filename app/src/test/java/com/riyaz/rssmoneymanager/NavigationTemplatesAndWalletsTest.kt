@@ -356,4 +356,15 @@ class NavigationTemplatesAndWalletsTest {
     }
 
 
+
+    private fun findViewByText(root: View, expected: String): View? {
+        if (root is TextView && root.text?.toString() == expected) return root
+        if (root is ViewGroup) {
+            for (index in 0 until root.childCount) {
+                findViewByText(root.getChildAt(index), expected)?.let { return it }
+            }
+        }
+        return null
+    }
+
 }
