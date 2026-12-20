@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import kotlin.math.atan2
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -69,7 +70,7 @@ object ColorWheelPicker {
             text = "Selected colour     #${Integer.toHexString(initialColor).uppercase().takeLast(6)}"
             textSize = 15f
             gravity = Gravity.CENTER
-            setTextColor(if (Color.luminance(initialColor) < 0.45f) Color.WHITE else Color.BLACK)
+            setTextColor(if (ColorUtils.calculateLuminance(initialColor) < 0.45f) Color.WHITE else Color.BLACK)
             layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(12); bottomMargin = dp(18) }
             background = GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
@@ -78,10 +79,14 @@ object ColorWheelPicker {
         }
         column.addView(preview)
 
+        lateinit var wheel: ColorWheelView
+        lateinit var hexInput: EditText
+        lateinit var brightness: SeekBar
+
         fun updateColor() {
             selectedColor = Color.HSVToColor(hsv)
             preview.text = "Selected colour     #${Integer.toHexString(selectedColor).uppercase().takeLast(6)}"
-            preview.setTextColor(if (Color.luminance(selectedColor) < 0.45f) Color.WHITE else Color.BLACK)
+            preview.setTextColor(if (ColorUtils.calculateLuminance(selectedColor) < 0.45f) Color.WHITE else Color.BLACK)
             preview.background = GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
                 setColor(selectedColor)
@@ -93,7 +98,7 @@ object ColorWheelPicker {
             wheel.setSelection(hsv[0], hsv[1], hsv[2])
         }
 
-        val wheel = ColorWheelView(activity, hsv[0], hsv[1], hsv[2]) { hue, saturation ->
+        wheel = ColorWheelView(activity, hsv[0], hsv[1], hsv[2]) { hue, saturation ->
             hsv[0] = hue
             hsv[1] = saturation
             updateColor()
@@ -109,7 +114,7 @@ object ColorWheelPicker {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
         })
-        val brightness = SeekBar(activity).apply {
+        brightness = SeekBar(activity).apply {
             max = 100
             progress = (hsv[2] * 100).toInt()
             progressTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_blue))
@@ -132,7 +137,7 @@ object ColorWheelPicker {
             setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
             setPadding(0, dp(12), 0, dp(6))
         })
-        val hexInput = EditText(activity).apply {
+        hexInput = EditText(activity).apply {
             setSingleLine(true)
             hint = "#RRGGBB"
             setText(String.format("#%06X", 0xFFFFFF and initialColor))
@@ -155,7 +160,7 @@ object ColorWheelPicker {
                     Color.colorToHSV(parsed, hsv)
                     selectedColor = parsed
                     preview.text = "Selected colour     #${value.uppercase()}"
-                    preview.setTextColor(if (Color.luminance(parsed) < 0.45f) Color.WHITE else Color.BLACK)
+                    preview.setTextColor(if (ColorUtils.calculateLuminance(parsed) < 0.45f) Color.WHITE else Color.BLACK)
                     preview.background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(parsed) }
                     brightness.progress = (hsv[2] * 100).toInt()
                     wheel.setSelection(hsv[0], hsv[1], hsv[2])
@@ -219,6 +224,7 @@ object ColorWheelPicker {
             selectedHue = hue
             selectedSaturation = saturation
             value = brightness
+            if (width > 0 && height > 0) rebuildBitmap(min(width, height))
             invalidate()
         }
 
