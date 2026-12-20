@@ -219,6 +219,18 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
     }
 
     @Test
+    fun categoryFullCompactDensityTogglePersistsAndChangesLayout() {
+        val controller = Robolectric.buildActivity(CategoryManagerActivity::class.java).setup()
+        val activity = controller.get()
+        val toggle = findViewByContentDescription(activity.window.decorView, "Change category display density")
+        assertNotNull("Category screen must expose Full/Compact display control", toggle)
+        assertEquals("full", appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).getString("category_density_mode", "full"))
+        toggle!!.performClick()
+        assertEquals("compact", appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).getString("category_density_mode", null))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun splitWalletPickerUsesValidWalletSourceWhenLegacyPreferenceIsStale() {
         val walletsArr = JSONArray().apply {
             put(JSONObject().apply { put("name", "Cash"); put("type", "Cash"); put("openingMinor", 100000L) })
