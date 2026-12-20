@@ -3369,7 +3369,8 @@ class MainActivity : AppCompatActivity() {
         onComplete: () -> Unit
     ) {
         var firstPin: String? = null
-        PinLockOverlay.show(
+        lateinit var pinOverlay: View
+        pinOverlay = PinLockOverlay.show(
             context = this,
             root = root,
             titleText = "Choose PIN",
@@ -3388,6 +3389,7 @@ class MainActivity : AppCompatActivity() {
                     security.clearMinimized()
                     security.clearBackgroundTimestamp()
                     dismiss()
+                    activeOverlays.remove(pinOverlay)
                     onComplete()
                     Snackbar.make(binding.root, "PIN created successfully.", Snackbar.LENGTH_LONG).show()
                 } else {
@@ -3396,6 +3398,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         )
+        activeOverlays.add(pinOverlay)
     }
 
     private fun showChangePinFlow(
@@ -3405,7 +3408,8 @@ class MainActivity : AppCompatActivity() {
     ) {
         var stage = 0
         var newPin: String? = null
-        PinLockOverlay.show(
+        lateinit var pinOverlay: View
+        pinOverlay = PinLockOverlay.show(
             context = this,
             root = root,
             titleText = "Change PIN",
@@ -3435,17 +3439,19 @@ class MainActivity : AppCompatActivity() {
                             security.clearMinimized()
                             security.clearBackgroundTimestamp()
                             dismiss()
+                            activeOverlays.remove(pinOverlay)
                             onComplete()
                             Snackbar.make(binding.root, "PIN changed successfully.", Snackbar.LENGTH_LONG).show()
                         } else {
                             newPin = null
                             stage = 1
-                            showPrompt("PINs do not match. Enter your new PIN again.")
+                            showPrompt("PINs do not match. Enter a new PIN.")
                         }
                     }
                 }
             }
         )
+        activeOverlays.add(pinOverlay)
     }
 
     private fun showLockIntervalDialog() {
