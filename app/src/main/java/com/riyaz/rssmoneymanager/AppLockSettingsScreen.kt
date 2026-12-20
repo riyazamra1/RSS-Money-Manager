@@ -93,7 +93,7 @@ object AppLockSettingsScreen {
                 setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
                 if (bold) setTypeface(typeface, Typeface.BOLD)
             }
-        fun toggleRow(titleText: String, checked: Boolean, onChanged: (Boolean) -> Unit): SwitchMaterial {
+        fun toggleRow(titleText: String, checked: Boolean, onChanged: (Boolean, SwitchMaterial) -> Unit): LinearLayout {
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -101,16 +101,18 @@ object AppLockSettingsScreen {
             row.addView(label(titleText, 16f, true), LinearLayout.LayoutParams(0, -2, 1f))
             val toggle = SwitchMaterial(activity).apply {
                 isChecked = checked
-                setOnCheckedChangeListener { _, value -> onChanged(value) }
+                setOnCheckedChangeListener { _, value -> onChanged(value, this) }
             }
             row.addView(toggle)
-            return toggle.also { }
+            return row
         }
         val lockCard = card()
         val lockBox = cardContent(lockCard)
         var pinExists = security.hasPin()
         var pinLockOn = security.isPinLockSwitchOn()
-        val lockSwitch = toggleRow("App Lock", pinLockOn) { enabled ->
+        lateinit var pinButtons: LinearLayout
+        lateinit var change: MaterialButton
+        val lockSwitch = toggleRow("App Lock", pinLockOn) { enabled, _ ->
             pinLockOn = enabled
             security.setPinLockEnabled(enabled)
             if (!enabled) security.clearMinimized()
@@ -118,7 +120,7 @@ object AppLockSettingsScreen {
             pinButtons.isEnabled = enabled
         }
         lockBox.addView(lockSwitch)
-        val pinButtons = LinearLayout(activity).apply {
+        pinButtons = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             visibility = if (pinLockOn) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(activity, 14) }
@@ -140,7 +142,7 @@ object AppLockSettingsScreen {
                 }
             }
         }
-        val change = MaterialButton(activity).apply {
+        change = MaterialButton(activity).apply {
             text = "CHANGE PIN"
             isAllCaps = false
             textSize = 15f
@@ -167,9 +169,10 @@ object AppLockSettingsScreen {
 
         val biometricCard = card()
         val biometricBox = cardContent(biometricCard)
-        val biometricSwitch = toggleRow("Unlock With Biometric", security.isBiometricEnabled()) { enabled ->
+        val biometricSwitch = toggleRow("Unlock With Biometric", security.isBiometricEnabled()) { enabled, switch ->
             if (enabled && !security.isBiometricAvailableOnDevice()) {
-                (it as? SwitchMaterial)?.isChecked = false
+                switch.isChecked = false
+                android.widget.Toast.makeText(activity, "No enrolled biometric is available on this device.", android.widget.Toast.LENGTH_LONG).show()
             } else {
                 security.setBiometricEnabled(enabled)
             }
