@@ -119,6 +119,8 @@ object AppLockSettingsScreen {
             if (!enabled) security.clearMinimized()
             pinButtons.visibility = if (enabled) View.VISIBLE else View.GONE
             pinButtons.isEnabled = enabled
+            page.findViewWithTag<View>("pin_length_row")?.visibility = if (enabled) View.VISIBLE else View.GONE
+            page.findViewWithTag<View>("pin_length_options")?.visibility = if (enabled) View.VISIBLE else View.GONE
         }
         lockBox.addView(lockSwitch)
         pinButtons = LinearLayout(activity).apply {
@@ -170,6 +172,8 @@ object AppLockSettingsScreen {
 
         val pinLengthValue = label("${security.getPinLength()} Digits", 14f, true)
         val pinLengthRow = LinearLayout(activity).apply {
+            tag = "pin_length_row"
+            visibility = if (pinLockOn) View.VISIBLE else View.GONE
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)).apply { topMargin = dp(activity, 12) }
@@ -186,6 +190,8 @@ object AppLockSettingsScreen {
         pinLengthRow.addView(pinLengthValue)
         lockBox.addView(pinLengthRow)
         val pinLengthOptions = LinearLayout(activity).apply {
+            tag = "pin_length_options"
+            visibility = if (pinLockOn) View.VISIBLE else View.GONE
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 46)).apply { topMargin = dp(activity, 6) }
         }
