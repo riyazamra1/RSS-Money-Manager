@@ -298,6 +298,31 @@ class NavigationTemplatesAndWalletsTest {
             }
             findName(option) ?: error("Tree wallet row is missing its wallet name")
         })
+
+        CategoryIconHelper.saveOrderedCategories(appContext, listOf("Groceries", "Dining"), "Expense")
+        val categoryRoot = android.widget.FrameLayout(appContext)
+        CategoryWalletPickerHelper.showCategoryPicker(
+            context = appContext,
+            root = categoryRoot,
+            activeOverlays = mutableListOf(),
+            type = "Expense",
+            selected = "Dining",
+            onSelected = {}
+        )
+        val categoryOptions = mutableListOf<View>()
+        fun collectCategories(view: View) {
+            if (view.tag == "shared_category_option") categoryOptions.add(view)
+            if (view is ViewGroup) for (index in 0 until view.childCount) collectCategories(view.getChildAt(index))
+        }
+        collectCategories(categoryRoot)
+        assertEquals(listOf("Groceries", "Dining"), categoryOptions.map { option ->
+            fun findName(view: View): String? {
+                if (view is TextView && view.text.toString() in setOf("Groceries", "Dining")) return view.text.toString()
+                if (view is ViewGroup) for (index in 0 until view.childCount) findName(view.getChildAt(index))?.let { return it }
+                return null
+            }
+            findName(option) ?: error("Category option is missing its category name")
+        })
     }
 
     @Test
