@@ -78,6 +78,7 @@ class CategoryManagerActivity : AppCompatActivity() {
         val openCreateDirectly = intent.getBooleanExtra(EXTRA_OPEN_CREATE, false)
 
         viewMode = when (prefs.getString("category_view_mode", "grid")) {
+            "tree" -> "TREE"
             "list" -> "LIST"
             "icon" -> "ICON"
             else -> "GRID"
@@ -130,6 +131,7 @@ class CategoryManagerActivity : AppCompatActivity() {
         binding.catViewModeToggle.text = when (viewMode) {
             "TREE" -> "🌲 Tree"
             "LIST" -> "☰ List"
+            "ICON" -> "✿ Icons"
             else -> "⊞ Grid"
         }
     }
@@ -152,7 +154,15 @@ class CategoryManagerActivity : AppCompatActivity() {
         binding.catBackButton.setOnClickListener { finish() }
         binding.catAddTopButton.setOnClickListener { openEditor(existingCategoryName = null) }
         binding.catViewModeToggle.setOnClickListener {
-            viewMode = if (viewMode == "GRID") "TREE" else "GRID"
+            // Cycle through every supported category presentation. Keep the selected
+            // mode persistent so the Settings choice and manager screen stay aligned.
+            viewMode = when (viewMode) {
+                "GRID" -> "LIST"
+                "LIST" -> "ICON"
+                "ICON" -> "TREE"
+                else -> "GRID"
+            }
+            prefs.edit().putString("category_view_mode", viewMode.lowercase()).apply()
             updateViewToggleLabel()
             renderCategories()
         }
@@ -818,6 +828,7 @@ class CategoryManagerActivity : AppCompatActivity() {
         when (viewMode) {
             "TREE" -> renderHierarchicalTree(filtered)
             "LIST" -> renderFlatList(filtered)
+            "ICON" -> renderIconOnlyGrid(filtered)
             else -> renderColorfulGrid(filtered)
         }
     }
