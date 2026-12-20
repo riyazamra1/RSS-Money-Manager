@@ -108,7 +108,7 @@ class FullScreenFeaturesAndLockLogoTest {
             assertEquals("Keypad must have four rows", 4, keypad!!.childCount)
             val fingerprint = overlay.findViewWithTag<View>(PinLockOverlay.TAG_BIOMETRIC_BADGE)
             assertNotNull(fingerprint)
-            assertNotNull(findTextViewByText(overlay, "X"))
+            assertNotNull(findTextViewByText(overlay, "×"))
             assertEquals(Color.WHITE, (canvas!!.background as ColorDrawable).color)
         } finally {
             controller.pause().stop()
