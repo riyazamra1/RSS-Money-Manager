@@ -2737,15 +2737,17 @@ class MainActivity : AppCompatActivity() {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         setBackgroundResource(R.drawable.surface_card)
+                        setPadding(dp(12), dp(if (walletDensityMode == "compact") 6 else 12), dp(12), dp(if (walletDensityMode == "compact") 6 else 12))
                         isClickable = true
                         isFocusable = true
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (walletDensityMode == "compact") 6 else 10) }
                         setOnClickListener { showAccountHistory(wallet) }
                         setOnLongClickListener { startWalletReorderDrag(it, wallet); true }
                         setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
                     }
-                    val iconCircle = walletIconView(wallet, badge, 44).apply {
-                        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) }
+                    val listIconSize = if (walletDensityMode == "compact") 34 else 44
+                    val iconCircle = walletIconView(wallet, badge, listIconSize).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(listIconSize), dp(listIconSize)).apply { marginEnd = dp(if (walletDensityMode == "compact") 10 else 14) }
                     }
                     val info = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -2793,7 +2795,7 @@ class MainActivity : AppCompatActivity() {
                             setBackgroundResource(R.drawable.surface_card)
                             isClickable = true
                             isFocusable = true
-                            setPadding(dp(8), dp(14), dp(8), dp(12))
+                            setPadding(dp(8), dp(if (walletDensityMode == "compact") 7 else 14), dp(8), dp(if (walletDensityMode == "compact") 7 else 12))
                             layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
                                 if (colIdx > 0) marginStart = dp(8)
                             }
@@ -2801,8 +2803,9 @@ class MainActivity : AppCompatActivity() {
                             setOnLongClickListener { startWalletReorderDrag(it, wallet); true }
                         setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
                         }
-                        tile.addView(walletIconView(wallet, badge, 52).apply {
-                            layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+                        val walletIconSize = if (walletDensityMode == "compact") 38 else 52
+                        tile.addView(walletIconView(wallet, badge, walletIconSize).apply {
+                            layoutParams = LinearLayout.LayoutParams(dp(walletIconSize), dp(walletIconSize))
                         })
                         tile.addView(TextView(this).apply {
                             text = wallet.name
