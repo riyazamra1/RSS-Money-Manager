@@ -12,7 +12,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricPrompt
@@ -53,9 +52,21 @@ object PinLockOverlay {
         onPinEntered: (pin: String, dismiss: () -> Unit, showError: (String) -> Unit) -> Unit,
         onForgotPin: (() -> Unit)? = null
     ): View {
-        val density = context.resources.displayMetrics.density
-        val screenWidthPx = context.resources.displayMetrics.widthPixels.toFloat()
-        val designScalePx = screenWidthPx / DESIGN_WIDTH
+        // Draw edge-to-edge before measuring the design canvas so the footer is
+        // included in the usable screen area rather than pushed below a scroll view.
+        val activity = context as? AppCompatActivity
+        val window = activity?.window
+        if (window != null) {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            WindowInsetsControllerCompat(window, root).hide(WindowInsetsCompat.Type.systemBars())
+        }
+
+        val metrics = context.resources.displayMetrics
+        val screenWidthPx = metrics.widthPixels.toFloat()
+        val screenHeightPx = metrics.heightPixels.toFloat()
+        // Uniformly scale the approved 1080x2400 artwork to fit BOTH dimensions.
+        // This prevents a scroll range and keeps the company footer on-screen.
+        val designScalePx = minOf(screenWidthPx / DESIGN_WIDTH, screenHeightPx / DESIGN_HEIGHT)
         fun dpDesign(value: Float): Int = (value * designScalePx).toInt().coerceAtLeast(1)
         fun pxDesign(value: Float): Float = value * designScalePx
 
@@ -71,9 +82,9 @@ object PinLockOverlay {
             tag = TAG_PIN_CARD
             setBackgroundColor(Color.WHITE)
             layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
+                dpDesign(DESIGN_WIDTH),
                 dpDesign(DESIGN_HEIGHT),
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                Gravity.CENTER
             )
             contentDescription = titleText
         }
@@ -336,25 +347,9 @@ object PinLockOverlay {
         }
         place(companyLogo, 385.9f, 2267.6f, 308.2f, 109.4f)
 
-        val scroll = ScrollView(context).apply {
-            tag = "pin_lock_scroll_container"
-            isFillViewport = true
-            clipToPadding = false
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            setBackgroundColor(Color.WHITE)
-        }
-        scroll.addView(designCanvas, ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            dpDesign(DESIGN_HEIGHT)
-        ))
-        overlay.addView(scroll, FrameLayout.LayoutParams(-1, -1))
-
-        val activity = context as? AppCompatActivity
-        val window = activity?.window
-        if (window != null) {
-            WindowCompat.setDecorFitsSystemWindows(window, false)
-            WindowInsetsControllerCompat(window, overlay).hide(WindowInsetsCompat.Type.systemBars())
-        }
+        // No ScrollView: the complete lock artwork is scaled into the available
+        // display bounds and centered directly in the full-screen overlay.
+        overlay.addView(designCanvas, designCanvas.layoutParams as FrameLayout.LayoutParams)
         overlay.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
             override fun onViewDetachedFromWindow(v: View) {
