@@ -156,6 +156,40 @@ object BackupRestoreManager {
     }
 
     /**
+     * Creates a restore-compatible encrypted .rmm file containing the selected transaction rows.
+     * Wallets, categories, account metadata and owner verification remain part of the backup.
+     */
+    fun createFilteredEncryptedRmmBytes(context: Context, transactions: List<Transaction>): ByteArray {
+        val root = JSONObject(createBackupJson(context))
+        val data = root.getJSONObject("data")
+        val selected = JSONArray()
+        transactions.forEach { tx ->
+            selected.put(JSONObject().apply {
+                put("id", tx.id)
+                put("type", tx.type)
+                put("count", tx.count)
+                put("unitMinor", tx.unitMinor)
+                put("totalMinor", tx.amount)
+                put("description", tx.description)
+                put("category", tx.category)
+                put("wallet", tx.wallet)
+                put("memo", tx.memo)
+                put("recurring", tx.recurring)
+                put("timestampMillis", tx.date)
+                put("items", runCatching { JSONArray(tx.itemsJson) }.getOrDefault(JSONArray()))
+                put("walletSplitsJson", tx.walletSplitsJson)
+                put("currencyCode", tx.currencyCode)
+                put("lkrAmountMinor", tx.lkrAmountMinor)
+                put("exchangeRateToLkrScaled", tx.exchangeRateToLkrScaled)
+            })
+        }
+        data.put("transactions", selected)
+        root.put("timestamp", System.currentTimeMillis())
+        root.put("checksum", computeSha256(data.toString()))
+        return encryptToRmmBytes(root.toString(2))
+    }
+
+    /**
      * Creates an encrypted `.rmm` payload (AES-256-GCM authenticated encryption with `RMMENC1:` header).
      * External text editors or apps cannot inspect or tamper with `.rmm` files; only RSS Money Manager can decrypt them.
      */
