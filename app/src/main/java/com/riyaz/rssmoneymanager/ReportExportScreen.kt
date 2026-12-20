@@ -11,6 +11,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import java.text.SimpleDateFormat
@@ -35,13 +38,20 @@ object ReportExportScreen {
         walletNames: List<String>,
         onExport: (Selection, onReady: (ReportExportManager.ExportPayload) -> Unit, onError: (String) -> Unit) -> Unit
     ) {
+        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+        WindowInsetsControllerCompat(activity.window, root).hide(WindowInsetsCompat.Type.systemBars())
         val page = FrameLayout(activity).apply {
             tag = "report_export_fullscreen"
             setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
             elevation = 40f
             isClickable = true
         }
-        fun close() { overlays.remove(page); root.removeView(page) }
+        fun close() {
+            overlays.remove(page)
+            root.removeView(page)
+            WindowInsetsControllerCompat(activity.window, root).show(WindowInsetsCompat.Type.systemBars())
+            WindowCompat.setDecorFitsSystemWindows(activity.window, true)
+        }
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(activity, 18), dp(activity, 12), dp(activity, 18), dp(activity, 24))
