@@ -3359,11 +3359,6 @@ class MainActivity : AppCompatActivity() {
             },
             onChangePin = { onComplete ->
                 showChangePinFlow(security, root, onComplete)
-            },
-            onTestLock = {
-                isSessionUnlocked = false
-                security.recordBackgroundTimestamp(0L)
-                checkPinProtection()
             }
         )
     }
