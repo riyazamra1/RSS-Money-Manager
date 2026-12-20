@@ -173,7 +173,7 @@ object ReportExportScreen {
                     close()
                     showResult(activity, root, overlays, payload,
                         onShare = { result -> ReportExportScreen.dispatchShare(activity, result) },
-                        onSave = { result -> ReportExportScreen.dispatchSave(result) }
+                        onSave = { result -> ReportExportScreen.dispatchSave(activity, result) }
                     )
                 }, { message ->
                     exportButton.isEnabled = true
@@ -266,8 +266,8 @@ object ReportExportScreen {
         (activity as? MainActivity)?.shareReportPayload(payload)
     }
 
-    fun dispatchSave(payload: ReportExportManager.ExportPayload) {
-        (payload.owner as? MainActivity)?.saveReportPayload(payload)
+    fun dispatchSave(activity: Activity, payload: ReportExportManager.ExportPayload) {
+        (activity as? MainActivity)?.saveReportPayload(payload)
     }
 
     private fun dp(activity: Activity, value: Int): Int =
