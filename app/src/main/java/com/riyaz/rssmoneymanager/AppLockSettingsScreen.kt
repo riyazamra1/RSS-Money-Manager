@@ -130,8 +130,6 @@ object AppLockSettingsScreen {
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
             cornerRadius = dp(activity, 14)
-            insetLeft = 0
-            insetRight = 0
             backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_blue))
             setTextColor(ContextCompat.getColor(activity, R.color.rss_surface))
             layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 52))
