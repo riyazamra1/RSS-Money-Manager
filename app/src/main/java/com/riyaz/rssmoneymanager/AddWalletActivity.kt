@@ -287,6 +287,30 @@ class AddWalletActivity : AppCompatActivity() {
             }
             binding.walletColorPaletteContainer.addView(row)
         }
+        binding.walletColorPaletteContainer.addView(TextView(this).apply {
+            text = "＋ Custom colour wheel"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_blue))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), ContextCompat.getColor(this@AddWalletActivity, R.color.rss_card_border))
+                setColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_surface))
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                ColorWheelPicker.show(this@AddWalletActivity, selectedColor) { color ->
+                    selectedColor = color
+                    userManuallyPickedColor = true
+                    renderColorPalette()
+                    renderIconGrid()
+                    updateLivePreview()
+                }
+            }
+        })
     }
 
     private fun rerenderIconGridKeepingScroll() {
