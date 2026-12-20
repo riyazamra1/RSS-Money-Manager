@@ -233,6 +233,99 @@ class NavigationTemplatesAndWalletsTest {
         main2.pause().stop().destroy()
     }
     @Test
+    fun sharedWalletPickerPreservesSavedWalletOrderInGridAndTreeModes() {
+        val wallets = JSONArray().apply {
+            put(org.json.JSONObject().apply { put("name", "Second Wallet"); put("type", "Bank"); put("icon", "🏦") })
+            put(org.json.JSONObject().apply { put("name", "First Wallet"); put("type", "Cash"); put("icon", "💵") })
+            put(org.json.JSONObject().apply { put("name", "Third Wallet"); put("type", "Savings"); put("icon", "🐷") })
+        }
+        appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+            .edit().putString("wallets", wallets.toString()).apply()
+
+        val root = android.widget.FrameLayout(appContext)
+        val overlays = mutableListOf<View>()
+        CategoryWalletPickerHelper.showWalletPicker(
+            context = appContext,
+            root = root,
+            activeOverlays = overlays,
+            selected = "First Wallet",
+            onSelected = {}
+        )
+
+        fun optionNames(): List<String> {
+            val options = mutableListOf<View>()
+            fun collect(view: View) {
+                if (view.tag == "shared_wallet_option") options.add(view)
+                if (view is ViewGroup) for (index in 0 until view.childCount) collect(view.getChildAt(index))
+            }
+            collect(root)
+            return options.map { option ->
+                fun findName(view: View): String? {
+                    if (view is TextView && view.text.toString() in setOf("Second Wallet", "First Wallet", "Third Wallet")) return view.text.toString()
+                    if (view is ViewGroup) for (index in 0 until view.childCount) findName(view.getChildAt(index))?.let { return it }
+                    return null
+                }
+                findName(option) ?: error("Wallet option is missing its wallet name")
+            }
+        }
+
+        assertEquals(listOf("Second Wallet", "First Wallet", "Third Wallet"), optionNames())
+
+        val treeRoot = android.widget.FrameLayout(appContext)
+        val treeOverlays = mutableListOf<View>()
+        CategoryWalletPickerHelper.showWalletPicker(
+            context = appContext,
+            root = treeRoot,
+            activeOverlays = treeOverlays,
+            selected = "First Wallet",
+            onSelected = {}
+        )
+        val treeButton = findViewByText(treeRoot, "🌲 Tree View")
+        assertNotNull(treeButton)
+        treeButton!!.performClick()
+        ShadowLooper.idleMainLooper()
+        val treeOptions = mutableListOf<View>()
+        fun collectTree(view: View) {
+            if (view.tag == "shared_wallet_option") treeOptions.add(view)
+            if (view is ViewGroup) for (index in 0 until view.childCount) collectTree(view.getChildAt(index))
+        }
+        collectTree(treeRoot)
+        assertEquals(listOf("Second Wallet", "First Wallet", "Third Wallet"), treeOptions.map { option ->
+            fun findName(view: View): String? {
+                if (view is TextView && view.text.toString() in setOf("Second Wallet", "First Wallet", "Third Wallet")) return view.text.toString()
+                if (view is ViewGroup) for (index in 0 until view.childCount) findName(view.getChildAt(index))?.let { return it }
+                return null
+            }
+            findName(option) ?: error("Tree wallet row is missing its wallet name")
+        })
+
+        CategoryIconHelper.saveOrderedCategories(appContext, listOf("Groceries", "Dining"), "Expense")
+        val categoryRoot = android.widget.FrameLayout(appContext)
+        CategoryWalletPickerHelper.showCategoryPicker(
+            context = appContext,
+            root = categoryRoot,
+            activeOverlays = mutableListOf(),
+            type = "Expense",
+            selected = "Dining",
+            onSelected = {}
+        )
+        val categoryOptions = mutableListOf<View>()
+        fun collectCategories(view: View) {
+            if (view.tag == "shared_category_option") categoryOptions.add(view)
+            if (view is ViewGroup) for (index in 0 until view.childCount) collectCategories(view.getChildAt(index))
+        }
+        collectCategories(categoryRoot)
+        assertEquals(listOf("Groceries", "Dining"), categoryOptions.map { option ->
+            fun findName(view: View): String? {
+                if (view is TextView && view.text.toString() in setOf("Groceries", "Dining")) return view.text.toString()
+                if (view is ViewGroup) for (index in 0 until view.childCount) findName(view.getChildAt(index))?.let { return it }
+                return null
+            }
+            findName(option) ?: error("Category option is missing its category name")
+        })
+    }
+
+    @Test
     fun moreBankIconsExpandsInBatchesWithoutClosingWalletScreen() {
         val controller = Robolectric.buildActivity(AddWalletActivity::class.java).setup()
         val activity = controller.get()
@@ -262,5 +355,16 @@ class NavigationTemplatesAndWalletsTest {
         controller.pause().stop().destroy()
     }
 
+
+
+    private fun findViewByText(root: View, expected: String): View? {
+        if (root is TextView && root.text?.toString() == expected) return root
+        if (root is ViewGroup) {
+            for (index in 0 until root.childCount) {
+                findViewByText(root.getChildAt(index), expected)?.let { return it }
+            }
+        }
+        return null
+    }
 
 }

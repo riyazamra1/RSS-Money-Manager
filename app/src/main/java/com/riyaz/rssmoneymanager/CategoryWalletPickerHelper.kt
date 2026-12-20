@@ -282,6 +282,7 @@ object CategoryWalletPickerHelper {
                             }
                             isClickable = true
                             isFocusable = true
+                            tag = "shared_wallet_option"
                             contentDescription = "Select ${wallet.name}, ${wallet.type}"
                             setOnClickListener { surface.dismiss(); onSelected(wallet.name) }
                         }
@@ -354,6 +355,7 @@ object CategoryWalletPickerHelper {
                             })
                             addView(TextView(context).apply { text = if (chosen) "✓" else "○"; textSize = 18f; setTextColor(theme.accent) })
                             isClickable = true; isFocusable = true
+                            tag = "shared_wallet_option"
                             contentDescription = "Select " + wallet.name + ", " + wallet.type
                             setOnClickListener { surface.dismiss(); onSelected(wallet.name) }
                         })
