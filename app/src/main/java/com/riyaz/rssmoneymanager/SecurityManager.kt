@@ -23,11 +23,20 @@ class SecurityManager(private val context: Context) {
 
     fun hasPin(): Boolean = prefs.getString(KEY_PIN_HASH, null) != null
 
-    fun setPin(pin: String): Boolean {
-        if (pin.length < 4) return false
+    fun getPinLength(): Int = prefs.getInt(KEY_PIN_LENGTH, 4).let { if (it in 4..6) it else 4 }
+
+    fun setPinLength(length: Int): Boolean {
+        if (length !in 4..6) return false
+        prefs.edit().putInt(KEY_PIN_LENGTH, length).apply()
+        return true
+    }
+
+    fun setPin(pin: String, length: Int = getPinLength()): Boolean {
+        if (length !in 4..6 || pin.length != length || pin.any { !it.isDigit() }) return false
         val hash = hashPin(pin)
         prefs.edit()
             .putString(KEY_PIN_HASH, hash)
+            .putInt(KEY_PIN_LENGTH, length)
             .putBoolean(KEY_PIN_ENABLED, true)
             .apply()
         return true
@@ -137,6 +146,7 @@ class SecurityManager(private val context: Context) {
         private const val PREFS_NAME = "money_manager_security"
         private const val KEY_PIN_ENABLED = "pin_lock_enabled"
         private const val KEY_PIN_HASH = "pin_hash"
+        private const val KEY_PIN_LENGTH = "pin_length"
         private const val KEY_BIOMETRIC_ENABLED = "biometric_enabled"
         private const val KEY_LOCK_INTERVAL_MILLIS = "lock_interval_millis"
         private const val KEY_LAST_BACKGROUND_AT = "last_background_at"
