@@ -393,7 +393,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         card.addView(controls)
         card.addView(host)
         val saved = prefs.getString("settings_section_view_$key", "Grid") ?: "Grid"
-        val mode = if (saved in listOf("Grid", "List", "Icon-only")) saved else "List"
+        val mode = if (saved in listOf("Grid", "Tree", "Icons")) saved else "Grid"
         renderRssSectionRows(host, rows, mode)
         updateRssModeSelectors(controls, mode)
         return card
@@ -435,6 +435,20 @@ class RssKitMenuActivity : AppCompatActivity() {
                     if (mode == "Icon-only") (row as? LinearLayout)?.gravity = Gravity.CENTER
                 }
                 host.addView(grid, LinearLayout.LayoutParams(-1, -2))
+            }
+            "Tree" -> rows.forEachIndexed { index, row ->
+                (row.parent as? ViewGroup)?.removeView(row)
+                row.minimumHeight = 0
+                row.setPadding(dp(18), dp(7), dp(8), dp(7))
+                row.background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(getColor(R.color.rss_surface))
+                    setStroke(dp(1), getColor(R.color.rss_card_border))
+                }
+                host.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+                    topMargin = if (index == 0) 0 else dp(5)
+                    marginStart = dp(8)
+                })
             }
             else -> rows.forEach { row ->
                 (row.parent as? ViewGroup)?.removeView(row)
