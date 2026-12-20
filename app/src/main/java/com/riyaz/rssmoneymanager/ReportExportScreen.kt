@@ -33,7 +33,7 @@ object ReportExportScreen {
         root: ViewGroup,
         overlays: MutableList<View>,
         walletNames: List<String>,
-        onExport: (Selection, onReady: (ReportExportManager.ExportPayload) -> Unit) -> Unit
+        onExport: (Selection, onReady: (ReportExportManager.ExportPayload) -> Unit, onError: (String) -> Unit) -> Unit
     ) {
         val page = FrameLayout(activity).apply {
             tag = "report_export_fullscreen"
@@ -114,7 +114,7 @@ object ReportExportScreen {
         body.addView(fieldCard("WALLET", walletField))
 
         fun dateButton(initial: Calendar, onPicked: (Calendar) -> Unit): TextView {
-            val value = Calendar.getInstance().apply { timeInMillis = initial.timeInMillis }
+            val value = initial
             return TextView(activity).apply {
                 text = dateFormat.format(Date(value.timeInMillis))
                 textSize = 15f
@@ -143,7 +143,8 @@ object ReportExportScreen {
         body.addView(fieldCard("END DATE", endDate))
         body.addView(fieldCard("FORMAT", formatField))
 
-        val export = MaterialButton(activity).apply {
+        lateinit var exportButton: MaterialButton
+        exportButton = MaterialButton(activity).apply {
             text = "EXPORT REPORTS"
             isAllCaps = true
             textSize = 15f
@@ -156,7 +157,7 @@ object ReportExportScreen {
                 val from = start.timeInMillis
                 val until = end.timeInMillis
                 if (from > until) {
-                    startDate.error = "Start date must be before end date"
+                    android.widget.Toast.makeText(activity, "Start date must be on or before end date.", android.widget.Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
                 val selection = Selection(
@@ -168,16 +169,20 @@ object ReportExportScreen {
                 )
                 isEnabled = false
                 text = "PREPARING..."
-                onExport(selection) {
+                onExport(selection, { payload ->
                     close()
-                    showResult(activity, root, overlays, it,
-                        onShare = { payload -> ReportExportScreen.dispatchShare(activity, payload) },
-                        onSave = { payload -> ReportExportScreen.dispatchSave(payload) }
+                    showResult(activity, root, overlays, payload,
+                        onShare = { result -> ReportExportScreen.dispatchShare(activity, result) },
+                        onSave = { result -> ReportExportScreen.dispatchSave(result) }
                     )
-                }
+                }, { message ->
+                    exportButton.isEnabled = true
+                    exportButton.text = "EXPORT REPORTS"
+                    android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_LONG).show()
+                })
             }
         }
-        body.addView(export)
+        body.addView(exportButton)
         val scroll = android.widget.ScrollView(activity).apply { isFillViewport = true; addView(body) }
         page.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         root.addView(page, ViewGroup.LayoutParams(-1, -1))
