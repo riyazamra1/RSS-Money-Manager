@@ -96,6 +96,7 @@ object AppLockSettingsScreen {
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
             }
             row.addView(label(titleText, 16f, true), LinearLayout.LayoutParams(0, -2, 1f))
             val toggle = SwitchMaterial(activity).apply {
@@ -184,6 +185,7 @@ object AppLockSettingsScreen {
         val intervalRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
             isClickable = true
             isFocusable = true
             setOnClickListener {
