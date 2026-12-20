@@ -67,11 +67,14 @@ object ReportExportManager {
                 }
         }
         if (type == "By Category") {
+            val grouped = transactions.filter { it.category.isNotBlank() && !it.type.equals("Transfer", true) }
+                .groupBy { it.category }
+                .map { (name, items) -> name to items }
+                .sortedByDescending { (_, items) -> items.sumOf { it.lkrAmountMinor } }
             return listOf(listOf("Category", "Total (LKR)", "Transactions")) +
-                transactions.filter { it.category.isNotBlank() && !it.type.equals("Transfer", true) }
-                    .groupBy { it.category }.map { (name, items) ->
-                        listOf(name, formatMinor(items.sumOf { it.lkrAmountMinor }), items.size.toString())
-                    }.sortedByDescending { it[1].toLongOrNull() ?: 0L }
+                grouped.map { (name, items) ->
+                    listOf(name, formatMinor(items.sumOf { it.lkrAmountMinor }), items.size.toString())
+                }
         }
         if (type == "By Wallet") {
             val reportRows = transactions.map { tx ->
