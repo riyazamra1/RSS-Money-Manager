@@ -11,6 +11,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.switchmaterial.SwitchMaterial
@@ -26,6 +29,8 @@ object AppLockSettingsScreen {
         onChangePin: (onComplete: () -> Unit) -> Unit,
         onPinLengthChange: (Int, onComplete: () -> Unit) -> Unit
     ) {
+        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+        WindowInsetsControllerCompat(activity.window, root).hide(WindowInsetsCompat.Type.systemBars())
         val page = FrameLayout(activity).apply {
             tag = "app_lock_settings_fullscreen"
             setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
