@@ -13,7 +13,13 @@ class SecurityManager(private val context: Context) {
 
     data class LockIntervalOption(val millis: Long, val label: String)
 
-    fun isPinEnabled(): Boolean = prefs.getBoolean(KEY_PIN_ENABLED, false) && hasPin()
+    fun isPinLockSwitchOn(): Boolean = prefs.getBoolean(KEY_PIN_ENABLED, false)
+
+    fun setPinLockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PIN_ENABLED, enabled).apply()
+    }
+
+    fun isPinEnabled(): Boolean = isPinLockSwitchOn() && hasPin()
 
     fun hasPin(): Boolean = prefs.getString(KEY_PIN_HASH, null) != null
 
