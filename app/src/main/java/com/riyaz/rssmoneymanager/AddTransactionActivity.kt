@@ -2814,18 +2814,21 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun loadWallets(): List<String> {
-        val raw = prefs.getString("wallets_json", prefs.getString("wallets", null))
-        if (!raw.isNullOrBlank()) {
+        // Some installations still have both preference keys. Never let an empty/stale
+        // canonical value hide valid wallets stored under the legacy key.
+        val candidates = listOf(prefs.getString("wallets_json", null), prefs.getString("wallets", null))
+        for (raw in candidates) {
+            if (raw.isNullOrBlank()) continue
             val parsed = runCatching {
                 val arr = JSONArray(raw)
                 buildList {
                     for (i in 0 until arr.length()) {
-                        val name = arr.getJSONObject(i).optString("name").trim()
+                        val name = arr.optJSONObject(i)?.optString("name")?.trim().orEmpty()
                         if (name.isNotEmpty()) add(name)
                     }
                 }
             }.getOrDefault(emptyList())
-            if (parsed.isNotEmpty()) return parsed
+            if (parsed.isNotEmpty()) return parsed.distinctBy { it.lowercase() }
         }
         return emptyList()
     }
