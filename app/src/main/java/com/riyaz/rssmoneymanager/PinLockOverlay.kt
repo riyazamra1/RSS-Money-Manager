@@ -54,7 +54,6 @@ object PinLockOverlay {
         onForgotPin: (() -> Unit)? = null
     ): View {
         val density = context.resources.displayMetrics.density
-        val scaledDensity = context.resources.displayMetrics.scaledDensity
         val screenWidthPx = context.resources.displayMetrics.widthPixels.toFloat()
         val designScalePx = screenWidthPx / DESIGN_WIDTH
         fun dpDesign(value: Float): Int = (value * designScalePx / density).toInt().coerceAtLeast(1)
@@ -310,8 +309,8 @@ object PinLockOverlay {
                     }
                 }
                 cell.addView(keyView, FrameLayout.LayoutParams(
-                    if (key == "finger" || key == "delete") dpDesign(150f) else -1,
-                    if (key == "finger" || key == "delete") dpDesign(180f) else -1,
+                    if (key == "finger" || key == "delete") dpDesign(126f) else -1,
+                    if (key == "finger" || key == "delete") dpDesign(153f) else -1,
                     Gravity.CENTER
                 ))
                 rowLayout.addView(cell)
