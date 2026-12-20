@@ -71,7 +71,7 @@ class FullScreenFeaturesAndLockLogoTest {
     }
 
     @Test
-    fun lockScreenPlacesClockAtTopBrandAtBottomAndKeepsUtilityKeysPlain() {
+    fun lockScreenUsesCanvaCoordinatesAndOriginalBrandAssets() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         try {
@@ -83,35 +83,33 @@ class FullScreenFeaturesAndLockLogoTest {
                 onPinEntered = { _, _, _ -> }
             ) as ViewGroup
 
-            val date = overlay.findViewWithTag<View>(PinLockOverlay.TAG_DATE_VIEW)
-            val clock = overlay.findViewWithTag<View>(PinLockOverlay.TAG_CLOCK_VIEW)
-            val appLogo = overlay.findViewWithTag<View>(PinLockOverlay.TAG_APP_LOGO)
+            val canvas = overlay.findViewWithTag<ViewGroup>(PinLockOverlay.TAG_PIN_CARD)
+            val date = overlay.findViewWithTag<TextView>(PinLockOverlay.TAG_DATE_VIEW)
+            val clock = overlay.findViewWithTag<TextView>(PinLockOverlay.TAG_CLOCK_VIEW)
+            val appLogo = overlay.findViewWithTag<ImageView>(PinLockOverlay.TAG_APP_LOGO)
             val companyLogo = overlay.findViewWithTag<ImageView>(PinLockOverlay.TAG_COMPANY_LOGO)
-            val pinContent = overlay.findViewWithTag<ViewGroup>(PinLockOverlay.TAG_PIN_CARD)
+            assertNotNull(canvas)
             assertNotNull(date)
             assertNotNull(clock)
             assertNotNull(appLogo)
             assertNotNull(companyLogo)
-            assertNotNull(pinContent)
-            assertTrue("Company logo must be anchored directly to the bottom overlay", companyLogo!!.parent === overlay)
-            val companyParams = companyLogo.layoutParams as android.widget.FrameLayout.LayoutParams
-            assertTrue("Company logo must use bottom gravity", (companyParams.gravity and android.view.Gravity.BOTTOM) != 0)
-            val header = pinContent!!.getChildAt(0) as? ViewGroup
-            assertNotNull("Date and clock must remain in the top header", header)
-            assertEquals("Clock must follow the date in the top header", 1, header!!.indexOfChild(clock))
-            assertEquals("Money Manager logo must follow the clock near the top", 2, header.indexOfChild(appLogo))
-            assertNotNull("PIN entry area must be independently centered below the header",
-                pinContent.findViewWithTag<View>("pin_lock_centered_pin_area"))
-            assertEquals(Color.TRANSPARENT, (pinContent.background as ColorDrawable).color)
+            val designScale = activity.resources.displayMetrics.widthPixels.toFloat() / 1080f / activity.resources.displayMetrics.density
+            assertEquals("Date must use the Canva top coordinate", (108f * designScale).toInt(), (date!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
+            assertEquals("Clock must follow the date", (187f * designScale).toInt(), (clock!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
+            assertEquals("App logo must sit below the clock", (470f * designScale).toInt(), (appLogo!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
+            assertEquals("Company logo must retain the Canva footer position", (2267.6f * designScale).toInt(), (companyLogo!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
+            assertTrue("Original RSS Money Manager logo resource must be used", appLogo.drawable != null)
+            assertTrue("Original Razeen company logo resource must be used", companyLogo.drawable != null)
 
+            val status = overlay.findViewWithTag<TextView>("pin_lock_status_view")
+            assertEquals("🔐 Enter 4 Digits Pin or use Biometrics", status?.text.toString())
+            val keypad = overlay.findViewWithTag<ViewGroup>(PinLockOverlay.TAG_KEYPAD)
+            assertNotNull(keypad)
+            assertEquals("Keypad must have four rows", 4, keypad!!.childCount)
             val fingerprint = overlay.findViewWithTag<View>(PinLockOverlay.TAG_BIOMETRIC_BADGE)
-            val delete = findTextViewByText(overlay, "✕")
             assertNotNull(fingerprint)
-            assertNotNull(delete)
-            assertEquals("Fingerprint control must have no card background", Color.TRANSPARENT,
-                (fingerprint!!.background as ColorDrawable).color)
-            assertEquals("Delete control must have no card background", Color.TRANSPARENT,
-                (delete!!.background as ColorDrawable).color)
+            assertNotNull(findTextViewByText(overlay, "X"))
+            assertEquals(Color.WHITE, (canvas!!.background as ColorDrawable).color)
         } finally {
             controller.pause().stop()
             ShadowLooper.idleMainLooper()
@@ -186,7 +184,7 @@ class FullScreenFeaturesAndLockLogoTest {
             context = activity,
             root = root,
             titleText = "Enter Password",
-            subtitleText = "Unlock with PIN or Biometric",
+            subtitleText = "",
             cancellable = true,
             allowBiometric = true,
             onBiometricAuthenticated = {},
@@ -204,7 +202,7 @@ class FullScreenFeaturesAndLockLogoTest {
         assertNotNull("PIN dots must be in the rounded card", overlay.findViewWithTag<View>(PinLockOverlay.TAG_PIN_CARD))
         assertEquals("The reference lock screen does not show a separate title",
             null, overlay.findViewWithTag<TextView>("pin_lock_title"))
-        assertEquals("Unlock with PIN or Biometric",
+        assertEquals("🔐 Enter 4 Digits Pin or use Biometrics",
             overlay.findViewWithTag<TextView>("pin_lock_status_view")?.text.toString())
         val firstDigit = findTextViewByText(overlay, "1")
         assertEquals("Enter PIN digit 1", firstDigit?.contentDescription)
