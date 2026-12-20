@@ -117,27 +117,12 @@ object AccountBookManager {
 
     @Synchronized
     fun getAllAccounts(context: Context): List<UserAccountBook> {
-        val all = ensureDefaultAccount(context).toMutableList()
-        val activeId = getActiveAccountId(context)
-        val liveSummary = computeLiveWorkspaceMetrics(context)
-        var changed = false
-        for (i in all.indices) {
-            if (all[i].id == activeId) {
-                val updated = all[i].copy(
-                    currencyCode = liveSummary.currencyCode,
-                    transactionCount = liveSummary.transactionCount,
-                    balanceMinor = liveSummary.balanceMinor
-                )
-                if (updated != all[i]) {
-                    all[i] = updated
-                    changed = true
-                }
-            }
-        }
-        if (changed) {
-            saveAccountMetadata(context, all, activeId)
-        }
-        return all
+        // This method is called by screen rendering code on the Android main thread.
+        // Do not synchronously query Room here: exportRoomTransactionsJson uses runBlocking,
+        // which can wait for Robolectric/Android main-thread work and deadlock UI refreshes.
+        // Account summaries are refreshed when saveActiveAccountSnapshot persists the
+        // active workspace, while this accessor remains a fast metadata-only read.
+        return ensureDefaultAccount(context)
     }
 
     /**
