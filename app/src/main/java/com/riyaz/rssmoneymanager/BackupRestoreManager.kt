@@ -162,15 +162,39 @@ object BackupRestoreManager {
     fun createFilteredEncryptedRmmBytes(context: Context, transactions: List<Transaction>): ByteArray {
         val root = JSONObject(createBackupJson(context))
         val data = root.getJSONObject("data")
-        val selectedIds = transactions.map { it.id }.toHashSet()
         val originalRows = data.optJSONArray("transactions") ?: JSONArray()
-        val selectedRows = JSONArray()
+        val originalById = HashMap<Long, JSONObject>()
         for (index in 0 until originalRows.length()) {
             val row = originalRows.optJSONObject(index) ?: continue
-            if (row.optLong("id", Long.MIN_VALUE) in selectedIds) {
-                // Reuse the original backup row so receipt-photo data and any future
+            val id = row.optLong("id", Long.MIN_VALUE)
+            if (id != Long.MIN_VALUE) originalById[id] = row
+        }
+        val selectedRows = JSONArray()
+        transactions.forEach { tx ->
+            val original = originalById[tx.id]
+            if (original != null) {
+                // Reuse the original backup row so receipt-photo data and future
                 // versioned transaction fields remain intact in the filtered export.
-                selectedRows.put(JSONObject(row.toString()))
+                selectedRows.put(JSONObject(original.toString()))
+            } else {
+                selectedRows.put(JSONObject().apply {
+                    put("id", tx.id)
+                    put("type", tx.type)
+                    put("count", tx.count)
+                    put("unitMinor", tx.unitMinor)
+                    put("totalMinor", tx.amount)
+                    put("description", tx.description)
+                    put("category", tx.category)
+                    put("wallet", tx.wallet)
+                    put("memo", tx.memo)
+                    put("recurring", tx.recurring)
+                    put("timestampMillis", tx.date)
+                    put("items", runCatching { JSONArray(tx.itemsJson) }.getOrDefault(JSONArray()))
+                    put("walletSplitsJson", tx.walletSplitsJson)
+                    put("currencyCode", tx.currencyCode)
+                    put("lkrAmountMinor", tx.lkrAmountMinor)
+                    put("exchangeRateToLkrScaled", tx.exchangeRateToLkrScaled)
+                })
             }
         }
         data.put("transactions", selectedRows)
