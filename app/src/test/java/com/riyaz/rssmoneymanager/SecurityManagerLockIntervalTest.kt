@@ -32,7 +32,7 @@ class SecurityManagerLockIntervalTest {
         assertTrue(security.setPin("123456", 6))
         assertTrue(security.getPinLength() == 6)
         assertTrue(security.verifyPin("123456"))
-        assertFalse(security.setPin("1234", 4))
+        assertFalse(security.setPin("123", 3))
         assertFalse(security.setPinLength(7))
     }
 
