@@ -107,6 +107,7 @@ object ReportExportScreen {
                 setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 setPadding(0, dp(activity, 8), 0, dp(activity, 5))
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
             }
         val typeField = dropdown(types, types.first())
         val walletField = dropdown(wallets, wallets.first())
@@ -123,6 +124,7 @@ object ReportExportScreen {
                 setPadding(0, dp(activity, 10), 0, dp(activity, 7))
                 isClickable = true
                 isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
                 setOnClickListener {
                     showDatePickerScreen(
                         activity = activity,
