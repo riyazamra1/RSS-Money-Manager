@@ -93,7 +93,8 @@ class FullScreenFeaturesAndLockLogoTest {
             assertNotNull(clock)
             assertNotNull(appLogo)
             assertNotNull(companyLogo)
-            val designScale = activity.resources.displayMetrics.widthPixels.toFloat() / 1080f / activity.resources.displayMetrics.density
+            val metrics = activity.resources.displayMetrics
+            val designScale = minOf(metrics.widthPixels.toFloat() / 1080f, metrics.heightPixels.toFloat() / 2400f) / metrics.density
             assertEquals("Date must use the Canva top coordinate", (108f * designScale).toInt(), (date!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
             assertEquals("Clock must follow the date", (187f * designScale).toInt(), (clock!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
             assertEquals("App logo must sit below the clock", (470f * designScale).toInt(), (appLogo!!.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin)
