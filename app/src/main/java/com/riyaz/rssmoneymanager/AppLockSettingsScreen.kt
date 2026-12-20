@@ -23,8 +23,7 @@ object AppLockSettingsScreen {
         overlays: MutableList<View>,
         security: SecurityManager,
         onChoosePin: (onComplete: () -> Unit) -> Unit,
-        onChangePin: (onComplete: () -> Unit) -> Unit,
-        onTestLock: () -> Unit
+        onChangePin: (onComplete: () -> Unit) -> Unit
     ) {
         val page = FrameLayout(activity).apply {
             tag = "app_lock_settings_fullscreen"
@@ -201,19 +200,6 @@ object AppLockSettingsScreen {
         intervalRow.addView(intervalValue)
         intervalRow.addView(label("›", 25f).apply { setPadding(dp(activity, 10), 0, 0, 0) })
         intervalBox.addView(intervalRow)
-
-        if (pinLockOn && pinExists) {
-            val test = MaterialButton(activity).apply {
-                text = "TEST LOCK SCREEN"
-                isAllCaps = false
-                cornerRadius = dp(activity, 14)
-                backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_gold))
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_navy))
-                layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 50)).apply { topMargin = dp(activity, 18) }
-                setOnClickListener { close(); onTestLock() }
-            }
-            content.addView(test)
-        }
 
         val scroll = android.widget.ScrollView(activity).apply { isFillViewport = true }
         scroll.addView(content)
