@@ -33,6 +33,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.GravityCompat
 import androidx.core.widget.ImageViewCompat
@@ -131,6 +132,15 @@ class MainActivity : AppCompatActivity() {
                 Snackbar.make(binding.root, msg, Snackbar.LENGTH_LONG).show()
             }
         }
+    }
+
+    private var pendingReportPayload: ReportExportManager.ExportPayload? = null
+
+    private val saveReportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*")
+    ) { uri: Uri? ->
+        RssMoneyManagerApplication.externalDocumentPickerActive = false
+        if (uri != null) writePendingReport(uri) else pendingReportPayload = null
     }
 
     private val importRmmLauncher = registerForActivityResult(
@@ -3333,100 +3343,114 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSecurityDialog() {
-        val sec = SecurityManager.getInstance(this)
         val root = binding.root as? ViewGroup ?: return
-
-        if (!sec.isPinEnabled()) {
-            PinLockOverlay.show(
-                context = this,
-                root = root,
-                titleText = "Set 4-Digit Password",
-                subtitleText = "Protect your financial records (PIN + Biometric)",
-                cancellable = true,
-                onPinEntered = { pin, dismiss, _ ->
-                sec.setPin(pin)
-                sec.setBiometricEnabled(false)
-                sec.setLockIntervalMillis(SecurityManager.LOCK_INTERVAL_IMMEDIATELY)
-                isSessionUnlocked = true
-                dismiss()
-                Snackbar.make(binding.root, "PIN lock enabled. Biometric and lock interval can be configured separately in Security settings.", Snackbar.LENGTH_LONG).show()
+        val security = SecurityManager.getInstance(this)
+        AppLockSettingsScreen.show(
+            activity = this,
+            root = root,
+            overlays = activeOverlays,
+            security = security,
+            onChoosePin = { onComplete ->
+                if (security.hasPin()) {
+                    showChangePinFlow(security, root, onComplete)
+                } else {
+                    showChoosePinFlow(security, root, onComplete)
                 }
-            )
-        } else {
-            val bioStatus = if (sec.isBiometricEnabled()) "ON" else "OFF"
-            val intervalLabel = sec.getLockIntervalLabel()
-            val options = arrayOf(
-                "Test Lock Screen Now",
-                "Biometric / Fingerprint Unlock: $bioStatus",
-                "Lock Interval: $intervalLabel",
-                "Change 4-Digit PIN",
-                "Turn PIN Lock OFF"
-            )
-            MaterialAlertDialogBuilder(this)
-                .setTitle("PIN Lock: ON • Security")
-                .setItems(options) { _, which ->
-                    when (which) {
-                        0 -> {
-                            isSessionUnlocked = false
-                            sec.recordBackgroundTimestamp(0L)
-                            checkPinProtection()
+            },
+            onChangePin = { onComplete ->
+                showChangePinFlow(security, root, onComplete)
+            },
+            onTestLock = {
+                isSessionUnlocked = false
+                security.recordBackgroundTimestamp(0L)
+                checkPinProtection()
+            }
+        )
+    }
+
+    private fun showChoosePinFlow(
+        security: SecurityManager,
+        root: ViewGroup,
+        onComplete: () -> Unit
+    ) {
+        var firstPin: String? = null
+        PinLockOverlay.show(
+            context = this,
+            root = root,
+            titleText = "Choose PIN",
+            subtitleText = "Enter a new 4-digit PIN",
+            cancellable = true,
+            onPinEntered = { _, _, _ -> },
+            onPinEnteredWithPrompt = { pin, dismiss, _, showPrompt ->
+                val first = firstPin
+                if (first == null) {
+                    firstPin = pin
+                    showPrompt("Confirm your new 4-digit PIN")
+                } else if (first == pin) {
+                    security.setPin(pin)
+                    security.setPinLockEnabled(true)
+                    isSessionUnlocked = true
+                    security.clearMinimized()
+                    security.clearBackgroundTimestamp()
+                    dismiss()
+                    onComplete()
+                    Snackbar.make(binding.root, "PIN created successfully.", Snackbar.LENGTH_LONG).show()
+                } else {
+                    firstPin = null
+                    showPrompt("PINs do not match. Enter a new PIN.")
+                }
+            }
+        )
+    }
+
+    private fun showChangePinFlow(
+        security: SecurityManager,
+        root: ViewGroup,
+        onComplete: () -> Unit
+    ) {
+        var stage = 0
+        var newPin: String? = null
+        PinLockOverlay.show(
+            context = this,
+            root = root,
+            titleText = "Change PIN",
+            subtitleText = "Enter your current 4-digit PIN",
+            cancellable = true,
+            onPinEntered = { _, _, _ -> },
+            onPinEnteredWithPrompt = { pin, dismiss, showError, showPrompt ->
+                when (stage) {
+                    0 -> {
+                        if (security.verifyPin(pin)) {
+                            stage = 1
+                            showPrompt("Enter your new 4-digit PIN")
+                        } else {
+                            showError("Incorrect current PIN. Try again.")
                         }
-                        1 -> {
-                            val next = !sec.isBiometricEnabled()
-                            if (next && !sec.isBiometricAvailableOnDevice()) {
-                                Snackbar.make(binding.root, "No enrolled fingerprint or biometric credential is available on this device.", Snackbar.LENGTH_LONG).show()
-                            } else {
-                                sec.setBiometricEnabled(next)
-                                Snackbar.make(
-                                binding.root,
-                                if (next) "Biometric unlock enabled" else "Biometric unlock disabled",
-                                Snackbar.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                        2 -> showLockIntervalDialog()
-                        3 -> {
-                            PinLockOverlay.show(
-                                context = this,
-                                root = root,
-                                titleText = "Enter New Password",
-                                subtitleText = "Choose a new 4-digit PIN",
-                                cancellable = true,
-                                onPinEntered = { newPin, dismiss, _ ->
-                                sec.setPin(newPin)
-                                dismiss()
-                                Snackbar.make(binding.root, "PIN updated!", Snackbar.LENGTH_SHORT).show()
-                                }
-                            )
-                        }
-                        4 -> {
-                            PinLockOverlay.show(
-                                context = this,
-                                root = root,
-                                titleText = "Confirm Password",
-                                subtitleText = "Enter current PIN to disable lock",
-                                cancellable = true,
-                                allowBiometric = sec.isBiometricEnabled(),
-                                onBiometricAuthenticated = {
-                                    sec.disablePin()
-                                    Snackbar.make(binding.root, "PIN & Biometric lock disabled.", Snackbar.LENGTH_SHORT).show()
-                                },
-                                onPinEntered = { enteredPin, dismiss, showError ->
-                                if (sec.verifyPin(enteredPin)) {
-                                    sec.disablePin()
-                                    dismiss()
-                                    Snackbar.make(binding.root, "PIN & Biometric lock disabled.", Snackbar.LENGTH_SHORT).show()
-                                } else {
-                                    showError("Incorrect PIN.")
-                                }
-                                }
-                            )
+                    }
+                    1 -> {
+                        newPin = pin
+                        stage = 2
+                        showPrompt("Confirm your new 4-digit PIN")
+                    }
+                    else -> {
+                        if (newPin == pin) {
+                            security.setPin(pin)
+                            security.setPinLockEnabled(true)
+                            isSessionUnlocked = true
+                            security.clearMinimized()
+                            security.clearBackgroundTimestamp()
+                            dismiss()
+                            onComplete()
+                            Snackbar.make(binding.root, "PIN changed successfully.", Snackbar.LENGTH_LONG).show()
+                        } else {
+                            newPin = null
+                            stage = 1
+                            showPrompt("PINs do not match. Enter your new PIN again.")
                         }
                     }
                 }
-                .setNegativeButton("Close", null)
-                .show()
-        }
+            }
+        )
     }
 
     private fun showLockIntervalDialog() {
@@ -3582,7 +3606,7 @@ class MainActivity : AppCompatActivity() {
             "💾  SD Card / Local Backups (.db, .rmm, .csv)",
             "📥  Import Backup File (.db SQLite, .rmm, .csv/.cvs)",
             "📤  Export Encrypted Backup (.rmm)",
-            "📊  Exports (CSV Share / Copy)"
+            "📊  Export Reports"
         )
         MaterialAlertDialogBuilder(this)
             .setTitle("Backup, Restore & Exports")
@@ -3634,11 +3658,86 @@ class MainActivity : AppCompatActivity() {
                             RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
                         }
                     }
-                    4 -> exportCsv()
+                    4 -> showExportReportsScreen()
                 }
             }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    private fun showExportReportsScreen() {
+        val root = binding.root as? ViewGroup ?: return
+        ReportExportScreen.show(
+            activity = this,
+            root = root,
+            overlays = activeOverlays,
+            walletNames = walletNames(),
+            onExport = { selection, onReady, onError ->
+                lifecycleScope.launch {
+                    try {
+                        val transactions = withContext(Dispatchers.IO) {
+                            AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
+                        }
+                        val payload = withContext(Dispatchers.IO) {
+                            ReportExportManager.create(this@MainActivity, transactions, selection)
+                        }
+                        onReady(payload)
+                    } catch (error: Exception) {
+                        onError(error.localizedMessage ?: "Unable to create this export.")
+                    }
+                }
+            }
+        )
+    }
+
+    internal fun shareReportPayload(payload: ReportExportManager.ExportPayload) {
+        try {
+            val directory = File(cacheDir, "exports")
+            if (!directory.exists()) directory.mkdirs()
+            val file = File(directory, payload.fileName)
+            file.writeBytes(payload.bytes)
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = payload.mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newUri(contentResolver, payload.fileName, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Share RSS Money Manager export"))
+        } catch (error: Exception) {
+            Snackbar.make(binding.root, error.localizedMessage ?: "Unable to open sharing options.", Snackbar.LENGTH_LONG).show()
+        }
+    }
+
+    internal fun saveReportPayload(payload: ReportExportManager.ExportPayload) {
+        pendingReportPayload = payload
+        RssMoneyManagerApplication.externalDocumentPickerActive = true
+        runCatching { saveReportLauncher.launch(payload.fileName) }.onFailure {
+            RssMoneyManagerApplication.externalDocumentPickerActive = false
+            pendingReportPayload = null
+            Snackbar.make(binding.root, it.localizedMessage ?: "Unable to open save location.", Snackbar.LENGTH_LONG).show()
+        }
+    }
+
+    private fun writePendingReport(uri: Uri) {
+        val payload = pendingReportPayload ?: return
+        pendingReportPayload = null
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openOutputStream(uri)?.use { output ->
+                        output.write(payload.bytes)
+                        output.flush()
+                    } ?: error("Could not open the selected save location.")
+                }
+            }
+            val message = if (result.isSuccess) {
+                "Export saved: " + payload.fileName
+            } else {
+                result.exceptionOrNull()?.localizedMessage ?: "Could not save export."
+            }
+            Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
+        }
     }
 
     private fun performGoogleDriveBackup() {
