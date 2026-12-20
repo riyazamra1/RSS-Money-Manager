@@ -193,7 +193,7 @@ object ColorWheelPicker {
             setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(10) }
             setOnClickListener {
-                val raw = hexInput.text.toString().trim().removePrefix("#")
+                val raw = hexField.text.toString().trim().removePrefix("#")
                 val finalColor = if (raw.length == 6 && raw.all { it.digitToIntOrNull(16) != null }) {
                     runCatching { Color.parseColor("#$raw") }.getOrDefault(selectedColor)
                 } else selectedColor
@@ -228,15 +228,15 @@ object ColorWheelPicker {
             selectedHue = hue
             selectedSaturation = saturation
             value = brightness
-            if (brightnessChanged && width > 0 && height > 0) rebuildBitmap(min(width, height))
+            if (brightnessChanged && width > 0 && height > 0) rebuildBitmap(bitmap?.width ?: min(width, height).coerceAtMost(420))
             invalidate()
         }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)
-            val size = min(w, h).coerceAtLeast(1)
-            wheelRect = RectF((w - size) / 2f, (h - size) / 2f, (w + size) / 2f, (h + size) / 2f)
-            rebuildBitmap(size)
+            val displaySize = min(w, h).coerceAtLeast(1)
+            wheelRect = RectF((w - displaySize) / 2f, (h - displaySize) / 2f, (w + displaySize) / 2f, (h + displaySize) / 2f)
+            rebuildBitmap(displaySize.coerceAtMost(420))
         }
 
         private fun rebuildBitmap(size: Int) {
@@ -259,8 +259,7 @@ object ColorWheelPicker {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val size = min(width, height).coerceAtLeast(1)
-            if (bitmap == null || bitmap?.width != size) rebuildBitmap(size)
+            if (bitmap == null) rebuildBitmap(min(width, height).coerceAtLeast(1).coerceAtMost(420))
             bitmap?.let { canvas.drawBitmap(it, null, wheelRect, paint) }
             val centerX = wheelRect.centerX()
             val centerY = wheelRect.centerY()
