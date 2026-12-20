@@ -362,18 +362,21 @@ class RssKitMenuActivity : AppCompatActivity() {
                 setStroke(dp(1), getColor(R.color.rss_card_border))
             }
         }
-        card.addView(TextView(this).apply {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply {
             text = title
             textSize = 14f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(getColor(R.color.rss_text))
             letterSpacing = 0.06f
             setPadding(dp(3), 0, dp(3), dp(7))
-        })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(8))
         }
         val host = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         listOf("Grid", "Tree", "Icons").forEachIndexed { index, mode ->
@@ -390,7 +393,8 @@ class RssKitMenuActivity : AppCompatActivity() {
                 }
             }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { if (index > 0) marginStart = dp(7) })
         }
-        card.addView(controls)
+        header.addView(controls, LinearLayout.LayoutParams(dp(198), -2))
+        card.addView(header)
         card.addView(host)
         val saved = prefs.getString("settings_section_view_$key", "Grid") ?: "Grid"
         val mode = if (saved in listOf("Grid", "Tree", "Icons")) saved else "Grid"
@@ -432,7 +436,7 @@ class RssKitMenuActivity : AppCompatActivity() {
                     })
                     row.minimumHeight = dp(if (mode == "Grid") 96 else 78)
                     row.setPadding(dp(6), dp(5), dp(6), dp(5))
-                    if (mode == "Icon-only") (row as? LinearLayout)?.gravity = Gravity.CENTER
+                    if (mode == "Icons") (row as? LinearLayout)?.gravity = Gravity.CENTER
                 }
                 host.addView(grid, LinearLayout.LayoutParams(-1, -2))
             }
