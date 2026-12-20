@@ -51,8 +51,10 @@ object PinLockOverlay {
         onBiometricAuthenticated: (() -> Unit)? = null,
         onPinEntered: (pin: String, dismiss: () -> Unit, showError: (String) -> Unit) -> Unit,
         onPinEnteredWithPrompt: ((pin: String, dismiss: () -> Unit, showError: (String) -> Unit, showPrompt: (String) -> Unit) -> Unit)? = null,
-        onForgotPin: (() -> Unit)? = null
+        onForgotPin: (() -> Unit)? = null,
+        pinLength: Int = SecurityManager.getInstance(context).getPinLength()
     ): View {
+        val requiredPinLength = pinLength.coerceIn(4, 6)
         // Draw edge-to-edge before measuring the design canvas so the footer is
         // included in the usable screen area rather than pushed below a scroll view.
         val activity = context as? AppCompatActivity
@@ -71,7 +73,7 @@ object PinLockOverlay {
         fun dpDesign(value: Float): Int = (value * designScalePx).toInt().coerceAtLeast(1)
         fun pxDesign(value: Float): Float = value * designScalePx
 
-        val entered = StringBuilder(4)
+        val entered = StringBuilder(requiredPinLength)
         val overlay = FrameLayout(context).apply {
             tag = "pin_lock_overlay_root"
             setBackgroundColor(Color.WHITE)
@@ -153,7 +155,7 @@ object PinLockOverlay {
         }
         place(appLogo, 251f, 470f, 578f, 212f)
 
-        val dots = List(4) { index ->
+        val dots = List(requiredPinLength) { index ->
             View(context).apply {
                 tag = "pin_lock_dot_$index"
                 background = GradientDrawable().apply {
@@ -165,13 +167,16 @@ object PinLockOverlay {
                 contentDescription = "PIN digit ${index + 1}, empty"
             }
         }
-        val dotLefts = listOf(234.9f, 401.7f, 581.6f, 761.9f)
+        val dotSize = 93.9f
+        val dotGap = if (requiredPinLength == 4) 72f else 48f
+        val totalDotsWidth = dotSize * requiredPinLength + dotGap * (requiredPinLength - 1)
+        val dotStart = (DESIGN_WIDTH - totalDotsWidth) / 2f
         dots.forEachIndexed { index, dot ->
-            place(dot, dotLefts[index], 716.7f, 93.9f, 93.9f)
+            place(dot, dotStart + index * (dotSize + dotGap), 716.7f, dotSize, dotSize)
         }
 
         val statusView = textView(
-            subtitleText.ifBlank { "🔐 Enter 4 Digits Pin or use Biometrics" },
+            subtitleText.ifBlank { "🔐 Enter $requiredPinLength Digits Pin or use Biometrics" },
             33.3333f,
             Color.BLACK,
             true,
@@ -179,7 +184,7 @@ object PinLockOverlay {
         ).apply {
             tag = "pin_lock_status_view"
             maxLines = 1
-            contentDescription = "Enter 4 digit PIN or use biometrics"
+            contentDescription = "Enter $requiredPinLength digit PIN or use biometrics"
         }
         place(statusView, 234.9f, 831.4f, 610.2f, 52f)
 
@@ -303,10 +308,10 @@ object PinLockOverlay {
                         isClickable = true
                         isFocusable = true
                         setOnClickListener {
-                            if (entered.length < 4) {
+                            if (entered.length < requiredPinLength) {
                                 entered.append(key)
                                 updateDots()
-                                if (entered.length == 4) {
+                                if (entered.length == requiredPinLength) {
                                     val dismiss: () -> Unit = { root.removeView(overlay) }
                                     val showError: (String) -> Unit = { error ->
                                         entered.clear()
