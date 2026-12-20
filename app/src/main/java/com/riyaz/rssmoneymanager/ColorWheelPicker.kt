@@ -224,10 +224,11 @@ object ColorWheelPicker {
         private var wheelRect = RectF()
 
         fun setSelection(hue: Float, saturation: Float, brightness: Float) {
+            val brightnessChanged = value != brightness
             selectedHue = hue
             selectedSaturation = saturation
             value = brightness
-            if (width > 0 && height > 0) rebuildBitmap(min(width, height))
+            if (brightnessChanged && width > 0 && height > 0) rebuildBitmap(min(width, height))
             invalidate()
         }
 
