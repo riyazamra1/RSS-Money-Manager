@@ -24,7 +24,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Native Kotlin PIN lock screen UI; the reference guides styling only and is never embedded. */
+/**
+ * Native Android recreation of the approved 1080 x 2400 RSS Money Manager
+ * lock-screen layout. Canva is used only as the geometry/style reference;
+ * the two brand marks and fingerprint drawable remain repository assets.
+ */
 object PinLockOverlay {
     const val TAG_APP_LOGO = "pin_lock_app_logo"
     const val TAG_BIOMETRIC_BADGE = "pin_lock_biometric_badge"
@@ -33,6 +37,10 @@ object PinLockOverlay {
     const val TAG_CLOCK_VIEW = "pin_lock_clock_view"
     const val TAG_PIN_CARD = "pin_lock_pin_card"
     const val TAG_FORGOT_PIN = "pin_lock_forgot_pin"
+    const val TAG_KEYPAD = "pin_lock_keypad"
+
+    private const val DESIGN_WIDTH = 1080f
+    private const val DESIGN_HEIGHT = 2400f
 
     fun show(
         context: Context,
@@ -46,71 +54,67 @@ object PinLockOverlay {
         onForgotPin: (() -> Unit)? = null
     ): View {
         val density = context.resources.displayMetrics.density
-        val availableHeightDp = context.resources.displayMetrics.heightPixels / density
-        val compact = availableHeightDp < 740f
-        fun dp(value: Int) = (value * density).toInt()
-        val cardInset = 0
-        val cardPadding = if (compact) 14 else 18
-        val logoWidth = if (compact) 230 else 270
-        val logoHeight = if (compact) 78 else 96
-        val pinDotSize = if (compact) 38 else 42
-        val pinDotGap = if (compact) 14 else 18
-        val keyRowHeight = if (compact) 56 else 68
-        val keyCellWidth = if (compact) 76 else 84
-        val utilityKeySize = keyRowHeight
-        val entered = StringBuilder()
+        val scaledDensity = context.resources.displayMetrics.scaledDensity
+        val screenWidthPx = context.resources.displayMetrics.widthPixels.toFloat()
+        val designScalePx = screenWidthPx / DESIGN_WIDTH
+        fun dpDesign(value: Float): Int = (value * designScalePx / density).toInt().coerceAtLeast(1)
+        fun pxDesign(value: Float): Float = value * designScalePx
 
+        val entered = StringBuilder(4)
         val overlay = FrameLayout(context).apply {
             tag = "pin_lock_overlay_root"
             setBackgroundColor(Color.WHITE)
             isClickable = true
             isFocusable = true
         }
-        val card = LinearLayout(context).apply {
+
+        val designCanvas = FrameLayout(context).apply {
             tag = TAG_PIN_CARD
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundColor(Color.WHITE)
+            layoutParams = FrameLayout.LayoutParams(
+                dpDesign(DESIGN_WIDTH),
+                dpDesign(DESIGN_HEIGHT),
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            )
             contentDescription = titleText
-            setPadding(dp(cardPadding), dp(if (compact) 10 else 14), dp(cardPadding), dp(if (compact) 10 else 14))
-            setBackgroundColor(Color.TRANSPARENT)
-            elevation = 0f
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+        }
+
+        fun place(view: View, left: Float, top: Float, width: Float, height: Float) {
+            designCanvas.addView(view, FrameLayout.LayoutParams(
+                dpDesign(width), dpDesign(height)
             ).apply {
-                leftMargin = 0
-                rightMargin = 0
-                topMargin = 0
-                bottomMargin = 0
-            }
+                leftMargin = dpDesign(left)
+                topMargin = dpDesign(top)
+            })
         }
 
-        fun textView(text: String, size: Float, color: Int = Color.BLACK, bold: Boolean = false): TextView =
-            TextView(context).apply {
-                this.text = text
-                textSize = size
-                setTextColor(color)
-                if (bold) setTypeface(typeface, Typeface.BOLD)
-                gravity = Gravity.CENTER
-            }
-
-        val dateView = textView("", 16f, Color.BLACK).apply {
-            tag = TAG_DATE_VIEW
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
-        }
-        val clockView = textView("", if (compact) 42f else 56f, Color.BLACK, true).apply {
-            tag = TAG_CLOCK_VIEW
-            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        fun textView(
+            text: String,
+            fontPx: Float,
+            color: Int = Color.BLACK,
+            bold: Boolean = false,
+            align: Int = Gravity.CENTER
+        ): TextView = TextView(context).apply {
+            this.text = text
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pxDesign(fontPx))
+            setTextColor(color)
+            gravity = align
             includeFontPadding = true
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (compact) 0 else 2) }
+            if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setLineSpacing(0f, 1f)
         }
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
+
+        val dateView = textView("", 66.6667f, Color.BLACK, true, Gravity.CENTER).apply {
+            tag = TAG_DATE_VIEW
+            maxLines = 1
         }
-        header.addView(dateView)
-        header.addView(clockView)
+        place(dateView, 196f, 108f, 688f, 80f)
+
+        val clockView = textView("", 173.333f, Color.BLACK, true, Gravity.CENTER).apply {
+            tag = TAG_CLOCK_VIEW
+            maxLines = 1
+        }
+        place(clockView, 193f, 187f, 694f, 207f)
 
         val handler = Handler(Looper.getMainLooper())
         val clockRunnable = object : Runnable {
@@ -124,18 +128,10 @@ object PinLockOverlay {
         clockRunnable.run()
         overlay.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
-            override fun onViewDetachedFromWindow(v: View) { handler.removeCallbacks(clockRunnable) }
-        })
-
-        if (cancellable) {
-            val close = textView("×", 24f, Color.BLACK).apply {
-                isClickable = true
-                contentDescription = "Close lock screen"
-                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { gravity = Gravity.END }
-                setOnClickListener { root.removeView(overlay) }
+            override fun onViewDetachedFromWindow(v: View) {
+                handler.removeCallbacks(clockRunnable)
             }
-            header.addView(close)
-        }
+        })
 
         val appLogo = ImageView(context).apply {
             tag = TAG_APP_LOGO
@@ -143,57 +139,48 @@ object PinLockOverlay {
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
             contentDescription = context.getString(R.string.app_name)
-            layoutParams = LinearLayout.LayoutParams(dp(logoWidth), dp(logoHeight)).apply {
-                gravity = Gravity.CENTER
-                bottomMargin = dp(if (compact) 4 else 8)
-            }
         }
-        header.addView(appLogo)
-        card.addView(header)
+        place(appLogo, 251f, 470f, 578f, 212f)
 
-        val dotsRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, dp(if (compact) 40 else 46)).apply { bottomMargin = dp(if (compact) 2 else 6) }
-        }
         val dots = List(4) { index ->
             View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(pinDotSize), dp(pinDotSize)).apply {
-                    if (index != 0) marginStart = dp(pinDotGap)
-                }
+                tag = "pin_lock_dot_$index"
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor("#F8FAFC"))
-                    setStroke(dp(1), Color.parseColor("#DCE3EB"))
+                    setColor(Color.WHITE)
+                    setStroke(dpDesign(4f), Color.parseColor("#D9DEE7"))
                 }
-                elevation = dp(3).toFloat()
+                elevation = pxDesign(5f)
+                contentDescription = "PIN digit ${index + 1}, empty"
             }
         }
-        dots.forEach(dotsRow::addView)
-        val pinContent = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)
+        val dotLefts = listOf(234.9f, 401.7f, 581.6f, 761.9f)
+        dots.forEachIndexed { index, dot ->
+            place(dot, dotLefts[index], 716.7f, 93.9f, 93.9f)
         }
-        pinContent.addView(dotsRow)
 
         val statusView = textView(
-            subtitleText.ifBlank { "🔐 Enter 4 Digits Pin or Use Biometrics" },
-            if (compact) 12f else 14f,
-            Color.BLACK
+            "🔐 Enter 4 Digits Pin or use Biometrics",
+            33.3333f,
+            Color.BLACK,
+            true,
+            Gravity.CENTER
         ).apply {
             tag = "pin_lock_status_view"
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (compact) 4 else 8) }
+            maxLines = 1
+            contentDescription = "Enter 4 digit PIN or use biometrics"
         }
-        pinContent.addView(statusView)
+        place(statusView, 234.9f, 831.4f, 610.2f, 52f)
 
         fun updateDots() {
             dots.forEachIndexed { index, dot ->
+                val filled = index < entered.length
                 dot.background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(Color.WHITE)
-                    setStroke(dp(2), if (index < entered.length) Color.parseColor("#1D4ED8") else Color.parseColor("#DCE3EB"))
+                    setColor(if (filled) Color.parseColor("#1D4ED8") else Color.WHITE)
+                    setStroke(dpDesign(4f), if (filled) Color.parseColor("#1D4ED8") else Color.parseColor("#D9DEE7"))
                 }
+                dot.contentDescription = "PIN digit ${index + 1}, ${if (filled) "entered" else "empty"}"
             }
         }
 
@@ -205,7 +192,9 @@ object PinLockOverlay {
             val activity = context as? AppCompatActivity ?: return
             biometricPromptStarted = true
             runCatching {
-                val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
+                val prompt = BiometricPrompt(
+                    activity,
+                    ContextCompat.getMainExecutor(activity),
                     object : BiometricPrompt.AuthenticationCallback() {
                         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                             super.onAuthenticationSucceeded(result)
@@ -213,27 +202,34 @@ object PinLockOverlay {
                             root.removeView(overlay)
                             onBiometricAuthenticated()
                         }
+
                         override fun onAuthenticationFailed() {
                             super.onAuthenticationFailed()
                             statusView.text = "Fingerprint not recognized. Try again or enter your PIN."
+                            statusView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pxDesign(29f))
                             statusView.setTextColor(Color.parseColor("#B45309"))
                         }
+
                         override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                             super.onAuthenticationError(errorCode, errString)
                             biometricPromptStarted = false
                             statusView.setTextColor(Color.BLACK)
                             statusView.text = when (errorCode) {
-                                BiometricPrompt.ERROR_NEGATIVE_BUTTON, BiometricPrompt.ERROR_USER_CANCELED -> "Enter your PIN to unlock."
+                                BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                                BiometricPrompt.ERROR_USER_CANCELED -> "Enter your PIN to unlock."
                                 else -> "Fingerprint unavailable. Enter your PIN to unlock."
                             }
                         }
-                    })
+                    }
+                )
                 activeBiometricPrompt = prompt
-                prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
-                    .setTitle("Unlock RSS Money Manager")
-                    .setSubtitle("Touch the fingerprint sensor or use your PIN")
-                    .setNegativeButtonText("Use PIN")
-                    .build())
+                prompt.authenticate(
+                    BiometricPrompt.PromptInfo.Builder()
+                        .setTitle("PIN UNLOCK")
+                        .setSubtitle("Touch the fingerprint sensor or use your PIN")
+                        .setNegativeButtonText("Use PIN")
+                        .build()
+                )
             }.onFailure {
                 biometricPromptStarted = false
                 statusView.text = "Fingerprint unavailable. Enter your PIN to unlock."
@@ -242,71 +238,67 @@ object PinLockOverlay {
         }
 
         val keypad = LinearLayout(context).apply {
-            tag = "pin_lock_keypad"
+            tag = TAG_KEYPAD
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        val keys = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("finger", "0", "delete"))
+        val keypadFrame = FrameLayout(context).apply {
+            tag = "pin_lock_keypad_frame"
+            addView(keypad, FrameLayout.LayoutParams(-1, -1))
+        }
+        place(keypadFrame, 0f, 914.8f, DESIGN_WIDTH, 1164.8f)
+
+        val keys = listOf(
+            listOf("1", "2", "3"),
+            listOf("4", "5", "6"),
+            listOf("7", "8", "9"),
+            listOf("finger", "0", "delete")
+        )
         keys.forEachIndexed { rowIndex, row ->
             val rowLayout = LinearLayout(context).apply {
                 tag = "pin_lock_keypad_row_$rowIndex"
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(-2, dp(if (rowIndex == 3) utilityKeySize else keyRowHeight)).apply {
-                topMargin = dp(if (compact) 2 else 4)
-                bottomMargin = dp(if (compact) 2 else 4)
-            }
+                layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
             }
             row.forEach { key ->
                 val cell = FrameLayout(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(keyCellWidth), -1).apply {
-                        marginStart = dp(3); marginEnd = dp(3)
-                    }
+                    layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
                 }
                 val keyView: View = when (key) {
-                    "finger" -> FrameLayout(context).apply {
+                    "finger" -> ImageView(context).apply {
                         tag = TAG_BIOMETRIC_BADGE
-                        setBackgroundColor(Color.TRANSPARENT)
-                        elevation = 0f
-                        addView(ImageView(context).apply {
-                            setImageResource(R.drawable.ic_fingerprint_white)
-                            setColorFilter(Color.parseColor("#E89B22"))
-                            layoutParams = FrameLayout.LayoutParams(dp(if (compact) 38 else 48), dp(if (compact) 38 else 48), Gravity.CENTER)
-                            contentDescription = "Unlock with fingerprint"
-                        })
-                        isClickable = true
-                        setOnClickListener { triggerBiometricPrompt() }
-                    }
-                    "delete" -> TextView(context).apply {
-                        text = "✕"
-                        textSize = 34f
-                        setTextColor(Color.parseColor("#EF4444"))
-                        gravity = Gravity.CENTER
-                        setBackgroundColor(Color.TRANSPARENT)
-                        elevation = 0f
-                        isClickable = true
-                        contentDescription = "Delete PIN digit"
-                        setOnClickListener {
-                            if (entered.isNotEmpty()) { entered.deleteCharAt(entered.length - 1); updateDots() }
-                        }
-                    }
-                    else -> textView(key, if (compact) 56f else 64f, Color.BLACK, false).apply {
-                        background = GradientDrawable().apply {
-                            setColor(Color.TRANSPARENT)
-                            cornerRadius = dp(0).toFloat()
-                            setStroke(0, Color.TRANSPARENT)
-                        }
-                        elevation = 0f
+                        setImageResource(R.drawable.ic_fingerprint_white)
+                        setColorFilter(Color.parseColor("#E89B22"))
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        contentDescription = "Unlock with fingerprint"
                         isClickable = true
                         isFocusable = true
+                        setOnClickListener { triggerBiometricPrompt() }
+                    }
+                    "delete" -> textView("X", 173.333f, Color.RED, true).apply {
+                        contentDescription = "Delete PIN digit"
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener {
+                            if (entered.isNotEmpty()) {
+                                entered.deleteCharAt(entered.length - 1)
+                                updateDots()
+                            }
+                        }
+                    }
+                    else -> textView(key, 216f, Color.BLACK, false).apply {
                         contentDescription = "Enter PIN digit $key"
+                        isClickable = true
+                        isFocusable = true
                         setOnClickListener {
                             if (entered.length < 4) {
                                 entered.append(key)
                                 updateDots()
                                 if (entered.length == 4) {
-                                    onPinEntered(entered.toString(), { root.removeView(overlay) }, { error ->
+                                    onPinEntered(entered.toString(), {
+                                        root.removeView(overlay)
+                                    }, { error ->
                                         entered.clear()
                                         updateDots()
                                         statusView.text = error
@@ -318,34 +310,23 @@ object PinLockOverlay {
                     }
                 }
                 cell.addView(keyView, FrameLayout.LayoutParams(
-                    if (key == "finger" || key == "delete") dp(utilityKeySize) else -1,
-                    if (key == "finger" || key == "delete") dp(utilityKeySize) else -1,
+                    if (key == "finger" || key == "delete") dpDesign(150f) else -1,
+                    if (key == "finger" || key == "delete") dpDesign(180f) else -1,
                     Gravity.CENTER
                 ))
                 rowLayout.addView(cell)
             }
             keypad.addView(rowLayout)
         }
-        pinContent.addView(keypad)
-        val pinArea = FrameLayout(context).apply {
-            tag = "pin_lock_centered_pin_area"
-            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
-        }
-        pinArea.addView(pinContent)
 
-        if (onForgotPin != null) {
-            val forgot = textView("FORGOT PIN", 12f, Color.BLACK).apply {
-                tag = TAG_FORGOT_PIN
-                isClickable = true
-                isFocusable = true
-                contentDescription = "Forgot PIN recovery using RSS Core email verification"
-                layoutParams = LinearLayout.LayoutParams(-1, dp(36)).apply {
-                    topMargin = dp(2)
-                }
-                setOnClickListener { onForgotPin.invoke() }
-            }
-            pinContent.addView(forgot)
+        val forgotPin = textView("FORGOT PIN", 36f, Color.parseColor("#26A700"), true).apply {
+            tag = TAG_FORGOT_PIN
+            isClickable = onForgotPin != null
+            isFocusable = onForgotPin != null
+            contentDescription = "Forgot PIN recovery using RSS Core email verification"
+            setOnClickListener { onForgotPin?.invoke() }
         }
+        place(forgotPin, 392.4f, 2114.6f, 301.7f, 52f)
 
         val companyLogo = ImageView(context).apply {
             tag = TAG_COMPANY_LOGO
@@ -353,37 +334,22 @@ object PinLockOverlay {
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
             contentDescription = "Razeen Smart Solution"
-            layoutParams = FrameLayout.LayoutParams(dp(150), dp(42), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = dp(10)
-            }
         }
+        place(companyLogo, 385.9f, 2267.6f, 308.2f, 109.4f)
 
         val scroll = ScrollView(context).apply {
             tag = "pin_lock_scroll_container"
             isFillViewport = true
             clipToPadding = false
-            setPadding(0, dp(12), 0, dp(58))
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            setBackgroundColor(Color.WHITE)
         }
-        val content = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        card.addView(pinArea)
-        content.addView(card, ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        scroll.addView(content, ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
+        scroll.addView(designCanvas, ViewGroup.LayoutParams(
+            dpDesign(DESIGN_WIDTH),
+            dpDesign(DESIGN_HEIGHT)
         ))
         overlay.addView(scroll, FrameLayout.LayoutParams(-1, -1))
-        overlay.addView(companyLogo)
-        scroll.post {
-            content.minimumHeight = scroll.height.coerceAtLeast(0)
-            content.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        }
+
         val activity = context as? AppCompatActivity
         val window = activity?.window
         if (window != null) {
@@ -400,8 +366,11 @@ object PinLockOverlay {
                 }
             }
         })
+
         root.addView(overlay, ViewGroup.LayoutParams(-1, -1))
-        if (allowBiometric && onBiometricAuthenticated != null) overlay.post { triggerBiometricPrompt() }
+        if (allowBiometric && onBiometricAuthenticated != null) {
+            overlay.post { triggerBiometricPrompt() }
+        }
         return overlay
     }
 }
