@@ -334,11 +334,11 @@ object PinLockOverlay {
         pinArea.addView(pinContent)
 
         if (onForgotPin != null) {
-            val forgot = textView("FORGET PIN", 12f, Color.BLACK).apply {
+            val forgot = textView("FORGOT PIN", 12f, Color.BLACK).apply {
                 tag = TAG_FORGOT_PIN
                 isClickable = true
                 isFocusable = true
-                contentDescription = "Recover forgotten PIN using RSS Core email verification"
+                contentDescription = "Forgot PIN recovery using RSS Core email verification"
                 layoutParams = LinearLayout.LayoutParams(-1, dp(36)).apply {
                     topMargin = dp(2)
                 }
