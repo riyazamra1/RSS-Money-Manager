@@ -79,9 +79,8 @@ object ColorWheelPicker {
         }
         column.addView(preview)
 
-        lateinit var wheel: ColorWheelView
-        lateinit var hexInput: EditText
-        lateinit var brightness: SeekBar
+        var wheel: ColorWheelView? = null
+        var hexInput: EditText? = null
 
         fun updateColor() {
             selectedColor = Color.HSVToColor(hsv)
@@ -91,19 +90,22 @@ object ColorWheelPicker {
                 cornerRadius = dp(14).toFloat()
                 setColor(selectedColor)
             }
-            if (hexInput.text.toString() != String.format("#%06X", 0xFFFFFF and selectedColor)) {
-                hexInput.setText(String.format("#%06X", 0xFFFFFF and selectedColor))
-                hexInput.setSelection(hexInput.text.length)
+            hexInput?.let { input ->
+                if (input.text.toString() != String.format("#%06X", 0xFFFFFF and selectedColor)) {
+                    input.setText(String.format("#%06X", 0xFFFFFF and selectedColor))
+                    input.setSelection(input.text.length)
+                }
             }
-            wheel.setSelection(hsv[0], hsv[1], hsv[2])
+            wheel?.setSelection(hsv[0], hsv[1], hsv[2])
         }
 
-        wheel = ColorWheelView(activity, hsv[0], hsv[1], hsv[2]) { hue, saturation ->
+        val colorWheel = ColorWheelView(activity, hsv[0], hsv[1], hsv[2]) { hue, saturation ->
             hsv[0] = hue
             hsv[1] = saturation
             updateColor()
         }
-        column.addView(wheel, LinearLayout.LayoutParams(dp(292), dp(292)).apply {
+        wheel = colorWheel
+        column.addView(colorWheel, LinearLayout.LayoutParams(dp(292), dp(292)).apply {
             gravity = Gravity.CENTER
             bottomMargin = dp(16)
         })
@@ -114,7 +116,7 @@ object ColorWheelPicker {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
         })
-        brightness = SeekBar(activity).apply {
+        val brightness = SeekBar(activity).apply {
             max = 100
             progress = (hsv[2] * 100).toInt()
             progressTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_blue))
@@ -137,7 +139,7 @@ object ColorWheelPicker {
             setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
             setPadding(0, dp(12), 0, dp(6))
         })
-        hexInput = EditText(activity).apply {
+        val hexField = EditText(activity).apply {
             setSingleLine(true)
             hint = "#RRGGBB"
             setText(String.format("#%06X", 0xFFFFFF and initialColor))
@@ -150,8 +152,9 @@ object ColorWheelPicker {
                 setStroke(dp(1), ContextCompat.getColor(activity, R.color.rss_card_border))
             }
         }
-        column.addView(hexInput)
-        hexInput.addTextChangedListener(object : TextWatcher {
+        hexInput = hexField
+        column.addView(hexField)
+        hexField.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val value = s?.toString()?.trim()?.removePrefix("#") ?: return
@@ -163,7 +166,7 @@ object ColorWheelPicker {
                     preview.setTextColor(if (ColorUtils.calculateLuminance(parsed) < 0.45f) Color.WHITE else Color.BLACK)
                     preview.background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(parsed) }
                     brightness.progress = (hsv[2] * 100).toInt()
-                    wheel.setSelection(hsv[0], hsv[1], hsv[2])
+                    wheel?.setSelection(hsv[0], hsv[1], hsv[2])
                 }
             }
             override fun afterTextChanged(s: Editable?) = Unit
