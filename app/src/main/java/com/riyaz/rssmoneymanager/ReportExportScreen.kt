@@ -69,7 +69,6 @@ object ReportExportScreen {
         val types = listOf("Record", "Report", "By Category", "By Wallet")
         val wallets = listOf("All Wallets") + walletNames.distinct()
         val formats = listOf(".rmm", ".csv", ".xls")
-        val now = Calendar.getInstance()
         val start = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
         val end = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999) }
         val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
@@ -99,8 +98,10 @@ object ReportExportScreen {
             AutoCompleteTextView(activity).apply {
                 setText(default, false)
                 setAdapter(ArrayAdapter(activity, android.R.layout.simple_dropdown_item_1line, items))
+                keyListener = null
+                isFocusable = false
+                isClickable = true
                 setOnClickListener { showDropDown() }
-                setOnFocusChangeListener { _, focused -> if (focused) showDropDown() }
                 isSingleLine = true
                 textSize = 15f
                 setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
@@ -297,7 +298,7 @@ object ReportExportScreen {
         fun close() { overlays.remove(page); root.removeView(page) }
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.CENTER
             setPadding(dp(activity, 22), dp(activity, 24), dp(activity, 22), dp(activity, 24))
         }
         column.addView(TextView(activity).apply {
