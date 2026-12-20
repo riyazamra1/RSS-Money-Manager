@@ -56,7 +56,7 @@ object PinLockOverlay {
         val density = context.resources.displayMetrics.density
         val screenWidthPx = context.resources.displayMetrics.widthPixels.toFloat()
         val designScalePx = screenWidthPx / DESIGN_WIDTH
-        fun dpDesign(value: Float): Int = (value * designScalePx / density).toInt().coerceAtLeast(1)
+        fun dpDesign(value: Float): Int = (value * designScalePx).toInt().coerceAtLeast(1)
         fun pxDesign(value: Float): Float = value * designScalePx
 
         val entered = StringBuilder(4)
