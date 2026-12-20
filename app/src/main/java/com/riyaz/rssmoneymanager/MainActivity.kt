@@ -2841,7 +2841,7 @@ class MainActivity : AppCompatActivity() {
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         // Fixed row height keeps wallet cards (and the add-wallet tile) identical.
-                        layoutParams = LinearLayout.LayoutParams(-1, dp(if (walletDensityMode == "compact") 94 else 122)).apply { bottomMargin = dp(8) }
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(if (walletDensityMode == "compact") 104 else 122)).apply { bottomMargin = dp(8) }
                     }
                     pairRow.forEachIndexed { colIdx, item ->
                         if (item == null) {
