@@ -58,13 +58,12 @@ object ReportExportManager {
     }
 
     private fun rows(transactions: List<Transaction>, type: String): List<List<String>> {
-        val currency = CurrencyManager.getSelectedCurrencyCodeForExport()
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
         if (type == "Record") {
             return listOf(listOf("Date", "Type", "Description", "Category", "Wallet", "Count", "Amount", "Currency", "Memo")) +
                 transactions.map { tx ->
                     listOf(fmt.format(Date(tx.date)), tx.type, tx.description, tx.category, tx.wallet,
-                        tx.count.toString(), CurrencyManager.formatMinorStatic(tx.amount), tx.currencyCode.ifBlank { currency }, tx.memo)
+                        tx.count.toString(), formatMinor(tx.amount), tx.currencyCode.ifBlank { "LKR" }, tx.memo)
                 }
         }
         if (type == "By Category") {
