@@ -41,6 +41,8 @@ object AppLockSettingsScreen {
         fun close() {
             overlays.remove(page)
             root.removeView(page)
+            WindowInsetsControllerCompat(activity.window, root).show(WindowInsetsCompat.Type.systemBars())
+            WindowCompat.setDecorFitsSystemWindows(activity.window, true)
         }
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
