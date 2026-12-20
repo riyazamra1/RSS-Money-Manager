@@ -2247,8 +2247,9 @@ class MainActivity : AppCompatActivity() {
                 dialog.setOnShowListener {
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val pin = pinInput.text.toString()
-                        if (!pin.matches(Regex("\\d{4}"))) {
-                            pinInput.error = "PIN must contain exactly 4 digits"
+                        val requiredLength = SecurityManager.getInstance(this@MainActivity).getPinLength()
+                        if (!pin.matches(Regex("\\d{$requiredLength}"))) {
+                            pinInput.error = "PIN must contain exactly $requiredLength digits"
                             return@setOnClickListener
                         }
                         val security = SecurityManager.getInstance(this@MainActivity)
@@ -3359,6 +3360,9 @@ class MainActivity : AppCompatActivity() {
             },
             onChangePin = { onComplete ->
                 showChangePinFlow(security, root, onComplete)
+            },
+            onPinLengthChange = { requestedLength, onComplete ->
+                showChangePinFlow(security, root, onComplete, targetPinLength = requestedLength)
             }
         )
     }
@@ -3366,7 +3370,8 @@ class MainActivity : AppCompatActivity() {
     private fun showChoosePinFlow(
         security: SecurityManager,
         root: ViewGroup,
-        onComplete: () -> Unit
+        onComplete: () -> Unit,
+        targetPinLength: Int = security.getPinLength()
     ) {
         var firstPin: String? = null
         lateinit var pinOverlay: View
@@ -3374,16 +3379,17 @@ class MainActivity : AppCompatActivity() {
             context = this,
             root = root,
             titleText = "Choose PIN",
-            subtitleText = "Enter a new 4-digit PIN",
+            subtitleText = "Enter a new $targetPinLength-digit PIN",
             cancellable = true,
+            pinLength = targetPinLength,
             onPinEntered = { _, _, _ -> },
             onPinEnteredWithPrompt = { pin, dismiss, _, showPrompt ->
                 val first = firstPin
                 if (first == null) {
                     firstPin = pin
-                    showPrompt("Confirm your new 4-digit PIN")
+                    showPrompt("Confirm your new $targetPinLength-digit PIN")
                 } else if (first == pin) {
-                    security.setPin(pin)
+                    security.setPin(pin, targetPinLength)
                     security.setPinLockEnabled(true)
                     isSessionUnlocked = true
                     security.clearMinimized()
@@ -3394,7 +3400,7 @@ class MainActivity : AppCompatActivity() {
                     Snackbar.make(binding.root, "PIN created successfully.", Snackbar.LENGTH_LONG).show()
                 } else {
                     firstPin = null
-                    showPrompt("PINs do not match. Enter a new PIN.")
+                    showPrompt("PINs do not match. Enter a new $targetPinLength-digit PIN.")
                 }
             }
         )
@@ -3404,54 +3410,29 @@ class MainActivity : AppCompatActivity() {
     private fun showChangePinFlow(
         security: SecurityManager,
         root: ViewGroup,
-        onComplete: () -> Unit
+        onComplete: () -> Unit,
+        targetPinLength: Int = security.getPinLength()
     ) {
-        var stage = 0
-        var newPin: String? = null
-        lateinit var pinOverlay: View
-        pinOverlay = PinLockOverlay.show(
+        lateinit var currentPinOverlay: View
+        currentPinOverlay = PinLockOverlay.show(
             context = this,
             root = root,
             titleText = "Change PIN",
-            subtitleText = "Enter your current 4-digit PIN",
+            subtitleText = "Enter your current ${security.getPinLength()}-digit PIN",
             cancellable = true,
+            pinLength = security.getPinLength(),
             onPinEntered = { _, _, _ -> },
-            onPinEnteredWithPrompt = { pin, dismiss, showError, showPrompt ->
-                when (stage) {
-                    0 -> {
-                        if (security.verifyPin(pin)) {
-                            stage = 1
-                            showPrompt("Enter your new 4-digit PIN")
-                        } else {
-                            showError("Incorrect current PIN. Try again.")
-                        }
-                    }
-                    1 -> {
-                        newPin = pin
-                        stage = 2
-                        showPrompt("Confirm your new 4-digit PIN")
-                    }
-                    else -> {
-                        if (newPin == pin) {
-                            security.setPin(pin)
-                            security.setPinLockEnabled(true)
-                            isSessionUnlocked = true
-                            security.clearMinimized()
-                            security.clearBackgroundTimestamp()
-                            dismiss()
-                            activeOverlays.remove(pinOverlay)
-                            onComplete()
-                            Snackbar.make(binding.root, "PIN changed successfully.", Snackbar.LENGTH_LONG).show()
-                        } else {
-                            newPin = null
-                            stage = 1
-                            showPrompt("PINs do not match. Enter a new PIN.")
-                        }
-                    }
+            onPinEnteredWithPrompt = { pin, dismiss, showError, _ ->
+                if (security.verifyPin(pin)) {
+                    dismiss()
+                    activeOverlays.remove(currentPinOverlay)
+                    showChoosePinFlow(security, root, onComplete, targetPinLength)
+                } else {
+                    showError("Incorrect current PIN. Try again.")
                 }
             }
         )
-        activeOverlays.add(pinOverlay)
+        activeOverlays.add(currentPinOverlay)
     }
 
     private fun showLockIntervalDialog() {
