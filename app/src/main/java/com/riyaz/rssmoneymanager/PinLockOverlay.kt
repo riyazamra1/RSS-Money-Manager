@@ -78,6 +78,9 @@ object PinLockOverlay {
         fun dpDesignX(value: Float): Int = (value * designScaleX).toInt().coerceAtLeast(1)
         fun dpDesignY(value: Float): Int = (value * designScaleY).toInt().coerceAtLeast(1)
         fun pxDesign(value: Float): Float = value * designScalePx
+        // Preserve the original uniform design-unit conversion for strokes and
+        // keypad key dimensions while the main layout uses independent axes.
+        fun dpDesign(value: Float): Int = pxDesign(value).toInt().coerceAtLeast(1)
 
         val entered = StringBuilder(requiredPinLength)
         val overlay = FrameLayout(context).apply {
