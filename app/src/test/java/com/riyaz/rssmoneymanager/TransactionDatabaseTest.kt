@@ -211,7 +211,13 @@ class TransactionDatabaseTest {
 
     @Test
     fun swipeToDeleteRequiresConfirmationBeforeDeletingFromDatabase(): Unit = runBlocking {
-        val context = RuntimeEnvironment.getApplication()
+        // Application.onCreate() migrates legacy preferences and seeds Room asynchronously.
+        // Do not touch the process-wide database until that startup transaction has completed.
+        val context = RuntimeEnvironment.getApplication() as RssMoneyManagerApplication
+        assertTrue(
+            "Application database initialization did not finish before swipe-delete test",
+            context.awaitInitialDatabaseSetup()
+        )
         val appDb = AppDatabase.getInstance(context)
         val appDao = appDb.transactionDao()
         appDao.deleteAllTransactions()
