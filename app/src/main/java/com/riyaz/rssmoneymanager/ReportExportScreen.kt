@@ -1,7 +1,7 @@
 package com.riyaz.rssmoneymanager
 
 import android.app.Activity
-import android.app.DatePickerDialog
+import android.widget.DatePicker
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -123,15 +123,18 @@ object ReportExportScreen {
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
-                    DatePickerDialog(activity, { _, year, month, day ->
-                        value.set(year, month, day)
-                        value.set(Calendar.HOUR_OF_DAY, if (this.tag == "end_date") 23 else 0)
-                        value.set(Calendar.MINUTE, if (this.tag == "end_date") 59 else 0)
-                        value.set(Calendar.SECOND, if (this.tag == "end_date") 59 else 0)
-                        value.set(Calendar.MILLISECOND, if (this.tag == "end_date") 999 else 0)
+                    showDatePickerScreen(
+                        activity = activity,
+                        root = root,
+                        overlays = overlays,
+                        title = if (tag == "end_date") "End Date" else "Start Date",
+                        initial = value,
+                        endOfDay = tag == "end_date"
+                    ) { selected ->
+                        value.timeInMillis = selected.timeInMillis
                         text = dateFormat.format(Date(value.timeInMillis))
                         onPicked(value)
-                    }, value.get(Calendar.YEAR), value.get(Calendar.MONTH), value.get(Calendar.DAY_OF_MONTH)).show()
+                    }
                 }
             }
         }
@@ -185,6 +188,94 @@ object ReportExportScreen {
         body.addView(exportButton)
         val scroll = android.widget.ScrollView(activity).apply { isFillViewport = true; addView(body) }
         page.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        root.addView(page, ViewGroup.LayoutParams(-1, -1))
+        overlays.add(page)
+    }
+
+    private fun showDatePickerScreen(
+        activity: Activity,
+        root: ViewGroup,
+        overlays: MutableList<View>,
+        title: String,
+        initial: Calendar,
+        endOfDay: Boolean,
+        onSelected: (Calendar) -> Unit
+    ) {
+        val page = FrameLayout(activity).apply {
+            tag = "export_date_picker_fullscreen"
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
+            elevation = 60f
+            isClickable = true
+        }
+        fun close() { overlays.remove(page); root.removeView(page) }
+        val column = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 18), dp(activity, 12), dp(activity, 18), dp(activity, 24))
+        }
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54))
+        }
+        header.addView(TextView(activity).apply {
+            text = "‹"; textSize = 34f; gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            layoutParams = LinearLayout.LayoutParams(dp(activity, 44), -1)
+            setOnClickListener { close() }
+        })
+        header.addView(TextView(activity).apply {
+            text = title; textSize = 20f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+        })
+        column.addView(header)
+        column.addView(TextView(activity).apply {
+            text = "Select a date"
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+            setPadding(dp(activity, 4), dp(activity, 8), dp(activity, 4), dp(activity, 16))
+        })
+        val picker = DatePicker(activity).apply {
+            init(
+                initial.get(Calendar.YEAR),
+                initial.get(Calendar.MONTH),
+                initial.get(Calendar.DAY_OF_MONTH),
+                null
+            )
+            calendarViewShown = true
+            spinnersShown = false
+        }
+        val pickerCard = MaterialCardView(activity).apply {
+            radius = dp(activity, 16).toFloat()
+            cardElevation = 0f
+            strokeWidth = dp(activity, 1)
+            strokeColor = ContextCompat.getColor(activity, R.color.rss_card_border)
+            setCardBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            addView(picker, ViewGroup.LayoutParams(-1, -2))
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        column.addView(pickerCard)
+        val save = MaterialButton(activity).apply {
+            text = "USE THIS DATE"
+            isAllCaps = true
+            cornerRadius = dp(activity, 15)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_gold))
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_navy))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)).apply { topMargin = dp(activity, 18) }
+            setOnClickListener {
+                val selected = Calendar.getInstance().apply {
+                    set(picker.year, picker.month, picker.dayOfMonth)
+                    set(Calendar.HOUR_OF_DAY, if (endOfDay) 23 else 0)
+                    set(Calendar.MINUTE, if (endOfDay) 59 else 0)
+                    set(Calendar.SECOND, if (endOfDay) 59 else 0)
+                    set(Calendar.MILLISECOND, if (endOfDay) 999 else 0)
+                }
+                onSelected(selected)
+                close()
+            }
+        }
+        column.addView(save)
+        page.addView(android.widget.ScrollView(activity).apply { isFillViewport = true; addView(column) }, FrameLayout.LayoutParams(-1, -1))
         root.addView(page, ViewGroup.LayoutParams(-1, -1))
         overlays.add(page)
     }
