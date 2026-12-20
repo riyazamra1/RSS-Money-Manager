@@ -2161,7 +2161,7 @@ class MainActivity : AppCompatActivity() {
         }
         MaterialAlertDialogBuilder(this)
             .setTitle("Recover PIN")
-            .setMessage("RSS Core will verify ownership of your registered email before you can set a new 4-digit PIN.")
+            .setMessage("RSS Core will verify ownership of your registered email before you can set a new ${SecurityManager.getInstance(this).getPinLength()}-digit PIN.")
             .setView(emailInput)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Send Code", null)
