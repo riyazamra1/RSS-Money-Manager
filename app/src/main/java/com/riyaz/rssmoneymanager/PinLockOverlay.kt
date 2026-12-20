@@ -50,6 +50,7 @@ object PinLockOverlay {
         allowBiometric: Boolean = false,
         onBiometricAuthenticated: (() -> Unit)? = null,
         onPinEntered: (pin: String, dismiss: () -> Unit, showError: (String) -> Unit) -> Unit,
+        onPinEnteredWithPrompt: ((pin: String, dismiss: () -> Unit, showError: (String) -> Unit, showPrompt: (String) -> Unit) -> Unit)? = null,
         onForgotPin: (() -> Unit)? = null
     ): View {
         // Draw edge-to-edge before measuring the design canvas so the footer is
@@ -170,7 +171,7 @@ object PinLockOverlay {
         }
 
         val statusView = textView(
-            "🔐 Enter 4 Digits Pin or use Biometrics",
+            subtitleText.ifBlank { "🔐 Enter 4 Digits Pin or use Biometrics" },
             33.3333f,
             Color.BLACK,
             true,
@@ -306,14 +307,25 @@ object PinLockOverlay {
                                 entered.append(key)
                                 updateDots()
                                 if (entered.length == 4) {
-                                    onPinEntered(entered.toString(), {
-                                        root.removeView(overlay)
-                                    }, { error ->
+                                    val dismiss: () -> Unit = { root.removeView(overlay) }
+                                    val showError: (String) -> Unit = { error ->
                                         entered.clear()
                                         updateDots()
                                         statusView.text = error
                                         statusView.setTextColor(Color.parseColor("#D92D20"))
-                                    })
+                                    }
+                                    val showPrompt: (String) -> Unit = { prompt ->
+                                        entered.clear()
+                                        updateDots()
+                                        statusView.text = prompt
+                                        statusView.setTextColor(Color.BLACK)
+                                        statusView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pxDesign(33.3333f))
+                                    }
+                                    if (onPinEnteredWithPrompt != null) {
+                                        onPinEnteredWithPrompt(entered.toString(), dismiss, showError, showPrompt)
+                                    } else {
+                                        onPinEntered(entered.toString(), dismiss, showError)
+                                    }
                                 }
                             }
                         }
