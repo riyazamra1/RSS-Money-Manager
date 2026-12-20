@@ -219,6 +219,34 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
     }
 
     @Test
+    fun splitWalletPickerUsesValidWalletSourceWhenLegacyPreferenceIsStale() {
+        val walletsArr = JSONArray().apply {
+            put(JSONObject().apply { put("name", "Cash"); put("type", "Cash"); put("openingMinor", 100000L) })
+            put(JSONObject().apply { put("name", "Bank"); put("type", "Bank"); put("openingMinor", 100000L) })
+        }
+        appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+            .edit().putString("wallets", "[]").putString("wallets_json", walletsArr.toString()).apply()
+
+        val controller = Robolectric.buildActivity(AddTransactionActivity::class.java).setup()
+        val activity = controller.get()
+        activity.findViewById<View>(R.id.entry_split_wallet_toggle).performClick()
+        val splitHost = activity.findViewById<LinearLayout>(R.id.entry_split_rows_host)
+        assertEquals(2, splitHost.childCount)
+        val walletButton = splitHost.getChildAt(0).findViewWithTag<View>("split_wallet_picker_0")
+        assertNotNull(walletButton)
+        walletButton!!.performClick()
+        val picker = activity.findViewById<View>(android.R.id.content).findViewWithTag<View>("shared_wallet_picker")
+        assertNotNull(picker)
+        val bankOption = findViewByContentDescription(picker!!, "Select Bank, Bank")
+        assertNotNull(bankOption)
+        bankOption!!.performClick()
+        ShadowLooper.idleMainLooper()
+        val updatedButton = splitHost.getChildAt(0).findViewWithTag<TextView>("split_wallet_picker_0")
+        assertTrue(updatedButton?.text?.contains("Bank") == true)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun splitWalletTransactionSavesExactSplitJsonAndUpdatesPerWalletBalances() {
         val walletsArr = JSONArray().apply {
             put(JSONObject().apply { put("name", "Cash"); put("type", "Cash"); put("openingMinor", 100000L) })
