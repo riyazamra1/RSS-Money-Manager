@@ -220,7 +220,12 @@ object CategoryWalletPickerHelper {
     fun showWalletPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
         selected: String, walletLabel: ((String) -> String)? = null, onSplitMode: (() -> Unit)? = null, onManageWallet: (() -> Unit)? = null, onSelected: (String) -> Unit) {
         val prefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-        val raw = prefs.getString("wallets", prefs.getString("wallets_json", null))
+        // Keep the picker in sync with transaction entry: prefer the canonical JSON key,
+        // but fall back to the legacy key whenever the preferred value is empty or invalid.
+        val raw = listOf(prefs.getString("wallets_json", null), prefs.getString("wallets", null))
+            .firstOrNull { candidate ->
+                !candidate.isNullOrBlank() && runCatching { JSONArray(candidate).length() > 0 }.getOrDefault(false)
+            }
         val wallets = runCatching {
             val array = JSONArray(raw ?: "[]")
             buildList {
