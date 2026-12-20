@@ -162,28 +162,18 @@ object BackupRestoreManager {
     fun createFilteredEncryptedRmmBytes(context: Context, transactions: List<Transaction>): ByteArray {
         val root = JSONObject(createBackupJson(context))
         val data = root.getJSONObject("data")
-        val selected = JSONArray()
-        transactions.forEach { tx ->
-            selected.put(JSONObject().apply {
-                put("id", tx.id)
-                put("type", tx.type)
-                put("count", tx.count)
-                put("unitMinor", tx.unitMinor)
-                put("totalMinor", tx.amount)
-                put("description", tx.description)
-                put("category", tx.category)
-                put("wallet", tx.wallet)
-                put("memo", tx.memo)
-                put("recurring", tx.recurring)
-                put("timestampMillis", tx.date)
-                put("items", runCatching { JSONArray(tx.itemsJson) }.getOrDefault(JSONArray()))
-                put("walletSplitsJson", tx.walletSplitsJson)
-                put("currencyCode", tx.currencyCode)
-                put("lkrAmountMinor", tx.lkrAmountMinor)
-                put("exchangeRateToLkrScaled", tx.exchangeRateToLkrScaled)
-            })
+        val selectedIds = transactions.map { it.id }.toHashSet()
+        val originalRows = data.optJSONArray("transactions") ?: JSONArray()
+        val selectedRows = JSONArray()
+        for (index in 0 until originalRows.length()) {
+            val row = originalRows.optJSONObject(index) ?: continue
+            if (row.optLong("id", Long.MIN_VALUE) in selectedIds) {
+                // Reuse the original backup row so receipt-photo data and any future
+                // versioned transaction fields remain intact in the filtered export.
+                selectedRows.put(JSONObject(row.toString()))
+            }
         }
-        data.put("transactions", selected)
+        data.put("transactions", selectedRows)
         root.put("timestamp", System.currentTimeMillis())
         root.put("checksum", computeSha256(data.toString()))
         return encryptToRmmBytes(root.toString(2))
