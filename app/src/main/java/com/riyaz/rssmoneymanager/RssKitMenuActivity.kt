@@ -336,6 +336,10 @@ class RssKitMenuActivity : AppCompatActivity() {
         rows["configuration"]?.add(selectorMode.first)
 
         content.removeAllViews()
+        content.addView(
+            createWalletCategoryDisplayCard(),
+            LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(7), dp(12), dp(7)) }
+        )
         specs.forEach { spec ->
             content.addView(
                 createRssSettingsSectionCard(spec.title, spec.key, rows[spec.key].orEmpty()),
@@ -347,6 +351,127 @@ class RssKitMenuActivity : AppCompatActivity() {
             (footer.parent as? ViewGroup)?.removeView(footer)
             content.addView(footer, LinearLayout.LayoutParams(-1, -2))
         }
+    }
+
+
+    /**
+     * Independent Wallet and Category presentation preferences. These controls intentionally
+     * mirror the colorful three-way display selector used by the Wallet hub.
+     */
+    private fun createWalletCategoryDisplayCard(): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(14))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(getColor(R.color.rss_surface_soft))
+                setStroke(dp(1), getColor(R.color.rss_card_border))
+            }
+        }
+        card.addView(TextView(this).apply {
+            text = "WALLET & CATEGORY DISPLAY"
+            textSize = 14f
+            letterSpacing = 0.06f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(R.color.rss_text))
+            setPadding(dp(2), 0, 0, dp(4))
+        })
+        card.addView(TextView(this).apply {
+            text = "Choose how wallets and categories appear throughout the app."
+            textSize = 12f
+            setTextColor(getColor(R.color.rss_muted))
+            setPadding(dp(2), 0, 0, dp(12))
+        })
+        addDisplayPreferenceRow(card, "👛", "Wallet display", "wallet_view_mode")
+        val divider = View(this).apply {
+            setBackgroundColor(getColor(R.color.rss_card_border))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
+                topMargin = dp(10); bottomMargin = dp(10)
+            }
+        }
+        card.addView(divider)
+        addDisplayPreferenceRow(card, "🏷️", "Category display", "category_view_mode")
+        return card
+    }
+
+    private fun addDisplayPreferenceRow(parent: LinearLayout, emoji: String, title: String, key: String) {
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        heading.addView(TextView(this).apply {
+            text = emoji
+            textSize = 20f
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor(if (key == "wallet_view_mode") "#FFEDE0" else "#E8E7FF"))
+            }
+        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) })
+        heading.addView(TextView(this).apply {
+            text = title
+            textSize = 14f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(R.color.rss_text))
+        })
+        parent.addView(heading)
+        val options = if (key == "category_view_mode") {
+            listOf(
+                Triple("grid", "▦", "Grid"),
+                Triple("list", "☷", "List"),
+                Triple("icon", "✿", "Icons"),
+                Triple("tree", "🌲", "Tree")
+            )
+        } else {
+            listOf(
+                Triple("grid", "▦", "Grid"),
+                Triple("list", "☷", "List"),
+                Triple("icon", "✿", "Icons")
+            )
+        }
+        val selector = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+        }
+        val buttons = mutableListOf<Pair<TextView, String>>()
+        options.forEachIndexed { index, option ->
+            val button = TextView(this).apply {
+                text = "${option.second}\n${option.third}"
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setLineSpacing(dp(2).toFloat(), 1f)
+                setPadding(dp(4), dp(9), dp(4), dp(9))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "${title}: ${option.third}"
+                setOnClickListener {
+                    prefs.edit().putString(key, option.first).apply()
+                    buttons.forEach { (view, value) -> styleDisplayChoice(view, value == option.first, option.first) }
+                    binding.settingsStatus.text = "${title} set to ${option.third}."
+                }
+            }
+            buttons.add(button to option.first)
+            selector.addView(button, LinearLayout.LayoutParams(0, dp(66), 1f).apply {
+                if (index > 0) marginStart = dp(8)
+            })
+        }
+        parent.addView(selector)
+        val saved = prefs.getString(key, "grid") ?: "grid"
+        val selected = if (saved in options.map { it.first }) saved else "grid"
+        buttons.forEach { (view, value) -> styleDisplayChoice(view, value == selected, value) }
+    }
+
+    private fun styleDisplayChoice(view: TextView, selected: Boolean, mode: String) {
+        val accents = mapOf("grid" to "#0D8BFF", "list" to "#10B981", "icon" to "#A855F7")
+        val accent = Color.parseColor(accents[mode] ?: "#0D8BFF")
+        view.background = GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(if (selected) Color.argb(28, Color.red(accent), Color.green(accent), Color.blue(accent)) else getColor(R.color.rss_surface))
+            setStroke(dp(if (selected) 2 else 1), if (selected) accent else getColor(R.color.rss_card_border))
+        }
+        view.setTextColor(if (selected) accent else getColor(R.color.rss_muted))
+        view.setTypeface(view.typeface, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
     }
 
     private fun createRssSettingsSectionCard(title: String, key: String, rows: List<View>): View {

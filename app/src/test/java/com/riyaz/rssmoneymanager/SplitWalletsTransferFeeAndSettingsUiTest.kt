@@ -36,13 +36,10 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
     @Before
     fun setUp() {
         appContext = RuntimeEnvironment.getApplication()
-        val application = appContext as? RssMoneyManagerApplication
-        check(application == null || application.awaitInitialDatabaseSetup()) {
-            "Application database initialization did not finish before test setup"
-        }
-        // Close the completed startup Room instance before this Robolectric test
-        // mutates the same on-disk database, avoiding stale SQLite handles.
-        AppDatabase.closeForTests()
+        assertTrue(
+            "Application Room migration must finish before the test touches the database",
+            (appContext.applicationContext as RssMoneyManagerApplication).awaitInitialDatabaseSetup()
+        )
         appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("rss_category_styles", Context.MODE_PRIVATE).edit().clear().apply()
         appContext.getSharedPreferences("money_manager_budgets", Context.MODE_PRIVATE).edit().clear().apply()
@@ -186,6 +183,39 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         assertTrue(activity.findViewById<EditText>(R.id.editor_name_input).isEnabled)
 
         controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun categoryDisplayModeSupportsSavedGridListIconsAndTreeChoices() {
+        val prefs = appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+        val controller = Robolectric.buildActivity(CategoryManagerActivity::class.java).setup()
+        val activity = controller.get()
+        val toggle = activity.findViewById<TextView>(R.id.cat_view_mode_toggle)
+
+        // The screen cycles all four layouts and persists each selection.
+        assertEquals("⊞ Grid", toggle.text.toString())
+        toggle.performClick()
+        assertEquals("☰ List", toggle.text.toString())
+        assertEquals("list", prefs.getString("category_view_mode", null))
+        toggle.performClick()
+        assertEquals("✿ Icons", toggle.text.toString())
+        assertEquals("icon", prefs.getString("category_view_mode", null))
+        toggle.performClick()
+        assertEquals("🌲 Tree", toggle.text.toString())
+        assertEquals("tree", prefs.getString("category_view_mode", null))
+        toggle.performClick()
+        assertEquals("⊞ Grid", toggle.text.toString())
+        assertEquals("grid", prefs.getString("category_view_mode", null))
+
+        controller.pause().stop().destroy()
+
+        prefs.edit().putString("category_view_mode", "icon").apply()
+        val iconController = Robolectric.buildActivity(CategoryManagerActivity::class.java).setup()
+        assertEquals(
+            "✿ Icons",
+            iconController.get().findViewById<TextView>(R.id.cat_view_mode_toggle).text.toString()
+        )
+        iconController.pause().stop().destroy()
     }
 
     @Test
