@@ -3595,69 +3595,146 @@ class MainActivity : AppCompatActivity() {
     private fun showBackupRestoreDialog() {
         val root = binding.root as? ViewGroup ?: return
         val connectedEmail = GoogleDriveSyncManager.getConnectedAccountEmail(this)
-        val driveStatus = if (connectedEmail.isNotBlank()) "Signed in ($connectedEmail)" else "Not sign in"
-        val options = arrayOf(
-            "☁️  Google Drive Backup / Restore ($driveStatus)",
-            "💾  SD Card / Local Backups (.db, .rmm, .csv)",
-            "📥  Import Backup File (.db SQLite, .rmm, .csv/.cvs)",
-            "📤  Export Encrypted Backup (.rmm)",
-            "📊  Export Reports"
+        val driveStatus = if (connectedEmail.isNotBlank()) "Signed in (" + connectedEmail + ")" else "Not signed in"
+        val page = FrameLayout(this).apply {
+            tag = "backup_restore_export_fullscreen"
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.rss_surface_soft))
+            elevation = 40f
+            isClickable = true
+            isFocusable = true
+        }
+        fun closePage() {
+            activeOverlays.remove(page)
+            root.removeView(page)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(24))
+        }
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, dp(54))
+        }
+        toolbar.addView(TextView(this).apply {
+            text = "‹"
+            textSize = 34f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+            layoutParams = LinearLayout.LayoutParams(dp(44), -1)
+            setOnClickListener { closePage() }
+        })
+        toolbar.addView(TextView(this).apply {
+            text = "Backup, Restore & Export"
+            textSize = 19f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+        })
+        content.addView(toolbar)
+
+        val options = listOf(
+            Triple("☁️  Google Drive Backup / Restore", driveStatus, "Cloud backup and restore your account data."),
+            Triple("💾  SD Card / Local Backups", "Device storage, SD card or USB", "Create or restore a local backup."),
+            Triple("📥  Import Backup File", ".db, .rmm or .csv", "Choose an existing backup or supported import file."),
+            Triple("📤  Export Encrypted Backup", ".rmm", "Create a complete encrypted RSS Money Manager backup."),
+            Triple("📊  Export Reports", "Record, Report, Category or Wallet", "Choose wallets, dates and an export format.")
         )
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Backup, Restore & Exports")
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> BackupScreensHelper.showGoogleDriveBackupScreen(
-                        activity = this,
-                        root = root,
-                        activeOverlays = activeOverlays,
-                        lifecycleScope = lifecycleScope,
-                        onSignInRequested = {
-                            driveSignInLauncher.launch(GoogleDriveSyncManager.getSignInIntent(this))
-                        },
-                        onRestored = {
-                            refreshAfterRestore()
-                        }
-                    )
-                    1 -> BackupScreensHelper.showSdCardBackupScreen(
-                        activity = this,
-                        root = root,
-                        activeOverlays = activeOverlays,
-                        lifecycleScope = lifecycleScope,
-                        onPickExternalBackupFile = { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } },
-                        onExportRmmExternal = {
-                            if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
-                                MaterialAlertDialogBuilder(this)
-                                    .setTitle("Sign In Required")
-                                    .setMessage("Sign in to your account before exporting an encrypted .rmm file.")
-                                    .setPositiveButton("OK", null)
-                                    .show()
-                            } else {
-                                RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
+        options.forEachIndexed { index, option ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(16).toFloat()
+                    setColor(ContextCompat.getColor(this@MainActivity, R.color.rss_surface))
+                    setStroke(dp(1), ContextCompat.getColor(this@MainActivity, R.color.rss_card_border))
+                }
+                setPadding(dp(15), dp(13), dp(14), dp(13))
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+                setOnClickListener {
+                    closePage()
+                    when (index) {
+                        0 -> BackupScreensHelper.showGoogleDriveBackupScreen(
+                            activity = this@MainActivity,
+                            root = root,
+                            activeOverlays = activeOverlays,
+                            lifecycleScope = lifecycleScope,
+                            onSignInRequested = {
+                                driveSignInLauncher.launch(GoogleDriveSyncManager.getSignInIntent(this@MainActivity))
+                            },
+                            onRestored = { refreshAfterRestore() }
+                        )
+                        1 -> BackupScreensHelper.showSdCardBackupScreen(
+                            activity = this@MainActivity,
+                            root = root,
+                            activeOverlays = activeOverlays,
+                            lifecycleScope = lifecycleScope,
+                            onPickExternalBackupFile = {
+                                RssMoneyManagerApplication.externalDocumentPickerActive = true
+                                runCatching { importRmmLauncher.launch(arrayOf("*/*")) }
+                                    .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
+                            },
+                            onExportRmmExternal = {
+                                if (BackupRestoreManager.resolveCurrentUserEmail(this@MainActivity).isBlank()) {
+                                    Snackbar.make(binding.root, "Sign in before exporting an encrypted .rmm backup.", Snackbar.LENGTH_LONG).show()
+                                } else {
+                                    RssMoneyManagerApplication.externalDocumentPickerActive = true
+                                    runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }
+                                        .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
+                                }
+                            },
+                            onRestored = {
+                                loadPersistedState(forceReloadTransactionsFromPrefs = true)
+                                refreshAllScreens()
                             }
-                        },
-                        onRestored = {
-                            loadPersistedState(forceReloadTransactionsFromPrefs = true)
-                            refreshAllScreens()
+                        )
+                        2 -> {
+                            RssMoneyManagerApplication.externalDocumentPickerActive = true
+                            runCatching { importRmmLauncher.launch(arrayOf("*/*")) }
+                                .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
                         }
-                    )
-                    2 -> { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } }
-                    3 -> {
-                        if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
-                            MaterialAlertDialogBuilder(this)
-                                .setTitle("Sign In Required")
-                                .setMessage("Sign in to your account before creating a backup so it is strictly linked to your user profile.")
-                                .setPositiveButton("OK", null)
-                                .show()
-                        } else {
-                            RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
+                        3 -> {
+                            if (BackupRestoreManager.resolveCurrentUserEmail(this@MainActivity).isBlank()) {
+                                Snackbar.make(binding.root, "Sign in before exporting an encrypted .rmm backup.", Snackbar.LENGTH_LONG).show()
+                            } else {
+                                RssMoneyManagerApplication.externalDocumentPickerActive = true
+                                runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }
+                                    .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
+                            }
                         }
+                        4 -> showExportReportsScreen()
                     }
-                    4 -> showExportReportsScreen()
                 }
             }
-            .setNegativeButton("Close", null)
-            .show()
+            val labels = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            labels.addView(TextView(this).apply {
+                text = option.first
+                textSize = 15f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+            })
+            labels.addView(TextView(this).apply {
+                text = option.second + " • " + option.third
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+                setPadding(0, dp(4), 0, 0)
+            })
+            row.addView(labels)
+            row.addView(TextView(this).apply {
+                text = "›"
+                textSize = 24f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+            })
+            content.addView(row)
+        }
+        page.addView(ScrollView(this).apply { isFillViewport = true; addView(content) }, FrameLayout.LayoutParams(-1, -1))
+        root.addView(page, ViewGroup.LayoutParams(-1, -1))
+        activeOverlays.add(page)
     }
 
     private fun showExportReportsScreen() {
