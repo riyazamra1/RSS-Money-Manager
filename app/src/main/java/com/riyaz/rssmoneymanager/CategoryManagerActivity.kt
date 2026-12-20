@@ -1270,7 +1270,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
             }
             rowItems.forEachIndexed { colIdx, catName ->
-                val globalIdx = rowIdx * 3 + colIdx
+                val globalIdx = filtered.indexOf(catName)
                 val badge = CategoryIconHelper.badgeForCategory(catName, this, activeCategoryType())
                 val isSelected = selectMode && catName.equals(selectedCategoryName, true)
                 val isDefault = CategoryIconHelper.isDefaultCategory(catName)
