@@ -271,7 +271,7 @@ class FullScreenFeaturesAndLockLogoTest {
         assertNotNull("PIN recovery must open as a full-screen page, not a popup", recoveryPage)
         assertTrue("PIN recovery must not display an AlertDialog", ShadowDialog.getLatestDialog() == null)
 
-        val matchingViews = mutableListOf<View>()
+        val matchingViews = ArrayList<View>()
         (recoveryPage as ViewGroup).findViewsWithText(
             matchingViews,
             "user@example.com",
