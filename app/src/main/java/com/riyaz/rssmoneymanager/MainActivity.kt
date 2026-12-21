@@ -419,17 +419,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onStop() {
-        // Record a real background transition so the configured App Lock interval
-        // is enforced when another app covers RSS Money Manager or the device locks.
-        // Do not treat an Activity recreation (for example a theme change) as leaving
-        // the app; that would unexpectedly lock an authenticated session.
-        if (!isChangingConfigurations && !isFinishing) {
-            SecurityManager.getInstance(this).markMinimized()
-        }
-        super.onStop()
-    }
-
     private fun openSlideMenuDrawer() {
         updateSlideDrawerHeaderAndFooter()
         binding.homeBrandLogo.animate().cancel()
@@ -2318,8 +2307,12 @@ class MainActivity : AppCompatActivity() {
         if (!security.isPinEnabled()) return
 
         if (security.shouldRequireUnlockOnResume(isSessionUnlocked)) {
-            isSessionUnlocked = false
             val root = binding.root as? ViewGroup ?: return
+            // onResume can run more than once while a PIN/biometric prompt is
+            // already visible. Reuse the existing lock surface instead of
+            // stacking another non-dismissible overlay above it.
+            if (root.findViewWithTag<View>("pin_lock_overlay_root") != null) return
+            isSessionUnlocked = false
             PinLockOverlay.show(
                 context = this,
                 root = root,
