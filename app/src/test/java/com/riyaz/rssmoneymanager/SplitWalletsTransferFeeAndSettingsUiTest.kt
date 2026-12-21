@@ -604,8 +604,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
             R.id.setting_color_theme_selector, R.id.cfg_income_expense_colors_row,
             R.id.cfg_keyboard_zero_row, R.id.cfg_currency_format_row, R.id.cfg_floating_add_row,
             R.id.cfg_carry_over_row, R.id.cfg_ignore_future_row,
-            R.id.cfg_auto_sync_row, R.id.cfg_sync_interval_row, R.id.cfg_google_drive_row,
-            R.id.cfg_sd_card_row, R.id.cfg_exports_row, R.id.cfg_backup_restore_row,
+            R.id.cfg_auto_sync_row, R.id.cfg_sd_card_row, R.id.cfg_exports_row, R.id.cfg_backup_restore_row,
             R.id.cfg_auto_update_row, R.id.cfg_check_updates_row, R.id.cfg_initial_setup_row,
             R.id.cfg_about_row, R.id.cfg_privacy_row, R.id.cfg_contact_row, R.id.clear_local_data
         )

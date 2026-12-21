@@ -284,21 +284,29 @@ class UiAndBackupFeaturesTest {
         assertNotNull(findTextViewByText(searchOverlay, "No result found"))
         mainController.pause().stop().destroy()
 
-        // 3. RssKitMenuActivity BACKUP section opens Google Drive & SD Card Backup screens
+        // 3. RssKitMenuActivity groups Auto Sync with backup settings.
+        // Google Drive connection is intentionally not exercised by this UI test.
         val settingsController = Robolectric.buildActivity(RssKitMenuActivity::class.java).setup()
         val settingsActivity = settingsController.get()
         val settingsRoot = settingsActivity.findViewById<ViewGroup>(android.R.id.content)
         ShadowLooper.idleMainLooper()
 
-        assertNotNull(settingsActivity.findViewById<View>(R.id.cfg_google_drive_row))
-        assertNotNull(settingsActivity.findViewById<View>(R.id.cfg_sd_card_row))
+        val autoSyncRow = settingsActivity.findViewById<View>(R.id.cfg_auto_sync_row)
+        val sdCardRow = settingsActivity.findViewById<View>(R.id.cfg_sd_card_row)
+        assertNotNull(autoSyncRow)
+        assertNotNull(sdCardRow)
         assertNotNull(settingsActivity.findViewById<View>(R.id.cfg_exports_row))
 
-        settingsActivity.findViewById<View>(R.id.cfg_google_drive_row).performClick()
+        autoSyncRow.performClick()
         ShadowLooper.idleMainLooper()
-        assertNotNull(settingsRoot.findViewWithTag<View>("google_drive_backup_fullscreen"))
+        assertNotNull(findTextViewByText(settingsRoot, "Auto Sync"))
+        assertNotNull(findTextViewByText(settingsRoot, "Enable Auto Sync"))
+        assertNotNull(findTextViewByText(settingsRoot, "SYNC INTERVAL"))
 
-        settingsActivity.findViewById<View>(R.id.cfg_sd_card_row).performClick()
+        // Close Auto Sync and verify the local SD Card backup page remains available.
+        findTextViewByText(settingsRoot, "←")?.performClick()
+        ShadowLooper.idleMainLooper()
+        sdCardRow.performClick()
         ShadowLooper.idleMainLooper()
         val sdScreen = settingsRoot.findViewWithTag<View>("sd_card_backup_fullscreen")
         assertNotNull(sdScreen)
