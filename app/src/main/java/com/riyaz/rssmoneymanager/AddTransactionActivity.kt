@@ -621,13 +621,11 @@ class AddTransactionActivity : AppCompatActivity() {
         if (splitDrafts.isEmpty()) return
         val totalMinor = calculateCurrentTotalMinor()
         if (totalMinor <= 0L) {
-            val sum = splitDrafts.sumOf { CurrencyManager.parseMinor(it.amountText) }
-            if (sum > 0L) {
-                isAmountManuallyEdited = true
-                binding.entryCountInput.setText("1")
-                binding.entryAmountInput.setText(formatMinorAsInput(sum))
-                recalculateTotal()
-            }
+            Snackbar.make(
+                binding.root,
+                "Enter the transaction total before filling the remaining wallet amount",
+                Snackbar.LENGTH_SHORT
+            ).show()
             return
         }
         val targetIndex = splitDrafts.indexOfFirst { CurrencyManager.parseMinor(it.amountText) <= 0L }
@@ -2535,17 +2533,6 @@ class AddTransactionActivity : AppCompatActivity() {
             if (isSplitWalletMode && normalizedSplits.size < 2) {
                 Snackbar.make(binding.root, "Enter valid amounts for at least 2 wallets (or switch to Single Wallet)", Snackbar.LENGTH_SHORT).show()
                 return
-            }
-
-            if (isSplitWalletMode && CurrencyManager.parseMinor(binding.entryAmountInput.text.toString()) <= 0L) {
-                val sum = normalizedSplits.sumOf { it.amountMinor }
-                if (sum > 0L) {
-                    isSyncingSplitAmount = true
-                    binding.entryCountInput.setText("1")
-                    binding.entryAmountInput.setText(formatMinorAsInput(sum))
-                    isSyncingSplitAmount = false
-                    recalculateTotal()
-                }
             }
 
             val count = binding.entryCountInput.text.toString().toLongOrNull()?.coerceAtLeast(1L) ?: 1L
