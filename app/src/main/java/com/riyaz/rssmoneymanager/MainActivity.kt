@@ -205,7 +205,10 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        isSessionUnlocked = savedInstanceState?.getBoolean(KEY_SESSION_UNLOCKED, false) ?: false
+        isSessionUnlocked = savedInstanceState?.getBoolean(
+            KEY_SESSION_UNLOCKED,
+            RssMoneyManagerApplication.sessionUnlocked
+        ) ?: RssMoneyManagerApplication.sessionUnlocked
         CategoryIconHelper.init(this)
         _binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -289,6 +292,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleSecondaryOpenScreenAction(openScreen: String?) {
+        // Feature overlays belong to the Home surface, not the previously selected Wallet tab.
+        if (openScreen in setOf("budgets", "backup", "categories", "goals", "debts", "recurring")) {
+            selectTab(0)
+        }
         when (openScreen) {
             "budgets" -> binding.root.post { showBudgetManager() }
             "backup" -> binding.root.post { showBackupRestoreDialog() }
@@ -336,12 +343,18 @@ class MainActivity : AppCompatActivity() {
         // A theme switch recreates this Activity; it is not a real app-background event.
         // Preserve the authenticated in-memory session so the PIN overlay is not shown again.
         outState.putBoolean(KEY_SESSION_UNLOCKED, isSessionUnlocked)
+        RssMoneyManagerApplication.sessionUnlocked = isSessionUnlocked
     }
 
     override fun onResume() {
         super.onResume()
         // Keep Android screenshots and screen recording enabled, including on the PIN lock screen.
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        if (SecurityManager.getInstance(this).isPinEnabled() &&
+            !RssMoneyManagerApplication.sessionUnlocked
+        ) {
+            isSessionUnlocked = false
+        }
         checkPinProtection()
         if (::appUpdateController.isInitialized) appUpdateController.onResume(this)
         CategoryIconHelper.reloadFromPrefs(this)
@@ -1918,12 +1931,12 @@ class MainActivity : AppCompatActivity() {
     private fun applyActiveColorTheme() {
         val colorTheme = ThemeManager.getColorTheme(this)
         ThemeManager.applyFabTheme(binding.addTransactionFab, binding.addTransactionFabIcon)
-        // Prominent centered blue circular '+' button matching 003333
+        // The navigation Add button follows the selected app accent like the floating FAB.
         binding.navAddCircle.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor("#0D8BFF"))
+            setColor(colorTheme.accent)
         }
-        ImageViewCompat.setImageTintList(binding.navAddIcon, ColorStateList.valueOf(Color.WHITE))
+        ImageViewCompat.setImageTintList(binding.navAddIcon, ColorStateList.valueOf(colorTheme.onAccent))
         ThemeManager.applyAccentPill(binding.homeBudgetsChip)
         ThemeManager.applyAccentPill(binding.reportsTrendToggle)
         ThemeManager.applyAccentPill(binding.reportsRankingToggle)
@@ -2413,6 +2426,7 @@ class MainActivity : AppCompatActivity() {
             // stacking another non-dismissible overlay above it.
             if (root.findViewWithTag<View>("pin_lock_overlay_root") != null) return
             isSessionUnlocked = false
+            RssMoneyManagerApplication.sessionUnlocked = false
             PinLockOverlay.show(
                 context = this,
                 root = root,
@@ -2422,6 +2436,7 @@ class MainActivity : AppCompatActivity() {
                 allowBiometric = security.isBiometricEnabled(),
                 onBiometricAuthenticated = {
                     isSessionUnlocked = true
+                    RssMoneyManagerApplication.sessionUnlocked = true
                     security.clearMinimized()
                     security.clearBackgroundTimestamp()
                 },
@@ -2429,6 +2444,7 @@ class MainActivity : AppCompatActivity() {
                 onPinEntered = { pin, dismiss, showError ->
                 if (security.verifyPin(pin)) {
                     isSessionUnlocked = true
+                    RssMoneyManagerApplication.sessionUnlocked = true
                     security.clearMinimized()
                     security.clearBackgroundTimestamp()
                     dismiss()

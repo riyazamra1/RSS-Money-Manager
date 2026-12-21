@@ -58,6 +58,7 @@ object ReportExportScreen {
 
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(android.graphics.Color.WHITE)
             setPadding(dp(activity, 18), dp(activity, 12), dp(activity, 18), dp(activity, 24))
         }
         val header = LinearLayout(activity).apply {
@@ -140,7 +141,7 @@ object ReportExportScreen {
             android.graphics.Color.rgb(58, 134, 255),
             android.graphics.Color.rgb(156, 105, 255),
             android.graphics.Color.rgb(35, 190, 145),
-            android.graphics.Color.rgb(255, 160, 55),
+            android.graphics.Color.rgb(47, 128, 237),
             android.graphics.Color.rgb(235, 85, 115),
             android.graphics.Color.rgb(40, 185, 210)
         )
@@ -314,9 +315,9 @@ object ReportExportScreen {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             cornerRadius = dp(activity, 15)
             backgroundTintList = android.content.res.ColorStateList.valueOf(
-                ContextCompat.getColor(activity, R.color.rss_gold)
+                ContextCompat.getColor(activity, R.color.rss_blue)
             )
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_navy))
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_surface))
             layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)).apply {
                 topMargin = dp(activity, 10)
             }
@@ -415,7 +416,7 @@ object ReportExportScreen {
             }
         column.addView(actionButton("SHARE", R.color.rss_blue, R.color.rss_surface) { onShare(payload) })
         column.addView(actionButton("SAVE TO DEVICE", R.color.rss_income, R.color.rss_surface) { onSave(payload) })
-        column.addView(actionButton("EXPORT ANOTHER", R.color.rss_gold, R.color.rss_navy, 0) {
+        column.addView(actionButton("EXPORT ANOTHER", R.color.rss_blue, R.color.rss_surface, 0) {
             close()
             onAgain()
         })

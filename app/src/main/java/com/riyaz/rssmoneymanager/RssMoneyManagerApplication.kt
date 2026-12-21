@@ -5,6 +5,8 @@ import android.app.Application
 import android.database.sqlite.SQLiteDatabaseLockedException
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.work.Configuration
 import kotlinx.coroutines.Dispatchers
@@ -39,10 +41,18 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var activityReferences = 0
             private var isActivityChangingConfigurations = false
+            private val backgroundHandler = Handler(Looper.getMainLooper())
+            private val markBackgroundIfStillAway = Runnable {
+                if (activityReferences == 0 && !isActivityChangingConfigurations && !externalDocumentPickerActive) {
+                    SecurityManager.getInstance(applicationContext).markMinimized()
+                }
+            }
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
             override fun onActivityStarted(activity: Activity) {
-                val enteringForeground = activityReferences == 0 && !isActivityChangingConfigurations
+                backgroundHandler.removeCallbacks(markBackgroundIfStillAway)
+                isActivityChangingConfigurations = false
+                val enteringForeground = activityReferences == 0
                 activityReferences++
                 if (enteringForeground) {
                     RssCoreSyncManager.triggerForegroundSyncAsync(applicationContext)
@@ -54,10 +64,9 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
                 isActivityChangingConfigurations = activity.isChangingConfigurations
                 activityReferences = (activityReferences - 1).coerceAtLeast(0)
                 if (activityReferences == 0 && !isActivityChangingConfigurations) {
-                    // App genuinely moved to background (minimized / recent apps / home screen)
-                    if (!externalDocumentPickerActive) {
-                        SecurityManager.getInstance(activity).markMinimized()
-                    }
+                    // Allow an in-app destination to start before declaring the app backgrounded.
+                    backgroundHandler.removeCallbacks(markBackgroundIfStillAway)
+                    backgroundHandler.postDelayed(markBackgroundIfStillAway, 400L)
                     RssCoreSyncManager.flushPendingSyncAsync(applicationContext)
                 }
             }
@@ -111,6 +120,29 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
 
     internal fun awaitInitialDatabaseSetup(timeoutMillis: Long = 15_000L): Boolean =
         initialDatabaseSetup.await(timeoutMillis, TimeUnit.MILLISECONDS)
+
+    /**
+     * Runs after all queued preference-to-Room migrations and waits for completion.
+     * Destructive local resets use this barrier so an older queued migration cannot
+     * write stale transaction JSON back into app_state after the reset.
+     */
+    internal fun executeDatabaseTaskAndWait(task: () -> Unit) {
+        val completed = CountDownLatch(1)
+        var failure: Throwable? = null
+        executeDatabaseTask {
+            try {
+                task()
+            } catch (error: Throwable) {
+                failure = error
+            } finally {
+                completed.countDown()
+            }
+        }
+        check(completed.await(30, TimeUnit.SECONDS)) {
+            "Timed out waiting for the local database queue."
+        }
+        failure?.let { throw IllegalStateException("Local database task failed.", it) }
+    }
 
     private fun migratePreferencesToRoom(
         prefs: SharedPreferences,
@@ -201,6 +233,7 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
 
     companion object {
         @Volatile var externalDocumentPickerActive: Boolean = false
+        @Volatile var sessionUnlocked: Boolean = false
         private val PERSISTED_KEYS = setOf("balanceMinor", "incomeMinor", "expenseMinor", "transactions")
     }
 }

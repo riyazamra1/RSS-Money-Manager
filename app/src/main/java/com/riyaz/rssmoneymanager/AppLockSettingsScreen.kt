@@ -268,6 +268,7 @@ object AppLockSettingsScreen {
                 return@setOnCheckedChangeListener
             }
             security.setPinLockEnabled(true)
+            RssMoneyManagerApplication.sessionUnlocked = false
             lockEnabled = true
             applyEnabledState(true)
             renderLength()

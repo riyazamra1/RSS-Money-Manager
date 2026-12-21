@@ -1030,7 +1030,10 @@ object FeatureScreensOverlay {
                     }
                     titleCol.addView(TextView(context).apply {
                         text = g.name
-                        textSize = 16f
+                        textSize = 15f
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        includeFontPadding = false
                         setTypeface(null, Typeface.BOLD)
                         setTextColor(ContextCompat.getColor(context, R.color.rss_text))
                     })
@@ -1514,7 +1517,10 @@ object FeatureScreensOverlay {
                     }
                     titleCol.addView(TextView(context).apply {
                         text = "${debt.personName} • ${debt.type}"
-                        textSize = 15f
+                        textSize = 14f
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        includeFontPadding = false
                         setTypeface(null, Typeface.BOLD)
                         setTextColor(ContextCompat.getColor(context, R.color.rss_text))
                     })
@@ -2082,13 +2088,18 @@ object FeatureScreensOverlay {
                     }
                     titleCol.addView(TextView(context).apply {
                         text = s.description
-                        textSize = 15f
+                        textSize = 14f
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        includeFontPadding = false
                         setTypeface(null, Typeface.BOLD)
                         setTextColor(ContextCompat.getColor(context, R.color.rss_text))
                     })
                     titleCol.addView(TextView(context).apply {
                         text = "${s.frequency} • ${s.category} • ${s.wallet}"
-                        textSize = 12f
+                        textSize = 11f
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
                         setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
                     })
                     titleCol.addView(TextView(context).apply {
