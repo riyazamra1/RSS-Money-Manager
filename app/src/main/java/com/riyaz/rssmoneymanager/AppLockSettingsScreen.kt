@@ -184,6 +184,20 @@ object AppLockSettingsScreen {
             isChecked = security.isBiometricEnabled()
         }
         biometricRow.addView(biometricSwitch)
+        biometricSwitch.setOnCheckedChangeListener { _, enabled ->
+            if (!lockEnabled) {
+                biometricSwitch.isChecked = false
+            } else if (enabled && !security.isBiometricAvailableOnDevice()) {
+                biometricSwitch.isChecked = false
+                android.widget.Toast.makeText(
+                    activity,
+                    "No enrolled biometric is available on this device.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            } else {
+                security.setBiometricEnabled(enabled)
+            }
+        }
         content.addView(biometricRow)
 
         fun applyEnabledState(enabled: Boolean) {
@@ -194,6 +208,8 @@ object AppLockSettingsScreen {
             lengthButtons.forEach { it.isEnabled = enabled }
             changePin.isEnabled = enabled
             intervalRow.isEnabled = enabled
+            intervalRow.isClickable = enabled
+            intervalRow.isFocusable = enabled
             intervalRow.alpha = if (enabled) 1f else 0.38f
             biometricRow.isEnabled = enabled
             biometricRow.alpha = if (enabled) 1f else 0.38f
