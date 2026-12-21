@@ -2,6 +2,10 @@ package com.riyaz.rssmoneymanager
 
 import android.app.Activity
 import android.app.DatePickerDialog
+import android.widget.BaseAdapter
+import android.widget.AdapterView
+import android.widget.Spinner
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -45,7 +49,7 @@ object ReportExportScreen {
         val page = FrameLayout(activity).apply {
             tag = "report_export_fullscreen"
             // Use the normal app surface; do not paint the entire page gold/yellow.
-            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            setBackgroundColor(android.graphics.Color.rgb(18, 20, 25))
             elevation = 40f
             isClickable = true
         }
@@ -109,7 +113,7 @@ object ReportExportScreen {
                 cardElevation = 0f
                 strokeWidth = dp(activity, 1)
                 strokeColor = ContextCompat.getColor(activity, R.color.rss_card_border)
-                setCardBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+                setCardBackgroundColor(android.graphics.Color.rgb(26, 29, 35))
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                     bottomMargin = dp(activity, 10)
                 }
@@ -136,32 +140,93 @@ object ReportExportScreen {
             return card
         }
 
-        val typeValue = TextView(activity).apply { text = selectedType }
-        body.addView(fieldCard("TYPE", typeValue) {
-            val types = arrayOf("Record", "Report", "By Category", "By Wallet")
-            MaterialAlertDialogBuilder(activity)
-                .setTitle("Select Export Type")
-                .setSingleChoiceItems(types, types.indexOf(selectedType)) { dialog, which ->
-                    selectedType = types[which]
-                    typeValue.text = selectedType
-                    dialog.dismiss()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-        })
+        val dropdownColors = listOf(
+            android.graphics.Color.rgb(58, 134, 255),
+            android.graphics.Color.rgb(156, 105, 255),
+            android.graphics.Color.rgb(35, 190, 145),
+            android.graphics.Color.rgb(255, 160, 55),
+            android.graphics.Color.rgb(235, 85, 115),
+            android.graphics.Color.rgb(40, 185, 210)
+        )
 
-        val walletValue = TextView(activity).apply { text = selectedWallet }
-        body.addView(fieldCard("WALLET", walletValue) {
-            MaterialAlertDialogBuilder(activity)
-                .setTitle("Select Wallet")
-                .setItems(wallets.toTypedArray()) { dialog, which ->
-                    selectedWallet = wallets[which]
-                    walletValue.text = selectedWallet
-                    dialog.dismiss()
+        fun dropdownField(
+            title: String,
+            options: List<String>,
+            initial: String,
+            colors: List<Int>,
+            onSelected: (String) -> Unit
+        ) {
+            val card = MaterialCardView(activity).apply {
+                radius = dp(activity, 14).toFloat()
+                cardElevation = 0f
+                strokeWidth = dp(activity, 1)
+                strokeColor = android.graphics.Color.rgb(55, 59, 68)
+                setCardBackgroundColor(android.graphics.Color.rgb(26, 29, 35))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 10) }
+            }
+            val column = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(activity, 14), dp(activity, 9), dp(activity, 14), dp(activity, 5))
+            }
+            column.addView(TextView(activity).apply {
+                text = title
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+            })
+            val spinner = Spinner(activity, null, android.R.attr.spinnerStyle, Spinner.MODE_DROPDOWN)
+            spinner.adapter = object : BaseAdapter() {
+                override fun getCount() = options.size
+                override fun getItem(position: Int) = options[position]
+                override fun getItemId(position: Int) = position.toLong()
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View =
+                    makeRow(position, convertView, false)
+                override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup?): View =
+                    makeRow(position, convertView, true)
+                private fun makeRow(position: Int, recycled: View?, dropdown: Boolean): View {
+                    val row = (recycled as? TextView) ?: TextView(activity).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        textSize = 15f
+                        setPadding(dp(activity, 12), dp(activity, if (dropdown) 12 else 8), dp(activity, 12), dp(activity, if (dropdown) 12 else 8))
+                        minHeight = dp(activity, 48)
+                    }
+                    row.text = options[position]
+                    row.setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                    val dot = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(colors[position % colors.size])
+                        setSize(dp(activity, 12), dp(activity, 12))
+                    }
+                    row.setCompoundDrawablesRelative(dot, null, null, null)
+                    row.compoundDrawablePadding = dp(activity, 12)
+                    if (dropdown) row.setBackgroundColor(android.graphics.Color.rgb(26, 29, 35))
+                    return row
                 }
-                .setNegativeButton("Cancel", null)
-                .show()
-        })
+            }
+            spinner.setSelection(options.indexOf(initial).coerceAtLeast(0), false)
+            spinner.setPopupBackgroundDrawable(GradientDrawable().apply {
+                setColor(android.graphics.Color.rgb(26, 29, 35))
+                cornerRadius = dp(activity, 12).toFloat()
+                setStroke(dp(activity, 1), android.graphics.Color.rgb(55, 59, 68))
+            })
+            spinner.setOnItemSelectedListener(object : AdapterView.OnItemSelectedListener {
+                private var first = true
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    if (first) { first = false; return }
+                    onSelected(options[position])
+                }
+            })
+            column.addView(spinner, LinearLayout.LayoutParams(-1, dp(activity, 48)))
+            card.addView(column)
+            body.addView(card)
+        }
+
+        dropdownField("TYPE", listOf("Record", "Report", "By Category", "By Wallet"), selectedType, dropdownColors) {
+            selectedType = it
+        }
+        dropdownField("WALLET", wallets, selectedWallet, dropdownColors) {
+            selectedWallet = it
+        }
 
         fun dateValue(calendar: Calendar, title: String, isEnd: Boolean): TextView =
             TextView(activity).apply {

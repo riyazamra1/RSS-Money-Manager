@@ -33,7 +33,7 @@ object AppLockSettingsScreen {
         WindowInsetsControllerCompat(activity.window, root).hide(WindowInsetsCompat.Type.systemBars())
         val page = FrameLayout(activity).apply {
             tag = "app_lock_settings_fullscreen"
-            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            setBackgroundColor(android.graphics.Color.rgb(18, 20, 25))
             elevation = 40f
             isClickable = true
             isFocusable = true
@@ -79,7 +79,7 @@ object AppLockSettingsScreen {
             cardElevation = dp(activity, 1).toFloat()
             strokeWidth = dp(activity, 1)
             strokeColor = ContextCompat.getColor(activity, R.color.rss_card_border)
-            setCardBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            setCardBackgroundColor(android.graphics.Color.rgb(26, 29, 35))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = dp(activity, 12)
             }
@@ -310,7 +310,7 @@ object AppLockSettingsScreen {
     ) {
         val page = FrameLayout(activity).apply {
             tag = "lock_interval_fullscreen"
-            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            setBackgroundColor(android.graphics.Color.rgb(18, 20, 25))
             elevation = 48f
             isClickable = true
         }
