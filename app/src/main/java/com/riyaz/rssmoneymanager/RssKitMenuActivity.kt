@@ -581,28 +581,59 @@ class RssKitMenuActivity : AppCompatActivity() {
             root = root,
             overlays = activeOverlays,
             security = securityManager,
-            onChoosePin = { done ->
-                val createOrReplacePin = {
-                    promptChooseNewPin(onComplete = { refreshAllSettingsValues(); done() })
+            onChoosePin = { length, done ->
+                val createPin = {
+                    promptChooseNewPin(requestedLength = length, onComplete = {
+                        refreshAllSettingsValues()
+                        done()
+                        showImmediateAppLock()
+                    })
                 }
-                if (securityManager.hasPin()) {
-                    promptVerifyCurrentPin(onVerified = createOrReplacePin)
-                } else {
-                    createOrReplacePin()
-                }
+                if (securityManager.hasPin()) promptVerifyCurrentPin(onVerified = createPin) else createPin()
             },
             onChangePin = { done ->
                 promptVerifyCurrentPin {
-                    promptChooseNewPin(onComplete = { refreshAllSettingsValues(); done() })
+                    promptChooseNewPin(onComplete = {
+                        refreshAllSettingsValues()
+                        done()
+                        showImmediateAppLock()
+                    })
                 }
             },
             onPinLengthChange = { length, done ->
-                // Do not change the configured length until the new PIN is successfully saved.
                 promptVerifyCurrentPin {
-                    promptChooseNewPin(requestedLength = length, onComplete = { refreshAllSettingsValues(); done() })
+                    promptChooseNewPin(requestedLength = length, onComplete = {
+                        refreshAllSettingsValues()
+                        done()
+                        showImmediateAppLock()
+                    })
                 }
             }
         )
+    }
+
+    private fun showImmediateAppLock() {
+        val root = binding.root as? ViewGroup ?: return
+        if (root.findViewWithTag<View>("pin_lock_overlay_root") != null) return
+        lateinit var lockOverlay: View
+        lockOverlay = PinLockOverlay.show(
+            context = this,
+            root = root,
+            titleText = "Enter Password",
+            subtitleText = "",
+            cancellable = false,
+            allowBiometric = securityManager.isBiometricEnabled(),
+            onBiometricAuthenticated = { activeOverlays.remove(lockOverlay) },
+            onPinEntered = { pin, dismiss, showError ->
+                if (securityManager.verifyPin(pin)) {
+                    dismiss()
+                    activeOverlays.remove(lockOverlay)
+                } else {
+                    showError("Incorrect PIN. Please try again.")
+                }
+            }
+        )
+        activeOverlays.add(lockOverlay)
     }
 
     private fun showExportReportsScreen() {
