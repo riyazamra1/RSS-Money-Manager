@@ -3488,11 +3488,11 @@ class MainActivity : AppCompatActivity() {
             root = root,
             overlays = activeOverlays,
             security = security,
-            onChoosePin = { onComplete ->
+            onChoosePin = { requestedLength, onComplete ->
                 if (security.hasPin()) {
-                    showChangePinFlow(security, root, onComplete)
+                    showChangePinFlow(security, root, onComplete, targetPinLength = requestedLength)
                 } else {
-                    showChoosePinFlow(security, root, onComplete)
+                    showChoosePinFlow(security, root, onComplete, targetPinLength = requestedLength)
                 }
             },
             onChangePin = { onComplete ->
