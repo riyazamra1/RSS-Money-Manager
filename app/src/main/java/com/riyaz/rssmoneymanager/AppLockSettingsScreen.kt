@@ -32,7 +32,7 @@ object AppLockSettingsScreen {
 
         val page = FrameLayout(activity).apply {
             tag = "app_lock_settings_fullscreen"
-            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            setBackgroundColor(android.graphics.Color.WHITE)
             elevation = 40f
             isClickable = true
             isFocusable = true
@@ -47,7 +47,7 @@ object AppLockSettingsScreen {
             TextView(activity).apply {
                 text = value
                 textSize = size
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                setTextColor(android.graphics.Color.rgb(31, 41, 55))
                 if (bold) setTypeface(typeface, Typeface.BOLD)
             }
         val content = LinearLayout(activity).apply {
@@ -90,14 +90,15 @@ object AppLockSettingsScreen {
             }
             texts.addView(label(title, 16f, true))
             texts.addView(label(subtitle, 12f).apply {
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+                setTextColor(android.graphics.Color.rgb(107, 114, 128))
                 setPadding(0, dp(activity, 4), 0, 0)
             })
             row.addView(texts)
             return row
         }
 
-        var lockEnabled = security.isPinEnabled()
+        var lockEnabled = security.isPinLockSwitchOn()
+        var hasPin = security.hasPin()
         var selectedLength = security.getPinLength()
         lateinit var lockSwitch: SwitchMaterial
         val appLockRow = settingRow("App Lock", "Require your PIN to open RSS Money Manager")
@@ -137,7 +138,12 @@ object AppLockSettingsScreen {
                 }
                 setOnClickListener {
                     if (length == selectedLength) return@setOnClickListener
-                    onPinLengthChange(length) {
+                    if (hasPin) {
+                        onPinLengthChange(length) {
+                            selectedLength = length
+                            renderLength()
+                        }
+                    } else {
                         selectedLength = length
                         renderLength()
                     }
@@ -163,9 +169,43 @@ object AppLockSettingsScreen {
             }
             setOnClickListener { onChangePin { selectedLength = security.getPinLength(); renderLength() } }
         }
+        val choosePin = MaterialButton(activity).apply {
+            text = "Choose PIN"
+            isAllCaps = false
+            textSize = 15f
+            cornerRadius = dp(activity, 12)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(activity, R.color.rss_blue)
+            )
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 50)).apply {
+                topMargin = dp(activity, 12)
+            }
+        }
+        pinSection.addView(choosePin)
         pinSection.addView(changePin)
         content.addView(pinSection)
         content.addView(sectionDivider())
+
+        choosePin.setOnClickListener {
+            if (lockEnabled && !hasPin) {
+                onChoosePin(selectedLength) {
+                    hasPin = security.hasPin()
+                    choosePin.isEnabled = !hasPin
+                    changePin.isEnabled = hasPin
+                }
+            }
+        }
+        changePin.isEnabled = hasPin
+        changePin.setOnClickListener {
+            if (lockEnabled && hasPin) {
+                onChangePin {
+                    hasPin = security.hasPin()
+                    choosePin.isEnabled = !hasPin
+                    changePin.isEnabled = hasPin
+                }
+            }
+        }
 
         val intervalValue = label(security.getLockIntervalLabel(), 14f, true)
         val intervalRow = settingRow("Lock Interval", "Choose when the app locks after leaving it")
@@ -202,18 +242,21 @@ object AppLockSettingsScreen {
 
         fun applyEnabledState(enabled: Boolean) {
             lockEnabled = enabled
+            pinSection.visibility = if (enabled) View.VISIBLE else View.GONE
             pinSection.isEnabled = enabled
-            pinSection.alpha = if (enabled) 1f else 0.38f
+            pinSection.alpha = 1f
             lengthChoices.isEnabled = enabled
             lengthButtons.forEach { it.isEnabled = enabled }
-            changePin.isEnabled = enabled
+            choosePin.isEnabled = enabled && !hasPin
+            changePin.isEnabled = enabled && hasPin
             intervalRow.isEnabled = enabled
             intervalRow.isClickable = enabled
             intervalRow.isFocusable = enabled
             intervalRow.alpha = if (enabled) 1f else 0.38f
-            biometricRow.isEnabled = enabled
-            biometricRow.alpha = if (enabled) 1f else 0.38f
-            biometricSwitch.isEnabled = enabled
+            // Biometric preference is independent of the App Lock switch.
+            biometricRow.isEnabled = true
+            biometricRow.alpha = 1f
+            biometricSwitch.isEnabled = true
         }
         var suppressLockSwitchListener = false
         lockSwitch.setOnCheckedChangeListener { _, enabled ->
@@ -224,22 +267,10 @@ object AppLockSettingsScreen {
                 applyEnabledState(false)
                 return@setOnCheckedChangeListener
             }
-            // Keep the switch OFF until the PIN is created and confirmed successfully.
-            suppressLockSwitchListener = true
-            lockSwitch.isChecked = false
-            suppressLockSwitchListener = false
-            showPinLengthSetup(activity, root, overlays, selectedLength) { chosenLength ->
-                onChoosePin(chosenLength) {
-                    selectedLength = chosenLength
-                    security.setPinLockEnabled(true)
-                    lockEnabled = true
-                    suppressLockSwitchListener = true
-                    lockSwitch.isChecked = true
-                    suppressLockSwitchListener = false
-                    applyEnabledState(true)
-                    renderLength()
-                }
-            }
+            security.setPinLockEnabled(true)
+            lockEnabled = true
+            applyEnabledState(true)
+            renderLength()
         }
         renderLength()
         applyEnabledState(lockEnabled)
@@ -261,7 +292,7 @@ object AppLockSettingsScreen {
     ) {
         val page = FrameLayout(activity).apply {
             tag = "pin_setup_length_fullscreen"
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            setBackgroundColor(android.graphics.Color.WHITE)
             elevation = 48f
             isClickable = true
         }
@@ -347,7 +378,7 @@ object AppLockSettingsScreen {
     ) {
         val page = FrameLayout(activity).apply {
             tag = "lock_interval_fullscreen"
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            setBackgroundColor(android.graphics.Color.WHITE)
             elevation = 48f
             isClickable = true
         }
