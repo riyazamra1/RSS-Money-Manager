@@ -32,7 +32,7 @@ object AppLockSettingsScreen {
 
         val page = FrameLayout(activity).apply {
             tag = "app_lock_settings_fullscreen"
-            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            setBackgroundColor(android.graphics.Color.WHITE)
             elevation = 40f
             isClickable = true
             isFocusable = true
@@ -202,8 +202,9 @@ object AppLockSettingsScreen {
 
         fun applyEnabledState(enabled: Boolean) {
             lockEnabled = enabled
+            pinSection.visibility = if (enabled) View.VISIBLE else View.GONE
             pinSection.isEnabled = enabled
-            pinSection.alpha = if (enabled) 1f else 0.38f
+            pinSection.alpha = 1f
             lengthChoices.isEnabled = enabled
             lengthButtons.forEach { it.isEnabled = enabled }
             changePin.isEnabled = enabled
@@ -211,9 +212,10 @@ object AppLockSettingsScreen {
             intervalRow.isClickable = enabled
             intervalRow.isFocusable = enabled
             intervalRow.alpha = if (enabled) 1f else 0.38f
-            biometricRow.isEnabled = enabled
-            biometricRow.alpha = if (enabled) 1f else 0.38f
-            biometricSwitch.isEnabled = enabled
+            // Biometric preference is independent of the App Lock switch.
+            biometricRow.isEnabled = true
+            biometricRow.alpha = 1f
+            biometricSwitch.isEnabled = true
         }
         var suppressLockSwitchListener = false
         lockSwitch.setOnCheckedChangeListener { _, enabled ->
@@ -261,7 +263,7 @@ object AppLockSettingsScreen {
     ) {
         val page = FrameLayout(activity).apply {
             tag = "pin_setup_length_fullscreen"
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            setBackgroundColor(android.graphics.Color.WHITE)
             elevation = 48f
             isClickable = true
         }

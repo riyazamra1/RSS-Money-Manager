@@ -202,12 +202,28 @@ object ReportExportScreen {
                         setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8))
                         isClickable = true
                         isFocusable = true
+                        val optionIcon = when (option) {
+                            "Record" -> "🧾"
+                            "Report" -> "📊"
+                            "By Category" -> "🏷️"
+                            "By Wallet" -> "👛"
+                            "All Wallets" -> "🌐"
+                            ".rmm" -> "🔐"
+                            ".csv" -> "📄"
+                            ".xls" -> "📈"
+                            else -> "💼"
+                        }
+                        addView(TextView(activity).apply {
+                            text = optionIcon
+                            textSize = 17f
+                            gravity = Gravity.CENTER
+                        }, LinearLayout.LayoutParams(dp(activity, 26), dp(activity, 28)))
                         addView(View(activity).apply {
                             background = GradientDrawable().apply {
                                 shape = GradientDrawable.OVAL
                                 setColor(colors[index % colors.size])
                             }
-                        }, LinearLayout.LayoutParams(dp(activity, 12), dp(activity, 12)))
+                        }, LinearLayout.LayoutParams(dp(activity, 8), dp(activity, 8)))
                         addView(TextView(activity).apply {
                             text = option; textSize = 15f
                             setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
