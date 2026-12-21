@@ -2,6 +2,8 @@ package com.riyaz.rssmoneymanager
 
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.net.Uri
+import java.io.File
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -16,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.auth.api.signin.GoogleSignIn
+import androidx.core.content.FileProvider
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.riyaz.rssmoneymanager.databinding.ActivityRssKitMenuBinding
@@ -32,6 +35,26 @@ import kotlinx.coroutines.withContext
 class RssKitMenuActivity : AppCompatActivity() {
     private lateinit var binding: ActivityRssKitMenuBinding
     private val prefs by lazy { getSharedPreferences("money_manager", MODE_PRIVATE) }
+    private var pendingExportPayload: ReportExportManager.ExportPayload? = null
+    private val exportDocumentLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+            RssMoneyManagerApplication.externalDocumentPickerActive = false
+            val payload = pendingExportPayload
+            pendingExportPayload = null
+            if (uri != null && payload != null) {
+                lifecycleScope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            contentResolver.openOutputStream(uri)?.use { it.write(payload.bytes) }
+                                ?: error("Could not open the selected save location.")
+                        }
+                    }
+                    val message = if (result.isSuccess) "Export saved: " + payload.fileName
+                    else result.exceptionOrNull()?.localizedMessage ?: "Could not save export."
+                    Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
+                }
+            }
+        }
     private val securityManager by lazy { SecurityManager.getInstance(this) }
     private val appUpdateController by lazy { AppUpdateController(this) }
     private var isUpdatingSwitches = false
@@ -304,9 +327,9 @@ class RssKitMenuActivity : AppCompatActivity() {
 
         val pinRow = rows["security"]?.firstOrNull()
         if (pinRow != null) {
-            findFirstSettingsLabel(pinRow)?.text = "PIN Lock"
-            pinRow.contentDescription = "PIN Lock settings"
-            pinRow.setOnClickListener { showPinLockDialog() }
+            findFirstSettingsLabel(pinRow)?.text = "Lock App"
+            pinRow.contentDescription = "Open full-screen Lock App settings"
+            pinRow.setOnClickListener { showAppLockSettingsScreen() }
         }
         val biometric = createSecurityActionRow("◉", "Biometric Authentication", "Use enrolled fingerprint or face")
         securityBiometricValue = biometric.second
@@ -551,6 +574,95 @@ class RssKitMenuActivity : AppCompatActivity() {
         return null
     }
 
+    private fun showAppLockSettingsScreen() {
+        val root = binding.root as? ViewGroup ?: return
+        AppLockSettingsScreen.show(
+            activity = this,
+            root = root,
+            overlays = activeOverlays,
+            security = securityManager,
+            onChoosePin = { done -> promptSetNewPin(onComplete = { refreshAllSettingsValues(); done() }) },
+            onChangePin = { done -> promptSetNewPin(onComplete = { refreshAllSettingsValues(); done() }) },
+            onPinLengthChange = { length, done ->
+                securityManager.setPinLength(length)
+                promptSetNewPin(onComplete = { refreshAllSettingsValues(); done() })
+            }
+        )
+    }
+
+    private fun showExportReportsScreen() {
+        val root = binding.root as? ViewGroup ?: return
+        ReportExportScreen.show(
+            activity = this,
+            root = root,
+            overlays = activeOverlays,
+            walletNames = listOf("All Wallets"),
+            onExport = { selection, onReady, onError ->
+                lifecycleScope.launch {
+                    try {
+                        val transactions = withContext(Dispatchers.IO) {
+                            AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
+                        }
+                        val availableWallets = transactions.flatMap { tx ->
+                            listOf(tx.wallet) + WalletSplitHelper.parseExplicitSplits(tx.walletSplitsJson).map { it.wallet }
+                        }.filter { it.isNotBlank() }.distinct()
+                        if (selection.wallet != "All Wallets" && selection.wallet !in availableWallets) {
+                            onError("Selected wallet is unavailable. Choose All Wallets.")
+                            return@launch
+                        }
+                        val payload = withContext(Dispatchers.IO) {
+                            ReportExportManager.create(this@RssKitMenuActivity, transactions, selection)
+                        }
+                        onReady(payload)
+                        showExportResult(payload)
+                    } catch (error: Exception) {
+                        onError(error.localizedMessage ?: "Unable to create this export.")
+                    }
+                }
+            }
+        )
+    }
+
+    private fun showExportResult(payload: ReportExportManager.ExportPayload) {
+        val root = binding.root as? ViewGroup ?: return
+        ReportExportScreen.showResult(
+            activity = this,
+            root = root,
+            overlays = activeOverlays,
+            payload = payload,
+            onShare = { shareExportPayload(it) },
+            onSave = { saveExportPayload(it) },
+            onAgain = { showExportReportsScreen() }
+        )
+    }
+
+    private fun shareExportPayload(payload: ReportExportManager.ExportPayload) {
+        runCatching {
+            val directory = File(cacheDir, "exports").apply { mkdirs() }
+            val file = File(directory, payload.fileName).apply { writeBytes(payload.bytes) }
+            val uri = FileProvider.getUriForFile(this, packageName + ".fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = payload.mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newUri(contentResolver, payload.fileName, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Share RSS Money Manager export"))
+        }.onFailure {
+            Snackbar.make(binding.root, it.localizedMessage ?: "Unable to share export.", Snackbar.LENGTH_LONG).show()
+        }
+    }
+
+    private fun saveExportPayload(payload: ReportExportManager.ExportPayload) {
+        pendingExportPayload = payload
+        RssMoneyManagerApplication.externalDocumentPickerActive = true
+        runCatching { exportDocumentLauncher.launch(payload.fileName) }.onFailure {
+            pendingExportPayload = null
+            RssMoneyManagerApplication.externalDocumentPickerActive = false
+            Snackbar.make(binding.root, it.localizedMessage ?: "Unable to open save location.", Snackbar.LENGTH_LONG).show()
+        }
+    }
+
     private fun showPinLockDialog() {
         val options = if (securityManager.isPinEnabled()) arrayOf("Change PIN", "Turn PIN Lock OFF") else arrayOf("Set 4-digit PIN", "Cancel")
         MaterialAlertDialogBuilder(this).setTitle("PIN Lock").setItems(options) { dialog, which ->
@@ -651,7 +763,7 @@ class RssKitMenuActivity : AppCompatActivity() {
                 .show()
         }
 
-        binding.cfgPasswordRow.setOnClickListener { showPinLockDialog() }
+        binding.cfgPasswordRow.setOnClickListener { showAppLockSettingsScreen() }
 
         binding.cfgSmartReminderRow.setOnClickListener {
             val saved = prefs.getString(KEY_REMINDER_TIME, "19:00") ?: "19:00"
@@ -757,7 +869,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         binding.cfgSyncIntervalRow.setOnClickListener { showSyncIntervalDialog() }
         binding.cfgGoogleDriveRow.setOnClickListener { openGoogleDriveScreen() }
         binding.cfgSdCardRow.setOnClickListener { openSdCardScreen() }
-        binding.cfgExportsRow.setOnClickListener { BackupScreensHelper.showCsvExportDialog(this) }
+        binding.cfgExportsRow.setOnClickListener { showExportReportsScreen() }
         binding.cfgBackupRestoreRow.setOnClickListener { showBackupAndRestoreHubDialog() }
 
         binding.cfgAutoUpdateSwitch.setOnCheckedChangeListener { _, checked ->
@@ -890,7 +1002,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun promptSetNewPin(enableBiometricAfter: Boolean = false) {
+    private fun promptSetNewPin(enableBiometricAfter: Boolean = false, onComplete: (() -> Unit)? = null) {
         val root = binding.root
         PinLockOverlay.show(
             context = this,
@@ -906,6 +1018,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             dismiss()
             refreshAllSettingsValues()
             Snackbar.make(root, "✓ PIN protection enabled (Lock interval: ${securityManager.getLockIntervalLabel()})", Snackbar.LENGTH_LONG).show()
+            onComplete?.invoke()
             }
         )
     }
