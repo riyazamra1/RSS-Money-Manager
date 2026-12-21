@@ -215,7 +215,9 @@ object AppLockSettingsScreen {
             biometricRow.alpha = if (enabled) 1f else 0.38f
             biometricSwitch.isEnabled = enabled
         }
+        var suppressLockSwitchListener = false
         lockSwitch.setOnCheckedChangeListener { _, enabled ->
+            if (suppressLockSwitchListener) return@setOnCheckedChangeListener
             if (!enabled) {
                 security.setPinLockEnabled(false)
                 security.clearMinimized()
@@ -223,13 +225,17 @@ object AppLockSettingsScreen {
                 return@setOnCheckedChangeListener
             }
             // Keep the switch OFF until the PIN is created and confirmed successfully.
+            suppressLockSwitchListener = true
             lockSwitch.isChecked = false
+            suppressLockSwitchListener = false
             showPinLengthSetup(activity, root, overlays, selectedLength) { chosenLength ->
                 onChoosePin(chosenLength) {
                     selectedLength = chosenLength
                     security.setPinLockEnabled(true)
                     lockEnabled = true
+                    suppressLockSwitchListener = true
                     lockSwitch.isChecked = true
+                    suppressLockSwitchListener = false
                     applyEnabledState(true)
                     renderLength()
                 }
