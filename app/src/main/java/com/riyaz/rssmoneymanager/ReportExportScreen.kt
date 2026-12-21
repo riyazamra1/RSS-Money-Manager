@@ -36,7 +36,9 @@ object ReportExportScreen {
         root: ViewGroup,
         overlays: MutableList<View>,
         walletNames: List<String>,
-        onExport: (Selection, onReady: (ReportExportManager.ExportPayload) -> Unit, onError: (String) -> Unit) -> Unit
+        onExport: (Selection, onReady: (ReportExportManager.ExportPayload) -> Unit, onError: (String) -> Unit) -> Unit,
+        onShare: (ReportExportManager.ExportPayload) -> Unit = { dispatchShare(activity, it) },
+        onSave: (ReportExportManager.ExportPayload) -> Unit = { dispatchSave(activity, it) }
     ) {
         WindowCompat.setDecorFitsSystemWindows(activity.window, false)
         WindowInsetsControllerCompat(activity.window, root).hide(WindowInsetsCompat.Type.systemBars())
@@ -188,8 +190,8 @@ object ReportExportScreen {
                 onExport(selection, { payload ->
                     close()
                     showResult(activity, root, overlays, payload,
-                        onShare = { result -> ReportExportScreen.dispatchShare(activity, result) },
-                        onSave = { result -> ReportExportScreen.dispatchSave(activity, result) },
+                        onShare = onShare,
+                        onSave = onSave,
                         onAgain = { show(activity, root, overlays, walletNames, onExport) }
                     )
                 }, { message ->

@@ -591,49 +591,42 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun showExportReportsScreen() {
-        val root = binding.root as? ViewGroup ?: return
-        ReportExportScreen.show(
-            activity = this,
-            root = root,
-            overlays = activeOverlays,
-            walletNames = listOf("All Wallets"),
-            onExport = { selection, onReady, onError ->
-                lifecycleScope.launch {
-                    try {
-                        val transactions = withContext(Dispatchers.IO) {
-                            AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
-                        }
-                        val availableWallets = transactions.flatMap { tx ->
-                            listOf(tx.wallet) + WalletSplitHelper.parseExplicitSplits(tx.walletSplitsJson).map { it.wallet }
-                        }.filter { it.isNotBlank() }.distinct()
-                        if (selection.wallet != "All Wallets" && selection.wallet !in availableWallets) {
-                            onError("Selected wallet is unavailable. Choose All Wallets.")
-                            return@launch
-                        }
-                        val payload = withContext(Dispatchers.IO) {
-                            ReportExportManager.create(this@RssKitMenuActivity, transactions, selection)
-                        }
-                        onReady(payload)
-                        showExportResult(payload)
-                    } catch (error: Exception) {
-                        onError(error.localizedMessage ?: "Unable to create this export.")
-                    }
+        lifecycleScope.launch {
+            try {
+                val transactions = withContext(Dispatchers.IO) {
+                    AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
                 }
+                val walletNames = transactions.flatMap { tx ->
+                    listOf(tx.wallet) + WalletSplitHelper.parseExplicitSplits(tx.walletSplitsJson).map { it.wallet }
+                }.filter { it.isNotBlank() }.distinct()
+                val root = binding.root as? ViewGroup ?: return@launch
+                ReportExportScreen.show(
+                    activity = this@RssKitMenuActivity,
+                    root = root,
+                    overlays = activeOverlays,
+                    walletNames = walletNames,
+                    onShare = { shareExportPayload(it) },
+                    onSave = { saveExportPayload(it) },
+                    onExport = { selection, onReady, onError ->
+                        lifecycleScope.launch {
+                            try {
+                                val currentTransactions = withContext(Dispatchers.IO) {
+                                    AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
+                                }
+                                val payload = withContext(Dispatchers.IO) {
+                                    ReportExportManager.create(this@RssKitMenuActivity, currentTransactions, selection)
+                                }
+                                onReady(payload)
+                            } catch (error: Exception) {
+                                onError(error.localizedMessage ?: "Unable to create this export.")
+                            }
+                        }
+                    }
+                )
+            } catch (error: Exception) {
+                Snackbar.make(binding.root, error.localizedMessage ?: "Unable to open Export Reports.", Snackbar.LENGTH_LONG).show()
             }
-        )
-    }
-
-    private fun showExportResult(payload: ReportExportManager.ExportPayload) {
-        val root = binding.root as? ViewGroup ?: return
-        ReportExportScreen.showResult(
-            activity = this,
-            root = root,
-            overlays = activeOverlays,
-            payload = payload,
-            onShare = { shareExportPayload(it) },
-            onSave = { saveExportPayload(it) },
-            onAgain = { showExportReportsScreen() }
-        )
+        }
     }
 
     private fun shareExportPayload(payload: ReportExportManager.ExportPayload) {
