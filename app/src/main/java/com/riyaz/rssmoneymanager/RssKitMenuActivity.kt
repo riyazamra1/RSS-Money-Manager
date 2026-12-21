@@ -302,6 +302,8 @@ class RssKitMenuActivity : AppCompatActivity() {
      * layouts. Existing row instances are reparented so their current actions stay wired.
      */
     private fun buildRssSettingsSections() {
+        binding.root.setBackgroundColor(Color.WHITE)
+        binding.settingsScrollView.setBackgroundColor(Color.WHITE)
         val content = binding.settingsScrollView.getChildAt(0) as? LinearLayout ?: return
         val status = binding.settingsStatus
         val footer = findViewById<View>(R.id.settings_footer_brand_logo)?.parent as? View
@@ -385,8 +387,8 @@ class RssKitMenuActivity : AppCompatActivity() {
             setPadding(dp(12), dp(11), dp(12), dp(10))
             background = GradientDrawable().apply {
                 cornerRadius = dp(15).toFloat()
-                setColor(getColor(R.color.rss_surface_soft))
-                setStroke(dp(1), getColor(R.color.rss_card_border))
+                setColor(Color.WHITE)
+                setStroke(dp(1), Color.parseColor("#E8EDF4"))
             }
         }
         val header = LinearLayout(this).apply {
@@ -442,10 +444,10 @@ class RssKitMenuActivity : AppCompatActivity() {
             val active = view.text.toString() == selected
             view.background = GradientDrawable().apply {
                 cornerRadius = dp(9).toFloat()
-                setColor(if (active) Color.parseColor("#FFF0CF") else getColor(R.color.rss_surface_soft))
-                if (active) setStroke(dp(1), Color.parseColor("#D5A441"))
+                setColor(if (active) Color.parseColor("#EAF2FF") else Color.WHITE)
+                if (active) setStroke(dp(1), Color.parseColor("#B9D0FF"))
             }
-            view.setTextColor(if (active) Color.parseColor("#805B16") else getColor(R.color.rss_muted))
+            view.setTextColor(if (active) Color.parseColor("#1D4ED8") else getColor(R.color.rss_muted))
             view.setTypeface(view.typeface, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         }
     }
@@ -469,6 +471,11 @@ class RssKitMenuActivity : AppCompatActivity() {
                     })
                     row.minimumHeight = dp(if (mode == "Grid") 96 else 78)
                     row.setPadding(dp(6), dp(5), dp(6), dp(5))
+                    row.background = GradientDrawable().apply {
+                        cornerRadius = dp(12).toFloat()
+                        setColor(Color.WHITE)
+                        setStroke(dp(1), Color.parseColor("#E8EDF4"))
+                    }
                     if (mode == "Icons") (row as? LinearLayout)?.gravity = Gravity.CENTER
                 }
                 host.addView(grid, LinearLayout.LayoutParams(-1, -2))
@@ -479,8 +486,8 @@ class RssKitMenuActivity : AppCompatActivity() {
                 row.setPadding(dp(18), dp(7), dp(8), dp(7))
                 row.background = GradientDrawable().apply {
                     cornerRadius = dp(10).toFloat()
-                    setColor(getColor(R.color.rss_surface))
-                    setStroke(dp(1), getColor(R.color.rss_card_border))
+                    setColor(Color.WHITE)
+                    setStroke(dp(1), Color.parseColor("#E8EDF4"))
                 }
                 host.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
                     topMargin = if (index == 0) 0 else dp(5)

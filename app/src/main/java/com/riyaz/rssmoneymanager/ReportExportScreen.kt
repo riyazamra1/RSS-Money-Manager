@@ -15,7 +15,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -45,8 +44,8 @@ object ReportExportScreen {
 
         val page = FrameLayout(activity).apply {
             tag = "report_export_fullscreen"
-            // Use the normal app surface; do not paint the entire page gold/yellow.
-            setBackgroundColor(android.graphics.Color.rgb(18, 20, 25))
+            // Export is a clean white, full-screen workflow.
+            setBackgroundColor(android.graphics.Color.WHITE)
             elevation = 40f
             isClickable = true
         }
@@ -70,7 +69,7 @@ object ReportExportScreen {
             text = "‹"
             textSize = 34f
             gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            setTextColor(android.graphics.Color.rgb(31, 41, 55))
             layoutParams = LinearLayout.LayoutParams(dp(activity, 44), -1)
             setOnClickListener { close() }
         })
@@ -78,13 +77,13 @@ object ReportExportScreen {
             text = "Export Reports"
             textSize = 20f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            setTextColor(android.graphics.Color.rgb(31, 41, 55))
         })
         body.addView(header)
         body.addView(TextView(activity).apply {
             text = "Choose what to export, set filters and select a file format."
             textSize = 13f
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+            setTextColor(android.graphics.Color.rgb(107, 114, 128))
             setPadding(dp(activity, 4), dp(activity, 6), dp(activity, 4), dp(activity, 14))
         })
 
@@ -110,7 +109,7 @@ object ReportExportScreen {
                 cardElevation = 0f
                 strokeWidth = dp(activity, 1)
                 strokeColor = ContextCompat.getColor(activity, R.color.rss_card_border)
-                setCardBackgroundColor(android.graphics.Color.rgb(26, 29, 35))
+                setCardBackgroundColor(android.graphics.Color.WHITE)
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                     bottomMargin = dp(activity, 10)
                 }
@@ -127,10 +126,10 @@ object ReportExportScreen {
             column.addView(TextView(activity).apply {
                 text = title
                 textSize = 12f
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+                setTextColor(android.graphics.Color.rgb(107, 114, 128))
             })
             value.textSize = 15f
-            value.setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            value.setTextColor(android.graphics.Color.rgb(31, 41, 55))
             value.setPadding(0, dp(activity, 8), 0, dp(activity, 5))
             column.addView(value)
             card.addView(column)
@@ -157,8 +156,8 @@ object ReportExportScreen {
                 radius = dp(activity, 14).toFloat()
                 cardElevation = 0f
                 strokeWidth = dp(activity, 1)
-                strokeColor = android.graphics.Color.rgb(55, 59, 68)
-                setCardBackgroundColor(android.graphics.Color.rgb(26, 29, 35))
+                strokeColor = android.graphics.Color.rgb(232, 237, 244)
+                setCardBackgroundColor(android.graphics.Color.WHITE)
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 10) }
             }
             val column = LinearLayout(activity).apply {
@@ -168,13 +167,13 @@ object ReportExportScreen {
             column.addView(TextView(activity).apply {
                 text = title
                 textSize = 12f
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+                setTextColor(android.graphics.Color.rgb(107, 114, 128))
             })
             val selectedValue = TextView(activity).apply {
                 text = initial
                 textSize = 15f
                 gravity = Gravity.CENTER_VERTICAL
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                setTextColor(android.graphics.Color.rgb(31, 41, 55))
                 setPadding(dp(activity, 2), dp(activity, 8), dp(activity, 8), dp(activity, 8))
             }
             val selector = LinearLayout(activity).apply {
@@ -183,7 +182,7 @@ object ReportExportScreen {
                 addView(selectedValue, LinearLayout.LayoutParams(0, dp(activity, 42), 1f))
                 addView(TextView(activity).apply {
                     text = "⌄"; textSize = 22f; gravity = Gravity.CENTER
-                    setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+                    setTextColor(android.graphics.Color.rgb(107, 114, 128))
                 }, LinearLayout.LayoutParams(dp(activity, 34), dp(activity, 42)))
                 isClickable = true
                 isFocusable = true
@@ -202,15 +201,31 @@ object ReportExportScreen {
                         setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8))
                         isClickable = true
                         isFocusable = true
+                        val optionIcon = when (option) {
+                            "Record" -> "🧾"
+                            "Report" -> "📊"
+                            "By Category" -> "🏷️"
+                            "By Wallet" -> "👛"
+                            "All Wallets" -> "🌐"
+                            ".rmm" -> "🔐"
+                            ".csv" -> "📄"
+                            ".xls" -> "📈"
+                            else -> "💼"
+                        }
+                        addView(TextView(activity).apply {
+                            text = optionIcon
+                            textSize = 17f
+                            gravity = Gravity.CENTER
+                        }, LinearLayout.LayoutParams(dp(activity, 26), dp(activity, 28)))
                         addView(View(activity).apply {
                             background = GradientDrawable().apply {
                                 shape = GradientDrawable.OVAL
                                 setColor(colors[index % colors.size])
                             }
-                        }, LinearLayout.LayoutParams(dp(activity, 12), dp(activity, 12)))
+                        }, LinearLayout.LayoutParams(dp(activity, 8), dp(activity, 8)))
                         addView(TextView(activity).apply {
                             text = option; textSize = 15f
-                            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                            setTextColor(android.graphics.Color.rgb(31, 41, 55))
                             setPadding(dp(activity, 12), 0, 0, 0)
                         }, LinearLayout.LayoutParams(0, -2, 1f))
                         if (option == selectedValue.text.toString()) {
@@ -232,9 +247,9 @@ object ReportExportScreen {
                     addView(list)
                 }
                 val popupBackground = GradientDrawable().apply {
-                    setColor(android.graphics.Color.rgb(26, 29, 35))
+                    setColor(android.graphics.Color.WHITE)
                     cornerRadius = dp(activity, 12).toFloat()
-                    setStroke(dp(activity, 1), android.graphics.Color.rgb(55, 59, 68))
+                    setStroke(dp(activity, 1), android.graphics.Color.rgb(232, 237, 244))
                 }
                 popup = android.widget.PopupWindow(
                     scroll,
@@ -288,19 +303,9 @@ object ReportExportScreen {
         body.addView(fieldCard("START DATE", startValue) { startValue.performClick() })
         body.addView(fieldCard("END DATE", endValue) { endValue.performClick() })
 
-        val formatValue = TextView(activity).apply { text = selectedFormat }
-        body.addView(fieldCard("FORMAT", formatValue) {
-            val formats = arrayOf(".rmm", ".csv", ".xls")
-            MaterialAlertDialogBuilder(activity)
-                .setTitle("Select File Format")
-                .setSingleChoiceItems(formats, formats.indexOf(selectedFormat)) { dialog, which ->
-                    selectedFormat = formats[which]
-                    formatValue.text = selectedFormat
-                    dialog.dismiss()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-        })
+        dropdownField("FORMAT", listOf(".rmm", ".csv", ".xls"), selectedFormat, dropdownColors) {
+            selectedFormat = it
+        }
 
         val exportButton = MaterialButton(activity).apply {
             text = "EXPORT NOW"
@@ -367,7 +372,7 @@ object ReportExportScreen {
     ) {
         val page = FrameLayout(activity).apply {
             tag = "report_export_actions_fullscreen"
-            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            setBackgroundColor(android.graphics.Color.WHITE)
             elevation = 48f
             isClickable = true
         }
@@ -384,14 +389,14 @@ object ReportExportScreen {
         column.addView(TextView(activity).apply {
             text = "Export Ready"; textSize = 23f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            setTextColor(android.graphics.Color.rgb(31, 41, 55))
             gravity = Gravity.CENTER
         })
         column.addView(TextView(activity).apply {
             text = payload.fileName + "\n" + payload.description
             textSize = 13f
             gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+            setTextColor(android.graphics.Color.rgb(107, 114, 128))
             setPadding(0, dp(activity, 8), 0, dp(activity, 28))
         })
         fun actionButton(label: String, color: Int, textColor: Int, bottom: Int = 12, action: () -> Unit) =
