@@ -973,7 +973,7 @@ class AddTransactionActivity : AppCompatActivity() {
                     loadWallets().any { it.equals(split.wallet, true) }
                 }) {
                     splitDrafts.clear()
-                    splits.forEach { splitDrafts.add(SplitRowDraft(split.wallet, formatMinorAsInput(split.amountMinor))) }
+                    splits.forEach { split -> splitDrafts.add(SplitRowDraft(split.wallet, formatMinorAsInput(split.amountMinor))) }
                     isSplitWalletMode = true
                     updateSplitModeUi()
                     renderSplitWalletRows()
