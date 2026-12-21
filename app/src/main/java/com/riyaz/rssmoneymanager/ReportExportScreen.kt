@@ -97,6 +97,7 @@ object ReportExportScreen {
             set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59)
             set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
         }
+        var selectedType = "Record"
         var selectedWallet = "All Wallets"
         var selectedFormat = ".rmm"
         val wallets = (listOf("All Wallets") + walletNames)
@@ -135,8 +136,19 @@ object ReportExportScreen {
             return card
         }
 
-        val typeValue = TextView(activity).apply { text = "Record" }
-        body.addView(fieldCard("TYPE", typeValue))
+        val typeValue = TextView(activity).apply { text = selectedType }
+        body.addView(fieldCard("TYPE", typeValue) {
+            val types = arrayOf("Record", "Report", "By Category", "By Wallet")
+            MaterialAlertDialogBuilder(activity)
+                .setTitle("Select Export Type")
+                .setSingleChoiceItems(types, types.indexOf(selectedType)) { dialog, which ->
+                    selectedType = types[which]
+                    typeValue.text = selectedType
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        })
 
         val walletValue = TextView(activity).apply { text = selectedWallet }
         body.addView(fieldCard("WALLET", walletValue) {
@@ -218,7 +230,7 @@ object ReportExportScreen {
                 }
                 isEnabled = false
                 text = "PREPARING..."
-                val selection = Selection("Record", selectedWallet, from, until, selectedFormat)
+                val selection = Selection(selectedType, selectedWallet, from, until, selectedFormat)
                 onExport(selection, { payload ->
                     close()
                     showResult(
