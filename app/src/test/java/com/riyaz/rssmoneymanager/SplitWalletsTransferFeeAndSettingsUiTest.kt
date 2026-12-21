@@ -219,6 +219,56 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
     }
 
     @Test
+    fun categoryFullCompactDensityTogglePersistsAndChangesLayout() {
+        val controller = Robolectric.buildActivity(CategoryManagerActivity::class.java).setup()
+        val activity = controller.get()
+        val toggle = findViewByContentDescription(activity.window.decorView, "Change category display density")
+        assertNotNull("Category screen must expose Full/Compact display control", toggle)
+        assertEquals("full", appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).getString("category_density_mode", "full"))
+        toggle!!.performClick()
+        assertEquals("compact", appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).getString("category_density_mode", null))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun splitWalletPickerUsesValidWalletSourceWhenLegacyPreferenceIsStale() {
+        val walletsArr = JSONArray().apply {
+            put(JSONObject().apply { put("name", "Cash"); put("type", "Cash"); put("openingMinor", 100000L) })
+            put(JSONObject().apply { put("name", "Bank"); put("type", "Bank"); put("openingMinor", 100000L) })
+        }
+        val controller = Robolectric.buildActivity(AddTransactionActivity::class.java).setup()
+        val activity = controller.get()
+        // Set the selector preference through the Activity's own context after launch.
+        // This avoids a Robolectric context-shadow mismatch and guarantees the test
+        // exercises the full-screen overlay path rather than the compact Dialog path.
+        activity.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("wallet_selector_full_screen", true)
+            .putString("wallets", "[]")
+            .putString("wallets_json", walletsArr.toString())
+            .commit()
+        assertTrue(activity.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+            .getBoolean("wallet_selector_full_screen", false))
+
+        activity.findViewById<View>(R.id.entry_split_wallet_toggle).performClick()
+        val splitHost = activity.findViewById<LinearLayout>(R.id.entry_split_rows_host)
+        assertEquals(2, splitHost.childCount)
+        val walletButton = splitHost.getChildAt(0).findViewWithTag<View>("split_wallet_picker_0")
+        assertNotNull(walletButton)
+        walletButton!!.performClick()
+        ShadowLooper.idleMainLooper()
+        val picker = activity.window.decorView.findViewWithTag<View>("shared_wallet_picker")
+        assertNotNull(picker)
+        val bankOption = findViewByContentDescription(picker!!, "Select Bank, Bank")
+        assertNotNull(bankOption)
+        bankOption!!.performClick()
+        ShadowLooper.idleMainLooper()
+        val updatedButton = splitHost.getChildAt(0).findViewWithTag<TextView>("split_wallet_picker_0")
+        assertTrue(updatedButton?.text?.contains("Bank") == true)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun splitWalletTransactionSavesExactSplitJsonAndUpdatesPerWalletBalances() {
         val walletsArr = JSONArray().apply {
             put(JSONObject().apply { put("name", "Cash"); put("type", "Cash"); put("openingMinor", 100000L) })

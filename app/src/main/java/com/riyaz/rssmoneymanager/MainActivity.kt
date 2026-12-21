@@ -97,6 +97,8 @@ class MainActivity : AppCompatActivity() {
     private var reportRankingType = "Expense"
     private var reportRankingByWallet = false
     private var walletViewMode = "grid" // "grid" (default) | "list" | "icon"
+    private var walletDensityMode = "full" // "full" | "compact"
+    private lateinit var walletsDensityToggle: TextView
     private var photoUriHolder: Uri? = null
     private var isUpdatingAppearanceUi = false
 
@@ -1731,6 +1733,28 @@ class MainActivity : AppCompatActivity() {
         binding.walletsViewGridBtn.setOnClickListener { setWalletViewMode("grid") }
         binding.walletsViewListBtn.setOnClickListener { setWalletViewMode("list") }
         binding.walletsViewIconBtn.setOnClickListener { setWalletViewMode("icon") }
+        walletDensityMode = prefs.getString("wallet_density_mode", "full") ?: "full"
+        val switcher = binding.walletsViewGridBtn.parent as? ViewGroup
+        val header = switcher?.parent as? ViewGroup
+        walletsDensityToggle = TextView(this).apply {
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Change wallet display density"
+            setOnClickListener {
+                walletDensityMode = if (walletDensityMode == "full") "compact" else "full"
+                prefs.edit().putString("wallet_density_mode", walletDensityMode).apply()
+                updateWalletDensityToggle()
+                renderAccounts()
+            }
+        }
+        if (header != null && switcher != null) {
+            val index = header.indexOfChild(switcher)
+            header.addView(walletsDensityToggle, index + 1)
+        }
+        updateWalletDensityToggle()
         setupWalletBalanceCardCollapse()
         updateWalletViewModeButtons()
     }
@@ -1810,6 +1834,15 @@ class MainActivity : AppCompatActivity() {
         prefs.edit().putString("wallet_view_mode", mode).apply()
         updateWalletViewModeButtons()
         renderAccounts()
+    }
+
+    private fun updateWalletDensityToggle() {
+        if (!::walletsDensityToggle.isInitialized) return
+        walletsDensityToggle.text = if (walletDensityMode == "compact") "Compact" else "Full"
+        walletsDensityToggle.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
+        walletsDensityToggle.setBackgroundResource(
+            if (walletDensityMode == "compact") R.drawable.yellow_pill else R.drawable.soft_pill
+        )
     }
 
     private fun updateWalletViewModeButtons() {
@@ -2723,15 +2756,17 @@ class MainActivity : AppCompatActivity() {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         setBackgroundResource(R.drawable.surface_card)
+                        setPadding(dp(12), dp(if (walletDensityMode == "compact") 6 else 12), dp(12), dp(if (walletDensityMode == "compact") 6 else 12))
                         isClickable = true
                         isFocusable = true
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (walletDensityMode == "compact") 6 else 10) }
                         setOnClickListener { showAccountHistory(wallet) }
                         setOnLongClickListener { startWalletReorderDrag(it, wallet); true }
                         setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
                     }
-                    val iconCircle = walletIconView(wallet, badge, 44).apply {
-                        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) }
+                    val listIconSize = if (walletDensityMode == "compact") 34 else 44
+                    val iconCircle = walletIconView(wallet, badge, listIconSize).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(listIconSize), dp(listIconSize)).apply { marginEnd = dp(if (walletDensityMode == "compact") 10 else 14) }
                     }
                     val info = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -2779,7 +2814,7 @@ class MainActivity : AppCompatActivity() {
                             setBackgroundResource(R.drawable.surface_card)
                             isClickable = true
                             isFocusable = true
-                            setPadding(dp(8), dp(14), dp(8), dp(12))
+                            setPadding(dp(8), dp(if (walletDensityMode == "compact") 7 else 14), dp(8), dp(if (walletDensityMode == "compact") 7 else 12))
                             layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
                                 if (colIdx > 0) marginStart = dp(8)
                             }
@@ -2787,8 +2822,9 @@ class MainActivity : AppCompatActivity() {
                             setOnLongClickListener { startWalletReorderDrag(it, wallet); true }
                         setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
                         }
-                        tile.addView(walletIconView(wallet, badge, 52).apply {
-                            layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+                        val walletIconSize = if (walletDensityMode == "compact") 38 else 52
+                        tile.addView(walletIconView(wallet, badge, walletIconSize).apply {
+                            layoutParams = LinearLayout.LayoutParams(dp(walletIconSize), dp(walletIconSize))
                         })
                         tile.addView(TextView(this).apply {
                             text = wallet.name
@@ -2827,7 +2863,7 @@ class MainActivity : AppCompatActivity() {
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         // Fixed row height keeps wallet cards (and the add-wallet tile) identical.
-                        layoutParams = LinearLayout.LayoutParams(-1, dp(122)).apply { bottomMargin = dp(8) }
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(if (walletDensityMode == "compact") 104 else 122)).apply { bottomMargin = dp(8) }
                     }
                     pairRow.forEachIndexed { colIdx, item ->
                         if (item == null) {

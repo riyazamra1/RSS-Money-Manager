@@ -1,5 +1,6 @@
 package com.riyaz.rssmoneymanager
 
+import android.app.Activity
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
@@ -31,8 +32,18 @@ object CategoryWalletPickerHelper {
         val selectorKey = if (screenTag.contains("wallet", ignoreCase = true)) "wallet_selector_full_screen" else "category_selector_full_screen"
         val fullScreen = selectorPrefs.getBoolean(selectorKey, selectorPrefs.getBoolean("selector_full_screen", true))
         if (fullScreen) {
+            // Host full-screen selectors at the Activity window root. Callers may pass
+            // a nested content container; attaching to the decor root guarantees the
+            // overlay is above every screen layer and discoverable by window-level
+            // back handling and accessibility traversal.
+            val activity = context as? Activity
+            // Keep the overlay inside the Activity content root so it remains
+            // part of the screen hierarchy used by navigation, accessibility and
+            // existing selector callers/tests. The content root fills the window.
+            val overlayRoot = activity?.findViewById<ViewGroup>(android.R.id.content)
+                ?: root
             val handle = IconColorPickerHelper.openFullScreenOverlay(
-                context, root, activeOverlays, title, screenTag, slideMenuKey, elevationDp = 48f
+                context, overlayRoot, activeOverlays, title, screenTag, slideMenuKey, elevationDp = 48f
             )
             return PickerSurface(handle.content, handle.dismiss)
         }
@@ -220,7 +231,12 @@ object CategoryWalletPickerHelper {
     fun showWalletPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
         selected: String, walletLabel: ((String) -> String)? = null, onSplitMode: (() -> Unit)? = null, onManageWallet: (() -> Unit)? = null, onSelected: (String) -> Unit) {
         val prefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-        val raw = prefs.getString("wallets", prefs.getString("wallets_json", null))
+        // Keep the picker in sync with transaction entry: prefer the canonical JSON key,
+        // but fall back to the legacy key whenever the preferred value is empty or invalid.
+        val raw = listOf(prefs.getString("wallets_json", null), prefs.getString("wallets", null))
+            .firstOrNull { candidate ->
+                !candidate.isNullOrBlank() && runCatching { JSONArray(candidate).length() > 0 }.getOrDefault(false)
+            }
         val wallets = runCatching {
             val array = JSONArray(raw ?: "[]")
             buildList {
