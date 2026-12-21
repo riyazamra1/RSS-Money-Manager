@@ -632,4 +632,48 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
 
         controller.pause().stop().destroy()
     }
+    @Test
+    fun settingsSectionsPersistGridListIconsAndKeepSyncBackupTogether() {
+        val controller = Robolectric.buildActivity(RssKitMenuActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            val root = activity.window.decorView as ViewGroup
+            val keys = listOf("management", "configuration", "security", "sync_backup", "updates", "privacy_support", "about")
+            keys.forEach { key ->
+                assertNotNull("Missing settings section card " + key, root.findViewWithTag<View>("settings_section_card_" + key))
+                assertNotNull("Missing settings section content " + key, root.findViewWithTag<View>("settings_section_host_" + key))
+                listOf("grid", "list", "icons").forEach { mode ->
+                    assertNotNull("Missing " + mode + " view control for " + key,
+                        root.findViewWithTag<View>("settings_section_mode_" + key + "_" + mode))
+                }
+            }
+
+            val syncHost = root.findViewWithTag<LinearLayout>("settings_section_host_sync_backup")
+            assertNotNull(syncHost)
+            val syncGrid = syncHost!!.getChildAt(0) as? android.widget.GridLayout
+            assertNotNull("Auto Sync, Export, Backup & Restore and SD Card must share one section", syncGrid)
+            assertTrue(syncGrid!!.childCount >= 4)
+
+            val backupRestoreRow = activity.findViewById<ViewGroup>(R.id.cfg_backup_restore_row)
+            val backupRestoreLabels = ArrayList<View>()
+            backupRestoreRow.findViewsWithText(backupRestoreLabels, "Backup & Restore", View.FIND_VIEWS_WITH_TEXT)
+            assertTrue("Backup & Restore must remain a named item in the combined Sync section", backupRestoreLabels.isNotEmpty())
+
+            val prefs = activity.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+            val gridMode = root.findViewWithTag<View>("settings_section_mode_management_grid")
+            assertNotNull(gridMode)
+            assertTrue("Grid must be visibly selected initially", gridMode!!.isSelected)
+
+            root.findViewWithTag<View>("settings_section_mode_management_icons")!!.performClick()
+            assertEquals("Icons", prefs.getString("settings_section_view_management", null))
+            assertTrue(root.findViewWithTag<View>("settings_section_mode_management_icons")!!.isSelected)
+
+            root.findViewWithTag<View>("settings_section_mode_management_list")!!.performClick()
+            assertEquals("List", prefs.getString("settings_section_view_management", null))
+            assertTrue(root.findViewWithTag<View>("settings_section_mode_management_list")!!.isSelected)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
 }

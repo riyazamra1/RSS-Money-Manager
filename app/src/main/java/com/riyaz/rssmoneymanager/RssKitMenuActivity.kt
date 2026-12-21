@@ -303,6 +303,7 @@ class RssKitMenuActivity : AppCompatActivity() {
      */
     private fun buildRssSettingsSections() {
         binding.root.setBackgroundColor(Color.WHITE)
+        binding.settingsPage.setBackgroundColor(Color.WHITE)
         binding.settingsScrollView.setBackgroundColor(Color.WHITE)
         val content = binding.settingsScrollView.getChildAt(0) as? LinearLayout ?: return
         val status = binding.settingsStatus
@@ -354,7 +355,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         val syncRows = rows["sync_backup"].orEmpty()
         syncRows.getOrNull(0)?.let { findFirstSettingsLabel(it)?.text = "Auto Sync" }
         syncRows.getOrNull(1)?.let { findFirstSettingsLabel(it)?.text = "Export" }
-        syncRows.getOrNull(2)?.let { findFirstSettingsLabel(it)?.text = "Import" }
+        syncRows.getOrNull(2)?.let { findFirstSettingsLabel(it)?.text = "Backup & Restore" }
         syncRows.getOrNull(3)?.let { findFirstSettingsLabel(it)?.text = "SD Card" }
         val selectorMode = createSecurityActionRow(
             "▦", "Category & Wallet Picker",
@@ -405,28 +406,46 @@ class RssKitMenuActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(0, -2, 1f))
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.parseColor("#F8FAFC"))
+                setStroke(dp(1), Color.parseColor("#E8EDF4"))
+            }
         }
-        val host = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val host = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = "settings_section_host_" + key
+        }
+        card.tag = "settings_section_card_" + key
         listOf("Grid", "List", "Icons").forEachIndexed { index, mode ->
             controls.addView(TextView(this).apply {
-                text = mode
-                textSize = 13f
+                text = when (mode) {
+                    "Grid" -> "▦"
+                    "List" -> "☷"
+                    else -> "⠿"
+                }
+                textSize = 18f
                 gravity = Gravity.CENTER
-                setPadding(dp(10), dp(9), dp(10), dp(9))
-                tag = "rss_mode_$mode"
+                setPadding(0, 0, 0, 0)
+                minWidth = 0
+                minHeight = 0
+                tag = "settings_section_mode_" + key + "_" + mode.lowercase()
+                contentDescription = mode + " view for " + title.lowercase()
+                isFocusable = true
+                isClickable = true
                 setOnClickListener {
                     prefs.edit().putString("settings_section_view_$key", mode).apply()
                     renderRssSectionRows(host, rows, mode)
                     updateRssModeSelectors(controls, mode)
                 }
-            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { if (index > 0) marginStart = dp(7) })
+            }, LinearLayout.LayoutParams(dp(40), dp(34)).apply { if (index > 0) marginStart = dp(2) })
         }
-        header.addView(controls, LinearLayout.LayoutParams(dp(198), -2))
+        header.addView(controls, LinearLayout.LayoutParams(dp(132), dp(40)))
         card.addView(header)
         card.addView(host)
         val saved = prefs.getString("settings_section_view_$key", "Grid") ?: "Grid"
-        // Migrate the former Tree label to the requested List label.
         val mode = when (saved) {
             "Tree" -> "List"
             "Grid", "List", "Icons" -> saved
@@ -441,13 +460,14 @@ class RssKitMenuActivity : AppCompatActivity() {
     private fun updateRssModeSelectors(controls: LinearLayout, selected: String) {
         for (i in 0 until controls.childCount) {
             val view = controls.getChildAt(i) as? TextView ?: continue
-            val active = view.text.toString() == selected
+            val active = view.contentDescription?.toString()?.startsWith("$selected view ") == true
             view.background = GradientDrawable().apply {
                 cornerRadius = dp(9).toFloat()
                 setColor(if (active) Color.parseColor("#EAF2FF") else Color.WHITE)
                 if (active) setStroke(dp(1), Color.parseColor("#B9D0FF"))
             }
             view.setTextColor(if (active) Color.parseColor("#1D4ED8") else getColor(R.color.rss_muted))
+            view.isSelected = active
             view.setTypeface(view.typeface, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         }
     }
@@ -471,12 +491,12 @@ class RssKitMenuActivity : AppCompatActivity() {
                     })
                     row.minimumHeight = dp(if (mode == "Grid") 96 else 78)
                     row.setPadding(dp(6), dp(5), dp(6), dp(5))
+                    (row as? LinearLayout)?.gravity = if (mode == "Icons") Gravity.CENTER else Gravity.CENTER_VERTICAL
                     row.background = GradientDrawable().apply {
                         cornerRadius = dp(12).toFloat()
                         setColor(Color.WHITE)
                         setStroke(dp(1), Color.parseColor("#E8EDF4"))
                     }
-                    if (mode == "Icons") (row as? LinearLayout)?.gravity = Gravity.CENTER
                 }
                 host.addView(grid, LinearLayout.LayoutParams(-1, -2))
             }
@@ -484,6 +504,7 @@ class RssKitMenuActivity : AppCompatActivity() {
                 (row.parent as? ViewGroup)?.removeView(row)
                 row.minimumHeight = 0
                 row.setPadding(dp(18), dp(7), dp(8), dp(7))
+                (row as? LinearLayout)?.gravity = Gravity.CENTER_VERTICAL
                 row.background = GradientDrawable().apply {
                     cornerRadius = dp(10).toFloat()
                     setColor(Color.WHITE)
@@ -532,6 +553,11 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun createSecurityActionRow(icon: String, title: String, subtitle: String): Pair<LinearLayout, TextView> {
+        val accent = when (title) {
+            "Biometric Authentication" -> Color.parseColor("#0EA5E9")
+            "Lock Interval" -> Color.parseColor("#8B5CF6")
+            else -> Color.parseColor("#10B981")
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -541,8 +567,8 @@ class RssKitMenuActivity : AppCompatActivity() {
             minimumHeight = dp(62)
             background = GradientDrawable().apply {
                 cornerRadius = dp(10).toFloat()
-                setColor(getColor(R.color.rss_surface_soft))
-                setStroke(dp(1), getColor(R.color.rss_card_border))
+                setColor(Color.WHITE)
+                setStroke(dp(1), Color.parseColor("#E8EDF4"))
             }
         }
         row.addView(TextView(this).apply {
@@ -552,8 +578,8 @@ class RssKitMenuActivity : AppCompatActivity() {
             textSize = 18f
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#22D5A441"))
-                setStroke(dp(1), Color.parseColor("#66D5A441"))
+                setColor(CategoryIconHelper.softTintFromAccent(accent))
+                setStroke(dp(1), Color.argb(64, Color.red(accent), Color.green(accent), Color.blue(accent)))
             }
         }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
         val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
