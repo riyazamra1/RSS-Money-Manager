@@ -339,6 +339,43 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
     }
 
     @Test
+    fun editingSplitRowDoesNotChangeTransactionTotalAndRemainingGoesToOtherWallet() {
+        val walletsArr = JSONArray().apply {
+            put(JSONObject().apply { put("name", "Cash"); put("type", "Cash"); put("openingMinor", 100000L) })
+            put(JSONObject().apply { put("name", "Bank"); put("type", "Bank"); put("openingMinor", 100000L) })
+        }
+        appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+            .edit()
+            .putString("wallets_json", walletsArr.toString())
+            .apply()
+
+        val controller = Robolectric.buildActivity(AddTransactionActivity::class.java).setup()
+        val activity = controller.get()
+        activity.findViewById<View>(R.id.entry_split_wallet_toggle).performClick()
+
+        val splitHost = activity.findViewById<LinearLayout>(R.id.entry_split_rows_host)
+        val firstAmount = splitHost.getChildAt(0).findViewWithTag<EditText>("split_amount_input")
+        val secondAmount = splitHost.getChildAt(1).findViewWithTag<EditText>("split_amount_input")
+
+        firstAmount.setText("400.00")
+        assertEquals(
+            "Editing a wallet allocation must not populate or change the transaction total",
+            "",
+            activity.findViewById<EditText>(R.id.entry_amount_input).text.toString()
+        )
+        assertEquals("The other wallet allocation must remain independent", "", secondAmount.text.toString())
+
+        activity.findViewById<EditText>(R.id.entry_amount_input).setText("750.00")
+        activity.findViewById<View>(R.id.entry_split_fill_remaining_btn).performClick()
+        val refreshedHost = activity.findViewById<LinearLayout>(R.id.entry_split_rows_host)
+        val remainingAmount = refreshedHost.getChildAt(1).findViewWithTag<EditText>("split_amount_input")
+        assertEquals(35000L, CurrencyManager.parseMinor(remainingAmount.text.toString()))
+        assertEquals(75000L, CurrencyManager.parseMinor(activity.findViewById<EditText>(R.id.entry_amount_input).text.toString()))
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun transferWithFeeAutoCategorizesFromSourceWalletSubcategoryAndInsertsFeeExpense() {
         val walletsArr = JSONArray().apply {
             put(JSONObject().apply { put("name", "Commercial Bank"); put("type", "Bank"); put("openingMinor", 200000L) })
