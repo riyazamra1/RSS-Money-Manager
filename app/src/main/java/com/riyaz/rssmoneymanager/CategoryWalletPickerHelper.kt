@@ -37,8 +37,7 @@ object CategoryWalletPickerHelper {
             // overlay is above every screen layer and discoverable by window-level
             // back handling and accessibility traversal.
             val activity = context as? Activity
-            val overlayRoot = activity?.findViewById<ViewGroup>(android.R.id.content)
-                ?: activity?.window?.decorView as? ViewGroup
+            val overlayRoot = activity?.window?.decorView as? ViewGroup
                 ?: root
             val handle = IconColorPickerHelper.openFullScreenOverlay(
                 context, overlayRoot, activeOverlays, title, screenTag, slideMenuKey, elevationDp = 48f
