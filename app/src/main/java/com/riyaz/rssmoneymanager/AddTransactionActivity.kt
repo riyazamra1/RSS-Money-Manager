@@ -542,10 +542,10 @@ class AddTransactionActivity : AppCompatActivity() {
                 isFocusable = true
                 layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.15f).apply { marginEnd = dp(8) }
                 setOnClickListener {
-                    if (wallets.isEmpty()) {
-                        Snackbar.make(binding.root, "Create a wallet before assigning a split.", Snackbar.LENGTH_SHORT).show()
-                        return@setOnClickListener
-                    }
+                    // Always open the shared picker. It resolves canonical/legacy wallet
+                    // preferences itself and presents the empty state plus Add Wallet
+                    // action when no valid wallet records exist. A stale row snapshot
+                    // must never block the picker from loading the current saved wallets.
                     val overlayRoot = findViewById<ViewGroup>(android.R.id.content)
                         ?: return@setOnClickListener
                     CategoryWalletPickerHelper.showWalletPicker(
