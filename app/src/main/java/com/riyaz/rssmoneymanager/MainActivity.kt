@@ -2175,131 +2175,231 @@ class MainActivity : AppCompatActivity() {
         binding.mineCurrencyBadge.text = "$emailPrefix${cur.code} (${cur.symbol}) • $themeName • $appearance"
     }
 
+    private fun createPinRecoveryPage(title: String, subtitle: String): Pair<FrameLayout, LinearLayout> {
+        val page = FrameLayout(this).apply {
+            tag = "pin_recovery_fullscreen"
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(12, 22, 42), Color.rgb(31, 42, 78), Color.rgb(22, 31, 54))
+            )
+            isClickable = true
+            isFocusable = true
+            elevation = 90f
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(36), dp(24), dp(32))
+        }
+        content.addView(TextView(this).apply {
+            text = "🔐"
+            textSize = 42f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(12), 0, dp(12))
+        })
+        content.addView(TextView(this).apply {
+            text = title
+            textSize = 25f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+        })
+        content.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(211, 220, 239))
+            setPadding(0, dp(10), 0, dp(24))
+        })
+        scroll.addView(content)
+        page.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        (binding.root as? ViewGroup)?.addView(page, ViewGroup.LayoutParams(-1, -1))
+        activeOverlays.add(page)
+        return page to content
+    }
+
+    private fun addRecoveryCard(content: LinearLayout, child: View) {
+        val card = com.google.android.material.card.MaterialCardView(this).apply {
+            radius = dp(18).toFloat()
+            cardElevation = dp(2).toFloat()
+            strokeWidth = dp(1)
+            strokeColor = Color.rgb(78, 105, 155)
+            setCardBackgroundColor(Color.rgb(248, 250, 255))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(16)
+            }
+        }
+        card.addView(child)
+        content.addView(card)
+    }
+
+    private fun recoveryButton(text: String, color: Int, action: (com.google.android.material.button.MaterialButton) -> Unit): com.google.android.material.button.MaterialButton =
+        com.google.android.material.button.MaterialButton(this).apply {
+            this.text = text
+            isAllCaps = false
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            cornerRadius = dp(15)
+            backgroundTintList = ColorStateList.valueOf(color)
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(54)).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(12)
+            }
+            setOnClickListener { action(this) }
+        }
+
+    private fun closePinRecoveryPage(page: View) {
+        activeOverlays.remove(page)
+        (binding.root as? ViewGroup)?.removeView(page)
+    }
+
     private fun startForgotPinRecovery() {
         val account = AuthAccountStore(this)
         val boundEmail = account.currentEmail().trim().lowercase(Locale.US)
         if (boundEmail.isBlank() || !android.util.Patterns.EMAIL_ADDRESS.matcher(boundEmail).matches()) {
-            Snackbar.make(binding.root, "PIN recovery requires the registered email bound to this device. Sign in again if account details are missing.", Snackbar.LENGTH_LONG).show()
+            Snackbar.make(binding.root, "PIN recovery requires a valid registered account email. Sign in again if account details are missing.", Snackbar.LENGTH_LONG).show()
             return
         }
-        val emailInput = EditText(this).apply {
-            inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-            hint = "Registered RSS Core email"
-            setText(boundEmail)
-            isEnabled = false
+        val (page, content) = createPinRecoveryPage(
+            "Recover Your PIN",
+            "Verify your registered email address to securely create a new app PIN."
+        )
+        val emailCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Recover PIN")
-            .setMessage("RSS Core will verify ownership of your registered email before you can set a new ${SecurityManager.getInstance(this).getPinLength()}-digit PIN.")
-            .setView(emailInput)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Send Code", null)
-            .create().also { dialog ->
-                dialog.setOnShowListener {
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val email = emailInput.text.toString().trim()
-                        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                            emailInput.error = "Enter a valid email address"
-                            return@setOnClickListener
-                        }
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
-                        lifecycleScope.launch {
-                            val client = RssKitAccountClient(this@MainActivity)
-                            val result = withContext(Dispatchers.IO) {
-                                client.requestOtp(email, account.currentDisplayName(), "reset_pin")
-                            }
-                            dialog.dismiss()
-                            if (!result.ok) {
-                                Snackbar.make(binding.root, result.message, Snackbar.LENGTH_LONG).show()
-                                return@launch
-                            }
-                            showPinRecoveryOtpDialog(client, email)
-                        }
-                    }
+        emailCard.addView(TextView(this).apply {
+            text = "REGISTERED EMAIL"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(95, 112, 140))
+        })
+        emailCard.addView(TextView(this).apply {
+            text = boundEmail
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(25, 42, 72))
+            setPadding(0, dp(8), 0, dp(4))
+        })
+        addRecoveryCard(content, emailCard)
+        content.addView(recoveryButton("SEND VERIFICATION CODE", Color.rgb(37, 99, 235)) { button ->
+            button.isEnabled = false
+            button.text = "SENDING CODE..."
+            lifecycleScope.launch {
+                val client = RssKitAccountClient(this@MainActivity)
+                val result = withContext(Dispatchers.IO) {
+                    client.requestOtp(boundEmail, account.currentDisplayName(), "reset_pin")
                 }
-                dialog.show()
+                if (result.ok) {
+                    closePinRecoveryPage(page)
+                    showPinRecoveryOtpScreen(client, boundEmail)
+                } else {
+                    button.isEnabled = true
+                    button.text = "SEND VERIFICATION CODE"
+                    Snackbar.make(binding.root, result.message, Snackbar.LENGTH_LONG).show()
+                }
             }
+        })
+        content.addView(recoveryButton("CANCEL", Color.rgb(91, 103, 124)) {
+            closePinRecoveryPage(page)
+        })
     }
 
-    private fun showPinRecoveryOtpDialog(client: RssKitAccountClient, email: String) {
+    private fun showPinRecoveryOtpScreen(client: RssKitAccountClient, email: String) {
+        val (page, content) = createPinRecoveryPage(
+            "Verify Your Email",
+            "Enter the six-digit security code sent to $email. The code expires in 10 minutes."
+        )
         val otpInput = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             hint = "6-digit verification code"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(25, 42, 72))
+            setHintTextColor(Color.rgb(130, 143, 164))
             filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+            setPadding(dp(18), dp(18), dp(18), dp(18))
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Verify Email")
-            .setMessage("Enter the 6-digit code sent to $email. The code expires in 10 minutes.")
-            .setView(otpInput)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Verify", null)
-            .create().also { dialog ->
-                dialog.setOnShowListener {
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val otp = otpInput.text.toString().trim()
-                        if (!otp.matches(Regex("\\d{6}"))) {
-                            otpInput.error = "Enter all 6 digits"
-                            return@setOnClickListener
-                        }
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
-                        lifecycleScope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                client.verifyOtp(email, otp, "reset_pin")
-                            }
-                            if (!result.ok || result.resetToken.isBlank()) {
-                                Snackbar.make(binding.root, result.message, Snackbar.LENGTH_LONG).show()
-                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                                return@launch
-                            }
-                            dialog.dismiss()
-                            showNewRecoveredPinDialog()
-                        }
-                    }
-                }
-                dialog.show()
+        addRecoveryCard(content, otpInput)
+        content.addView(recoveryButton("VERIFY CODE", Color.rgb(16, 160, 125)) { button ->
+            val otp = otpInput.text.toString().trim()
+            if (!otp.matches(Regex("\\d{6}"))) {
+                otpInput.error = "Enter all 6 digits"
+                return@recoveryButton
             }
+            button.isEnabled = false
+            button.text = "VERIFYING..."
+            lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    client.verifyOtp(email, otp, "reset_pin")
+                }
+                if (!result.ok || result.resetToken.isBlank()) {
+                    button.isEnabled = true
+                    button.text = "VERIFY CODE"
+                    Snackbar.make(binding.root, result.message.ifBlank { "Verification failed. Try again." }, Snackbar.LENGTH_LONG).show()
+                } else {
+                    closePinRecoveryPage(page)
+                    showNewRecoveredPinScreen()
+                }
+            }
+        })
+        content.addView(recoveryButton("CANCEL", Color.rgb(91, 103, 124)) {
+            closePinRecoveryPage(page)
+        })
     }
 
-    private fun showNewRecoveredPinDialog() {
-        val requiredPinLength = SecurityManager.getInstance(this).getPinLength()
-        val pinInput = EditText(this).apply {
+    private fun showNewRecoveredPinScreen() {
+        val security = SecurityManager.getInstance(this)
+        val requiredLength = security.getPinLength()
+        val (page, content) = createPinRecoveryPage(
+            "Create a New PIN",
+            "Email verified. Enter and confirm your new $requiredLength-digit PIN."
+        )
+        fun pinField(hint: String) = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            hint = "New $requiredPinLength-digit PIN"
-            filters = arrayOf(android.text.InputFilter.LengthFilter(requiredPinLength))
+            this.hint = hint
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(25, 42, 72))
+            setHintTextColor(Color.rgb(130, 143, 164))
+            filters = arrayOf(android.text.InputFilter.LengthFilter(requiredLength))
+            setPadding(dp(18), dp(18), dp(18), dp(18))
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Set New PIN")
-            .setMessage("Email verified by RSS Core. Choose a new $requiredPinLength-digit PIN.")
-            .setView(pinInput)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save PIN", null)
-            .create().also { dialog ->
-                dialog.setOnShowListener {
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val pin = pinInput.text.toString()
-                        val requiredLength = SecurityManager.getInstance(this@MainActivity).getPinLength()
-                        if (!pin.matches(Regex("\\d{$requiredLength}"))) {
-                            pinInput.error = "PIN must contain exactly $requiredLength digits"
-                            return@setOnClickListener
-                        }
-                        val security = SecurityManager.getInstance(this@MainActivity)
-                        if (!security.setPin(pin)) {
-                            pinInput.error = "Unable to save PIN"
-                            return@setOnClickListener
-                        }
-                        isSessionUnlocked = true
-                        security.clearMinimized()
-                        security.clearBackgroundTimestamp()
-                        val lockRoot = binding.root as? ViewGroup
-                        lockRoot?.findViewWithTag<View>("pin_lock_overlay_root")?.let { lockOverlay ->
-                            lockRoot.removeView(lockOverlay)
-                        }
-                        dialog.dismiss()
-                        Snackbar.make(binding.root, "PIN recovered and updated successfully.", Snackbar.LENGTH_LONG).show()
-                    }
-                }
-                dialog.show()
+        val first = pinField("New $requiredLength-digit PIN")
+        val confirm = pinField("Confirm new PIN")
+        addRecoveryCard(content, first)
+        addRecoveryCard(content, confirm)
+        content.addView(recoveryButton("SAVE NEW PIN", Color.rgb(124, 58, 237)) {
+            val pin = first.text.toString()
+            if (!pin.matches(Regex("\\d{$requiredLength}"))) {
+                first.error = "PIN must contain exactly $requiredLength digits"
+                return@recoveryButton
             }
+            if (confirm.text.toString() != pin) {
+                confirm.error = "PIN entries do not match"
+                return@recoveryButton
+            }
+            if (!security.setPin(pin, requiredLength)) {
+                Snackbar.make(binding.root, "Unable to save the new PIN. Please try again.", Snackbar.LENGTH_LONG).show()
+                return@recoveryButton
+            }
+            isSessionUnlocked = true
+            security.clearMinimized()
+            security.clearBackgroundTimestamp()
+            val lockRoot = binding.root as? ViewGroup
+            lockRoot?.findViewWithTag<View>("pin_lock_overlay_root")?.let { lockOverlay ->
+                activeOverlays.remove(lockOverlay)
+                lockRoot.removeView(lockOverlay)
+            }
+            closePinRecoveryPage(page)
+            Snackbar.make(binding.root, "PIN recovered and updated successfully.", Snackbar.LENGTH_LONG).show()
+        })
+        content.addView(recoveryButton("CANCEL", Color.rgb(91, 103, 124)) {
+            closePinRecoveryPage(page)
+        })
     }
 
     private fun checkPinProtection() {

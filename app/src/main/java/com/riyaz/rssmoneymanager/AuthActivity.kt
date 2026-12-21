@@ -202,10 +202,7 @@ class AuthActivity : AppCompatActivity() {
             if (isLoginMode) handleLoginSubmit() else handleRegisterSubmit()
         }
         binding.authForgotPasswordButton.setOnClickListener {
-            val typedEmail = binding.authEmailInput.text.toString().trim()
-            if (typedEmail.isNotEmpty()) {
-                binding.forgotEmailInput.setText(typedEmail)
-            }
+            binding.forgotEmailInput.setText("")
             binding.forgotStatusBanner.visibility = View.GONE
             showForgotPasswordPage()
         }

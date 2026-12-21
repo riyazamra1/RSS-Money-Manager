@@ -583,7 +583,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             security = securityManager,
             onChoosePin = { done ->
                 val createOrReplacePin = {
-                    promptSetNewPin(onComplete = { refreshAllSettingsValues(); done() })
+                    promptChooseNewPin(onComplete = { refreshAllSettingsValues(); done() })
                 }
                 if (securityManager.hasPin()) {
                     promptVerifyCurrentPin(onVerified = createOrReplacePin)
@@ -593,13 +593,13 @@ class RssKitMenuActivity : AppCompatActivity() {
             },
             onChangePin = { done ->
                 promptVerifyCurrentPin {
-                    promptSetNewPin(onComplete = { refreshAllSettingsValues(); done() })
+                    promptChooseNewPin(onComplete = { refreshAllSettingsValues(); done() })
                 }
             },
             onPinLengthChange = { length, done ->
                 // Do not change the configured length until the new PIN is successfully saved.
                 promptVerifyCurrentPin {
-                    promptSetNewPin(requestedLength = length, onComplete = { refreshAllSettingsValues(); done() })
+                    promptChooseNewPin(requestedLength = length, onComplete = { refreshAllSettingsValues(); done() })
                 }
             }
         )
@@ -1047,6 +1047,46 @@ class RssKitMenuActivity : AppCompatActivity() {
                 onComplete?.invoke()
             }
         )
+    }
+
+    private fun promptChooseNewPin(
+        requestedLength: Int = securityManager.getPinLength(),
+        onComplete: (() -> Unit)? = null
+    ) {
+        var firstPin: String? = null
+        lateinit var overlay: View
+        overlay = PinLockOverlay.show(
+            context = this,
+            root = binding.root,
+            titleText = "Choose New PIN",
+            subtitleText = "Enter a new $requestedLength-digit PIN",
+            cancellable = true,
+            pinLength = requestedLength,
+            onPinEntered = { _, _, _ -> },
+            onPinEnteredWithPrompt = { pin, dismiss, showError, showPrompt ->
+                val first = firstPin
+                if (first == null) {
+                    firstPin = pin
+                    showPrompt("Confirm your new $requestedLength-digit PIN")
+                } else if (first == pin) {
+                    if (!securityManager.setPin(pin, requestedLength)) {
+                        firstPin = null
+                        showError("Unable to save PIN. Please try again.")
+                        return@show
+                    }
+                    securityManager.setPinLockEnabled(true)
+                    dismiss()
+                    activeOverlays.remove(overlay)
+                    refreshAllSettingsValues()
+                    Snackbar.make(binding.root, "PIN changed successfully.", Snackbar.LENGTH_LONG).show()
+                    onComplete?.invoke()
+                } else {
+                    firstPin = null
+                    showPrompt("PINs do not match. Enter a new PIN.")
+                }
+            }
+        )
+        activeOverlays.add(overlay)
     }
 
     private fun promptVerifyCurrentPin(onVerified: () -> Unit) {
