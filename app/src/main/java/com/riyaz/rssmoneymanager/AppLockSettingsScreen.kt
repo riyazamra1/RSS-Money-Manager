@@ -47,7 +47,7 @@ object AppLockSettingsScreen {
             TextView(activity).apply {
                 text = value
                 textSize = size
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                setTextColor(android.graphics.Color.rgb(31, 41, 55))
                 if (bold) setTypeface(typeface, Typeface.BOLD)
             }
         val content = LinearLayout(activity).apply {
@@ -90,7 +90,7 @@ object AppLockSettingsScreen {
             }
             texts.addView(label(title, 16f, true))
             texts.addView(label(subtitle, 12f).apply {
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+                setTextColor(android.graphics.Color.rgb(107, 114, 128))
                 setPadding(0, dp(activity, 4), 0, 0)
             })
             row.addView(texts)

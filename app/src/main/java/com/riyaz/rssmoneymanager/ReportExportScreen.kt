@@ -15,7 +15,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -78,13 +77,13 @@ object ReportExportScreen {
             text = "Export Reports"
             textSize = 20f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            setTextColor(android.graphics.Color.rgb(31, 41, 55))
         })
         body.addView(header)
         body.addView(TextView(activity).apply {
             text = "Choose what to export, set filters and select a file format."
             textSize = 13f
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+            setTextColor(android.graphics.Color.rgb(107, 114, 128))
             setPadding(dp(activity, 4), dp(activity, 6), dp(activity, 4), dp(activity, 14))
         })
 
@@ -127,10 +126,10 @@ object ReportExportScreen {
             column.addView(TextView(activity).apply {
                 text = title
                 textSize = 12f
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+                setTextColor(android.graphics.Color.rgb(107, 114, 128))
             })
             value.textSize = 15f
-            value.setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            value.setTextColor(android.graphics.Color.rgb(31, 41, 55))
             value.setPadding(0, dp(activity, 8), 0, dp(activity, 5))
             column.addView(value)
             card.addView(column)
@@ -168,13 +167,13 @@ object ReportExportScreen {
             column.addView(TextView(activity).apply {
                 text = title
                 textSize = 12f
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+                setTextColor(android.graphics.Color.rgb(107, 114, 128))
             })
             val selectedValue = TextView(activity).apply {
                 text = initial
                 textSize = 15f
                 gravity = Gravity.CENTER_VERTICAL
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                setTextColor(android.graphics.Color.rgb(31, 41, 55))
                 setPadding(dp(activity, 2), dp(activity, 8), dp(activity, 8), dp(activity, 8))
             }
             val selector = LinearLayout(activity).apply {
@@ -183,7 +182,7 @@ object ReportExportScreen {
                 addView(selectedValue, LinearLayout.LayoutParams(0, dp(activity, 42), 1f))
                 addView(TextView(activity).apply {
                     text = "⌄"; textSize = 22f; gravity = Gravity.CENTER
-                    setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+                    setTextColor(android.graphics.Color.rgb(107, 114, 128))
                 }, LinearLayout.LayoutParams(dp(activity, 34), dp(activity, 42)))
                 isClickable = true
                 isFocusable = true
@@ -226,7 +225,7 @@ object ReportExportScreen {
                         }, LinearLayout.LayoutParams(dp(activity, 8), dp(activity, 8)))
                         addView(TextView(activity).apply {
                             text = option; textSize = 15f
-                            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                            setTextColor(android.graphics.Color.rgb(31, 41, 55))
                             setPadding(dp(activity, 12), 0, 0, 0)
                         }, LinearLayout.LayoutParams(0, -2, 1f))
                         if (option == selectedValue.text.toString()) {
@@ -250,7 +249,7 @@ object ReportExportScreen {
                 val popupBackground = GradientDrawable().apply {
                     setColor(android.graphics.Color.WHITE)
                     cornerRadius = dp(activity, 12).toFloat()
-                    setStroke(dp(activity, 1), android.graphics.Color.rgb(55, 59, 68))
+                    setStroke(dp(activity, 1), android.graphics.Color.rgb(232, 237, 244))
                 }
                 popup = android.widget.PopupWindow(
                     scroll,
@@ -390,14 +389,14 @@ object ReportExportScreen {
         column.addView(TextView(activity).apply {
             text = "Export Ready"; textSize = 23f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            setTextColor(android.graphics.Color.rgb(31, 41, 55))
             gravity = Gravity.CENTER
         })
         column.addView(TextView(activity).apply {
             text = payload.fileName + "\n" + payload.description
             textSize = 13f
             gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+            setTextColor(android.graphics.Color.rgb(107, 114, 128))
             setPadding(0, dp(activity, 8), 0, dp(activity, 28))
         })
         fun actionButton(label: String, color: Int, textColor: Int, bottom: Int = 12, action: () -> Unit) =
