@@ -379,7 +379,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val host = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        listOf("Grid", "Tree", "Icons").forEachIndexed { index, mode ->
+        listOf("Grid", "List", "Icons").forEachIndexed { index, mode ->
             controls.addView(TextView(this).apply {
                 text = mode
                 textSize = 13f
@@ -397,7 +397,13 @@ class RssKitMenuActivity : AppCompatActivity() {
         card.addView(header)
         card.addView(host)
         val saved = prefs.getString("settings_section_view_$key", "Grid") ?: "Grid"
-        val mode = if (saved in listOf("Grid", "Tree", "Icons")) saved else "Grid"
+        // Migrate the former Tree label to the requested List label.
+        val mode = when (saved) {
+            "Tree" -> "List"
+            "Grid", "List", "Icons" -> saved
+            else -> "Grid"
+        }
+        if (saved != mode) prefs.edit().putString("settings_section_view_$key", mode).apply()
         renderRssSectionRows(host, rows, mode)
         updateRssModeSelectors(controls, mode)
         return card
@@ -440,7 +446,7 @@ class RssKitMenuActivity : AppCompatActivity() {
                 }
                 host.addView(grid, LinearLayout.LayoutParams(-1, -2))
             }
-            "Tree" -> rows.forEachIndexed { index, row ->
+            "List", "Tree" -> rows.forEachIndexed { index, row ->
                 (row.parent as? ViewGroup)?.removeView(row)
                 row.minimumHeight = 0
                 row.setPadding(dp(18), dp(7), dp(8), dp(7))
