@@ -245,7 +245,16 @@ object CategoryWalletPickerHelper {
                     val name = obj.optString("name").trim()
                     if (name.isNotEmpty()) {
                         val fallback = CategoryIconHelper.badgeForWallet(name)
-                        add(WalletOption(name, obj.optString("type").ifBlank { "Other" }, obj.optString("icon").ifBlank { fallback.emoji }, obj.optInt("color", fallback.accentColor)))
+                        // Legacy bank-wallet entries can contain ARGB 0, which is
+                        // fully transparent and makes their icon badge appear missing.
+                        val savedIcon = obj.optString("icon").trim()
+                        val savedColor = obj.optInt("color", 0)
+                        add(WalletOption(
+                            name = name,
+                            type = obj.optString("type").ifBlank { "Other" },
+                            icon = savedIcon.ifBlank { fallback.emoji },
+                            color = savedColor.takeIf { it != Color.TRANSPARENT } ?: fallback.accentColor
+                        ))
                     }
                 }
             }

@@ -105,7 +105,11 @@ object ColorWheelPicker {
             updateColor()
         }
         wheel = colorWheel
-        column.addView(colorWheel, LinearLayout.LayoutParams(dp(292), dp(292)).apply {
+        // Scale the picker for modern phone displays instead of forcing a small
+        // fixed 292dp wheel. Keep enough side space for narrow devices.
+        val wheelSize = minOf(dp(360), activity.resources.displayMetrics.widthPixels - dp(40))
+            .coerceAtLeast(dp(240))
+        column.addView(colorWheel, LinearLayout.LayoutParams(wheelSize, wheelSize).apply {
             gravity = Gravity.CENTER
             bottomMargin = dp(16)
         })
