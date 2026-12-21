@@ -349,7 +349,7 @@ object AppLockSettingsScreen {
     ) {
         val page = FrameLayout(activity).apply {
             tag = "lock_interval_fullscreen"
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            setBackgroundColor(android.graphics.Color.WHITE)
             elevation = 48f
             isClickable = true
         }

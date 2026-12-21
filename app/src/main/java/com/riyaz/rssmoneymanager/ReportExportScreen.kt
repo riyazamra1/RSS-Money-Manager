@@ -45,8 +45,8 @@ object ReportExportScreen {
 
         val page = FrameLayout(activity).apply {
             tag = "report_export_fullscreen"
-            // Use the normal app surface; do not paint the entire page gold/yellow.
-            setBackgroundColor(android.graphics.Color.rgb(18, 20, 25))
+            // Export is a clean white, full-screen workflow.
+            setBackgroundColor(android.graphics.Color.WHITE)
             elevation = 40f
             isClickable = true
         }
@@ -70,7 +70,7 @@ object ReportExportScreen {
             text = "‹"
             textSize = 34f
             gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            setTextColor(android.graphics.Color.rgb(31, 41, 55))
             layoutParams = LinearLayout.LayoutParams(dp(activity, 44), -1)
             setOnClickListener { close() }
         })
@@ -110,7 +110,7 @@ object ReportExportScreen {
                 cardElevation = 0f
                 strokeWidth = dp(activity, 1)
                 strokeColor = ContextCompat.getColor(activity, R.color.rss_card_border)
-                setCardBackgroundColor(android.graphics.Color.rgb(26, 29, 35))
+                setCardBackgroundColor(android.graphics.Color.WHITE)
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                     bottomMargin = dp(activity, 10)
                 }
@@ -157,8 +157,8 @@ object ReportExportScreen {
                 radius = dp(activity, 14).toFloat()
                 cardElevation = 0f
                 strokeWidth = dp(activity, 1)
-                strokeColor = android.graphics.Color.rgb(55, 59, 68)
-                setCardBackgroundColor(android.graphics.Color.rgb(26, 29, 35))
+                strokeColor = android.graphics.Color.rgb(232, 237, 244)
+                setCardBackgroundColor(android.graphics.Color.WHITE)
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 10) }
             }
             val column = LinearLayout(activity).apply {
@@ -248,7 +248,7 @@ object ReportExportScreen {
                     addView(list)
                 }
                 val popupBackground = GradientDrawable().apply {
-                    setColor(android.graphics.Color.rgb(26, 29, 35))
+                    setColor(android.graphics.Color.WHITE)
                     cornerRadius = dp(activity, 12).toFloat()
                     setStroke(dp(activity, 1), android.graphics.Color.rgb(55, 59, 68))
                 }
@@ -304,19 +304,9 @@ object ReportExportScreen {
         body.addView(fieldCard("START DATE", startValue) { startValue.performClick() })
         body.addView(fieldCard("END DATE", endValue) { endValue.performClick() })
 
-        val formatValue = TextView(activity).apply { text = selectedFormat }
-        body.addView(fieldCard("FORMAT", formatValue) {
-            val formats = arrayOf(".rmm", ".csv", ".xls")
-            MaterialAlertDialogBuilder(activity)
-                .setTitle("Select File Format")
-                .setSingleChoiceItems(formats, formats.indexOf(selectedFormat)) { dialog, which ->
-                    selectedFormat = formats[which]
-                    formatValue.text = selectedFormat
-                    dialog.dismiss()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-        })
+        dropdownField("FORMAT", listOf(".rmm", ".csv", ".xls"), selectedFormat, dropdownColors) {
+            selectedFormat = it
+        }
 
         val exportButton = MaterialButton(activity).apply {
             text = "EXPORT NOW"
@@ -383,7 +373,7 @@ object ReportExportScreen {
     ) {
         val page = FrameLayout(activity).apply {
             tag = "report_export_actions_fullscreen"
-            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            setBackgroundColor(android.graphics.Color.WHITE)
             elevation = 48f
             isClickable = true
         }
