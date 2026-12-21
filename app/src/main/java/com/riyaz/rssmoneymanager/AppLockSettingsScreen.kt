@@ -33,7 +33,7 @@ object AppLockSettingsScreen {
         WindowInsetsControllerCompat(activity.window, root).hide(WindowInsetsCompat.Type.systemBars())
         val page = FrameLayout(activity).apply {
             tag = "app_lock_settings_fullscreen"
-            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
             elevation = 40f
             isClickable = true
             isFocusable = true
@@ -227,7 +227,7 @@ object AppLockSettingsScreen {
             lengthButtons.forEach { button ->
                 val selected = button.tag == security.getPinLength()
                 button.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                    ContextCompat.getColor(activity, if (selected) R.color.rss_blue else R.color.rss_surface)
+                    ContextCompat.getColor(activity, if (selected) R.color.rss_blue else R.color.rss_surface_soft)
                 )
                 button.setTextColor(ContextCompat.getColor(activity, if (selected) R.color.rss_surface else R.color.rss_text))
             }
@@ -310,7 +310,7 @@ object AppLockSettingsScreen {
     ) {
         val page = FrameLayout(activity).apply {
             tag = "lock_interval_fullscreen"
-            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
             elevation = 48f
             isClickable = true
         }

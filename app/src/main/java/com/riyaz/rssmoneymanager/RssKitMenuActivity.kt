@@ -582,7 +582,14 @@ class RssKitMenuActivity : AppCompatActivity() {
             overlays = activeOverlays,
             security = securityManager,
             onChoosePin = { done ->
-                promptSetNewPin(onComplete = { refreshAllSettingsValues(); done() })
+                val createOrReplacePin = {
+                    promptSetNewPin(onComplete = { refreshAllSettingsValues(); done() })
+                }
+                if (securityManager.hasPin()) {
+                    promptVerifyCurrentPin(onVerified = createOrReplacePin)
+                } else {
+                    createOrReplacePin()
+                }
             },
             onChangePin = { done ->
                 promptVerifyCurrentPin {
