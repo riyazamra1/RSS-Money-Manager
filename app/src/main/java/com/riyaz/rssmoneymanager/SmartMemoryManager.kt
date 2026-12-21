@@ -10,7 +10,17 @@ data class SmartMemoryEntry(
     var category: String,
     var usageCount: Int,
     var lastUsedMillis: Long,
-    var lastUnitAmountMinor: Long = 0L
+    var lastUnitAmountMinor: Long = 0L,
+    var lastTotalAmountMinor: Long = 0L,
+    var transactionType: String = "",
+    var lastCount: Long = 1L,
+    var wallet: String = "",
+    var memo: String = "",
+    var recurring: Boolean = false,
+    var itemsJson: String = "[]",
+    var walletSplitsJson: String = "",
+    var currencyCode: String = "LKR",
+    var exchangeRateToLkrScaled: Long = 100_000_000L
 )
 
 class SmartMemoryManager(private val context: Context) {
@@ -75,7 +85,9 @@ class SmartMemoryManager(private val context: Context) {
      */
     @Synchronized
     fun backfillAmountsFromTransactionsOnce(transactions: List<Transaction>) {
-        if (prefs.getBoolean(KEY_AMOUNTS_BACKFILLED, false)) return
+        val amountBackfillDone = prefs.getBoolean(KEY_AMOUNTS_BACKFILLED, false)
+        val profileBackfillDone = prefs.getBoolean(KEY_PROFILES_BACKFILLED, false)
+        if (amountBackfillDone && profileBackfillDone) return
         if (transactions.isEmpty()) return
 
         var changed = false
@@ -85,23 +97,32 @@ class SmartMemoryManager(private val context: Context) {
             .forEach { tx ->
                 val norm = normalize(tx.description)
                 val unitMinor = if (tx.unitMinor > 0L) tx.unitMinor else tx.amount
-                if (norm.isNotBlank() && unitMinor > 0L) {
+                if (norm.isNotBlank()) {
                     val existing = memory[norm]
-                    if (existing != null) {
-                        if (existing.lastUnitAmountMinor <= 0L) {
-                            existing.lastUnitAmountMinor = unitMinor
-                            changed = true
-                        }
-                    } else {
-                        val cat = tx.category.trim().ifBlank { "Other" }
-                        memory[norm] = SmartMemoryEntry(
-                            normalizedKey = norm,
-                            sampleDescription = tx.description.trim(),
-                            category = cat,
-                            usageCount = 1,
-                            lastUsedMillis = tx.date,
-                            lastUnitAmountMinor = unitMinor
-                        )
+                    val entry = existing ?: SmartMemoryEntry(
+                        normalizedKey = norm,
+                        sampleDescription = tx.description.trim(),
+                        category = tx.category.trim().ifBlank { "Other" },
+                        usageCount = 1,
+                        lastUsedMillis = tx.date
+                    ).also { memory[norm] = it }
+                    if (!amountBackfillDone && unitMinor > 0L && entry.lastUnitAmountMinor <= 0L) {
+                        entry.lastUnitAmountMinor = unitMinor
+                        changed = true
+                    }
+                    if (!profileBackfillDone) {
+                        entry.lastTotalAmountMinor = tx.amount
+                        entry.transactionType = tx.type
+                        entry.lastCount = tx.count.coerceAtLeast(1L)
+                        entry.wallet = tx.wallet
+                        entry.memo = tx.memo
+                        entry.recurring = tx.recurring
+                        entry.itemsJson = tx.itemsJson
+                        entry.walletSplitsJson = tx.walletSplitsJson
+                        entry.currencyCode = tx.currencyCode
+                        entry.exchangeRateToLkrScaled = tx.exchangeRateToLkrScaled
+                        entry.lastUnitAmountMinor = unitMinor.coerceAtLeast(entry.lastUnitAmountMinor)
+                        entry.lastUsedMillis = tx.date
                         changed = true
                     }
                 }
@@ -110,7 +131,31 @@ class SmartMemoryManager(private val context: Context) {
         if (changed) {
             saveMemory()
         }
-        prefs.edit().putBoolean(KEY_AMOUNTS_BACKFILLED, true).apply()
+        prefs.edit()
+            .putBoolean(KEY_AMOUNTS_BACKFILLED, true)
+            .putBoolean(KEY_PROFILES_BACKFILLED, true)
+            .apply()
+    }
+
+    /** Learn the complete reusable transaction profile after a transaction is saved. */
+    @Synchronized
+    fun learnTransaction(transaction: Transaction) {
+        if (transaction.type == "Transfer") return
+        val unitMinor = transaction.unitMinor.takeIf { it > 0L } ?: transaction.amount
+        learn(transaction.description, transaction.category, unitMinor)
+        val entry = memory[normalize(transaction.description)] ?: return
+        entry.lastTotalAmountMinor = transaction.amount
+        entry.transactionType = transaction.type
+        entry.lastCount = transaction.count.coerceAtLeast(1L)
+        entry.wallet = transaction.wallet
+        entry.memo = transaction.memo
+        entry.recurring = transaction.recurring
+        entry.itemsJson = transaction.itemsJson
+        entry.walletSplitsJson = transaction.walletSplitsJson
+        entry.currencyCode = transaction.currencyCode
+        entry.exchangeRateToLkrScaled = transaction.exchangeRateToLkrScaled
+        entry.lastUsedMillis = transaction.date
+        saveMemory()
     }
 
     @Synchronized
@@ -225,7 +270,24 @@ class SmartMemoryManager(private val context: Context) {
                 val count = obj.optInt("count", 1)
                 val time = obj.optLong("time", System.currentTimeMillis())
                 val unitMinor = obj.optLong("unitMinor", 0L)
-                memory[key] = SmartMemoryEntry(key, sample, cat, count, time, unitMinor)
+                memory[key] = SmartMemoryEntry(
+                    normalizedKey = key,
+                    sampleDescription = sample,
+                    category = cat,
+                    usageCount = count,
+                    lastUsedMillis = time,
+                    lastUnitAmountMinor = unitMinor,
+                    lastTotalAmountMinor = obj.optLong("totalMinor", 0L),
+                    transactionType = obj.optString("type", ""),
+                    lastCount = obj.optLong("countValue", 1L).coerceAtLeast(1L),
+                    wallet = obj.optString("wallet", ""),
+                    memo = obj.optString("memo", ""),
+                    recurring = obj.optBoolean("recurring", false),
+                    itemsJson = obj.optString("itemsJson", "[]"),
+                    walletSplitsJson = obj.optString("walletSplitsJson", ""),
+                    currencyCode = obj.optString("currencyCode", "LKR"),
+                    exchangeRateToLkrScaled = obj.optLong("exchangeRateToLkrScaled", 100_000_000L)
+                )
             }
         } catch (_: Exception) {
             memory.clear()
@@ -242,6 +304,16 @@ class SmartMemoryManager(private val context: Context) {
                 put("count", entry.usageCount)
                 put("time", entry.lastUsedMillis)
                 put("unitMinor", entry.lastUnitAmountMinor)
+                put("totalMinor", entry.lastTotalAmountMinor)
+                put("type", entry.transactionType)
+                put("countValue", entry.lastCount)
+                put("wallet", entry.wallet)
+                put("memo", entry.memo)
+                put("recurring", entry.recurring)
+                put("itemsJson", entry.itemsJson)
+                put("walletSplitsJson", entry.walletSplitsJson)
+                put("currencyCode", entry.currencyCode)
+                put("exchangeRateToLkrScaled", entry.exchangeRateToLkrScaled)
             })
         }
         prefs.edit().putString(KEY_MAPPINGS, array.toString()).apply()
@@ -252,6 +324,7 @@ class SmartMemoryManager(private val context: Context) {
         private const val PREFS_NAME = "money_manager_smart_memory"
         private const val KEY_MAPPINGS = "learned_mappings"
         private const val KEY_AMOUNTS_BACKFILLED = "amounts_backfilled_v1"
+        private const val KEY_PROFILES_BACKFILLED = "transaction_profiles_backfilled_v1"
 
         @Volatile
         private var INSTANCE: SmartMemoryManager? = null

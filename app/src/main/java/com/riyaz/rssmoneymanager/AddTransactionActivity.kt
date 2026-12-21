@@ -869,23 +869,36 @@ class AddTransactionActivity : AppCompatActivity() {
                     }
 
                     val suggestedCategory = match?.category
-                    val categoryNeedsSwitch = suggestedCategory != null && !suggestedCategory.equals(selectedCategory, true)
                     val rememberedAmount = match?.lastUnitAmountMinor ?: 0L
-
-                    if (categoryNeedsSwitch) {
+                    val hasFullProfile = match != null && (
+                        match.transactionType.isNotBlank() || match.wallet.isNotBlank() ||
+                            match.memo.isNotBlank() || match.itemsJson != "[]" ||
+                            match.walletSplitsJson.isNotBlank() || match.recurring
+                        )
+                    val profileDiffers = match != null && (
+                        (suggestedCategory != null && !suggestedCategory.equals(selectedCategory, true)) ||
+                            (match.transactionType.isNotBlank() && match.transactionType != selectedType) ||
+                            (match.wallet.isNotBlank() && !match.wallet.equals(selectedWallet, true)) ||
+                            (match.memo.isNotBlank() && match.memo != binding.entryMemoInput.text.toString()) ||
+                            (match.lastCount > 1L && match.lastCount.toString() != binding.entryCountInput.text.toString())
+                        )
+                    if (profileDiffers || hasFullProfile) {
                         val amountHint = if (rememberedAmount > 0L) {
                             " • ${CurrencyManager.formatMinor(this@AddTransactionActivity, rememberedAmount)}"
                         } else ""
-                        binding.entrySmartMemoryChip.text = "💡 Smart Memory: $suggestedCategory$amountHint (tap)"
+                        val detailHint = listOfNotNull(
+                            match?.transactionType?.takeIf { it.isNotBlank() },
+                            match?.wallet?.takeIf { it.isNotBlank() },
+                            match?.memo?.takeIf { it.isNotBlank() }?.let { "memo" },
+                            match?.itemsJson?.takeIf { it != "[]" }?.let { "items" },
+                            match?.walletSplitsJson?.takeIf { it.isNotBlank() }?.let { "split" }
+                        ).distinct().joinToString(" · ")
+                        binding.entrySmartMemoryChip.text = "💡 Use saved details: $suggestedCategory$amountHint" +
+                            if (detailHint.isNotBlank()) " · $detailHint" else ""
                         ThemeManager.applyAccentPill(binding.entrySmartMemoryChip)
                         binding.entrySmartMemoryChip.visibility = View.VISIBLE
                         binding.entrySmartMemoryChip.setOnClickListener {
-                            selectedCategory = suggestedCategory
-                            if (rememberedAmount > 0L && binding.entryAmountInput.text.toString().trim().isEmpty()) {
-                                applyAutoFilledAmount(rememberedAmount)
-                            }
-                            updateDropdownLabels()
-                            renderCategoryGrid()
+                            match?.let { applySmartMemoryProfile(it) }
                             binding.entrySmartMemoryChip.visibility = View.GONE
                         }
                     } else if (didAutoFillAmount && rememberedAmount > 0L) {
@@ -905,6 +918,67 @@ class AddTransactionActivity : AppCompatActivity() {
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
+    }
+
+    private fun applySmartMemoryProfile(entry: SmartMemoryEntry) {
+        if (entry.transactionType in listOf("Income", "Expense", "Transfer") &&
+            entry.transactionType != selectedType
+        ) {
+            selectTransactionType(entry.transactionType, animate = false)
+        }
+        if (entry.category.isNotBlank() &&
+            loadCategories().any { it.equals(entry.category, true) }
+        ) {
+            selectedCategory = entry.category
+        }
+        if (entry.lastCount > 0L) {
+            binding.entryCountInput.setText(entry.lastCount.toString())
+        }
+        if (entry.lastUnitAmountMinor > 0L && selectedType != "Transfer") {
+            applyAutoFilledAmount(entry.lastUnitAmountMinor)
+        }
+        if (entry.memo.isNotBlank()) {
+            binding.entryMemoInput.setText(entry.memo)
+        }
+        if (entry.wallet.isNotBlank()) {
+            if (selectedType == "Transfer") {
+                val parts = entry.wallet.split("→").map { it.trim() }
+                if (parts.size == 2 && loadWallets().any { it.equals(parts[0], true) } &&
+                    loadWallets().any { it.equals(parts[1], true) }
+                ) {
+                    selectedFromWallet = parts[0]
+                    selectedToWallet = parts[1]
+                }
+            } else {
+                val splits = WalletSplitHelper.parseExplicitSplits(entry.walletSplitsJson)
+                if (splits.size > 1 && splits.all { split ->
+                    loadWallets().any { it.equals(split.wallet, true) }
+                }) {
+                    splitDrafts.clear()
+                    splits.forEach { splitDrafts.add(SplitRowDraft(split.wallet, formatMinorAsInput(split.amountMinor))) }
+                    isSplitWalletMode = true
+                    updateSplitModeUi()
+                    renderSplitWalletRows()
+                    updateSplitSummary()
+                } else if (loadWallets().any { it.equals(entry.wallet, true) }) {
+                    isSplitWalletMode = false
+                    selectedWallet = entry.wallet
+                    updateSplitModeUi()
+                }
+            }
+        }
+        isRecurring = entry.recurring
+        if (entry.recurring && recurringSpec.frequency == "None") {
+            recurringSpec = RecurringSpec(frequency = "Monthly")
+        } else if (!entry.recurring) {
+            recurringSpec = RecurringSpec(frequency = "None")
+        }
+        updateRecurringChip()
+        updateDropdownLabels()
+        renderCategoryGrid()
+        renderWalletChips()
+        renderWalletGrid()
+        recalculateTotal()
     }
 
     private fun setupLineItemComposer() {
@@ -2636,6 +2710,9 @@ class AddTransactionActivity : AppCompatActivity() {
                     transactionRepository.insert(entity.copy(id = 0L))
                 }
 
+                if (entity.type != "Transfer") {
+                    smartMemory.learnTransaction(entity)
+                }
                 if (entity.type == "Transfer") {
                     val feeDescription = if (rawDesc.isNotBlank()) "$rawDesc (Transfer Fee)" else "Bank transfer commission"
                     transactionRepository.syncLinkedTransferFee(
