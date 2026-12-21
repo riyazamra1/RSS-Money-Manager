@@ -117,10 +117,30 @@ object AppLockSettingsScreen {
         val lockCard = card()
         val lockBox = cardContent(lockCard)
         var pinExists = security.hasPin()
-        var pinLockOn = security.isPinLockSwitchOn()
+        var pinLockOn = security.isPinEnabled()
         lateinit var pinButtons: LinearLayout
         lateinit var change: MaterialButton
-        val lockSwitch = toggleRow("App Lock", pinLockOn) { enabled, _ ->
+        val lockSwitch = toggleRow("App Lock", pinLockOn) { enabled, switch ->
+            if (enabled && !security.hasPin()) {
+                // Never display App Lock as enabled until a real PIN has been saved.
+                switch.isChecked = false
+                pinLockOn = false
+                security.setPinLockEnabled(false)
+                onChoosePin {
+                    pinExists = security.hasPin()
+                    if (pinExists) {
+                        security.setPinLockEnabled(true)
+                        pinLockOn = true
+                        switch.isChecked = true
+                    }
+                    pinButtons.visibility = if (pinLockOn) View.VISIBLE else View.GONE
+                    page.findViewWithTag<View>("pin_length_row")?.visibility = if (pinLockOn) View.VISIBLE else View.GONE
+                    page.findViewWithTag<View>("pin_length_options")?.visibility = if (pinLockOn) View.VISIBLE else View.GONE
+                    change.isEnabled = pinExists
+                    change.alpha = if (pinExists) 1f else 0.42f
+                }
+                return@toggleRow
+            }
             pinLockOn = enabled
             security.setPinLockEnabled(enabled)
             if (!enabled) security.clearMinimized()

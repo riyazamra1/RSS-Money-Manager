@@ -581,11 +581,19 @@ class RssKitMenuActivity : AppCompatActivity() {
             root = root,
             overlays = activeOverlays,
             security = securityManager,
-            onChoosePin = { done -> promptSetNewPin(onComplete = { refreshAllSettingsValues(); done() }) },
-            onChangePin = { done -> promptSetNewPin(onComplete = { refreshAllSettingsValues(); done() }) },
-            onPinLengthChange = { length, done ->
-                securityManager.setPinLength(length)
+            onChoosePin = { done ->
                 promptSetNewPin(onComplete = { refreshAllSettingsValues(); done() })
+            },
+            onChangePin = { done ->
+                promptVerifyCurrentPin {
+                    promptSetNewPin(onComplete = { refreshAllSettingsValues(); done() })
+                }
+            },
+            onPinLengthChange = { length, done ->
+                // Do not change the configured length until the new PIN is successfully saved.
+                promptVerifyCurrentPin {
+                    promptSetNewPin(requestedLength = length, onComplete = { refreshAllSettingsValues(); done() })
+                }
             }
         )
     }
@@ -596,9 +604,21 @@ class RssKitMenuActivity : AppCompatActivity() {
                 val transactions = withContext(Dispatchers.IO) {
                     AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
                 }
-                val walletNames = transactions.flatMap { tx ->
+                // Wallets are stored independently of transactions. Load that full list first,
+                // then include historical transaction and explicit split-wallet names as fallback.
+                val savedWalletNames = runCatching {
+                    val raw = getSharedPreferences("money_manager", MODE_PRIVATE).getString("wallets", null)
+                    val array = if (raw.isNullOrBlank()) org.json.JSONArray() else org.json.JSONArray(raw)
+                    buildList {
+                        for (index in 0 until array.length()) {
+                            val name = array.optJSONObject(index)?.optString("name", "")?.trim().orEmpty()
+                            if (name.isNotEmpty()) add(name)
+                        }
+                    }
+                }.getOrDefault(emptyList())
+                val walletNames = (savedWalletNames + transactions.flatMap { tx ->
                     listOf(tx.wallet) + WalletSplitHelper.parseExplicitSplits(tx.walletSplitsJson).map { it.wallet }
-                }.filter { it.isNotBlank() }.distinct()
+                }).filter { it.isNotBlank() }.distinctBy { it.trim().lowercase() }
                 val root = binding.root as? ViewGroup ?: return@launch
                 ReportExportScreen.show(
                     activity = this@RssKitMenuActivity,
@@ -995,23 +1015,49 @@ class RssKitMenuActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun promptSetNewPin(enableBiometricAfter: Boolean = false, onComplete: (() -> Unit)? = null) {
+    private fun promptSetNewPin(
+        enableBiometricAfter: Boolean = false,
+        requestedLength: Int = securityManager.getPinLength(),
+        onComplete: (() -> Unit)? = null
+    ) {
         val root = binding.root
         PinLockOverlay.show(
             context = this,
             root = root,
-            titleText = "Set 4-Digit PIN",
+            titleText = "Set $requestedLength-Digit PIN",
             subtitleText = "Protect RSS Money Manager with PIN & Fingerprint",
             cancellable = true,
-            onPinEntered = { pin, dismiss, _ ->
-            securityManager.setPin(pin)
-            if (enableBiometricAfter) {
-                securityManager.setBiometricEnabled(true)
+            pinLength = requestedLength,
+            onPinEntered = { pin, dismiss, showError ->
+                if (!securityManager.setPin(pin, requestedLength)) {
+                    showError("Enter exactly $requestedLength digits.")
+                    return@show
+                }
+                if (enableBiometricAfter) securityManager.setBiometricEnabled(true)
+                dismiss()
+                refreshAllSettingsValues()
+                Snackbar.make(root, "✓ PIN protection enabled (Lock interval: ${securityManager.getLockIntervalLabel()})", Snackbar.LENGTH_LONG).show()
+                onComplete?.invoke()
             }
-            dismiss()
-            refreshAllSettingsValues()
-            Snackbar.make(root, "✓ PIN protection enabled (Lock interval: ${securityManager.getLockIntervalLabel()})", Snackbar.LENGTH_LONG).show()
-            onComplete?.invoke()
+        )
+    }
+
+    private fun promptVerifyCurrentPin(onVerified: () -> Unit) {
+        val root = binding.root
+        PinLockOverlay.show(
+            context = this,
+            root = root,
+            titleText = "Verify Current PIN",
+            subtitleText = "Enter your existing PIN to continue",
+            cancellable = true,
+            pinLength = securityManager.getPinLength(),
+            onPinEntered = { pin, dismiss, showError ->
+                if (securityManager.verifyPin(pin)) {
+                    dismiss()
+                    onVerified()
+                } else {
+                    showError("Incorrect current PIN. Please try again.")
+                }
             }
         )
     }

@@ -1,12 +1,10 @@
 package com.riyaz.rssmoneymanager
 
 import android.app.Activity
-import android.widget.DatePicker
+import android.app.DatePickerDialog
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
-import android.widget.AutoCompleteTextView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -16,12 +14,13 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** Full-screen report export form and post-export actions. */
+/** Full-screen export form and post-export actions. */
 object ReportExportScreen {
     data class Selection(
         val type: String,
@@ -42,9 +41,11 @@ object ReportExportScreen {
     ) {
         WindowCompat.setDecorFitsSystemWindows(activity.window, false)
         WindowInsetsControllerCompat(activity.window, root).hide(WindowInsetsCompat.Type.systemBars())
+
         val page = FrameLayout(activity).apply {
             tag = "report_export_fullscreen"
-            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
+            // Use the normal app surface; do not paint the entire page gold/yellow.
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
             elevation = 40f
             isClickable = true
         }
@@ -54,177 +55,8 @@ object ReportExportScreen {
             WindowInsetsControllerCompat(activity.window, root).show(WindowInsetsCompat.Type.systemBars())
             WindowCompat.setDecorFitsSystemWindows(activity.window, true)
         }
+
         val body = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, 18), dp(activity, 12), dp(activity, 18), dp(activity, 24))
-        }
-        val header = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)) }
-        header.addView(TextView(activity).apply {
-            text = "‹"; textSize = 34f; gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
-            layoutParams = LinearLayout.LayoutParams(dp(activity, 44), -1)
-            setOnClickListener { close() }
-        })
-        header.addView(TextView(activity).apply {
-            text = "Export Reports"; textSize = 20f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
-        })
-        body.addView(header)
-        body.addView(TextView(activity).apply {
-            text = "Choose the records and date range you want to export."
-            textSize = 13f
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
-            setPadding(dp(activity, 4), dp(activity, 6), dp(activity, 4), dp(activity, 14))
-        })
-
-        val types = listOf("Record", "Report", "By Category", "By Wallet")
-        val wallets = listOf("All Wallets") + walletNames.distinct()
-        val formats = listOf(".rmm", ".csv", ".xls")
-        val start = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
-        val end = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999) }
-        val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-
-        fun fieldCard(title: String, input: View): MaterialCardView {
-            val card = MaterialCardView(activity).apply {
-                radius = dp(activity, 14).toFloat()
-                cardElevation = 0f
-                strokeWidth = dp(activity, 1)
-                strokeColor = ContextCompat.getColor(activity, R.color.rss_card_border)
-                setCardBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 10) }
-            }
-            val column = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(activity, 14), dp(activity, 9), dp(activity, 14), dp(activity, 9))
-            }
-            column.addView(TextView(activity).apply {
-                text = title; textSize = 12f
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
-            })
-            column.addView(input)
-            card.addView(column)
-            return card
-        }
-        fun dropdown(items: List<String>, default: String): AutoCompleteTextView =
-            AutoCompleteTextView(activity).apply {
-                setText(default, false)
-                setAdapter(ArrayAdapter(activity, android.R.layout.simple_dropdown_item_1line, items))
-                keyListener = null
-                isClickable = true
-                setOnClickListener { requestFocus(); showDropDown() }
-                setOnFocusChangeListener { _, focused -> if (focused) showDropDown() }
-                isSingleLine = true
-                textSize = 15f
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                setPadding(0, dp(activity, 8), 0, dp(activity, 5))
-                layoutParams = LinearLayout.LayoutParams(-1, -2)
-            }
-        val typeField = dropdown(types, types.first())
-        val walletField = dropdown(wallets, wallets.first())
-        val formatField = dropdown(formats, ".rmm")
-        body.addView(fieldCard("TYPE", typeField))
-        body.addView(fieldCard("WALLET", walletField))
-
-        fun dateButton(initial: Calendar, onPicked: (Calendar) -> Unit): TextView {
-            val value = initial
-            return TextView(activity).apply {
-                text = dateFormat.format(Date(value.timeInMillis))
-                textSize = 15f
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
-                setPadding(0, dp(activity, 10), 0, dp(activity, 7))
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(-1, -2)
-                setOnClickListener {
-                    showDatePickerScreen(
-                        activity = activity,
-                        root = root,
-                        overlays = overlays,
-                        title = if (tag == "end_date") "End Date" else "Start Date",
-                        initial = value,
-                        endOfDay = tag == "end_date"
-                    ) { selected ->
-                        value.timeInMillis = selected.timeInMillis
-                        text = dateFormat.format(Date(value.timeInMillis))
-                        onPicked(value)
-                    }
-                }
-            }
-        }
-        val startDate = dateButton(start) {}
-        startDate.tag = "start_date"
-        val endDate = dateButton(end) {}
-        endDate.tag = "end_date"
-        body.addView(fieldCard("START DATE", startDate))
-        body.addView(fieldCard("END DATE", endDate))
-        body.addView(fieldCard("FORMAT", formatField))
-
-        lateinit var exportButton: MaterialButton
-        exportButton = MaterialButton(activity).apply {
-            text = "EXPORT REPORTS"
-            isAllCaps = true
-            textSize = 15f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            cornerRadius = dp(activity, 15)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_gold))
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_navy))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)).apply { topMargin = dp(activity, 10) }
-            setOnClickListener {
-                val from = start.timeInMillis
-                val until = end.timeInMillis
-                if (from > until) {
-                    android.widget.Toast.makeText(activity, "Start date must be on or before end date.", android.widget.Toast.LENGTH_LONG).show()
-                    return@setOnClickListener
-                }
-                val selection = Selection(
-                    typeField.text.toString(),
-                    walletField.text.toString(),
-                    from,
-                    until,
-                    formatField.text.toString()
-                )
-                isEnabled = false
-                text = "PREPARING..."
-                onExport(selection, { payload ->
-                    close()
-                    showResult(activity, root, overlays, payload,
-                        onShare = onShare,
-                        onSave = onSave,
-                        onAgain = { show(activity, root, overlays, walletNames, onExport) }
-                    )
-                }, { message ->
-                    exportButton.isEnabled = true
-                    exportButton.text = "EXPORT REPORTS"
-                    android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_LONG).show()
-                })
-            }
-        }
-        body.addView(exportButton)
-        val scroll = android.widget.ScrollView(activity).apply { isFillViewport = true; addView(body) }
-        page.addView(scroll, FrameLayout.LayoutParams(-1, -1))
-        root.addView(page, ViewGroup.LayoutParams(-1, -1))
-        overlays.add(page)
-    }
-
-    private fun showDatePickerScreen(
-        activity: Activity,
-        root: ViewGroup,
-        overlays: MutableList<View>,
-        title: String,
-        initial: Calendar,
-        endOfDay: Boolean,
-        onSelected: (Calendar) -> Unit
-    ) {
-        val page = FrameLayout(activity).apply {
-            tag = "export_date_picker_fullscreen"
-            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
-            elevation = 60f
-            isClickable = true
-        }
-        fun close() { overlays.remove(page); root.removeView(page) }
-        val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(activity, 18), dp(activity, 12), dp(activity, 18), dp(activity, 24))
         }
@@ -234,64 +66,183 @@ object ReportExportScreen {
             layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54))
         }
         header.addView(TextView(activity).apply {
-            text = "‹"; textSize = 34f; gravity = Gravity.CENTER
+            text = "‹"
+            textSize = 34f
+            gravity = Gravity.CENTER
             setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
             layoutParams = LinearLayout.LayoutParams(dp(activity, 44), -1)
             setOnClickListener { close() }
         })
         header.addView(TextView(activity).apply {
-            text = title; textSize = 20f
+            text = "Export Reports"
+            textSize = 20f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
         })
-        column.addView(header)
-        column.addView(TextView(activity).apply {
-            text = "Select a date"
+        body.addView(header)
+        body.addView(TextView(activity).apply {
+            text = "Choose what to export, set filters and select a file format."
             textSize = 13f
             setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
-            setPadding(dp(activity, 4), dp(activity, 8), dp(activity, 4), dp(activity, 16))
+            setPadding(dp(activity, 4), dp(activity, 6), dp(activity, 4), dp(activity, 14))
         })
-        val picker = DatePicker(activity).apply {
-            init(
-                initial.get(Calendar.YEAR),
-                initial.get(Calendar.MONTH),
-                initial.get(Calendar.DAY_OF_MONTH),
-                null
-            )
-            calendarViewShown = true
-            spinnersShown = false
+
+        val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+        val start = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }
-        val pickerCard = MaterialCardView(activity).apply {
-            radius = dp(activity, 16).toFloat()
-            cardElevation = 0f
-            strokeWidth = dp(activity, 1)
-            strokeColor = ContextCompat.getColor(activity, R.color.rss_card_border)
-            setCardBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
-            addView(picker, ViewGroup.LayoutParams(-1, -2))
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        val end = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
         }
-        column.addView(pickerCard)
-        val save = MaterialButton(activity).apply {
-            text = "USE THIS DATE"
-            isAllCaps = true
-            cornerRadius = dp(activity, 15)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_gold))
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_navy))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)).apply { topMargin = dp(activity, 18) }
-            setOnClickListener {
-                val selected = Calendar.getInstance().apply {
-                    set(picker.year, picker.month, picker.dayOfMonth)
-                    set(Calendar.HOUR_OF_DAY, if (endOfDay) 23 else 0)
-                    set(Calendar.MINUTE, if (endOfDay) 59 else 0)
-                    set(Calendar.SECOND, if (endOfDay) 59 else 0)
-                    set(Calendar.MILLISECOND, if (endOfDay) 999 else 0)
+        var selectedWallet = "All Wallets"
+        var selectedFormat = ".rmm"
+        val wallets = (listOf("All Wallets") + walletNames)
+            .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+        fun fieldCard(title: String, value: TextView, onClick: (() -> Unit)? = null): MaterialCardView {
+            val card = MaterialCardView(activity).apply {
+                radius = dp(activity, 14).toFloat()
+                cardElevation = 0f
+                strokeWidth = dp(activity, 1)
+                strokeColor = ContextCompat.getColor(activity, R.color.rss_card_border)
+                setCardBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(activity, 10)
                 }
-                onSelected(selected)
-                close()
+                if (onClick != null) {
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { onClick() }
+                }
+            }
+            val column = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(activity, 14), dp(activity, 9), dp(activity, 14), dp(activity, 9))
+            }
+            column.addView(TextView(activity).apply {
+                text = title
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+            })
+            value.textSize = 15f
+            value.setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            value.setPadding(0, dp(activity, 8), 0, dp(activity, 5))
+            column.addView(value)
+            card.addView(column)
+            return card
+        }
+
+        val typeValue = TextView(activity).apply { text = "Record" }
+        body.addView(fieldCard("TYPE", typeValue))
+
+        val walletValue = TextView(activity).apply { text = selectedWallet }
+        body.addView(fieldCard("WALLET", walletValue) {
+            MaterialAlertDialogBuilder(activity)
+                .setTitle("Select Wallet")
+                .setItems(wallets.toTypedArray()) { dialog, which ->
+                    selectedWallet = wallets[which]
+                    walletValue.text = selectedWallet
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        })
+
+        fun dateValue(calendar: Calendar, title: String, isEnd: Boolean): TextView =
+            TextView(activity).apply {
+                text = dateFormat.format(Date(calendar.timeInMillis))
+                setCompoundDrawablesWithIntrinsicBounds(0, 0, android.R.drawable.ic_menu_my_calendar, 0)
+                setOnClickListener {
+                    DatePickerDialog(
+                        activity,
+                        { _, year, month, day ->
+                            calendar.set(Calendar.YEAR, year)
+                            calendar.set(Calendar.MONTH, month)
+                            calendar.set(Calendar.DAY_OF_MONTH, day)
+                            calendar.set(Calendar.HOUR_OF_DAY, if (isEnd) 23 else 0)
+                            calendar.set(Calendar.MINUTE, if (isEnd) 59 else 0)
+                            calendar.set(Calendar.SECOND, if (isEnd) 59 else 0)
+                            calendar.set(Calendar.MILLISECOND, if (isEnd) 999 else 0)
+                            text = dateFormat.format(Date(calendar.timeInMillis))
+                        },
+                        calendar.get(Calendar.YEAR),
+                        calendar.get(Calendar.MONTH),
+                        calendar.get(Calendar.DAY_OF_MONTH)
+                    ).apply { setTitle(title) }.show()
+                }
+            }
+        val startValue = dateValue(start, "Start Date", false)
+        val endValue = dateValue(end, "End Date", true)
+        body.addView(fieldCard("START DATE", startValue) { startValue.performClick() })
+        body.addView(fieldCard("END DATE", endValue) { endValue.performClick() })
+
+        val formatValue = TextView(activity).apply { text = selectedFormat }
+        body.addView(fieldCard("FORMAT", formatValue) {
+            val formats = arrayOf(".rmm", ".csv", ".xls")
+            MaterialAlertDialogBuilder(activity)
+                .setTitle("Select File Format")
+                .setSingleChoiceItems(formats, formats.indexOf(selectedFormat)) { dialog, which ->
+                    selectedFormat = formats[which]
+                    formatValue.text = selectedFormat
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        })
+
+        val exportButton = MaterialButton(activity).apply {
+            text = "EXPORT NOW"
+            isAllCaps = true
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            cornerRadius = dp(activity, 15)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(activity, R.color.rss_gold)
+            )
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_navy))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)).apply {
+                topMargin = dp(activity, 10)
+            }
+            setOnClickListener {
+                val from = start.timeInMillis
+                val until = end.timeInMillis
+                if (from > until) {
+                    android.widget.Toast.makeText(
+                        activity, "Start date must be on or before end date.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    return@setOnClickListener
+                }
+                isEnabled = false
+                text = "PREPARING..."
+                val selection = Selection("Record", selectedWallet, from, until, selectedFormat)
+                onExport(selection, { payload ->
+                    close()
+                    showResult(
+                        activity, root, overlays, payload,
+                        onShare = onShare,
+                        onSave = onSave,
+                        onAgain = {
+                            show(activity, root, overlays, walletNames, onExport, onShare, onSave)
+                        }
+                    )
+                }, { message ->
+                    isEnabled = true
+                    text = "EXPORT NOW"
+                    android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_LONG).show()
+                })
             }
         }
-        column.addView(save)
-        page.addView(android.widget.ScrollView(activity).apply { isFillViewport = true; addView(column) }, FrameLayout.LayoutParams(-1, -1))
+        body.addView(exportButton)
+
+        val scroll = android.widget.ScrollView(activity).apply {
+            isFillViewport = true
+            addView(body)
+        }
+        page.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         root.addView(page, ViewGroup.LayoutParams(-1, -1))
         overlays.add(page)
     }
@@ -307,7 +258,7 @@ object ReportExportScreen {
     ) {
         val page = FrameLayout(activity).apply {
             tag = "report_export_actions_fullscreen"
-            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
             elevation = 48f
             isClickable = true
         }
@@ -334,43 +285,32 @@ object ReportExportScreen {
             setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
             setPadding(0, dp(activity, 8), 0, dp(activity, 28))
         })
-        val share = MaterialButton(activity).apply {
-            text = "SHARE"
-            isAllCaps = true
-            cornerRadius = dp(activity, 15)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_blue))
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_surface))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)).apply { bottomMargin = dp(activity, 12) }
-            setOnClickListener { onShare(payload) }
-        }
-        val save = MaterialButton(activity).apply {
-            text = "SAVE TO DEVICE"
-            isAllCaps = true
-            cornerRadius = dp(activity, 15)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_income))
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_surface))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)).apply { bottomMargin = dp(activity, 12) }
-            setOnClickListener { onSave(payload) }
-        }
-        val again = MaterialButton(activity).apply {
-            text = "EXPORT ANOTHER"
-            isAllCaps = true
-            cornerRadius = dp(activity, 15)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_gold))
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_navy))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54))
-            setOnClickListener { close(); onAgain() }
-        }
-        column.addView(share)
-        column.addView(save)
-        column.addView(again)
+        fun actionButton(label: String, color: Int, textColor: Int, bottom: Int = 12, action: () -> Unit) =
+            MaterialButton(activity).apply {
+                text = label
+                isAllCaps = true
+                cornerRadius = dp(activity, 15)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(activity, color)
+                )
+                setTextColor(ContextCompat.getColor(activity, textColor))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)).apply {
+                    bottomMargin = dp(activity, bottom)
+                }
+                setOnClickListener { action() }
+            }
+        column.addView(actionButton("SHARE", R.color.rss_blue, R.color.rss_surface) { onShare(payload) })
+        column.addView(actionButton("SAVE TO DEVICE", R.color.rss_income, R.color.rss_surface) { onSave(payload) })
+        column.addView(actionButton("EXPORT ANOTHER", R.color.rss_gold, R.color.rss_navy, 0) {
+            close()
+            onAgain()
+        })
         page.addView(column, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         root.addView(page, ViewGroup.LayoutParams(-1, -1))
         overlays.add(page)
     }
 
     fun dispatchShare(activity: Activity, payload: ReportExportManager.ExportPayload) {
-        // The Activity supplies the FileProvider-backed URI so Android can expose every installed share target.
         (activity as? MainActivity)?.shareReportPayload(payload)
     }
 
