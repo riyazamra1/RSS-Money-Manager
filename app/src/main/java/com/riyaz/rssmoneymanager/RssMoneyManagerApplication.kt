@@ -5,6 +5,8 @@ import android.app.Application
 import android.database.sqlite.SQLiteDatabaseLockedException
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.work.Configuration
 import kotlinx.coroutines.Dispatchers
@@ -39,10 +41,18 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var activityReferences = 0
             private var isActivityChangingConfigurations = false
+            private val backgroundHandler = Handler(Looper.getMainLooper())
+            private val markBackgroundIfStillAway = Runnable {
+                if (activityReferences == 0 && !isActivityChangingConfigurations && !externalDocumentPickerActive) {
+                    SecurityManager.getInstance(applicationContext).markMinimized()
+                }
+            }
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
             override fun onActivityStarted(activity: Activity) {
-                val enteringForeground = activityReferences == 0 && !isActivityChangingConfigurations
+                backgroundHandler.removeCallbacks(markBackgroundIfStillAway)
+                isActivityChangingConfigurations = false
+                val enteringForeground = activityReferences == 0
                 activityReferences++
                 if (enteringForeground) {
                     RssCoreSyncManager.triggerForegroundSyncAsync(applicationContext)
@@ -54,10 +64,9 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
                 isActivityChangingConfigurations = activity.isChangingConfigurations
                 activityReferences = (activityReferences - 1).coerceAtLeast(0)
                 if (activityReferences == 0 && !isActivityChangingConfigurations) {
-                    // App genuinely moved to background (minimized / recent apps / home screen)
-                    if (!externalDocumentPickerActive) {
-                        SecurityManager.getInstance(activity).markMinimized()
-                    }
+                    // Allow an in-app destination to start before declaring the app backgrounded.
+                    backgroundHandler.removeCallbacks(markBackgroundIfStillAway)
+                    backgroundHandler.postDelayed(markBackgroundIfStillAway, 400L)
                     RssCoreSyncManager.flushPendingSyncAsync(applicationContext)
                 }
             }
@@ -201,6 +210,7 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
 
     companion object {
         @Volatile var externalDocumentPickerActive: Boolean = false
+        @Volatile var sessionUnlocked: Boolean = false
         private val PERSISTED_KEYS = setOf("balanceMinor", "incomeMinor", "expenseMinor", "transactions")
     }
 }
