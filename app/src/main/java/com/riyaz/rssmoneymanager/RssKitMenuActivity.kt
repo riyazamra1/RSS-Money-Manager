@@ -311,12 +311,10 @@ class RssKitMenuActivity : AppCompatActivity() {
             SectionSpec("management", "MANAGEMENT", listOf(R.id.mgmt_account_row, R.id.mgmt_wallet_row, R.id.setting_currency_selector, R.id.mgmt_category_row, R.id.mgmt_budget_row, R.id.mgmt_goal_row, R.id.mgmt_debt_row, R.id.mgmt_recurring_row)),
             SectionSpec("configuration", "CONFIGURATION", listOf(R.id.cfg_first_day_week_row, R.id.cfg_first_day_month_row, R.id.cfg_startup_screen_row, R.id.cfg_language_row, R.id.cfg_smart_reminder_row, R.id.setting_color_theme_selector, R.id.cfg_income_expense_colors_row, R.id.cfg_keyboard_zero_row, R.id.cfg_currency_format_row, R.id.cfg_floating_add_row, R.id.cfg_carry_over_row, R.id.cfg_ignore_future_row)),
             SectionSpec("security", "SECURITY", listOf(R.id.cfg_password_row)),
-            SectionSpec("backup", "BACKUP & RESTORE", listOf(R.id.cfg_sd_card_row, R.id.cfg_exports_row, R.id.cfg_backup_restore_row)),
-            SectionSpec("autosync", "AUTO SYNC", listOf(R.id.cfg_auto_sync_row, R.id.cfg_sync_interval_row, R.id.cfg_google_drive_row)),
+            SectionSpec("sync_backup", "SYNC AND BACKUP & RESTORE", listOf(R.id.cfg_auto_sync_row, R.id.cfg_exports_row, R.id.cfg_backup_restore_row, R.id.cfg_sd_card_row)),
             SectionSpec("updates", "UPDATES", listOf(R.id.cfg_auto_update_row, R.id.cfg_check_updates_row, R.id.cfg_initial_setup_row)),
-            SectionSpec("about", "ABOUT RSS MONEY MANAGER", listOf(R.id.cfg_about_row)),
-            SectionSpec("privacy", "PRIVACY", listOf(R.id.cfg_privacy_row, R.id.clear_local_data)),
-            SectionSpec("support", "CONTACT & SUPPORT", listOf(R.id.cfg_contact_row))
+            SectionSpec("privacy_support", "PRIVACY, CONTACT AND SUPPORT", listOf(R.id.cfg_privacy_row, R.id.clear_local_data, R.id.cfg_contact_row)),
+            SectionSpec("about", "ABOUT", listOf(R.id.cfg_about_row))
         )
         val rows = linkedMapOf<String, MutableList<View>>()
         specs.forEach { spec ->
@@ -350,6 +348,12 @@ class RssKitMenuActivity : AppCompatActivity() {
         rows["security"]?.add(biometric.first)
         rows["security"]?.add(interval.first)
 
+        binding.cfgAutoSyncSwitch.visibility = View.GONE
+        val syncRows = rows["sync_backup"].orEmpty()
+        syncRows.getOrNull(0)?.let { findFirstSettingsLabel(it)?.text = "Auto Sync" }
+        syncRows.getOrNull(1)?.let { findFirstSettingsLabel(it)?.text = "Export" }
+        syncRows.getOrNull(2)?.let { findFirstSettingsLabel(it)?.text = "Import" }
+        syncRows.getOrNull(3)?.let { findFirstSettingsLabel(it)?.text = "SD Card" }
         val selectorMode = createSecurityActionRow(
             "▦", "Category & Wallet Picker",
             if (prefs.getBoolean("selector_full_screen", true)) "Full-screen • Enabled" else "Compact dropdown • Enabled"
@@ -917,11 +921,12 @@ class RssKitMenuActivity : AppCompatActivity() {
             }
         }
 
-        binding.cfgSyncIntervalRow.setOnClickListener { showSyncIntervalDialog() }
+        binding.cfgAutoSyncRow.setOnClickListener { openAutoSyncSettingsScreen() }
+        binding.cfgSyncIntervalRow.setOnClickListener { showSyncIntervalSettingsScreen() }
         binding.cfgGoogleDriveRow.setOnClickListener { openGoogleDriveScreen() }
         binding.cfgSdCardRow.setOnClickListener { openSdCardScreen() }
         binding.cfgExportsRow.setOnClickListener { showExportReportsScreen() }
-        binding.cfgBackupRestoreRow.setOnClickListener { showBackupAndRestoreHubDialog() }
+        binding.cfgBackupRestoreRow.setOnClickListener { openImportSettingsScreen() }
 
         binding.cfgAutoUpdateSwitch.setOnCheckedChangeListener { _, checked ->
             if (!isUpdatingSwitches) {
@@ -955,6 +960,78 @@ class RssKitMenuActivity : AppCompatActivity() {
                     binding.settingsStatus.text = "Local Money Manager data cleared."
                 }
                 .show()
+        }
+    }
+
+    private fun showUtilityPage(title: String, content: (LinearLayout) -> Unit) {
+        val root = binding.root as? ViewGroup ?: return
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE); isClickable = true }
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(5), dp(16), dp(5)) }
+        val back = TextView(this).apply { text = "←"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(getColor(R.color.rss_text)); layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)) }
+        bar.addView(back); bar.addView(TextView(this).apply { text = title; textSize = 20f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(getColor(R.color.rss_text)) })
+        page.addView(bar, LinearLayout.LayoutParams(-1, dp(58)))
+        val scroll = android.widget.ScrollView(this).apply { isFillViewport = true }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(28)) }
+        scroll.addView(body); page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        back.setOnClickListener { activeOverlays.remove(page); root.removeView(page) }
+        content(body); root.addView(page, ViewGroup.LayoutParams(-1, -1)); activeOverlays.add(page)
+    }
+    private fun utilityAction(body: LinearLayout, label: String, color: String, click: () -> Unit) {
+        val accent = Color.parseColor(color)
+        body.addView(TextView(this).apply {
+            text = label; textSize = 14f; gravity = Gravity.CENTER; setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(accent); isClickable = true; isFocusable = true; setPadding(dp(14), dp(15), dp(14), dp(15))
+            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.WHITE); setStroke(dp(1), accent) }
+            setOnClickListener { click() }
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+    }
+    private fun openAutoSyncSettingsScreen() {
+        showUtilityPage("Auto Sync") { body ->
+            val toggle = Switch(this).apply {
+                text = "Enable Auto Sync"; textSize = 16f
+                isChecked = RssCoreSyncManager.isAutoSyncEnabled(this@RssKitMenuActivity) || GoogleDriveSyncManager.isAutoSyncEnabled(this@RssKitMenuActivity)
+            }
+            body.addView(toggle, LinearLayout.LayoutParams(-1, dp(56)))
+            val driveEmail = GoogleDriveSyncManager.getConnectedAccountEmail(this).ifBlank { "Not connected" }
+            val stat = android.os.StatFs(filesDir.absolutePath)
+            val storage = android.text.format.Formatter.formatFileSize(this, stat.availableBytes) + " available / " + android.text.format.Formatter.formatFileSize(this, stat.totalBytes)
+            body.addView(TextView(this).apply {
+                text = "SIGNED-IN USER\n" + AuthAccountStore(this@RssKitMenuActivity).currentEmail().ifBlank { "Not signed in" } +
+                    "\n\nGOOGLE DRIVE\n" + driveEmail + "\n\nLAST SYNC\n" + GoogleDriveSyncManager.getLastSyncSummary(this@RssKitMenuActivity) +
+                    "\n\nDEVICE STORAGE\n" + storage
+                textSize = 13f; setTextColor(getColor(R.color.rss_muted)); setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.WHITE); setStroke(dp(1), Color.parseColor("#E9EDF3")) }
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+            toggle.setOnCheckedChangeListener { _, enabled ->
+                RssCoreSyncManager.setAutoSyncEnabled(this, enabled); GoogleDriveSyncManager.setAutoSyncEnabled(this, enabled); refreshAllSettingsValues()
+                if (enabled) lifecycleScope.launch { RssCoreSyncManager.syncWithRssCore(applicationContext, preferRemoteOnEmpty = true); if (!isFinishing && !isDestroyed) refreshAllSettingsValues() }
+            }
+            utilityAction(body, "SYNC INTERVAL  •  " + GoogleDriveSyncManager.getSyncIntervalLabel(this), "#8B5CF6") { showSyncIntervalSettingsScreen() }
+            if (driveEmail == "Not connected") utilityAction(body, "LOGIN WITH GOOGLE DRIVE", "#4285F4") { googleDriveSignInLauncher.launch(GoogleDriveSyncManager.getSignInIntent(this)) }
+            else {
+                utilityAction(body, "BACKUP TO GOOGLE DRIVE", "#0D8BFF") { lifecycleScope.launch { val r = GoogleDriveSyncManager.uploadEncryptedBackupToDrive(this@RssKitMenuActivity); r.fold({ Snackbar.make(binding.root, "Google Drive backup completed.", Snackbar.LENGTH_LONG).show() }, { Snackbar.make(binding.root, it.localizedMessage ?: "Backup failed.", Snackbar.LENGTH_LONG).show() }) } }
+                utilityAction(body, "RESTORE FROM GOOGLE DRIVE", "#10B981") { lifecycleScope.launch { val r = GoogleDriveSyncManager.downloadAndRestoreFromDrive(this@RssKitMenuActivity); r.fold({ refreshAllSettingsValues(); Snackbar.make(binding.root, "Google Drive restore completed.", Snackbar.LENGTH_LONG).show() }, { Snackbar.make(binding.root, it.localizedMessage ?: "Restore failed.", Snackbar.LENGTH_LONG).show() }) } }
+            }
+        }
+    }
+    private fun showSyncIntervalSettingsScreen() {
+        showUtilityPage("Auto Sync Interval") { body ->
+            GoogleDriveSyncManager.INTERVAL_OPTIONS.forEach { option ->
+                val active = option.minutes == GoogleDriveSyncManager.getSyncIntervalMinutes(this)
+                body.addView(TextView(this).apply {
+                    text = (if (active) "✓  " else "    ") + option.label; textSize = 15f
+                    setTextColor(if (active) Color.parseColor("#0D8BFF") else getColor(R.color.rss_text)); setPadding(dp(16), dp(16), dp(16), dp(16))
+                    background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.WHITE); setStroke(dp(1), if (active) Color.parseColor("#0D8BFF") else Color.parseColor("#E9EDF3")) }
+                    setOnClickListener { GoogleDriveSyncManager.setSyncIntervalMinutes(this@RssKitMenuActivity, option.minutes); refreshAllSettingsValues(); showSyncIntervalSettingsScreen() }
+                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            }
+        }
+    }
+    private fun openImportSettingsScreen() {
+        showUtilityPage("Import") { body ->
+            body.addView(TextView(this).apply { text = "Restore an existing .rmm, .db or supported backup file. Existing validation and restore checks remain enabled."; textSize = 14f; setTextColor(getColor(R.color.rss_muted)); setPadding(dp(4), dp(4), dp(4), dp(16)) })
+            utilityAction(body, "CHOOSE BACKUP FILE", "#8B5CF6") { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } }
+            utilityAction(body, "BROWSE LOCAL / SD CARD BACKUPS", "#10B981") { openSdCardScreen() }
         }
     }
 
