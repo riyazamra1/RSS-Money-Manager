@@ -2,9 +2,6 @@ package com.riyaz.rssmoneymanager
 
 import android.app.Activity
 import android.app.DatePickerDialog
-import android.widget.BaseAdapter
-import android.widget.AdapterView
-import android.widget.Spinner
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -173,50 +170,85 @@ object ReportExportScreen {
                 textSize = 12f
                 setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
             })
-            val spinner = Spinner(activity, null, android.R.attr.spinnerStyle, Spinner.MODE_DROPDOWN)
-            spinner.adapter = object : BaseAdapter() {
-                override fun getCount() = options.size
-                override fun getItem(position: Int) = options[position]
-                override fun getItemId(position: Int) = position.toLong()
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View =
-                    makeRow(position, convertView, false)
-                override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup?): View =
-                    makeRow(position, convertView, true)
-                private fun makeRow(position: Int, recycled: View?, dropdown: Boolean): View {
-                    val row = (recycled as? TextView) ?: TextView(activity).apply {
-                        gravity = Gravity.CENTER_VERTICAL
-                        textSize = 15f
-                        setPadding(dp(activity, 12), dp(activity, if (dropdown) 12 else 8), dp(activity, 12), dp(activity, if (dropdown) 12 else 8))
-                        minHeight = dp(activity, 48)
-                    }
-                    row.text = options[position]
-                    row.setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
-                    val dot = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(colors[position % colors.size])
-                        setSize(dp(activity, 12), dp(activity, 12))
-                    }
-                    row.setCompoundDrawablesRelative(dot, null, null, null)
-                    row.compoundDrawablePadding = dp(activity, 12)
-                    if (dropdown) row.setBackgroundColor(android.graphics.Color.rgb(26, 29, 35))
-                    return row
-                }
+            val selectedValue = TextView(activity).apply {
+                text = initial
+                textSize = 15f
+                gravity = Gravity.CENTER_VERTICAL
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                setPadding(dp(activity, 2), dp(activity, 8), dp(activity, 8), dp(activity, 8))
             }
-            spinner.setSelection(options.indexOf(initial).coerceAtLeast(0), false)
-            spinner.setPopupBackgroundDrawable(GradientDrawable().apply {
-                setColor(android.graphics.Color.rgb(26, 29, 35))
-                cornerRadius = dp(activity, 12).toFloat()
-                setStroke(dp(activity, 1), android.graphics.Color.rgb(55, 59, 68))
-            })
-            spinner.setOnItemSelectedListener(object : AdapterView.OnItemSelectedListener {
-                private var first = true
-                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    if (first) { first = false; return }
-                    onSelected(options[position])
+            val selector = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(selectedValue, LinearLayout.LayoutParams(0, dp(activity, 42), 1f))
+                addView(TextView(activity).apply {
+                    text = "⌄"; textSize = 22f; gravity = Gravity.CENTER
+                    setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+                }, LinearLayout.LayoutParams(dp(activity, 34), dp(activity, 42)))
+                isClickable = true
+                isFocusable = true
+            }
+            selector.setOnClickListener {
+                val list = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(activity, 6), dp(activity, 6), dp(activity, 6), dp(activity, 6))
                 }
-            })
-            column.addView(spinner, LinearLayout.LayoutParams(-1, dp(activity, 48)))
+                var popup: android.widget.PopupWindow? = null
+                options.forEachIndexed { index, option ->
+                    val optionRow = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        minimumHeight = dp(activity, 48)
+                        setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8))
+                        isClickable = true
+                        isFocusable = true
+                        addView(View(activity).apply {
+                            background = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(colors[index % colors.size])
+                            }
+                        }, LinearLayout.LayoutParams(dp(activity, 12), dp(activity, 12)))
+                        addView(TextView(activity).apply {
+                            text = option; textSize = 15f
+                            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                            setPadding(dp(activity, 12), 0, 0, 0)
+                        }, LinearLayout.LayoutParams(0, -2, 1f))
+                        if (option == selectedValue.text.toString()) {
+                            addView(TextView(activity).apply {
+                                text = "✓"; textSize = 17f
+                                setTextColor(colors[index % colors.size])
+                            })
+                        }
+                        setOnClickListener {
+                            selectedValue.text = option
+                            onSelected(option)
+                            popup?.dismiss()
+                        }
+                    }
+                    list.addView(optionRow)
+                }
+                val scroll = android.widget.ScrollView(activity).apply {
+                    isFillViewport = true
+                    addView(list)
+                }
+                val popupBackground = GradientDrawable().apply {
+                    setColor(android.graphics.Color.rgb(26, 29, 35))
+                    cornerRadius = dp(activity, 12).toFloat()
+                    setStroke(dp(activity, 1), android.graphics.Color.rgb(55, 59, 68))
+                }
+                popup = android.widget.PopupWindow(
+                    scroll,
+                    selector.width.coerceAtLeast(dp(activity, 220)),
+                    minOf(dp(activity, 280), dp(activity, 60) * options.size + dp(activity, 12)),
+                    true
+                ).apply {
+                    setBackgroundDrawable(popupBackground)
+                    elevation = dp(activity, 10).toFloat()
+                    isOutsideTouchable = true
+                }
+                popup.showAsDropDown(selector, 0, dp(activity, 4))
+            }
+            column.addView(selector)
             card.addView(column)
             body.addView(card)
         }

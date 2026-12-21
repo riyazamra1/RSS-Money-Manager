@@ -16,7 +16,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.switchmaterial.SwitchMaterial
 
-/** Full-screen, transparent Security > Lock App settings. */
+/** Full-screen Security > Lock App settings using the app theme surface. */
 object AppLockSettingsScreen {
     fun show(
         activity: Activity,
@@ -32,7 +32,7 @@ object AppLockSettingsScreen {
 
         val page = FrameLayout(activity).apply {
             tag = "app_lock_settings_fullscreen"
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
             elevation = 40f
             isClickable = true
             isFocusable = true
