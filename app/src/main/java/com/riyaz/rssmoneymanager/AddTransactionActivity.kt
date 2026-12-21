@@ -931,14 +931,28 @@ class AddTransactionActivity : AppCompatActivity() {
         ) {
             selectedCategory = entry.category
         }
-        if (entry.lastCount > 0L) {
+        if (entry.transactionType.isNotBlank() && entry.lastCount > 0L) {
             binding.entryCountInput.setText(entry.lastCount.toString())
         }
         if (entry.lastUnitAmountMinor > 0L && selectedType != "Transfer") {
             applyAutoFilledAmount(entry.lastUnitAmountMinor)
         }
-        if (entry.memo.isNotBlank()) {
+        if (entry.transactionType.isNotBlank()) {
             binding.entryMemoInput.setText(entry.memo)
+            lineItems.clear()
+            runCatching {
+                val savedItems = JSONArray(entry.itemsJson)
+                for (index in 0 until savedItems.length()) {
+                    val item = savedItems.optJSONObject(index) ?: continue
+                    val name = item.optString("name").trim()
+                    val quantity = item.optLong("quantity", 1L).coerceAtLeast(1L)
+                    val unitMinor = item.optLong("unitMinor", 0L)
+                    if (name.isNotBlank() && unitMinor > 0L) {
+                        lineItems.add(LineItemDraft(name, quantity, unitMinor))
+                    }
+                }
+            }
+            renderLineItems()
         }
         if (entry.wallet.isNotBlank()) {
             if (selectedType == "Transfer") {
@@ -967,13 +981,15 @@ class AddTransactionActivity : AppCompatActivity() {
                 }
             }
         }
-        isRecurring = entry.recurring
-        if (entry.recurring && recurringSpec.frequency == "None") {
-            recurringSpec = RecurringSpec(frequency = "Monthly")
-        } else if (!entry.recurring) {
-            recurringSpec = RecurringSpec(frequency = "None")
+        if (entry.transactionType.isNotBlank()) {
+            isRecurring = entry.recurring
+            if (entry.recurring && recurringSpec.frequency == "None") {
+                recurringSpec = RecurringSpec(frequency = "Monthly")
+            } else if (!entry.recurring) {
+                recurringSpec = RecurringSpec(frequency = "None")
+            }
+            updateRecurringChip()
         }
-        updateRecurringChip()
         updateDropdownLabels()
         renderCategoryGrid()
         renderWalletChips()

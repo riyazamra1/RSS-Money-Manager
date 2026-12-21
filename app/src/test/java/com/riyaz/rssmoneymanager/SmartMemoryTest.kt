@@ -18,6 +18,11 @@ class SmartMemoryTest {
     fun setup() {
         val context = RuntimeEnvironment.getApplication()
         smartMemory = SmartMemoryManager.getInstance(context)
+        context.getSharedPreferences("money_manager_smart_memory", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .remove("amounts_backfilled_v1")
+            .remove("transaction_profiles_backfilled_v1")
+            .apply()
         smartMemory.clear()
     }
 
