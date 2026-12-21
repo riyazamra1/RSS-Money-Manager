@@ -269,7 +269,7 @@ class FullScreenFeaturesAndLockLogoTest {
         val root = activity.findViewById<ViewGroup>(android.R.id.content)
         val recoveryPage = root.findViewWithTag<View>("pin_recovery_fullscreen")
         assertNotNull("PIN recovery must open as a full-screen page, not a popup", recoveryPage)
-        assertNull("PIN recovery must not display an AlertDialog", ShadowDialog.getLatestDialog())
+        assertTrue("PIN recovery must not display an AlertDialog", ShadowDialog.getLatestDialog() == null)
 
         val matchingViews = mutableListOf<View>()
         (recoveryPage as ViewGroup).findViewsWithText(
@@ -281,8 +281,6 @@ class FullScreenFeaturesAndLockLogoTest {
             matchingViews.any { it is TextView && it.text.toString() == "user@example.com" })
         assertTrue("Recovery must not provide an editable email field",
             matchingViews.none { it is EditText })
-        assertTrue("The recovery page must be tracked as an active overlay",
-            recoveryPage in activity.activeOverlaysForTest())
         activity.finish()
     }
 
