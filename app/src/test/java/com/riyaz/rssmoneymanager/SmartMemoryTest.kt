@@ -18,7 +18,86 @@ class SmartMemoryTest {
     fun setup() {
         val context = RuntimeEnvironment.getApplication()
         smartMemory = SmartMemoryManager.getInstance(context)
+        context.getSharedPreferences("money_manager_smart_memory", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .remove("amounts_backfilled_v1")
+            .remove("transaction_profiles_backfilled_v1")
+            .apply()
         smartMemory.clear()
+    }
+
+    @Test
+    fun completeTransactionProfileIsLearnedAndSurvivesReload() {
+        val context = RuntimeEnvironment.getApplication()
+        val transaction = Transaction(
+            amount = 125000L,
+            description = "Monthly groceries",
+            category = "Groceries",
+            type = "Expense",
+            count = 5L,
+            unitMinor = 25000L,
+            wallet = "Cash + Bank",
+            memo = "Family shopping",
+            recurring = true,
+            itemsJson = """[{"name":"Rice","quantity":2,"unitMinor":50000}]""",
+            walletSplitsJson = """[{"wallet":"Cash","amountMinor":75000},{"wallet":"Bank","amountMinor":50000}]""",
+            currencyCode = "LKR"
+        )
+        smartMemory.learnTransaction(transaction)
+        val saved = smartMemory.suggest("monthly groceries")!!
+        assertEquals("Expense", saved.transactionType)
+        assertEquals(125000L, saved.lastTotalAmountMinor)
+        assertEquals(25000L, saved.lastUnitAmountMinor)
+        assertEquals(5L, saved.lastCount)
+        assertEquals("Cash + Bank", saved.wallet)
+        assertEquals("Family shopping", saved.memo)
+        assertEquals(true, saved.recurring)
+        assertEquals(transaction.itemsJson, saved.itemsJson)
+        assertEquals(transaction.walletSplitsJson, saved.walletSplitsJson)
+        assertEquals("LKR", saved.currencyCode)
+
+        smartMemory.reloadFromPrefs()
+        val reloaded = smartMemory.suggest("monthly groceries")!!
+        assertEquals("Family shopping", reloaded.memo)
+        assertEquals(transaction.walletSplitsJson, reloaded.walletSplitsJson)
+        assertEquals(125000L, reloaded.lastTotalAmountMinor)
+    }
+
+    @Test
+    fun oldSmartMemoryJsonWithoutProfileFieldsStillLoads() {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("money_manager_smart_memory", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putString("learned_mappings", """[{"key":"bus fare","sample":"Bus fare","cat":"Transport","count":2,"time":10,"unitMinor":5000}]""")
+            .apply()
+        smartMemory.reloadFromPrefs()
+        val entry = smartMemory.suggest("bus fare")!!
+        assertEquals("Transport", entry.category)
+        assertEquals(5000L, entry.lastUnitAmountMinor)
+        assertEquals("", entry.transactionType)
+        assertEquals("", entry.wallet)
+        assertEquals("[]", entry.itemsJson)
+    }
+
+    @Test
+    fun historicalBackfillAddsFullTransactionProfileToExistingMemory() {
+        val transaction = Transaction(
+            amount = 90000L,
+            description = "Power bill",
+            category = "Bills",
+            type = "Expense",
+            count = 1L,
+            unitMinor = 90000L,
+            wallet = "Bank",
+            memo = "CEB account",
+            currencyCode = "LKR"
+        )
+        smartMemory.backfillAmountsFromTransactionsOnce(listOf(transaction))
+        val entry = smartMemory.suggest("power bill")!!
+        assertEquals("Bank", entry.wallet)
+        assertEquals("CEB account", entry.memo)
+        assertEquals("Expense", entry.transactionType)
+        assertEquals(90000L, entry.lastTotalAmountMinor)
     }
 
     @Test
