@@ -32,6 +32,7 @@ import com.google.android.play.core.appupdate.AppUpdateOptions
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.UpdateAvailability
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -580,42 +581,45 @@ class AppUpdateController(context: Context) {
             if (connection.responseCode !in 200..299) {
                 throw IllegalStateException("GitHub API returned HTTP ${connection.responseCode}")
             }
-            val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-            for (i in 0 until releases.length()) {
-                val release = releases.getJSONObject(i)
-                if (release.optBoolean("draft", false) || release.optBoolean("prerelease", false)) continue
-                val tag = release.optString("tag_name")
-                val build = Regex("(?:debug-|build-)?(\\d+)$", RegexOption.IGNORE_CASE)
-                    .find(tag)?.groupValues?.get(1)?.toIntOrNull() ?: continue
-                val assets = release.optJSONArray("assets") ?: continue
-                for (j in 0 until assets.length()) {
-                    val asset = assets.getJSONObject(j)
-                    if (asset.optString("name") != APK_ASSET_NAME) continue
-                    val downloadUrl = asset.optString("browser_download_url")
-                    if (!downloadUrl.startsWith(RELEASE_DOWNLOAD_PREFIX)) continue
-                    val body = release.optString("body")
-                    val version = Regex("(?im)^Version:\\s*([^\\r\\n]+)")
-                        .find(body)?.groupValues?.get(1)?.trim()
-                        ?.takeIf { it.isNotBlank() }
-                        ?: Regex("(?i)version\\s+([0-9]+(?:\\.[0-9A-Za-z-]+)+)")
-                            .find(release.optString("name"))?.groupValues?.get(1)
-                        ?: "Not published"
-                    val digest = asset.optString("digest").takeIf { it.startsWith("sha256:") }
-                        ?.removePrefix("sha256:")
-                    return ApkRelease(
-                        versionName = version,
-                        buildNumber = build,
-                        notes = extractReleaseNotes(body),
-                        downloadUrl = downloadUrl,
-                        releaseUrl = release.optString("html_url"),
-                        sha256 = digest
-                    )
-                }
-            }
-            return null
+            val response = connection.inputStream.bufferedReader().use { it.readText() }
+            return parseLatestApkRelease(response)
         } finally {
             connection.disconnect()
         }
+    }
+
+    /** Parse GitHub's dedicated latest-release endpoint, not the paginated releases list. */
+    private fun parseLatestApkRelease(response: String): ApkRelease? {
+        val release = JSONObject(response)
+        if (release.optBoolean("draft", false) || release.optBoolean("prerelease", false)) return null
+
+        val tag = release.optString("tag_name")
+        val build = Regex("(?:debug-|build-)?(\\d+)$", RegexOption.IGNORE_CASE)
+            .find(tag)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        val assets = release.optJSONArray("assets") ?: return null
+        val asset = (0 until assets.length())
+            .map { assets.getJSONObject(it) }
+            .firstOrNull { it.optString("name") == APK_ASSET_NAME } ?: return null
+        val downloadUrl = asset.optString("browser_download_url")
+        if (!downloadUrl.startsWith(RELEASE_DOWNLOAD_PREFIX)) return null
+
+        val body = release.optString("body")
+        val version = Regex("(?im)^Version:\\s*([^\\r\\n]+)")
+            .find(body)?.groupValues?.get(1)?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: Regex("(?i)version\\s+([0-9]+(?:\\.[0-9A-Za-z-]+)+)")
+                .find(release.optString("name"))?.groupValues?.get(1)
+            ?: "Not published"
+        val digest = asset.optString("digest").takeIf { it.startsWith("sha256:") }
+            ?.removePrefix("sha256:")
+        return ApkRelease(
+            versionName = version,
+            buildNumber = build,
+            notes = extractReleaseNotes(body),
+            downloadUrl = downloadUrl,
+            releaseUrl = release.optString("html_url"),
+            sha256 = digest
+        )
     }
 
     private fun extractReleaseNotes(body: String): String {
@@ -930,7 +934,7 @@ class AppUpdateController(context: Context) {
         private const val KEY_ACTIVE_DOWNLOAD_SHA256 = "active_download_sha256"
         private const val UPDATE_NOTIFICATION_ID = 7402
         private const val KEY_UNKNOWN_SOURCE_SETTINGS_OPENED = "unknown_source_settings_opened"
-        private const val RELEASES_API = "https://api.github.com/repos/riyazamra1/RSS-Money-Manager/releases?per_page=20"
+        private const val RELEASES_API = "https://api.github.com/repos/riyazamra1/RSS-Money-Manager/releases/latest"
         private const val RELEASE_DOWNLOAD_PREFIX = "https://github.com/riyazamra1/RSS-Money-Manager/releases/"
         private const val APK_ASSET_NAME = "app-debug.apk"
         private const val PLAY_STORE_PACKAGE = "com.android.vending"
