@@ -956,7 +956,11 @@ class AddTransactionActivity : AppCompatActivity() {
         }
         if (entry.wallet.isNotBlank()) {
             if (selectedType == "Transfer") {
-                val parts = entry.wallet.split("→").map { it.trim() }
+                val separatorIndex = entry.wallet.indexOf("→")
+                val parts = if (separatorIndex >= 0) listOf(
+                    entry.wallet.substring(0, separatorIndex).trim(),
+                    entry.wallet.substring(separatorIndex + 1).trim()
+                ) else emptyList()
                 if (parts.size == 2 && loadWallets().any { it.equals(parts[0], true) } &&
                     loadWallets().any { it.equals(parts[1], true) }
                 ) {
