@@ -256,7 +256,7 @@ class FullScreenFeaturesAndLockLogoTest {
     }
 
     @Test
-    fun forgotPinRecoveryLocksEmailToTheDeviceRegisteredAccount() {
+    fun forgotPinRecoveryUsesFullScreenAndLocksEmailToTheDeviceRegisteredAccount() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val accountStore = AuthAccountStore(activity)
         accountStore.restoreOrSyncAccount("User@Example.com", "Example User", verified = true)
@@ -266,13 +266,24 @@ class FullScreenFeaturesAndLockLogoTest {
         recoveryMethod.isAccessible = true
         recoveryMethod.invoke(activity)
 
-        val dialog = ShadowDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
-        assertNotNull("PIN recovery dialog should open for a signed-in device account", dialog)
-        val emailField = findEditText(dialog!!.window!!.decorView)
-        assertNotNull("Recovery email input should be present", emailField)
-        assertEquals("user@example.com", emailField!!.text.toString())
-        assertTrue("Recovery email must be disabled to bind OTP to the device account", !emailField.isEnabled)
-        dialog!!.dismiss()
+        val root = activity.findViewById<ViewGroup>(android.R.id.content)
+        val recoveryPage = root.findViewWithTag<View>("pin_recovery_fullscreen")
+        assertNotNull("PIN recovery must open as a full-screen page, not a popup", recoveryPage)
+        assertNull("PIN recovery must not display an AlertDialog", ShadowDialog.getLatestDialog())
+
+        val matchingViews = mutableListOf<View>()
+        (recoveryPage as ViewGroup).findViewsWithText(
+            matchingViews,
+            "user@example.com",
+            View.FIND_VIEWS_WITH_TEXT
+        )
+        assertTrue("The registered device email must be displayed on the recovery page",
+            matchingViews.any { it is TextView && it.text.toString() == "user@example.com" })
+        assertTrue("Recovery must not provide an editable email field",
+            matchingViews.none { it is EditText })
+        assertTrue("The recovery page must be tracked as an active overlay",
+            recoveryPage in activity.activeOverlaysForTest())
+        activity.finish()
     }
 
     @Test
