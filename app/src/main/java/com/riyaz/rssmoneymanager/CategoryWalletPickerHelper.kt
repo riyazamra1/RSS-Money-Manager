@@ -1,5 +1,6 @@
 package com.riyaz.rssmoneymanager
 
+import android.app.Activity
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
@@ -31,11 +32,13 @@ object CategoryWalletPickerHelper {
         val selectorKey = if (screenTag.contains("wallet", ignoreCase = true)) "wallet_selector_full_screen" else "category_selector_full_screen"
         val fullScreen = selectorPrefs.getBoolean(selectorKey, selectorPrefs.getBoolean("selector_full_screen", true))
         if (fullScreen) {
-            // Attach to the exact activity content root supplied by the caller.
-            // This keeps overlays inside the app's edge-to-edge content hierarchy so
-            // back handling, tests, and all selector entry points resolve the same view.
+            // Host full-screen selectors at the Activity window root. Callers may pass
+            // a nested content container; attaching to the decor root guarantees the
+            // overlay is above every screen layer and discoverable by window-level
+            // back handling and accessibility traversal.
+            val overlayRoot = (context as? Activity)?.window?.decorView as? ViewGroup ?: root
             val handle = IconColorPickerHelper.openFullScreenOverlay(
-                context, root, activeOverlays, title, screenTag, slideMenuKey, elevationDp = 48f
+                context, overlayRoot, activeOverlays, title, screenTag, slideMenuKey, elevationDp = 48f
             )
             return PickerSurface(handle.content, handle.dismiss)
         }
