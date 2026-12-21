@@ -301,7 +301,7 @@ class UiAndBackupFeaturesTest {
         ShadowLooper.idleMainLooper()
         assertNotNull(findTextViewByText(settingsRoot, "Auto Sync"))
         assertNotNull(findTextViewByText(settingsRoot, "Enable Auto Sync"))
-        assertNotNull(findTextViewByText(settingsRoot, "SYNC INTERVAL"))
+        assertNotNull(findTextViewByText(settingsRoot, "SYNC INTERVAL  •  " + GoogleDriveSyncManager.getSyncIntervalLabel(settingsActivity)))
 
         // Close Auto Sync and verify the local SD Card backup page remains available.
         findTextViewByText(settingsRoot, "←")?.performClick()
