@@ -546,8 +546,12 @@ class AddTransactionActivity : AppCompatActivity() {
                     // preferences itself and presents the empty state plus Add Wallet
                     // action when no valid wallet records exist. A stale row snapshot
                     // must never block the picker from loading the current saved wallets.
-                    val overlayRoot = findViewById<ViewGroup>(android.R.id.content)
-                        ?: return@setOnClickListener
+                    // Attach to the actual window decor root. The content view can be
+                    // replaced by edge-to-edge/inset handling and is not a reliable host
+                    // for a full-screen selector overlay.
+                    val overlayRoot = window.decorView as? ViewGroup
+                        ?: binding.root.rootView as? ViewGroup
+                        ?: binding.root
                     CategoryWalletPickerHelper.showWalletPicker(
                         this@AddTransactionActivity, overlayRoot, activeOverlays,
                         draft.wallet, walletLabel = { formatWalletWithBalance(it) }
