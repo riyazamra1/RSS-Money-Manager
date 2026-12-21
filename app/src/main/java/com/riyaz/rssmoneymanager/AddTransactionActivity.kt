@@ -582,19 +582,10 @@ class AddTransactionActivity : AppCompatActivity() {
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                         draft.amountText = s?.toString().orEmpty()
                         if (!isSyncingSplitAmount) {
-                            val splitSum = splitDrafts.sumOf { CurrencyManager.parseMinor(it.amountText) }
-                            val mainInputEmpty = binding.entryAmountInput.text.toString().trim().isEmpty()
-                            if ((!isAmountManuallyEdited || mainInputEmpty) && lineItems.isEmpty() && splitSum > 0L) {
-                                isSyncingSplitAmount = true
-                                isApplyingSmartAmount = true
-                                binding.entryCountInput.setText("1")
-                                binding.entryAmountInput.setText(formatMinorAsInput(splitSum))
-                                isApplyingSmartAmount = false
-                                isSyncingSplitAmount = false
-                                recalculateTotal()
-                            } else {
-                                updateSplitSummary()
-                            }
+                            // A wallet row is an allocation of the transaction total, not
+                            // the source of that total. Editing one split must never rewrite
+                            // the main amount field or silently change the transaction total.
+                            updateSplitSummary()
                         }
                     }
                     override fun afterTextChanged(s: Editable?) = Unit
