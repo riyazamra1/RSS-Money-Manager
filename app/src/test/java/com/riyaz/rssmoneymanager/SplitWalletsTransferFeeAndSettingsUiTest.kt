@@ -633,7 +633,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         controller.pause().stop().destroy()
     }
     @Test
-    fun settingsSectionsPersistGridListIconsAndKeepSyncBackupTogether() {
+    fun settingsSectionsPersistGridListIconsAndKeepSyncImportTogether() {
         val controller = Robolectric.buildActivity(RssKitMenuActivity::class.java).setup()
         val activity = controller.get()
         try {
@@ -656,8 +656,8 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
 
             val backupRestoreRow = activity.findViewById<ViewGroup>(R.id.cfg_backup_restore_row)
             val backupRestoreLabels = ArrayList<View>()
-            backupRestoreRow.findViewsWithText(backupRestoreLabels, "Backup & Restore", View.FIND_VIEWS_WITH_TEXT)
-            assertTrue("Backup & Restore must remain a named item in the combined Sync section", backupRestoreLabels.isNotEmpty())
+            backupRestoreRow.findViewsWithText(backupRestoreLabels, "Import", View.FIND_VIEWS_WITH_TEXT)
+            assertTrue("Import must remain a named item in the combined Sync section", backupRestoreLabels.isNotEmpty())
 
             val prefs = activity.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
             val gridMode = root.findViewWithTag<View>("settings_section_mode_management_grid")
