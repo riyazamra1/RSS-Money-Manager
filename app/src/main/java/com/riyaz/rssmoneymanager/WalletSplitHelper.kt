@@ -91,6 +91,22 @@ object WalletSplitHelper {
         }
     }
 
+    /**
+     * Returns selectable, persisted wallet names only. A joined split label such as
+     * "Commercial + HNB" is a transaction display value, not a wallet, when each
+     * component already exists as its own wallet.
+     */
+    fun realWalletNames(walletNames: List<String>): List<String> {
+        val names = walletNames.map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+        val known = names.map { it.lowercase() }.toSet()
+        return names.filterNot { candidate ->
+            val parts = candidate.split(Regex("\\s+\\+\\s+")).map { it.trim() }
+            parts.size > 1 && parts.all { it.isNotEmpty() && it.lowercase() in known }
+        }
+    }
+
     fun detailedWalletSummary(
         context: Context,
         walletSplitsJson: String,
