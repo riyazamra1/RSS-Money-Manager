@@ -87,12 +87,12 @@ class CategoryManagerActivity : AppCompatActivity() {
             else -> "GRID"
         }
         densityMode = prefs.getString("category_density_mode", "full") ?: "full"
-        if (selectMode) {
-            activeTypeTab = when {
-                requestedType.equals("Income", true) -> "INCOME"
-                requestedType.equals("Expense", true) -> "EXPENSE"
-                else -> "EXPENSE"
-            }
+        if (requestedType.equals("Income", true)) {
+            activeTypeTab = "INCOME"
+        } else if (requestedType.equals("Expense", true)) {
+            activeTypeTab = "EXPENSE"
+        } else if (selectMode) {
+            activeTypeTab = "EXPENSE"
         }
 
         binding.catPageTitle.text = if (selectMode) "Select Category" else "Categories"
