@@ -127,7 +127,7 @@ object CategoryWalletPickerHelper {
         fun render() {
             controls.removeAllViews(); list.removeAllViews()
             val theme = ThemeManager.getColorTheme(context)
-            listOf("GRID" to "⊞ Grid", "TREE" to "🌲 Tree", "ICON" to "◉ Icon").forEach { (key, label) ->
+            listOf("GRID" to "⊞ Grid", "TREE" to "🌲 Tree View", "ICON" to "◉ Icon").forEach { (key, label) ->
                 controls.addView(TextView(context).apply {
                     text = label; gravity = Gravity.CENTER; textSize = 14f; minHeight = dp(context, 48)
                     setTypeface(null, if (mode == key) Typeface.BOLD else Typeface.NORMAL)
@@ -287,7 +287,7 @@ object CategoryWalletPickerHelper {
         val theme = ThemeManager.getColorTheme(context)
         fun render() {
             controls.removeAllViews(); list.removeAllViews()
-            listOf("GRID" to "⊞ Grid", "TREE" to "🌲 Tree", "ICON" to "◉ Icon").forEach { (key, label) ->
+            listOf("GRID" to "⊞ Grid", "TREE" to "🌲 Tree View", "ICON" to "◉ Icon").forEach { (key, label) ->
                 controls.addView(TextView(context).apply {
                     text = label; gravity = Gravity.CENTER; textSize = 13f
                     setTypeface(null, if (mode == key) Typeface.BOLD else Typeface.NORMAL)
