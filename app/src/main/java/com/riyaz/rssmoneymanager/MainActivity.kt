@@ -205,7 +205,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        isSessionUnlocked = savedInstanceState?.getBoolean(KEY_SESSION_UNLOCKED, false) ?: false
+        isSessionUnlocked = savedInstanceState?.getBoolean(KEY_SESSION_UNLOCKED, false) ?: SecurityManager.getInstance(this).hasUnlockedSession()
         CategoryIconHelper.init(this)
         _binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -253,13 +253,12 @@ class MainActivity : AppCompatActivity() {
         }
         updateHomeViewModeUi()
 
-        val initialTab = savedInstanceState?.getInt(KEY_CURRENT_TAB, -1)?.takeIf { it in 0..3 }
-            ?: when (openScreen) {
-                "reports" -> 1
-                "accounts" -> 2
-                "more" -> 3
-                else -> 0
-            }
+        val initialTab = when (openScreen) {
+            "reports" -> 1
+            "accounts" -> 2
+            "more" -> 3
+            else -> savedInstanceState?.getInt(KEY_CURRENT_TAB, -1)?.takeIf { it in 0..3 } ?: 0
+        }
         selectTab(initialTab)
         handleSecondaryOpenScreenAction(openScreen)
     }
@@ -1918,12 +1917,12 @@ class MainActivity : AppCompatActivity() {
     private fun applyActiveColorTheme() {
         val colorTheme = ThemeManager.getColorTheme(this)
         ThemeManager.applyFabTheme(binding.addTransactionFab, binding.addTransactionFabIcon)
-        // Prominent centered blue circular '+' button matching 003333
+        // Both Add Transaction entry points follow the selected app accent theme.
         binding.navAddCircle.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor("#0D8BFF"))
+            setColor(colorTheme.accent)
         }
-        ImageViewCompat.setImageTintList(binding.navAddIcon, ColorStateList.valueOf(Color.WHITE))
+        ImageViewCompat.setImageTintList(binding.navAddIcon, ColorStateList.valueOf(colorTheme.onAccent))
         ThemeManager.applyAccentPill(binding.homeBudgetsChip)
         ThemeManager.applyAccentPill(binding.reportsTrendToggle)
         ThemeManager.applyAccentPill(binding.reportsRankingToggle)
@@ -2405,6 +2404,7 @@ class MainActivity : AppCompatActivity() {
     private fun checkPinProtection() {
         val security = SecurityManager.getInstance(this)
         if (!security.isPinEnabled()) return
+        if (!isSessionUnlocked && security.hasUnlockedSession()) isSessionUnlocked = true
 
         if (security.shouldRequireUnlockOnResume(isSessionUnlocked)) {
             val root = binding.root as? ViewGroup ?: return
@@ -2422,6 +2422,7 @@ class MainActivity : AppCompatActivity() {
                 allowBiometric = security.isBiometricEnabled(),
                 onBiometricAuthenticated = {
                     isSessionUnlocked = true
+                    security.markSessionUnlocked()
                     security.clearMinimized()
                     security.clearBackgroundTimestamp()
                 },
@@ -2429,6 +2430,7 @@ class MainActivity : AppCompatActivity() {
                 onPinEntered = { pin, dismiss, showError ->
                 if (security.verifyPin(pin)) {
                     isSessionUnlocked = true
+                    security.markSessionUnlocked()
                     security.clearMinimized()
                     security.clearBackgroundTimestamp()
                     dismiss()

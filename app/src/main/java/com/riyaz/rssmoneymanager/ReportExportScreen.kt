@@ -313,10 +313,11 @@ object ReportExportScreen {
             textSize = 15f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             cornerRadius = dp(activity, 15)
+            // Export actions use a clean blue accent rather than the legacy yellow brand fill.
             backgroundTintList = android.content.res.ColorStateList.valueOf(
-                ContextCompat.getColor(activity, R.color.rss_gold)
+                ContextCompat.getColor(activity, R.color.rss_blue)
             )
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_navy))
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_surface))
             layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)).apply {
                 topMargin = dp(activity, 10)
             }

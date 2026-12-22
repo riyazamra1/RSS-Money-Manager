@@ -16,8 +16,17 @@ class SecurityManager(private val context: Context) {
     fun isPinLockSwitchOn(): Boolean = prefs.getBoolean(KEY_PIN_ENABLED, false)
 
     fun setPinLockEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_PIN_ENABLED, enabled).apply()
+        prefs.edit().putBoolean(KEY_PIN_ENABLED, enabled).apply {
+            if (!enabled) remove(KEY_SESSION_UNLOCKED)
+        }.apply()
     }
+
+    fun markSessionUnlocked() {
+        prefs.edit().putBoolean(KEY_SESSION_UNLOCKED, true).apply()
+    }
+
+    fun hasUnlockedSession(): Boolean =
+        isPinEnabled() && prefs.getBoolean(KEY_SESSION_UNLOCKED, false)
 
     fun isPinEnabled(): Boolean = isPinLockSwitchOn() && hasPin()
 
@@ -38,6 +47,7 @@ class SecurityManager(private val context: Context) {
             .putString(KEY_PIN_HASH, hash)
             .putInt(KEY_PIN_LENGTH, length)
             .putBoolean(KEY_PIN_ENABLED, true)
+            .putBoolean(KEY_SESSION_UNLOCKED, true)
             .apply()
         return true
     }
@@ -54,6 +64,7 @@ class SecurityManager(private val context: Context) {
             .remove(KEY_PIN_HASH)
             .remove(KEY_LAST_BACKGROUND_AT)
             .remove(KEY_MINIMIZED_LOCKED)
+            .remove(KEY_SESSION_UNLOCKED)
             .apply()
         return true
     }
@@ -151,6 +162,7 @@ class SecurityManager(private val context: Context) {
         private const val KEY_LOCK_INTERVAL_MILLIS = "lock_interval_millis"
         private const val KEY_LAST_BACKGROUND_AT = "last_background_at"
         private const val KEY_MINIMIZED_LOCKED = "min_locked_on_minimize"
+        private const val KEY_SESSION_UNLOCKED = "session_unlocked"
 
         const val LOCK_INTERVAL_IMMEDIATELY = 0L
         const val LOCK_INTERVAL_30_SECONDS = 30_000L

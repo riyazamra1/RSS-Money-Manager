@@ -25,6 +25,8 @@ import com.riyaz.rssmoneymanager.databinding.ActivityRssKitMenuBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Full Settings & Company hub matching the MANAGEMENT and CONFIGURATION reference screenshots,
@@ -355,7 +357,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         val syncRows = rows["sync_backup"].orEmpty()
         syncRows.getOrNull(0)?.let { findFirstSettingsLabel(it)?.text = "Auto Sync" }
         syncRows.getOrNull(1)?.let { findFirstSettingsLabel(it)?.text = "Export" }
-        syncRows.getOrNull(2)?.let { findFirstSettingsLabel(it)?.text = "Backup & Restore" }
+        syncRows.getOrNull(2)?.let { findFirstSettingsLabel(it)?.text = "Import" }
         syncRows.getOrNull(3)?.let { findFirstSettingsLabel(it)?.text = "SD Card" }
         val selectorMode = createSecurityActionRow(
             "▦", "Category & Wallet Picker",
@@ -376,6 +378,11 @@ class RssKitMenuActivity : AppCompatActivity() {
         }
         content.addView(status, LinearLayout.LayoutParams(-1, -2))
         if (footer != null) {
+            fun hideFooterText(view: View) {
+                if (view is TextView) view.visibility = View.GONE
+                else if (view is ViewGroup) for (i in 0 until view.childCount) hideFooterText(view.getChildAt(i))
+            }
+            hideFooterText(footer)
             (footer.parent as? ViewGroup)?.removeView(footer)
             content.addView(footer, LinearLayout.LayoutParams(-1, -2))
         }
@@ -419,14 +426,12 @@ class RssKitMenuActivity : AppCompatActivity() {
             tag = "settings_section_host_" + key
         }
         card.tag = "settings_section_card_" + key
+        val modeColors = listOf("#0D8BFF", "#10B981", "#8B5CF6")
         listOf("Grid", "List", "Icons").forEachIndexed { index, mode ->
+            val accent = Color.parseColor(modeColors[index])
             controls.addView(TextView(this).apply {
-                text = when (mode) {
-                    "Grid" -> "▦"
-                    "List" -> "☷"
-                    else -> "⠿"
-                }
-                textSize = 18f
+                text = listOf("▦", "☰", "⠿")[index]
+                textSize = 19f
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, 0)
                 minWidth = 0
@@ -435,6 +440,12 @@ class RssKitMenuActivity : AppCompatActivity() {
                 contentDescription = mode + " view for " + title.lowercase()
                 isFocusable = true
                 isClickable = true
+                setTextColor(accent)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(9).toFloat()
+                    setColor(CategoryIconHelper.softTintFromAccent(accent))
+                    setStroke(dp(1), Color.argb(80, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                }
                 setOnClickListener {
                     prefs.edit().putString("settings_section_view_$key", mode).apply()
                     renderRssSectionRows(host, rows, mode)
@@ -491,6 +502,7 @@ class RssKitMenuActivity : AppCompatActivity() {
                     })
                     row.minimumHeight = dp(if (mode == "Grid") 96 else 78)
                     row.setPadding(dp(6), dp(5), dp(6), dp(5))
+                    if (mode == "Grid") constrainSettingsCardText(row)
                     (row as? LinearLayout)?.gravity = if (mode == "Icons") Gravity.CENTER else Gravity.CENTER_VERTICAL
                     row.background = GradientDrawable().apply {
                         cornerRadius = dp(12).toFloat()
@@ -521,6 +533,16 @@ class RssKitMenuActivity : AppCompatActivity() {
                 host.addView(row, LinearLayout.LayoutParams(-1, -2))
             }
         }
+    }
+
+    private fun constrainSettingsCardText(view: View) {
+        if (view is TextView && view.tag != "setting_row_icon") {
+            view.maxLines = 2
+            view.ellipsize = android.text.TextUtils.TruncateAt.END
+            view.gravity = Gravity.CENTER_VERTICAL
+            view.textSize = minOf(view.textSize, 12.5f)
+        }
+        if (view is ViewGroup) for (i in 0 until view.childCount) constrainSettingsCardText(view.getChildAt(i))
     }
 
     private fun setIconOnlyTextVisibility(view: View, iconOnly: Boolean) {
@@ -984,13 +1006,35 @@ class RssKitMenuActivity : AppCompatActivity() {
         }
 
         binding.clearLocalData.setOnClickListener {
+            if (!securityManager.isPinEnabled()) {
+                Snackbar.make(binding.root, "Set an App Lock PIN before clearing local data.", Snackbar.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
             MaterialAlertDialogBuilder(this)
-                .setTitle("Clear Local Data")
-                .setMessage("Are you sure you want to clear all local transaction and finance records? This cannot be undone.")
+                .setTitle("Clear All Local Money Manager Data")
+                .setMessage("This permanently clears the active account's wallets, transactions, categories, budgets, goals, debts, recurring records and templates. Sign-in and Google Drive connection settings are preserved. Verify your PIN to continue.")
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Clear Data") { _, _ ->
-                    prefs.edit().clear().apply()
-                    binding.settingsStatus.text = "Local Money Manager data cleared."
+                .setPositiveButton("Continue") { _, _ ->
+                    promptVerifyCurrentPin {
+                        lifecycleScope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    AccountBookManager.applyWorkspaceJson(applicationContext, JSONObject().put("transactions", JSONArray()))
+                                    AccountBookManager.saveActiveAccountSnapshot(applicationContext)
+                                }
+                            }
+                            result.fold(
+                                onSuccess = {
+                                    refreshAllSettingsValues()
+                                    binding.settingsStatus.text = "All local finance records in the active account were cleared."
+                                    Snackbar.make(binding.root, "Local Money Manager data cleared.", Snackbar.LENGTH_LONG).show()
+                                },
+                                onFailure = { error ->
+                                    Snackbar.make(binding.root, error.localizedMessage ?: "Could not clear local data.", Snackbar.LENGTH_LONG).show()
+                                }
+                            )
+                        }
+                    }
                 }
                 .show()
         }
