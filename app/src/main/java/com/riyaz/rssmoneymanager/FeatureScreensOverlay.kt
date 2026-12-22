@@ -1285,7 +1285,7 @@ object FeatureScreensOverlay {
                 layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) }
                 isClickable = true
                 setOnClickListener {
-                    CategoryWalletPickerHelper.showWalletPicker(context, root, activeOverlays, chosenWallet, anchor = walletSelector) { picked ->
+                    CategoryWalletPickerHelper.showWalletPicker(context, root, activeOverlays, chosenWallet, anchor = this@apply) { picked ->
                         chosenWallet = picked; text = "$picked ▾"
                     }
                 }
@@ -1873,7 +1873,7 @@ object FeatureScreensOverlay {
                 layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) }
                 isClickable = true
                 setOnClickListener {
-                    CategoryWalletPickerHelper.showCategoryPicker(context, root, activeOverlays, chosenType, chosenCategory, anchor = catSelector) { picked ->
+                    CategoryWalletPickerHelper.showCategoryPicker(context, root, activeOverlays, chosenType, chosenCategory, anchor = this@apply) { picked ->
                         chosenCategory = picked; text = "$picked ▾"; refreshPreview()
                     }
                 }
@@ -1893,7 +1893,7 @@ object FeatureScreensOverlay {
                 layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(4) }
                 isClickable = true
                 setOnClickListener {
-                    CategoryWalletPickerHelper.showWalletPicker(context, root, activeOverlays, chosenWallet, anchor = walletSelector) { picked ->
+                    CategoryWalletPickerHelper.showWalletPicker(context, root, activeOverlays, chosenWallet, anchor = this@apply) { picked ->
                         chosenWallet = picked; text = "$picked ▾"; refreshPreview()
                     }
                 }

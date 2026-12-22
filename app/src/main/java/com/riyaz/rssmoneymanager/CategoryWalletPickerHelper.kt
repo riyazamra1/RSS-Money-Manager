@@ -118,7 +118,7 @@ object CategoryWalletPickerHelper {
         var query = ""
         val categories = (if (includeOverall) listOf("Overall") else emptyList()) + CategoryIconHelper.loadOrderedCategories(context, type)
         val surface = createSurface(context, root, activeOverlays, "Select $type Category", "shared_category_picker", "categories", anchor)
-        val search = EditText(context).apply { hint = "Search categories"; singleLine = true; textSize = 14f }
+        val search = EditText(context).apply { hint = "Search categories"; setSingleLine(true); textSize = 14f }
         val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         surface.content.addView(search, LinearLayout.LayoutParams(-1, dp(context, 52)))
@@ -164,6 +164,8 @@ object CategoryWalletPickerHelper {
                                 setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
                             })
                             isClickable = true
+                            isFocusable = true
+                            contentDescription = if (parent.isBlank()) name else "$name, under $parent"
                             tag = "shared_category_option"
                             setOnClickListener { surface.dismiss(); onSelected(name) }
                         })
@@ -278,7 +280,7 @@ object CategoryWalletPickerHelper {
         var mode = prefs.getString("wallet_selector_view_mode", "GRID")?.takeIf { it in setOf("GRID", "TREE", "ICON") } ?: "GRID"
         var query = ""
         val surface = createSurface(context, root, activeOverlays, "Select Wallet", "shared_wallet_picker", "wallets", anchor)
-        val search = EditText(context).apply { hint = "Search wallets"; singleLine = true; textSize = 14f }
+        val search = EditText(context).apply { hint = "Search wallets"; setSingleLine(true); textSize = 14f }
         val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         surface.content.addView(search, LinearLayout.LayoutParams(-1, dp(context, 52))); surface.content.addView(controls); surface.content.addView(list)
@@ -299,7 +301,8 @@ object CategoryWalletPickerHelper {
             val visibleWallets = wallets.filter { it.name.contains(query, ignoreCase = true) || it.type.contains(query, ignoreCase = true) }
             if (visibleWallets.isEmpty()) {
                 list.addView(TextView(context).apply {
-                    text = "No wallets created yet. Add a wallet to continue."; textSize = 14f
+                    text = if (wallets.isEmpty()) "No wallets created yet. Add a wallet to continue." else "No matching wallets. Try another search."
+                    textSize = 14f
                     setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted))
                     setPadding(16, 24, 16, 24)
                 })
