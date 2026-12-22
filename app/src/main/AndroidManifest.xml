@@ -73,6 +73,8 @@
             android:theme="@style/AppTheme"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity android:name=".CategoryChildManagerActivity" android:exported="false" android:theme="@style/AppTheme" />
+
         <activity
             android:name=".CategoryManagerActivity"
             android:exported="false"

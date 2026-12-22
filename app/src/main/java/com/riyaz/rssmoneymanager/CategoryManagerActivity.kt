@@ -78,6 +78,7 @@ class CategoryManagerActivity : AppCompatActivity() {
         selectedCategoryName = intent.getStringExtra(EXTRA_SELECTED_CATEGORY).orEmpty()
         val requestedType = intent.getStringExtra(EXTRA_INITIAL_TYPE).orEmpty()
         val openCreateDirectly = intent.getBooleanExtra(EXTRA_OPEN_CREATE, false)
+        val openEditName = intent.getStringExtra(EXTRA_EDIT_CATEGORY)
 
         viewMode = when (prefs.getString("category_view_mode", "grid")) {
             "tree" -> "TREE"
@@ -108,7 +109,12 @@ class CategoryManagerActivity : AppCompatActivity() {
         setupDensityToggle()
         renderCategories()
 
-        if (openCreateDirectly) {
+        if (openEditName != null) {
+            activeTypeTab = if (requestedType.equals("Income", true)) "INCOME" else "EXPENSE"
+            loadCategories()
+            updateTypeTabStyles()
+            openEditor(existingCategoryName = openEditName)
+        } else if (openCreateDirectly) {
             openEditor(existingCategoryName = null)
         }
     }
@@ -187,6 +193,35 @@ class CategoryManagerActivity : AppCompatActivity() {
         }
         binding.catBackButton.setOnClickListener { finish() }
         binding.catAddTopButton.setOnClickListener { openEditor(existingCategoryName = null) }
+        if (selectMode) {
+            viewMode = "TREE"
+            binding.catViewModeToggle.visibility = View.GONE
+            binding.catAddTopButton.visibility = View.GONE
+            val toolbar = binding.catPageTitle.parent as? LinearLayout
+            toolbar?.addView(TextView(this).apply {
+                text = "⌕"; textSize = 27f; gravity = Gravity.CENTER
+                contentDescription = "Search categories"
+                setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+                setOnClickListener {
+                    binding.catSearchInput.visibility = if (binding.catSearchInput.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                    if (binding.catSearchInput.visibility == View.VISIBLE) binding.catSearchInput.requestFocus()
+                }
+            })
+            toolbar?.addView(TextView(this).apply {
+                text = "⚙"; textSize = 23f; gravity = Gravity.CENTER
+                contentDescription = "Manage categories"
+                setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+                setOnClickListener {
+                    startActivity(Intent(this@CategoryManagerActivity, CategoryManagerActivity::class.java).apply {
+                        putExtra(EXTRA_SELECT_MODE, false)
+                        putExtra(EXTRA_INITIAL_TYPE, activeCategoryType())
+                    })
+                }
+            })
+            binding.catSearchInput.visibility = View.GONE
+        }
         binding.catViewModeToggle.setOnClickListener {
             // Cycle through every supported category presentation. Keep the selected
             // mode persistent so the Settings choice and manager screen stay aligned.
@@ -290,17 +325,7 @@ class CategoryManagerActivity : AppCompatActivity() {
         }
         binding.editorDeleteButton.setOnClickListener {
             val target = editingOriginalName ?: return@setOnClickListener
-            if (CategoryIconHelper.isDefaultCategory(target)) {
-                Snackbar.make(binding.root, "Default categories cannot be deleted", Snackbar.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            categories.removeAll { it.equals(target, true) }
-            CategoryIconHelper.deleteCustomStyle(this, target, activeCategoryType())
-            persistCategories()
-            binding.categoryEditorPage.visibility = View.GONE
-            binding.categoryMainPage.visibility = View.VISIBLE
-            renderCategories()
-            Snackbar.make(binding.root, "Deleted '$target'", Snackbar.LENGTH_SHORT).show()
+            confirmDeleteCategory(target)
         }
         binding.editorTypeIncomeTab.setOnClickListener {
             if (editingOriginalName == null && !isEditorLocked) {
@@ -1153,19 +1178,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                         renderCategories()
                         android.widget.Toast.makeText(this, "Duplicated as $copyName", android.widget.Toast.LENGTH_SHORT).show()
                     }
-                    3 -> {
-                        if (isDefault) android.widget.Toast.makeText(this, "Default categories cannot be deleted", android.widget.Toast.LENGTH_SHORT).show()
-                        else com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                            .setTitle("Delete category?")
-                            .setMessage("Delete '$catName'? Existing transactions will keep their saved category text.")
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Delete") { _, _ ->
-                                categories.removeAll { it.equals(catName, true) }
-                                CategoryIconHelper.deleteCustomStyle(this, catName, activeCategoryType())
-                                persistCategories()
-                                renderCategories()
-                            }.show()
-                    }
+                    3 -> confirmDeleteCategory(catName)
                 }
             }.show()
     }
@@ -1233,6 +1246,17 @@ class CategoryManagerActivity : AppCompatActivity() {
             }
             row.addView(iconCircle)
             row.addView(nameCol)
+            if (!selectMode && p.isBlank()) {
+                row.addView(TextView(this).apply {
+                    text = "⠿"
+                    textSize = 24f
+                    gravity = Gravity.CENTER
+                    contentDescription = "Manage child categories for $catName"
+                    setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_muted))
+                    layoutParams = LinearLayout.LayoutParams(dp(36), dp(42)).apply { marginEnd = dp(4) }
+                    setOnClickListener { openChildCategoryManager(catName) }
+                })
+            }
 
             if (isReorderMode) {
                 val upBtn = TextView(this).apply {
@@ -1447,6 +1471,47 @@ class CategoryManagerActivity : AppCompatActivity() {
         finish()
     }
 
+    private fun openChildCategoryManager(parentName: String) {
+        startActivity(Intent(this, CategoryChildManagerActivity::class.java).apply {
+            putExtra(CategoryChildManagerActivity.EXTRA_PARENT, parentName)
+            putExtra(CategoryChildManagerActivity.EXTRA_TYPE, activeCategoryType())
+        })
+    }
+
+    private fun confirmDeleteCategory(parentName: String) {
+        if (CategoryIconHelper.isDefaultCategory(parentName)) {
+            Snackbar.make(binding.root, "Default categories cannot be deleted", Snackbar.LENGTH_SHORT).show()
+            return
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Delete parent category?")
+            .setMessage("Delete '$parentName'? Its child categories will become parent categories. Existing transactions will be preserved.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                lifecycleScope.launch {
+                    val type = activeCategoryType()
+                    val transactions = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
+                    }
+                    if (transactions.any { it.category.equals(parentName, true) && it.type.equals(type, true) }) {
+                        Snackbar.make(binding.root, "Cannot delete '$parentName': transactions use this category.", Snackbar.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    val children = categories.filter {
+                        CategoryIconHelper.getParentCategory(this@CategoryManagerActivity, it, type).equals(parentName, true)
+                    }
+                    children.forEach { CategoryIconHelper.setParentCategory(this@CategoryManagerActivity, it, "", type) }
+                    categories.removeAll { it.equals(parentName, true) }
+                    CategoryIconHelper.deleteCustomStyle(this@CategoryManagerActivity, parentName, type)
+                    persistCategories()
+                    binding.categoryEditorPage.visibility = View.GONE
+                    binding.categoryMainPage.visibility = View.VISIBLE
+                    renderCategories()
+                    Snackbar.make(binding.root, "Deleted '$parentName'; " + children.size + " child categories promoted.", Snackbar.LENGTH_LONG).show()
+                }
+            }.show()
+    }
+
     private fun activeCategoryType(): String = if (activeTypeTab == "INCOME") "Income" else "Expense"
 
     private fun loadCategories() {
@@ -1466,6 +1531,7 @@ class CategoryManagerActivity : AppCompatActivity() {
         const val EXTRA_SELECTED_CATEGORY = "extra_selected_category"
         const val EXTRA_INITIAL_TYPE = "extra_initial_type"
         const val EXTRA_OPEN_CREATE = "extra_open_create"
+        const val EXTRA_EDIT_CATEGORY = "extra_edit_category"
         const val RESULT_CATEGORY_NAME = "result_category_name"
         private const val KEY_AUTO_DETECT_ONLINE = "category_auto_detect_online_icons"
     }
