@@ -113,14 +113,15 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
     }
 
     @Test
-    fun categoryManagerOpensInGridModeSupportsReorderAndLocksDefaultCategories() {
-        // 1. Default mode = GRID (both normal and selectMode)
+    fun categoryPickerUsesTreeModeAndManagerKeepsGridReorderAndDefaultLocks() {
+        // Category selection is always hierarchical; the presentation toggle belongs only to management.
         val selectIntent = Intent(appContext, CategoryManagerActivity::class.java).apply {
             putExtra(CategoryManagerActivity.EXTRA_SELECT_MODE, true)
         }
         val selectController = Robolectric.buildActivity(CategoryManagerActivity::class.java, selectIntent).setup()
         val selectActivity = selectController.get()
-        assertEquals("⊞ Grid", selectActivity.findViewById<TextView>(R.id.cat_view_mode_toggle).text.toString())
+        assertEquals(View.GONE, selectActivity.findViewById<View>(R.id.cat_view_mode_toggle).visibility)
+        assertEquals(View.VISIBLE, selectActivity.findViewById<View>(R.id.cat_items_container).visibility)
         selectController.pause().stop().destroy()
 
         // 2. Normal mode: grid by default, reorder persists, default locked vs custom editable/deletable
