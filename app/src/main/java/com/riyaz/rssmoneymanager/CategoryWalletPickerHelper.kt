@@ -7,6 +7,8 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ColorDrawable
+import android.widget.PopupWindow
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -29,7 +31,8 @@ object CategoryWalletPickerHelper {
         activeOverlays: MutableList<View>,
         title: String,
         screenTag: String,
-        slideMenuKey: String
+        slideMenuKey: String,
+        anchor: View? = null
     ): PickerSurface {
         val selectorPrefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         val selectorKey = if (screenTag.contains("wallet", ignoreCase = true)) "wallet_selector_full_screen" else "category_selector_full_screen"
@@ -51,52 +54,56 @@ object CategoryWalletPickerHelper {
             return PickerSurface(handle.content, handle.dismiss)
         }
 
-        val dialog = Dialog(context)
         val outer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_surface))
             setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 12))
         }
+        var dismissSurface: () -> Unit = {}
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(context, 4), dp(context, 4), 0, dp(context, 10))
         }
         header.addView(TextView(context).apply {
-            text = title
-            textSize = 18f
-            setTypeface(null, Typeface.BOLD)
+            text = title; textSize = 18f; setTypeface(null, Typeface.BOLD)
             setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
         header.addView(TextView(context).apply {
-            text = "✕"
-            textSize = 20f
-            gravity = Gravity.CENTER
+            text = "✕"; textSize = 20f; gravity = Gravity.CENTER
             setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted))
-            contentDescription = "Close selector"
-            isClickable = true
-            isFocusable = true
+            contentDescription = "Close selector"; isClickable = true; isFocusable = true
             layoutParams = LinearLayout.LayoutParams(dp(context, 44), dp(context, 44))
-            setOnClickListener { dialog.dismiss() }
+            setOnClickListener { dismissSurface() }
         })
         outer.addView(header)
-        val scroll = ScrollView(context).apply {
-            isFillViewport = true
-            clipToPadding = false
-        }
+        val scroll = ScrollView(context).apply { isFillViewport = true; clipToPadding = false }
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(context, 2), 0, dp(context, 8))
         }
         scroll.addView(content)
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val height = (context.resources.displayMetrics.heightPixels * 0.72f).toInt().coerceAtLeast(dp(context, 300))
+        if (anchor != null) {
+            val popup = PopupWindow(outer, anchor.width.coerceAtLeast(dp(context, 280)), height, true).apply {
+                isOutsideTouchable = true
+                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                elevation = dp(context, 12).toFloat()
+                inputMethodMode = PopupWindow.INPUT_METHOD_NEEDED
+                softInputMode = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            }
+            dismissSurface = { popup.dismiss() }
+            popup.showAsDropDown(anchor)
+            return PickerSurface(content) { popup.dismiss() }
+        }
+        val dialog = Dialog(context)
         dialog.setContentView(outer)
-        dialog.setOnDismissListener { }
         dialog.show()
-        val height = (context.resources.displayMetrics.heightPixels * 0.82f).toInt()
         dialog.window?.setLayout(-1, height)
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dismissSurface = { dialog.dismiss() }
         return PickerSurface(content) { dialog.dismiss() }
     }
 
@@ -104,13 +111,13 @@ object CategoryWalletPickerHelper {
         (value * context.resources.displayMetrics.density).toInt()
 
     fun showCategoryPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
-        type: String, selected: String, includeOverall: Boolean = false, onSelected: (String) -> Unit) {
+        type: String, selected: String, includeOverall: Boolean = false, anchor: View? = null, onSelected: (String) -> Unit) {
         CategoryIconHelper.init(context)
         val selectorPrefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         var mode = selectorPrefs.getString("category_selector_view_mode", "GRID")?.takeIf { it in setOf("GRID", "TREE", "ICON") } ?: "GRID"
         var query = ""
         val categories = (if (includeOverall) listOf("Overall") else emptyList()) + CategoryIconHelper.loadOrderedCategories(context, type)
-        val surface = createSurface(context, root, activeOverlays, "Select $type Category", "shared_category_picker", "categories")
+        val surface = createSurface(context, root, activeOverlays, "Select $type Category", "shared_category_picker", "categories", anchor)
         val search = EditText(context).apply { hint = "Search categories"; singleLine = true; textSize = 14f }
         val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -238,7 +245,7 @@ object CategoryWalletPickerHelper {
     }
 
     fun showWalletPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
-        selected: String, walletLabel: ((String) -> String)? = null, onSplitMode: (() -> Unit)? = null, onManageWallet: (() -> Unit)? = null, onSelected: (String) -> Unit) {
+        selected: String, walletLabel: ((String) -> String)? = null, onSplitMode: (() -> Unit)? = null, onManageWallet: (() -> Unit)? = null, anchor: View? = null, onSelected: (String) -> Unit) {
         val prefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         // Keep the picker in sync with transaction entry: prefer the canonical JSON key,
         // but fall back to the legacy key whenever the preferred value is empty or invalid.
@@ -270,7 +277,7 @@ object CategoryWalletPickerHelper {
         }.getOrDefault(emptyList())
         var mode = prefs.getString("wallet_selector_view_mode", "GRID")?.takeIf { it in setOf("GRID", "TREE", "ICON") } ?: "GRID"
         var query = ""
-        val surface = createSurface(context, root, activeOverlays, "Select Wallet", "shared_wallet_picker", "wallets")
+        val surface = createSurface(context, root, activeOverlays, "Select Wallet", "shared_wallet_picker", "wallets", anchor)
         val search = EditText(context).apply { hint = "Search wallets"; singleLine = true; textSize = 14f }
         val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
