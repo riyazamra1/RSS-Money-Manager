@@ -4402,7 +4402,8 @@ class MainActivity : AppCompatActivity() {
             CategoryIconHelper.loadOrderedCategories(this, "Expense") +
             defaultCategories
         ).filter { it.isNotBlank() }.distinctBy { it.trim().lowercase() }
-    private fun walletNames(): List<String> = wallets.map { it.name }.ifEmpty { listOf("Cash") }
+    private fun walletNames(): List<String> =
+        WalletSplitHelper.realWalletNames(wallets.map { it.name }).ifEmpty { listOf("Cash") }
 
     private fun field(hint: String, value: String, inputType: Int) = EditText(this).apply {
         this.hint = hint

@@ -1,10 +1,29 @@
 package com.riyaz.rssmoneymanager
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WalletPolicyTest {
+    @Test
+    fun walletChoicesExcludeSyntheticSplitLabelsButKeepRealWallets() {
+        assertEquals(
+            listOf("Cash", "Commercial", "HNB", "Savings + Investments"),
+            WalletSplitHelper.realWalletNames(
+                listOf("Cash", "Commercial", "HNB", "Commercial + HNB", "Savings + Investments")
+            )
+        )
+    }
+
+    @Test
+    fun walletChoicesRemoveDuplicateNamesIgnoringCase() {
+        assertEquals(
+            listOf("Cash", "Commercial"),
+            WalletSplitHelper.realWalletNames(listOf("Cash", "cash", "Commercial", "commercial"))
+        )
+    }
+
     @Test
     fun bankLogosAreLimitedToBankCardSavingsAndCreditCardWalletTypes() {
         assertTrue(WalletPolicy.supportsBankLogo("Bank"))
