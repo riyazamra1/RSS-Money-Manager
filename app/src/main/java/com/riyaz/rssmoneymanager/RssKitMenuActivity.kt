@@ -469,15 +469,24 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun updateRssModeSelectors(controls: LinearLayout, selected: String) {
+        val modeColors = mapOf(
+            "Grid" to Color.parseColor("#0D8BFF"),
+            "List" to Color.parseColor("#10B981"),
+            "Icons" to Color.parseColor("#8B5CF6")
+        )
         for (i in 0 until controls.childCount) {
             val view = controls.getChildAt(i) as? TextView ?: continue
-            val active = view.contentDescription?.toString()?.startsWith("$selected view ") == true
+            val mode = view.contentDescription?.toString()?.substringBefore(" view for") ?: continue
+            val accent = modeColors[mode] ?: continue
+            val active = mode == selected
             view.background = GradientDrawable().apply {
                 cornerRadius = dp(9).toFloat()
-                setColor(if (active) Color.parseColor("#EAF2FF") else Color.WHITE)
-                if (active) setStroke(dp(1), Color.parseColor("#B9D0FF"))
+                val alpha = if (active) 42 else 18
+                setColor(Color.argb(alpha, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                setStroke(dp(1), Color.argb(if (active) 150 else 75, Color.red(accent), Color.green(accent), Color.blue(accent)))
             }
-            view.setTextColor(if (active) Color.parseColor("#1D4ED8") else getColor(R.color.rss_muted))
+            // All three modes retain their own accent, including inactive controls.
+            view.setTextColor(accent)
             view.isSelected = active
             view.setTypeface(view.typeface, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         }
