@@ -165,7 +165,7 @@ object CategoryWalletPickerHelper {
                             })
                             isClickable = true
                             isFocusable = true
-                            contentDescription = if (parent.isBlank()) name else "$name, under $parent"
+                            contentDescription = name
                             tag = "shared_category_option"
                             setOnClickListener { surface.dismiss(); onSelected(name) }
                         })
