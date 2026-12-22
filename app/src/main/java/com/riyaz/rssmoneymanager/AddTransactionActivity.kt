@@ -557,7 +557,7 @@ class AddTransactionActivity : AppCompatActivity() {
                         ?: binding.root
                     CategoryWalletPickerHelper.showWalletPicker(
                         this@AddTransactionActivity, overlayRoot, activeOverlays,
-                        draft.wallet, walletLabel = { formatWalletWithBalance(it) }, anchor = row.walletDropdown
+                        draft.wallet, walletLabel = { formatWalletWithBalance(it) }, anchor = this
                     ) { picked ->
                         draft.wallet = picked
                         renderSplitWalletRows()
