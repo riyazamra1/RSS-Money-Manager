@@ -17,6 +17,16 @@ class WalletPolicyTest {
     }
 
     @Test
+    fun walletChoicesExcludeSplitLabelsWithoutSpacesAroundPlus() {
+        assertEquals(
+            listOf("Cash", "Commercial", "HNB", "Savings + Investments"),
+            WalletSplitHelper.realWalletNames(
+                listOf("Cash", "Commercial", "HNB", "Commercial+hnb", "Cash+Commercial", "Savings + Investments")
+            )
+        )
+    }
+
+    @Test
     fun walletChoicesRemoveDuplicateNamesIgnoringCase() {
         assertEquals(
             listOf("Cash", "Commercial"),
