@@ -1368,6 +1368,17 @@ class CategoryManagerActivity : AppCompatActivity() {
                 }
                 card.addView(iconCircle)
                 card.addView(label)
+                if (parentLabel.isBlank() && !selectMode) {
+                    card.addView(TextView(this).apply {
+                        text = "⠿"
+                        textSize = 20f
+                        gravity = Gravity.CENTER
+                        contentDescription = "Manage child categories for $catName"
+                        setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_muted))
+                        layoutParams = LinearLayout.LayoutParams(dp(40), dp(28)).apply { topMargin = dp(2) }
+                        setOnClickListener { openChildCategoryManager(catName) }
+                    })
+                }
 
                 if (parentLabel.isNotBlank() && !isReorderMode) {
                     card.addView(TextView(this).apply {
