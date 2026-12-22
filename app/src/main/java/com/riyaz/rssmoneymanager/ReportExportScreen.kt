@@ -14,7 +14,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -58,6 +57,7 @@ object ReportExportScreen {
 
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(android.graphics.Color.WHITE)
             setPadding(dp(activity, 18), dp(activity, 12), dp(activity, 18), dp(activity, 24))
         }
         val header = LinearLayout(activity).apply {
@@ -103,24 +103,22 @@ object ReportExportScreen {
         val wallets = (listOf("All Wallets") + walletNames)
             .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
-        fun fieldCard(title: String, value: TextView, onClick: (() -> Unit)? = null): MaterialCardView {
-            val card = MaterialCardView(activity).apply {
-                radius = dp(activity, 14).toFloat()
-                cardElevation = 0f
-                strokeWidth = dp(activity, 1)
-                strokeColor = ContextCompat.getColor(activity, R.color.rss_card_border)
-                setCardBackgroundColor(android.graphics.Color.WHITE)
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                    bottomMargin = dp(activity, 10)
+        fun fieldCard(title: String, value: TextView, onClick: (() -> Unit)? = null): LinearLayout {
+            val card = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(activity, 14).toFloat()
+                    setColor(android.graphics.Color.WHITE)
+                    setStroke(dp(activity, 1), ContextCompat.getColor(activity, R.color.rss_card_border))
                 }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 10) }
                 if (onClick != null) {
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener { onClick() }
+                    isClickable = true; isFocusable = true; setOnClickListener { onClick() }
                 }
             }
             val column = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                setBackgroundColor(android.graphics.Color.WHITE)
                 setPadding(dp(activity, 14), dp(activity, 9), dp(activity, 14), dp(activity, 9))
             }
             column.addView(TextView(activity).apply {
@@ -152,16 +150,18 @@ object ReportExportScreen {
             colors: List<Int>,
             onSelected: (String) -> Unit
         ) {
-            val card = MaterialCardView(activity).apply {
-                radius = dp(activity, 14).toFloat()
-                cardElevation = 0f
-                strokeWidth = dp(activity, 1)
-                strokeColor = android.graphics.Color.rgb(232, 237, 244)
-                setCardBackgroundColor(android.graphics.Color.WHITE)
+            val card = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(activity, 14).toFloat()
+                    setColor(android.graphics.Color.WHITE)
+                    setStroke(dp(activity, 1), android.graphics.Color.rgb(232, 237, 244))
+                }
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 10) }
             }
             val column = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
+                setBackgroundColor(android.graphics.Color.WHITE)
                 setPadding(dp(activity, 14), dp(activity, 9), dp(activity, 14), dp(activity, 5))
             }
             column.addView(TextView(activity).apply {
@@ -313,10 +313,9 @@ object ReportExportScreen {
             textSize = 15f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             cornerRadius = dp(activity, 15)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(
-                ContextCompat.getColor(activity, R.color.rss_gold)
-            )
-            setTextColor(ContextCompat.getColor(activity, R.color.rss_navy))
+            val activeTheme = ThemeManager.getColorTheme(activity)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(activeTheme.accent)
+            setTextColor(activeTheme.onAccent)
             layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 54)).apply {
                 topMargin = dp(activity, 10)
             }

@@ -122,16 +122,6 @@
                 android:background="@color/rss_card_border" />
 
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:gravity="center"
-                android:text="Razeen Smart Solution"
-                android:textColor="@color/rss_text"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
                 android:id="@+id/drawer_version_text"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -1534,14 +1524,6 @@
                         android:scaleType="fitCenter"
                         android:src="@drawable/img_razeen_brand_logo" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Razeen Smart Solution"
-                        android:textColor="@color/rss_text"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>

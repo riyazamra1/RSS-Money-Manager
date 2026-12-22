@@ -2,6 +2,7 @@ package com.riyaz.rssmoneymanager
 
 import android.content.Context
 import android.util.Base64
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -306,6 +307,35 @@ object AccountBookManager {
         runCatching { bookFile(context, accountId).delete() }
         RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
         getActiveAccount(context)
+    }
+
+    /**
+     * Clears every local financial workspace while preserving sign-in, security and app settings.
+     * Room history and the legacy app_state snapshot are both reset to prevent deleted transactions
+     * from being reseeded after the next process restart.
+     */
+    @Synchronized
+    fun clearAllLocalFinancialData(context: Context) {
+        val appCtx = context.applicationContext
+        val currency = CurrencyManager.getSelectedCurrency(appCtx).code
+        val now = System.currentTimeMillis()
+        booksDir(appCtx).listFiles()?.forEach { file ->
+            if (file.isFile) check(file.delete()) { "Could not remove local account snapshot: ${file.name}" }
+        }
+        val defaultBook = UserAccountBook(
+            id = DEFAULT_ACCOUNT_ID, name = DEFAULT_ACCOUNT_NAME, icon = "👤",
+            colorHex = "#0D8BFF", currencyCode = currency,
+            createdAtMillis = now, updatedAtMillis = now, transactionCount = 0, balanceMinor = 0L
+        )
+        saveAccountMetadata(appCtx, listOf(defaultBook), DEFAULT_ACCOUNT_ID)
+        applyWorkspaceJson(appCtx, buildFreshWorkspaceJson(currency, 0L))
+        val database = AppDatabase.getInstance(appCtx)
+        runBlocking(Dispatchers.IO) {
+            database.appStateDao().upsertState(
+                AppStateEntity(balanceMinor = 0L, incomeMinor = 0L, expenseMinor = 0L, transactionsJson = "[]")
+            )
+        }
+        File(appCtx.filesDir, "receipt_photos").deleteRecursively()
     }
 
     /**

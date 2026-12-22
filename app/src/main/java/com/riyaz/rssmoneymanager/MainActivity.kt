@@ -205,7 +205,10 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        isSessionUnlocked = savedInstanceState?.getBoolean(KEY_SESSION_UNLOCKED, false) ?: false
+        isSessionUnlocked = savedInstanceState?.getBoolean(
+            KEY_SESSION_UNLOCKED,
+            SecurityManager.getInstance(this).isSessionUnlocked()
+        ) ?: SecurityManager.getInstance(this).isSessionUnlocked()
         CategoryIconHelper.init(this)
         _binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -290,12 +293,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleSecondaryOpenScreenAction(openScreen: String?) {
         when (openScreen) {
-            "budgets" -> binding.root.post { showBudgetManager() }
-            "backup" -> binding.root.post { showBackupRestoreDialog() }
-            "categories" -> binding.root.post { showCategoryManager() }
-            "goals" -> binding.root.post { showSavingsGoalManager() }
-            "debts" -> binding.root.post { showDebtTracker() }
-            "recurring" -> binding.root.post { showRecurringManager() }
+            "budgets" -> { selectTab(0); binding.root.post { showBudgetManager() } }
+            "backup" -> { selectTab(0); binding.root.post { showBackupRestoreDialog() } }
+            "categories" -> { selectTab(0); binding.root.post { showCategoryManager() } }
+            "goals" -> { selectTab(0); binding.root.post { showSavingsGoalManager() } }
+            "debts" -> { selectTab(0); binding.root.post { showDebtTracker() } }
+            "recurring" -> { selectTab(0); binding.root.post { showRecurringManager() } }
         }
     }
 
@@ -342,6 +345,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // Keep Android screenshots and screen recording enabled, including on the PIN lock screen.
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        if (SecurityManager.getInstance(this).isSessionUnlocked()) isSessionUnlocked = true
         checkPinProtection()
         if (::appUpdateController.isInitialized) appUpdateController.onResume(this)
         CategoryIconHelper.reloadFromPrefs(this)
@@ -540,7 +544,6 @@ class MainActivity : AppCompatActivity() {
         binding.slideBadgeCategories.text = categoryNames().size.toString()
         binding.slideBadgeWallets.text = wallets.size.toString()
 
-        binding.slideFooterBrand.text = "Razeen Smart Solution"
         binding.slideFooterVersion.text = "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
     }
 
@@ -1921,9 +1924,9 @@ class MainActivity : AppCompatActivity() {
         // Prominent centered blue circular '+' button matching 003333
         binding.navAddCircle.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor("#0D8BFF"))
+            setColor(colorTheme.accent)
         }
-        ImageViewCompat.setImageTintList(binding.navAddIcon, ColorStateList.valueOf(Color.WHITE))
+        ImageViewCompat.setImageTintList(binding.navAddIcon, ColorStateList.valueOf(colorTheme.onAccent))
         ThemeManager.applyAccentPill(binding.homeBudgetsChip)
         ThemeManager.applyAccentPill(binding.reportsTrendToggle)
         ThemeManager.applyAccentPill(binding.reportsRankingToggle)
@@ -2404,7 +2407,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun checkPinProtection() {
         val security = SecurityManager.getInstance(this)
-        if (!security.isPinEnabled()) return
+        if (!security.isPinEnabled()) {
+            isSessionUnlocked = false
+            security.setSessionUnlocked(false)
+            return
+        }
 
         if (security.shouldRequireUnlockOnResume(isSessionUnlocked)) {
             val root = binding.root as? ViewGroup ?: return
@@ -2413,6 +2420,7 @@ class MainActivity : AppCompatActivity() {
             // stacking another non-dismissible overlay above it.
             if (root.findViewWithTag<View>("pin_lock_overlay_root") != null) return
             isSessionUnlocked = false
+            security.setSessionUnlocked(false)
             PinLockOverlay.show(
                 context = this,
                 root = root,
@@ -2422,6 +2430,7 @@ class MainActivity : AppCompatActivity() {
                 allowBiometric = security.isBiometricEnabled(),
                 onBiometricAuthenticated = {
                     isSessionUnlocked = true
+                    security.setSessionUnlocked(true)
                     security.clearMinimized()
                     security.clearBackgroundTimestamp()
                 },
@@ -2429,6 +2438,7 @@ class MainActivity : AppCompatActivity() {
                 onPinEntered = { pin, dismiss, showError ->
                 if (security.verifyPin(pin)) {
                     isSessionUnlocked = true
+                    security.setSessionUnlocked(true)
                     security.clearMinimized()
                     security.clearBackgroundTimestamp()
                     dismiss()
@@ -3529,6 +3539,7 @@ class MainActivity : AppCompatActivity() {
                     security.setPin(pin, targetPinLength)
                     security.setPinLockEnabled(true)
                     isSessionUnlocked = true
+                    security.setSessionUnlocked(true)
                     security.clearMinimized()
                     security.clearBackgroundTimestamp()
                     dismiss()

@@ -264,7 +264,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             Triple(binding.cfgGoogleDriveRow, "☁️", "#2563EB"),
             Triple(binding.cfgSdCardRow, "💾", "#10B981"),
             Triple(binding.cfgExportsRow, "📤", "#F59E0B"),
-            Triple(binding.cfgBackupRestoreRow, "🗄️", "#7C3AED"),
+            Triple(binding.cfgBackupRestoreRow, "📥", "#7C3AED"),
             Triple(binding.cfgAutoUpdateRow, "⚡", "#14B8A6"),
             Triple(binding.cfgCheckUpdatesRow, "🆕", "#0D8BFF"),
             Triple(binding.cfgInitialSetupRow, "🛠️", "#8B5CF6"),
@@ -314,7 +314,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             SectionSpec("management", "MANAGEMENT", listOf(R.id.mgmt_account_row, R.id.mgmt_wallet_row, R.id.setting_currency_selector, R.id.mgmt_category_row, R.id.mgmt_budget_row, R.id.mgmt_goal_row, R.id.mgmt_debt_row, R.id.mgmt_recurring_row)),
             SectionSpec("configuration", "CONFIGURATION", listOf(R.id.cfg_first_day_week_row, R.id.cfg_first_day_month_row, R.id.cfg_startup_screen_row, R.id.cfg_language_row, R.id.cfg_smart_reminder_row, R.id.setting_color_theme_selector, R.id.cfg_income_expense_colors_row, R.id.cfg_keyboard_zero_row, R.id.cfg_currency_format_row, R.id.cfg_floating_add_row, R.id.cfg_carry_over_row, R.id.cfg_ignore_future_row)),
             SectionSpec("security", "SECURITY", listOf(R.id.cfg_password_row)),
-            SectionSpec("sync_backup", "SYNC AND BACKUP & RESTORE", listOf(R.id.cfg_auto_sync_row, R.id.cfg_exports_row, R.id.cfg_backup_restore_row, R.id.cfg_sd_card_row)),
+            SectionSpec("sync_backup", "SYNC AND IMPORT", listOf(R.id.cfg_auto_sync_row, R.id.cfg_exports_row, R.id.cfg_backup_restore_row, R.id.cfg_sd_card_row)),
             SectionSpec("updates", "UPDATES", listOf(R.id.cfg_auto_update_row, R.id.cfg_check_updates_row, R.id.cfg_initial_setup_row)),
             SectionSpec("privacy_support", "PRIVACY, CONTACT AND SUPPORT", listOf(R.id.cfg_privacy_row, R.id.clear_local_data, R.id.cfg_contact_row)),
             SectionSpec("about", "ABOUT", listOf(R.id.cfg_about_row))
@@ -355,7 +355,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         val syncRows = rows["sync_backup"].orEmpty()
         syncRows.getOrNull(0)?.let { findFirstSettingsLabel(it)?.text = "Auto Sync" }
         syncRows.getOrNull(1)?.let { findFirstSettingsLabel(it)?.text = "Export" }
-        syncRows.getOrNull(2)?.let { findFirstSettingsLabel(it)?.text = "Backup & Restore" }
+        syncRows.getOrNull(2)?.let { findFirstSettingsLabel(it)?.text = "Import" }
         syncRows.getOrNull(3)?.let { findFirstSettingsLabel(it)?.text = "SD Card" }
         val selectorMode = createSecurityActionRow(
             "▦", "Category & Wallet Picker",
@@ -461,12 +461,17 @@ class RssKitMenuActivity : AppCompatActivity() {
         for (i in 0 until controls.childCount) {
             val view = controls.getChildAt(i) as? TextView ?: continue
             val active = view.contentDescription?.toString()?.startsWith("$selected view ") == true
+            val accent = when (i) {
+                0 -> Color.parseColor("#0D8BFF")
+                1 -> Color.parseColor("#10B981")
+                else -> Color.parseColor("#8B5CF6")
+            }
             view.background = GradientDrawable().apply {
                 cornerRadius = dp(9).toFloat()
-                setColor(if (active) Color.parseColor("#EAF2FF") else Color.WHITE)
-                if (active) setStroke(dp(1), Color.parseColor("#B9D0FF"))
+                setColor(if (active) CategoryIconHelper.softTintFromAccent(accent) else Color.WHITE)
+                setStroke(dp(1), if (active) accent else Color.parseColor("#E8EDF4"))
             }
-            view.setTextColor(if (active) Color.parseColor("#1D4ED8") else getColor(R.color.rss_muted))
+            view.setTextColor(accent)
             view.isSelected = active
             view.setTypeface(view.typeface, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         }
@@ -486,11 +491,12 @@ class RssKitMenuActivity : AppCompatActivity() {
                         GridLayout.spec(GridLayout.UNDEFINED, 1f)
                     ).apply {
                         width = 0
-                        height = dp(if (mode == "Grid") 104 else 84)
+                        height = dp(if (mode == "Grid") 128 else 104)
                         setMargins(dp(2), dp(2), dp(2), dp(2))
                     })
-                    row.minimumHeight = dp(if (mode == "Grid") 96 else 78)
-                    row.setPadding(dp(6), dp(5), dp(6), dp(5))
+                    row.minimumHeight = dp(if (mode == "Grid") 120 else 98)
+                    row.setPadding(dp(8), dp(8), dp(8), dp(8))
+                    applySettingsCardTextBounds(row, mode)
                     (row as? LinearLayout)?.gravity = if (mode == "Icons") Gravity.CENTER else Gravity.CENTER_VERTICAL
                     row.background = GradientDrawable().apply {
                         cornerRadius = dp(12).toFloat()
@@ -520,6 +526,17 @@ class RssKitMenuActivity : AppCompatActivity() {
                 row.minimumHeight = 0
                 host.addView(row, LinearLayout.LayoutParams(-1, -2))
             }
+        }
+    }
+
+    private fun applySettingsCardTextBounds(view: View, mode: String) {
+        if (view is TextView && view.tag != "setting_row_icon") {
+            view.maxLines = if (mode == "Grid") 2 else 3
+            view.ellipsize = android.text.TextUtils.TruncateAt.END
+            if (mode == "Grid") view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) applySettingsCardTextBounds(view.getChildAt(index), mode)
         }
     }
 
@@ -983,16 +1000,55 @@ class RssKitMenuActivity : AppCompatActivity() {
             )
         }
 
-        binding.clearLocalData.setOnClickListener {
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Clear Local Data")
-                .setMessage("Are you sure you want to clear all local transaction and finance records? This cannot be undone.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Clear Data") { _, _ ->
-                    prefs.edit().clear().apply()
-                    binding.settingsStatus.text = "Local Money Manager data cleared."
+        binding.clearLocalData.setOnClickListener { confirmClearLocalMoneyManagerData() }
+    }
+
+    private fun confirmClearLocalMoneyManagerData() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Clear all local Money Manager data?")
+            .setMessage("This permanently clears transaction history, wallet balances, categories, budgets, goals, debts, recurring records and local account books on this device. Sign-in, app security and Google Drive connection settings are kept.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Continue") { _, _ ->
+                if (!securityManager.hasPin()) {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("PIN required")
+                        .setMessage("Set an App Lock PIN before clearing local financial data. The PIN will be verified before anything is deleted.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Set PIN") { _, _ ->
+                            promptSetNewPin(onComplete = { confirmClearLocalMoneyManagerData() })
+                        }
+                        .show()
+                    return@setPositiveButton
                 }
-                .show()
+                PinLockOverlay.show(
+                    context = this,
+                    root = binding.root,
+                    titleText = "Verify PIN",
+                    subtitleText = "Confirm your identity before clearing local financial data",
+                    cancellable = true,
+                    pinLength = securityManager.getPinLength(),
+                    onPinEntered = { pin, dismiss, showError ->
+                        if (securityManager.verifyPin(pin)) {
+                            dismiss()
+                            clearAllLocalMoneyManagerData()
+                        } else showError("Incorrect PIN. Local data was not changed.")
+                    }
+                )
+            }
+            .show()
+    }
+
+    private fun clearAllLocalMoneyManagerData() {
+        runCatching {
+            AccountBookManager.clearAllLocalFinancialData(this)
+            CategoryIconHelper.reloadFromPrefs(this)
+            refreshAllSettingsValues()
+            binding.settingsStatus.text = "All local Money Manager financial data was cleared."
+            Snackbar.make(binding.root, "Local financial data cleared successfully.", Snackbar.LENGTH_LONG).show()
+        }.onFailure { error ->
+            val message = error.localizedMessage ?: "Could not clear local financial data."
+            binding.settingsStatus.text = message
+            Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
         }
     }
 
@@ -1062,9 +1118,39 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
     private fun openImportSettingsScreen() {
         showUtilityPage("Import") { body ->
-            body.addView(TextView(this).apply { text = "Restore an existing .rmm, .db or supported backup file. Existing validation and restore checks remain enabled."; textSize = 14f; setTextColor(getColor(R.color.rss_muted)); setPadding(dp(4), dp(4), dp(4), dp(16)) })
-            utilityAction(body, "CHOOSE BACKUP FILE", "#8B5CF6") { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } }
-            utilityAction(body, "BROWSE LOCAL / SD CARD BACKUPS", "#10B981") { openSdCardScreen() }
+            val hero = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(22), dp(24), dp(22), dp(22))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(18).toFloat()
+                    setColor(Color.parseColor("#F3F7FF"))
+                    setStroke(dp(1), Color.parseColor("#DCE8FF"))
+                }
+            }
+            hero.addView(TextView(this).apply { text = "📥"; textSize = 38f; gravity = Gravity.CENTER })
+            hero.addView(TextView(this).apply {
+                text = "Import your data"; textSize = 20f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(getColor(R.color.rss_text)); gravity = Gravity.CENTER
+                setPadding(0, dp(10), 0, dp(6))
+            })
+            hero.addView(TextView(this).apply {
+                text = "Bring your existing Money Manager data into this device. Files are checked before any data is restored."
+                textSize = 13f; setTextColor(getColor(R.color.rss_muted)); gravity = Gravity.CENTER
+            })
+            body.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) })
+            utilityAction(body, "CHOOSE FILE  •  .RMM / .DB / .CSV", "#8B5CF6") {
+                RssMoneyManagerApplication.externalDocumentPickerActive = true
+                runCatching { importRmmLauncher.launch(arrayOf("*/*")) }
+                    .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
+            }
+            utilityAction(body, "BROWSE LOCAL BACKUPS", "#10B981") { openSdCardScreen() }
+            body.addView(TextView(this).apply {
+                text = "Supported: encrypted .rmm backups, SQLite .db files and supported .csv files. The owner and file contents are validated before restore."
+                textSize = 12f; setTextColor(getColor(R.color.rss_muted))
+                setPadding(dp(4), dp(8), dp(4), 0)
+            })
         }
     }
 

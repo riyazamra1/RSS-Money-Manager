@@ -2464,17 +2464,6 @@
                 android:src="@drawable/img_razeen_brand_logo" />
 
             <TextView
-                android:id="@+id/slide_footer_brand"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
-                android:letterSpacing="0.03"
-                android:text="Razeen Smart Solution"
-                android:textColor="@color/rss_text"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
                 android:id="@+id/slide_footer_version"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

@@ -10,6 +10,13 @@ import java.security.MessageDigest
  */
 class SecurityManager(private val context: Context) {
     private val prefs by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    @Volatile private var sessionUnlockedInProcess: Boolean = false
+
+    fun isSessionUnlocked(): Boolean = sessionUnlockedInProcess
+
+    fun setSessionUnlocked(unlocked: Boolean) {
+        sessionUnlockedInProcess = unlocked
+    }
 
     data class LockIntervalOption(val millis: Long, val label: String)
 
@@ -17,6 +24,7 @@ class SecurityManager(private val context: Context) {
 
     fun setPinLockEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_PIN_ENABLED, enabled).apply()
+        if (!enabled) setSessionUnlocked(false)
     }
 
     fun isPinEnabled(): Boolean = isPinLockSwitchOn() && hasPin()
@@ -39,6 +47,7 @@ class SecurityManager(private val context: Context) {
             .putInt(KEY_PIN_LENGTH, length)
             .putBoolean(KEY_PIN_ENABLED, true)
             .apply()
+        setSessionUnlocked(true)
         return true
     }
 
@@ -55,6 +64,7 @@ class SecurityManager(private val context: Context) {
             .remove(KEY_LAST_BACKGROUND_AT)
             .remove(KEY_MINIMIZED_LOCKED)
             .apply()
+        setSessionUnlocked(false)
         return true
     }
 
