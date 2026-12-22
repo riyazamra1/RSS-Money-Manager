@@ -10,6 +10,9 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -103,17 +106,21 @@ object CategoryWalletPickerHelper {
     fun showCategoryPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
         type: String, selected: String, includeOverall: Boolean = false, onSelected: (String) -> Unit) {
         CategoryIconHelper.init(context)
-        var mode = "GRID"
+        val selectorPrefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+        var mode = selectorPrefs.getString("category_selector_view_mode", "GRID")?.takeIf { it in setOf("GRID", "TREE", "ICON") } ?: "GRID"
+        var query = ""
         val categories = (if (includeOverall) listOf("Overall") else emptyList()) + CategoryIconHelper.loadOrderedCategories(context, type)
         val surface = createSurface(context, root, activeOverlays, "Select $type Category", "shared_category_picker", "categories")
+        val search = EditText(context).apply { hint = "Search categories"; singleLine = true; textSize = 14f }
         val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        surface.content.addView(search, LinearLayout.LayoutParams(-1, dp(context, 52)))
         surface.content.addView(controls)
         surface.content.addView(list)
         fun render() {
             controls.removeAllViews(); list.removeAllViews()
             val theme = ThemeManager.getColorTheme(context)
-            listOf("GRID" to "⊞ Grid View", "TREE" to "🌲 Tree View").forEach { (key, label) ->
+            listOf("GRID" to "⊞ Grid", "TREE" to "🌲 Tree", "ICON" to "◉ Icon").forEach { (key, label) ->
                 controls.addView(TextView(context).apply {
                     text = label; gravity = Gravity.CENTER; textSize = 14f; minHeight = dp(context, 48)
                     setTypeface(null, if (mode == key) Typeface.BOLD else Typeface.NORMAL)
@@ -121,11 +128,12 @@ object CategoryWalletPickerHelper {
                     background = GradientDrawable().apply { cornerRadius = 12f; setColor(if (mode == key) theme.accent else Color.TRANSPARENT) }
                     setPadding(dp(context, 18), dp(context, 14), dp(context, 18), dp(context, 14))
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 6 }
-                    setOnClickListener { mode = key; render() }
+                    setOnClickListener { mode = key; selectorPrefs.edit().putString("category_selector_view_mode", mode).apply(); render() }
                 })
             }
-            if (mode == "GRID") {
-                categories.chunked(3).forEach { chunk ->
+            val visibleCategories = categories.filter { it.contains(query, ignoreCase = true) }
+            if (mode == "GRID" || mode == "ICON") {
+                visibleCategories.chunked(if (mode == "ICON") 4 else 3).forEach { chunk ->
                     val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
                     chunk.forEach { name ->
                         val badge = if (name.equals("Overall", true)) CategoryBadge("📊", ThemeManager.getColorTheme(context).accent, ThemeManager.getColorTheme(context).accentSoft(ThemeManager.isDarkActive(context))) else CategoryIconHelper.badgeForCategory(name, context, type)
@@ -144,7 +152,7 @@ object CategoryWalletPickerHelper {
                                 layoutParams = LinearLayout.LayoutParams(dp(context, 58), dp(context, 58))
                             })
                             addView(TextView(context).apply {
-                                text = name; textSize = 14f; gravity = Gravity.CENTER; maxLines = 2
+                                text = if (mode == "ICON") "" else name; textSize = 14f; gravity = Gravity.CENTER; maxLines = 2
                                 setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
                                 setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
                             })
@@ -157,7 +165,7 @@ object CategoryWalletPickerHelper {
                     list.addView(row)
                 }
             } else {
-                categories.forEach { name ->
+                visibleCategories.forEach { name ->
                     val parent = CategoryIconHelper.getParentCategory(context, name, type)
                     val badge = CategoryIconHelper.badgeForCategory(name, context, type)
                     val chosen = name.equals(selected, true)
@@ -225,6 +233,7 @@ object CategoryWalletPickerHelper {
                 }) }
             })
         }
+        search.addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {} override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { query = s?.toString().orEmpty(); render() } override fun afterTextChanged(s: Editable?) {} })
         render()
     }
 
@@ -259,15 +268,17 @@ object CategoryWalletPickerHelper {
                 }
             }
         }.getOrDefault(emptyList())
-        var mode = "GRID"
+        var mode = prefs.getString("wallet_selector_view_mode", "GRID")?.takeIf { it in setOf("GRID", "TREE", "ICON") } ?: "GRID"
+        var query = ""
         val surface = createSurface(context, root, activeOverlays, "Select Wallet", "shared_wallet_picker", "wallets")
+        val search = EditText(context).apply { hint = "Search wallets"; singleLine = true; textSize = 14f }
         val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        surface.content.addView(controls); surface.content.addView(list)
+        surface.content.addView(search, LinearLayout.LayoutParams(-1, dp(context, 52))); surface.content.addView(controls); surface.content.addView(list)
         val theme = ThemeManager.getColorTheme(context)
         fun render() {
             controls.removeAllViews(); list.removeAllViews()
-            listOf("GRID" to "⊞ Grid View", "TREE" to "🌲 Tree View").forEach { (key, label) ->
+            listOf("GRID" to "⊞ Grid", "TREE" to "🌲 Tree", "ICON" to "◉ Icon").forEach { (key, label) ->
                 controls.addView(TextView(context).apply {
                     text = label; gravity = Gravity.CENTER; textSize = 13f
                     setTypeface(null, if (mode == key) Typeface.BOLD else Typeface.NORMAL)
@@ -275,17 +286,18 @@ object CategoryWalletPickerHelper {
                     background = GradientDrawable().apply { cornerRadius = 12f; setColor(if (mode == key) theme.accent else Color.TRANSPARENT) }
                     setPadding(18, 12, 18, 12)
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 6 }
-                    setOnClickListener { mode = key; render() }
+                    setOnClickListener { mode = key; prefs.edit().putString("wallet_selector_view_mode", mode).apply(); render() }
                 })
             }
-            if (wallets.isEmpty()) {
+            val visibleWallets = wallets.filter { it.name.contains(query, ignoreCase = true) || it.type.contains(query, ignoreCase = true) }
+            if (visibleWallets.isEmpty()) {
                 list.addView(TextView(context).apply {
                     text = "No wallets created yet. Add a wallet to continue."; textSize = 14f
                     setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted))
                     setPadding(16, 24, 16, 24)
                 })
-            } else if (mode == "GRID") {
-                wallets.chunked(2).forEach { chunk ->
+            } else if (mode == "GRID" || mode == "ICON") {
+                visibleWallets.chunked(if (mode == "ICON") 4 else 2).forEach { chunk ->
                     val row = LinearLayout(context).apply {
                         orientation = LinearLayout.HORIZONTAL
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 4) }
@@ -323,7 +335,7 @@ object CategoryWalletPickerHelper {
                             layoutParams = LinearLayout.LayoutParams(dp(context, 66), dp(context, 66))
                         })
                         tile.addView(TextView(context).apply {
-                            text = wallet.name
+                            text = if (mode == "ICON") "" else wallet.name
                             textSize = 15f
                             gravity = Gravity.CENTER
                             maxLines = 2
@@ -346,7 +358,7 @@ object CategoryWalletPickerHelper {
                     list.addView(row)
                 }
             } else {
-                wallets.groupBy { it.type.ifBlank { "Other" } }.forEach { (walletType, groupedWallets) ->
+                visibleWallets.groupBy { it.type.ifBlank { "Other" } }.forEach { (walletType, groupedWallets) ->
                     list.addView(TextView(context).apply {
                         text = walletType.uppercase()
                         textSize = 12f
@@ -389,6 +401,7 @@ object CategoryWalletPickerHelper {
                 }
             }
         }
+        search.addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {} override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { query = s?.toString().orEmpty(); render() } override fun afterTextChanged(s: Editable?) {} })
         render()
         if (onSplitMode != null) surface.content.addView(TextView(context).apply {
             text = "🔀  Split across multiple wallets"; textSize = 14f; setTypeface(null, Typeface.BOLD)
