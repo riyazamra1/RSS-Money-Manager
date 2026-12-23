@@ -373,7 +373,11 @@ class AddTransactionActivity : AppCompatActivity() {
     private fun setupCategoryAndWalletDropdowns() {
         binding.entryCategoryDropdown.setOnClickListener {
             val overlayRoot = findViewById<ViewGroup>(android.R.id.content) ?: return@setOnClickListener
-            CategoryWalletPickerHelper.showCategoryPicker(this, overlayRoot, activeOverlays, selectedType, selectedCategory, anchor = binding.entryCategoryDropdown) { picked ->
+            CategoryWalletPickerHelper.showCategoryPicker(
+                this, overlayRoot, activeOverlays, selectedType, selectedCategory,
+                anchor = binding.entryCategoryDropdown,
+                onTypeChanged = { nextType -> selectTransactionType(nextType) }
+            ) { picked ->
                 selectedCategory = picked
                 isCategoryDropdownExpanded = false
                 updateDropdownLabels()

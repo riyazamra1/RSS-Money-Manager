@@ -111,20 +111,59 @@ object CategoryWalletPickerHelper {
         (value * context.resources.displayMetrics.density).toInt()
 
     fun showCategoryPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
-        type: String, selected: String, includeOverall: Boolean = false, anchor: View? = null, onSelected: (String) -> Unit) {
+        type: String, selected: String, includeOverall: Boolean = false, anchor: View? = null,
+        allowedTypes: List<String> = listOf("Income", "Expense"),
+        onTypeChanged: ((String) -> Unit)? = null,
+        onSelected: (String) -> Unit) {
         CategoryIconHelper.init(context)
         val selectorPrefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         var mode = selectorPrefs.getString("category_selector_view_mode", "GRID")?.takeIf { it in setOf("GRID", "TREE", "ICON") } ?: "GRID"
         var query = ""
-        val categories = (if (includeOverall) listOf("Overall") else emptyList()) + CategoryIconHelper.loadOrderedCategories(context, type)
+        var activeType = type
+        var categories = (if (includeOverall) listOf("Overall") else emptyList()) + CategoryIconHelper.loadOrderedCategories(context, activeType)
         val surface = createSurface(context, root, activeOverlays, "Select $type Category", "shared_category_picker", "categories", anchor)
+        val typeTabs = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val search = EditText(context).apply { hint = "Search categories"; setSingleLine(true); textSize = 14f }
         val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        surface.content.addView(typeTabs, LinearLayout.LayoutParams(-1, dp(context, 48)))
         surface.content.addView(search, LinearLayout.LayoutParams(-1, dp(context, 52)))
         surface.content.addView(controls)
         surface.content.addView(list)
         fun render() {
+            typeTabs.removeAllViews()
+            if (allowedTypes.size > 1) {
+                allowedTypes.forEach { tabType ->
+                    val selectedTab = activeType.equals(tabType, true)
+                    typeTabs.addView(TextView(context).apply {
+                        text = if (tabType.equals("Income", true)) "↗  Income" else "↘  Expenses"
+                        gravity = Gravity.CENTER
+                        textSize = 14f
+                        setTypeface(null, if (selectedTab) Typeface.BOLD else Typeface.NORMAL)
+                        setTextColor(if (selectedTab) Color.WHITE else androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted))
+                        background = GradientDrawable().apply {
+                            cornerRadius = dp(context, 12).toFloat()
+                            setColor(if (selectedTab) {
+                                ContextCompat.getColor(context, if (tabType.equals("Income", true)) R.color.rss_income else R.color.rss_expense)
+                            } else Color.TRANSPARENT)
+                        }
+                        layoutParams = LinearLayout.LayoutParams(0, dp(context, 42), 1f).apply { marginEnd = dp(context, 6) }
+                        isClickable = true
+                        setOnClickListener {
+                            if (!activeType.equals(tabType, true)) {
+                                activeType = tabType
+                                categories = (if (includeOverall) listOf("Overall") else emptyList()) + CategoryIconHelper.loadOrderedCategories(context, activeType)
+                                search.setText("")
+                                surface.title.text = "Select $activeType Category"
+                                onTypeChanged?.invoke(activeType)
+                                render()
+                            }
+                        }
+                    })
+                }
+            } else {
+                typeTabs.visibility = View.GONE
+            }
             controls.removeAllViews(); list.removeAllViews()
             val theme = ThemeManager.getColorTheme(context)
             listOf("GRID" to "⊞ Grid", "TREE" to "🌲 Tree View", "ICON" to "◉ Icon").forEach { (key, label) ->
@@ -143,7 +182,7 @@ object CategoryWalletPickerHelper {
                 visibleCategories.chunked(if (mode == "ICON") 4 else 3).forEach { chunk ->
                     val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
                     chunk.forEach { name ->
-                        val badge = if (name.equals("Overall", true)) CategoryBadge("📊", ThemeManager.getColorTheme(context).accent, ThemeManager.getColorTheme(context).accentSoft(ThemeManager.isDarkActive(context))) else CategoryIconHelper.badgeForCategory(name, context, type)
+                        val badge = if (name.equals("Overall", true)) CategoryBadge("📊", ThemeManager.getColorTheme(context).accent, ThemeManager.getColorTheme(context).accentSoft(ThemeManager.isDarkActive(context))) else CategoryIconHelper.badgeForCategory(name, context, activeType)
                         val chosen = name.equals(selected, true)
                         row.addView(LinearLayout(context).apply {
                             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(context, 6), dp(context, 10), dp(context, 6), dp(context, 10))
@@ -174,7 +213,7 @@ object CategoryWalletPickerHelper {
                     list.addView(row)
                 }
             } else {
-                val allParents = categories.filter { CategoryIconHelper.getParentCategory(context, it, type).isBlank() }
+                val allParents = categories.filter { CategoryIconHelper.getParentCategory(context, it, activeType).isBlank() }
                 allParents.forEach { parentName ->
                     val children = categories.filter {
                         CategoryIconHelper.getParentCategory(context, it, type).equals(parentName, ignoreCase = true)
@@ -259,7 +298,7 @@ object CategoryWalletPickerHelper {
                 setTextColor(theme.accent); setPadding(14, 16, 14, 16); isClickable = true
                 setOnClickListener { context.startActivity(Intent(context, CategoryManagerActivity::class.java).apply {
                     putExtra(CategoryManagerActivity.EXTRA_SELECT_MODE, true)
-                    putExtra(CategoryManagerActivity.EXTRA_INITIAL_TYPE, type)
+                    putExtra(CategoryManagerActivity.EXTRA_INITIAL_TYPE, activeType)
                 }) }
             })
         }
