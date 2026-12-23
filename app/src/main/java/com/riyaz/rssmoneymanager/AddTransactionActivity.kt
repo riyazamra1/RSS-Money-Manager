@@ -1357,7 +1357,7 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryKeypadContainer.background = GradientDrawable().apply {
             cornerRadius = dp(20).toFloat()
             setColor(activeTheme.accentSoft(darkAppearance))
-            setStroke(dp(1), activeTheme.accent.copyWithAlpha(55))
+            setStroke(dp(1), Color.argb(55, Color.red(activeTheme.accent), Color.green(activeTheme.accent), Color.blue(activeTheme.accent)))
         }
 
         val calculationPreview = TextView(this).apply {
@@ -1416,7 +1416,7 @@ class AddTransactionActivity : AppCompatActivity() {
                         isUtility -> 17f
                         else -> 18f
                     }
-                    setTypeface(typeface, if (isDone || isEquals || isUtility) Typeface.BOLD else Typeface.MEDIUM)
+                    setTypeface(if (isDone || isEquals || isUtility) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-medium", Typeface.NORMAL))
                     gravity = Gravity.CENTER
                     setTextColor(
                         when {
@@ -1435,7 +1435,7 @@ class AddTransactionActivity : AppCompatActivity() {
                                 else -> Color.WHITE
                             }
                         )
-                        if (isNumber) setStroke(dp(1), activeTheme.accent.copyWithAlpha(24))
+                        if (isNumber) setStroke(dp(1), Color.argb(24, Color.red(activeTheme.accent), Color.green(activeTheme.accent), Color.blue(activeTheme.accent)))
                     }
                     isClickable = true
                     isFocusable = true
@@ -2250,12 +2250,14 @@ class AddTransactionActivity : AppCompatActivity() {
             existing?.amountMinor?.takeIf { it > 0L }?.let { formatMinorAsInput(it) } ?: "",
             InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
+        attachNumberKeypad(amountInput)
         formCard.addView(amountInput)
 
         formCard.addView(IconColorPickerHelper.sectionLabel(this, "Quantity (default 1)"))
         val qtyInput = IconColorPickerHelper.styledEditText(
             this, "1", (existing?.count ?: 1L).toString(), InputType.TYPE_CLASS_NUMBER
         )
+        attachNumberKeypad(qtyInput)
         formCard.addView(qtyInput)
 
         formCard.addView(IconColorPickerHelper.sectionLabel(this, "Category"))
