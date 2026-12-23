@@ -312,41 +312,20 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryFeeInput.hint = "${amountCurrency.symbol} 0.00"
     }
 
-    private var transactionSwipeStartX = 0f
-    private var transactionSwipeStartY = 0f
-
-    /**
-     * Handle horizontal swipes across the transaction form, not just on the small tab labels.
-     * Vertical scrolling and normal taps continue to be handled by child views.
-     */
+    /** Swipe between Income, Expense and Transfer without disrupting form controls. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                transactionSwipeStartX = event.x
-                transactionSwipeStartY = event.y
-            }
-            MotionEvent.ACTION_UP -> {
-                val dx = event.x - transactionSwipeStartX
-                val dy = event.y - transactionSwipeStartY
-                val threshold = dp(56).toFloat()
-                if (kotlin.math.abs(dx) >= threshold &&
-                    kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f
-                ) {
-                    val types = listOf("Income", "Expense", "Transfer")
-                    val current = types.indexOf(selectedType).coerceAtLeast(0)
-                    val next = if (dx < 0f) {
-                        (current + 1).coerceAtMost(types.lastIndex)
-                    } else {
-                        (current - 1).coerceAtLeast(0)
-                    }
-                    if (next != current) {
-                        selectTransactionType(types[next], animate = true)
-                    }
-                    return true
-                }
-            }
+        val handled = super.dispatchTouchEvent(event)
+        val types = listOf("Income", "Expense", "Transfer")
+        SwipeTabNavigator.onTouchEvent(
+            activity = this,
+            event = event,
+            selectedIndex = types.indexOf(selectedType).coerceAtLeast(0),
+            tabCount = types.size,
+            enabled = activeOverlays.isEmpty()
+        ) { nextIndex ->
+            selectTransactionType(types[nextIndex], animate = true)
         }
-        return super.dispatchTouchEvent(event)
+        return handled
     }
 
     private fun setupHeaderAndTabs() {
@@ -373,7 +352,11 @@ class AddTransactionActivity : AppCompatActivity() {
     private fun setupCategoryAndWalletDropdowns() {
         binding.entryCategoryDropdown.setOnClickListener {
             val overlayRoot = findViewById<ViewGroup>(android.R.id.content) ?: return@setOnClickListener
-            CategoryWalletPickerHelper.showCategoryPicker(this, overlayRoot, activeOverlays, selectedType, selectedCategory, anchor = binding.entryCategoryDropdown) { picked ->
+            CategoryWalletPickerHelper.showCategoryPicker(
+                this, overlayRoot, activeOverlays, selectedType, selectedCategory,
+                anchor = binding.entryCategoryDropdown,
+                onTypeChanged = { nextType -> selectTransactionType(nextType) }
+            ) { picked ->
                 selectedCategory = picked
                 isCategoryDropdownExpanded = false
                 updateDropdownLabels()

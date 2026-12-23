@@ -360,7 +360,7 @@ object SmartBudgetsOverlay {
                 setOnClickListener {
                     CategoryWalletPickerHelper.showCategoryPicker(
                         context, root, activeOverlays ?: mutableListOf(), "Expense", chosenCat,
-                        includeOverall = true, anchor = this@apply
+                        includeOverall = true, anchor = this@apply, allowedTypes = listOf("Expense")
                     ) { picked ->
                         chosenCat = picked; text = "$chosenCat ▾"; refreshPreview()
                     }

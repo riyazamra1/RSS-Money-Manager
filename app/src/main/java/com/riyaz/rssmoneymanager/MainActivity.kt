@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
@@ -1311,6 +1312,26 @@ class MainActivity : AppCompatActivity() {
         binding.reportsLineChartHost.addView(trendChartView, FrameLayout.LayoutParams(-1, -1))
         pieChartView = CategoryPieChartView(this)
         binding.reportsPieChartHost.addView(pieChartView, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val handled = super.dispatchTouchEvent(event)
+        SwipeTabNavigator.onTouchEvent(
+            activity = this,
+            event = event,
+            selectedIndex = currentTab,
+            tabCount = 4,
+            enabled = activeOverlays.isEmpty() && !binding.mainDrawerLayout.isDrawerOpen(GravityCompat.START)
+        ) { nextTab ->
+            if (nextTab != 0) {
+                isCalendarMode = false
+                selectedCalendarDayOfMonth = null
+                updateHomeViewModeUi()
+            }
+            selectTab(nextTab)
+            if (nextTab == 0) renderTransactions()
+        }
+        return handled
     }
 
     private fun setupBottomNavigation() {
