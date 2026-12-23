@@ -9,6 +9,7 @@ import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -65,6 +66,26 @@ class CategoryManagerActivity : AppCompatActivity() {
     private var pickerOnlineSearchJob: Job? = null
     private var pickerOnlineResults: List<OnlineIconSearchHelper.OnlineIconResult> = emptyList()
     private var pickerQuery: String = ""
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val handled = super.dispatchTouchEvent(event)
+        SwipeTabNavigator.onTouchEvent(
+            activity = this,
+            event = event,
+            selectedIndex = if (activeTypeTab == "INCOME") 0 else 1,
+            tabCount = 2,
+            enabled = ::binding.isInitialized && binding.categoryMainPage.visibility == View.VISIBLE
+        ) { nextIndex ->
+            val nextType = if (nextIndex == 0) "INCOME" else "EXPENSE"
+            if (nextType != activeTypeTab) {
+                activeTypeTab = nextType
+                loadCategories()
+                updateTypeTabStyles()
+                renderCategories()
+            }
+        }
+        return handled
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applySavedAppearance(this)
@@ -256,15 +277,6 @@ class CategoryManagerActivity : AppCompatActivity() {
             loadCategories()
             updateTypeTabStyles()
             renderCategories()
-        }
-        SwipeTabNavigator.attach(binding.categoryMainPage, tabCount = 2) { direction ->
-            val next = if (direction > 0) "EXPENSE" else "INCOME"
-            if (next != activeTypeTab) {
-                activeTypeTab = next
-                loadCategories()
-                updateTypeTabStyles()
-                renderCategories()
-            }
         }
         binding.catTabAll.visibility = View.GONE
         binding.catSearchInput.addTextChangedListener(object : TextWatcher {
