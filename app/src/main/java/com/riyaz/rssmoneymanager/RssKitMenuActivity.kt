@@ -574,7 +574,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) }
         })
         row.addView(TextView(this).apply {
-            text = title + "\\nFull-screen / Compact dropdown"
+            text = title + "\nFull-screen / Compact dropdown"
             textSize = 14f
             setTextColor(Color.parseColor("#182230"))
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
