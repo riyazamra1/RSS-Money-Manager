@@ -1155,7 +1155,8 @@ object FeatureScreensOverlay {
             activeOverlays = activeOverlays,
             title = "Debt Tracking",
             screenTag = "debt_tracking_fullscreen",
-            slideMenuKey = "debts"
+            slideMenuKey = "debts",
+            showBackButton = false
         )
 
         val summaryCard = LinearLayout(context).apply {
@@ -1222,6 +1223,7 @@ object FeatureScreensOverlay {
                 title = if (existing == null) "Add Debt / Loan" else "Edit Debt / Loan",
                 screenTag = "debt_editor_fullscreen",
                 slideMenuKey = "debts",
+                showBackButton = false,
                 rightActionLabel = if (existing != null) "Delete" else null,
                 rightActionTag = "debt_editor_delete_button",
                 onRightAction = {
@@ -1683,7 +1685,8 @@ object FeatureScreensOverlay {
             activeOverlays = activeOverlays,
             title = "Recurring Schedules",
             screenTag = "recurring_schedules_fullscreen",
-            slideMenuKey = "recurring"
+            slideMenuKey = "recurring",
+            showBackButton = false
         )
 
         val listContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -1740,6 +1743,7 @@ object FeatureScreensOverlay {
                 title = if (existing == null) "New Recurring Schedule" else "Edit Recurring Schedule",
                 screenTag = "recurring_editor_fullscreen",
                 slideMenuKey = "recurring",
+                showBackButton = false,
                 rightActionLabel = if (existing != null) "Delete" else null,
                 rightActionTag = "recurring_editor_delete_button",
                 onRightAction = {
