@@ -9,8 +9,6 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
-import android.text.Editable
-import android.text.TextWatcher
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
