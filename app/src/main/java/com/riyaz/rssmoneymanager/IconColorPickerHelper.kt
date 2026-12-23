@@ -298,7 +298,8 @@ object IconColorPickerHelper {
         bottomButtonLabel: String? = null,
         bottomButtonTag: String? = null,
         onBottomButton: (() -> Unit)? = null,
-        elevationDp: Float = 30f
+        elevationDp: Float = 30f,
+        showBackButton: Boolean = true
     ): FullScreenOverlayHandle {
         fun dp(v: Int) = dp(context, v)
 
@@ -344,19 +345,21 @@ object IconColorPickerHelper {
             toolbar.addView(menuBtn)
         }
 
-        val backBtn = TextView(context).apply {
-            text = "‹"
-            textSize = 30f
-            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            contentDescription = "Back"
-            tag = "${screenTag}_back_button"
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-            setOnClickListener { dismiss() }
+        if (showBackButton) {
+            val backBtn = TextView(context).apply {
+                text = "‹"
+                textSize = 30f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Back"
+                tag = "${screenTag}_back_button"
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+                setOnClickListener { dismiss() }
+            }
+            toolbar.addView(backBtn)
         }
-        toolbar.addView(backBtn)
 
         val titleView = TextView(context).apply {
             text = title
