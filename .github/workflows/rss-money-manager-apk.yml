@@ -22,8 +22,12 @@ on:
 permissions:
   contents: write
 
+# Give each build its own concurrency group. GitHub otherwise keeps only one
+# pending run per group and silently cancels/replaces older pending runs when
+# several commits are pushed close together, even with cancel-in-progress=false.
+# Unique run IDs prevent that queue-replacement cancellation.
 concurrency:
-  group: rss-money-manager-android-${{ github.ref }}
+  group: rss-money-manager-android-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
