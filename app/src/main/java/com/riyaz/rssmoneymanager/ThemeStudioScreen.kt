@@ -119,15 +119,65 @@ object ThemeStudioScreen {
         }
         previewCard.addView(pageTabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         renderPreview = {
+            val darkPreview = when (appearance) {
+                ThemeManager.APPEARANCE_DARK -> true
+                ThemeManager.APPEARANCE_LIGHT -> false
+                else -> ThemeManager.isDarkActive(activity)
+            }
+            val pageSurface = if (darkPreview) Color.rgb(25, 29, 38) else Color.WHITE
+            val cardSurface = if (darkPreview) Color.rgb(36, 42, 54) else Color.rgb(245, 247, 251)
+            previewCard.background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(cardSurface)
+                setStroke(dp(1), if (darkPreview) Color.rgb(55, 63, 78) else Color.rgb(230, 234, 241))
+            }
             balance.background = GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat()
-                setColor(if (appearance == ThemeManager.APPEARANCE_DARK) selected.accentDark else selected.accent)
+                cornerRadius = dp(15).toFloat()
+                setColor(if (darkPreview) selected.accentDark else selected.accent)
+            }
+            balance.setTextColor(selected.onAccent)
+            balance.text = when (previewPage) {
+                "Wallets" -> "MY WALLETS\n••••••••"
+                "Transactions" -> "TRANSACTIONS\n••••••••"
+                else -> "TOTAL BALANCE\n••••••••"
+            }
+            action.text = when (previewPage) {
+                "Wallets" -> "＋  Add Wallet"
+                "Transactions" -> "＋  New Transaction"
+                else -> "＋  Quick Action"
             }
             action.background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
+                cornerRadius = dp(13).toFloat()
                 setColor(selected.accent)
             }
             action.setTextColor(selected.onAccent)
+            previewTitle.setTextColor(if (darkPreview) Color.WHITE else Color.rgb(35, 42, 54))
+            for (i in 0 until metrics.childCount) {
+                val metricCard = metrics.getChildAt(i) as? LinearLayout ?: continue
+                metricCard.background = GradientDrawable().apply {
+                    cornerRadius = dp(13).toFloat()
+                    setColor(pageSurface)
+                    setStroke(dp(1), if (darkPreview) Color.rgb(55, 63, 78) else Color.rgb(230, 234, 241))
+                }
+                for (j in 0 until metricCard.childCount) {
+                    val item = metricCard.getChildAt(j) as? TextView ?: continue
+                    item.setTextColor(when {
+                        j == 0 && darkPreview -> Color.LTGRAY
+                        j == 0 -> Color.DKGRAY
+                        i == 0 -> Color.rgb(22, 163, 74)
+                        else -> Color.rgb(239, 68, 68)
+                    })
+                }
+            }
+            for (i in 0 until pageTabs.childCount) {
+                val tab = pageTabs.getChildAt(i) as TextView
+                val active = tab.text.toString() == previewPage
+                tab.background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(if (active) selected.accentSoft(darkPreview) else Color.TRANSPARENT)
+                }
+                tab.setTextColor(if (active) selected.accent else if (darkPreview) Color.LTGRAY else Color.DKGRAY)
+            }
             previewTitle.text = "Live preview • $previewPage"
         }
         paletteContainer.addView(label("COLOR THEMES", 12f, true))
