@@ -350,17 +350,23 @@ object ColorWheelPicker {
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.action != MotionEvent.ACTION_DOWN && event.action != MotionEvent.ACTION_MOVE) return true
+            if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) parent?.requestDisallowInterceptTouchEvent(true)
+            if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                parent?.requestDisallowInterceptTouchEvent(false)
+                return true
+            }
+            if (event.actionMasked != MotionEvent.ACTION_DOWN && event.actionMasked != MotionEvent.ACTION_MOVE && event.actionMasked != MotionEvent.ACTION_UP) return true
             val dx = event.x - wheelRect.centerX()
             val dy = event.y - wheelRect.centerY()
             val radius = wheelRect.width() / 2f
             val distance = sqrt(dx * dx + dy * dy)
-            if (distance <= radius) {
+            if (distance <= radius && event.actionMasked != MotionEvent.ACTION_UP) {
                 selectedHue = ((Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())) + 360.0 + 90.0) % 360.0).toFloat()
                 selectedSaturation = (distance / radius).coerceIn(0f, 1f)
                 onColorSelected(selectedHue, selectedSaturation)
                 invalidate()
             }
+            if (event.actionMasked == MotionEvent.ACTION_UP) parent?.requestDisallowInterceptTouchEvent(false)
             return true
         }
     }

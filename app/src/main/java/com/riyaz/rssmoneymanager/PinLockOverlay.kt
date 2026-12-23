@@ -83,16 +83,20 @@ object PinLockOverlay {
         fun dpDesign(value: Float): Int = pxDesign(value).toInt().coerceAtLeast(1)
 
         val entered = StringBuilder(requiredPinLength)
+        val pinTheme = ThemeManager.getColorTheme(context)
+        val pinDark = ThemeManager.isDarkActive(context)
+        val pinSurface = ContextCompat.getColor(context, R.color.rss_surface)
+        val pinText = ContextCompat.getColor(context, R.color.rss_text)
         val overlay = FrameLayout(context).apply {
             tag = "pin_lock_overlay_root"
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(pinSurface)
             isClickable = true
             isFocusable = true
         }
 
         val designCanvas = FrameLayout(context).apply {
             tag = TAG_PIN_CARD
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(pinSurface)
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -290,7 +294,7 @@ object PinLockOverlay {
             listOf("1", "2", "3"),
             listOf("4", "5", "6"),
             listOf("7", "8", "9"),
-            listOf("finger", "0", "delete")
+            listOf("delete", "0", "enter")
         )
         keys.forEachIndexed { rowIndex, row ->
             val rowLayout = LinearLayout(context).apply {
@@ -304,17 +308,23 @@ object PinLockOverlay {
                     layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
                 }
                 val keyView: View = when (key) {
-                    "finger" -> ImageView(context).apply {
-                        tag = TAG_BIOMETRIC_BADGE
-                        setImageResource(R.drawable.ic_fingerprint_white)
-                        setColorFilter(Color.parseColor("#E89B22"))
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        contentDescription = "Unlock with fingerprint"
+                    "enter" -> textView("↵", 78f, pinTheme.onAccent, true).apply {
+                        contentDescription = "Submit PIN"
+                        background = GradientDrawable().apply { cornerRadius = dpDesign(28f).toFloat(); setColor(pinTheme.accent) }
                         isClickable = true
                         isFocusable = true
-                        setOnClickListener { triggerBiometricPrompt() }
+                        setOnClickListener {
+                            if (entered.length == requiredPinLength) {
+                                val dismiss: () -> Unit = { root.removeView(overlay) }
+                                val showError: (String) -> Unit = { error -> entered.clear(); updateDots(); statusView.text = error; statusView.setTextColor(Color.parseColor("#D92D20")) }
+                                val showPrompt: (String) -> Unit = { prompt -> entered.clear(); updateDots(); statusView.text = prompt; statusView.setTextColor(pinText); statusView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pxDesign(33.3333f)) }
+                                if (onPinEnteredWithPrompt != null) onPinEnteredWithPrompt(entered.toString(), dismiss, showError, showPrompt)
+                                else onPinEntered(entered.toString(), dismiss, showError)
+                            } else statusView.text = "Enter all $requiredPinLength digits first."
+                        }
                     }
-                    "delete" -> textView("×", 92f, Color.RED, true).apply {
+                    "delete" -> textView("⌫", 70f, pinTheme.accent, true).apply {
+                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (pinDark) Color.rgb(42, 48, 60) else Color.WHITE); setStroke(dpDesign(2f), pinTheme.accentSoft(pinDark)) }
                         contentDescription = "Delete PIN digit"
                         isClickable = true
                         isFocusable = true
@@ -325,7 +335,8 @@ object PinLockOverlay {
                             }
                         }
                     }
-                    else -> textView(key, 104f, Color.BLACK, false).apply {
+                    else -> textView(key, 104f, pinText, false).apply {
+                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (pinDark) Color.rgb(42, 48, 60) else Color.WHITE); setStroke(dpDesign(2f), pinTheme.accentSoft(pinDark)) }
                         contentDescription = "Enter PIN digit $key"
                         isClickable = true
                         isFocusable = true
@@ -333,27 +344,7 @@ object PinLockOverlay {
                             if (entered.length < requiredPinLength) {
                                 entered.append(key)
                                 updateDots()
-                                if (entered.length == requiredPinLength) {
-                                    val dismiss: () -> Unit = { root.removeView(overlay) }
-                                    val showError: (String) -> Unit = { error ->
-                                        entered.clear()
-                                        updateDots()
-                                        statusView.text = error
-                                        statusView.setTextColor(Color.parseColor("#D92D20"))
-                                    }
-                                    val showPrompt: (String) -> Unit = { prompt ->
-                                        entered.clear()
-                                        updateDots()
-                                        statusView.text = prompt
-                                        statusView.setTextColor(Color.BLACK)
-                                        statusView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, pxDesign(33.3333f))
-                                    }
-                                    if (onPinEnteredWithPrompt != null) {
-                                        onPinEnteredWithPrompt(entered.toString(), dismiss, showError, showPrompt)
-                                    } else {
-                                        onPinEntered(entered.toString(), dismiss, showError)
-                                    }
-                                }
+
                             }
                         }
                     }

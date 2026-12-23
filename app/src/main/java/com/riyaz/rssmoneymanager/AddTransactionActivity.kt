@@ -188,21 +188,6 @@ class AddTransactionActivity : AppCompatActivity() {
         walletPickerLauncher.launch(Intent(this, AddWalletActivity::class.java))
     }
 
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (::binding.isInitialized && event.actionMasked == MotionEvent.ACTION_DOWN &&
-            binding.entryKeypadContainer.visibility == View.VISIBLE
-        ) {
-            val keyboardBounds = android.graphics.Rect()
-            if (binding.entryKeypadContainer.getGlobalVisibleRect(keyboardBounds) &&
-                !keyboardBounds.contains(event.rawX.toInt(), event.rawY.toInt())
-            ) {
-                // Keep the target field focused so its current amount remains editable.
-                binding.entryKeypadContainer.visibility = View.GONE
-            }
-        }
-        return super.dispatchTouchEvent(event)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applySavedAppearance(this)
         super.onCreate(savedInstanceState)
@@ -335,6 +320,10 @@ class AddTransactionActivity : AppCompatActivity() {
 
     /** Swipe between Income, Expense and Transfer without disrupting form controls. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (::binding.isInitialized && event.actionMasked == MotionEvent.ACTION_DOWN && binding.entryKeypadContainer.visibility == View.VISIBLE) {
+            val bounds = android.graphics.Rect()
+            if (binding.entryKeypadContainer.getGlobalVisibleRect(bounds) && !bounds.contains(event.rawX.toInt(), event.rawY.toInt())) binding.entryKeypadContainer.visibility = View.GONE
+        }
         val handled = super.dispatchTouchEvent(event)
         val types = listOf("Income", "Expense", "Transfer")
         SwipeTabNavigator.onTouchEvent(
@@ -1336,6 +1325,13 @@ class AddTransactionActivity : AppCompatActivity() {
             listOf("AC", "÷", "=", "DONE")
         )
         binding.entryKeypadContainer.removeAllViews()
+        val activeTheme = ThemeManager.getColorTheme(this)
+        val darkAppearance = ThemeManager.isDarkActive(this)
+        binding.entryKeypadContainer.background = GradientDrawable().apply {
+            cornerRadius = dp(18).toFloat()
+            setColor(activeTheme.accentSoft(darkAppearance))
+            setStroke(dp(1), activeTheme.accent)
+        }
         val calculationPreview = TextView(this).apply {
             text = "Enter amount"
             textSize = 13f
@@ -1379,15 +1375,12 @@ class AddTransactionActivity : AppCompatActivity() {
                     setTypeface(typeface, if (primary || utility) Typeface.BOLD else Typeface.NORMAL)
                     gravity = Gravity.CENTER
                     setTextColor(
-                        if (primary) ThemeManager.getColorTheme(this@AddTransactionActivity).onAccent
-                        else ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_text)
+                        if (primary) activeTheme.onAccent else if (utility) activeTheme.accent else ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_text)
                     )
                     background = GradientDrawable().apply {
                         cornerRadius = dp(11).toFloat()
                         setColor(
-                            if (primary) ThemeManager.getColorTheme(this@AddTransactionActivity).accent
-                            else if (utility) ThemeManager.getColorTheme(this@AddTransactionActivity).accentSoft(ThemeManager.isDarkActive(this@AddTransactionActivity))
-                            else ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_surface_soft)
+                            if (primary) activeTheme.accent else if (utility) activeTheme.accentSoft(darkAppearance) else if (darkAppearance) Color.rgb(45, 51, 63) else Color.WHITE
                         )
                     }
                     isClickable = true

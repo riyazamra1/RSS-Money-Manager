@@ -68,7 +68,7 @@ object ThemeStudioScreen {
         val previewTitle = label("Live preview • Home", 14f, true)
         previewCard.addView(previewTitle)
         val balance = TextView(activity).apply {
-            text = "Total Balance\nRs 245,680.00"
+            text = "TOTAL BALANCE\n••••••••"
             textSize = 20f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -89,12 +89,12 @@ object ThemeStudioScreen {
                 text = value; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(color)
             })
         }
-        metrics.addView(metric("Income", "+ Rs 32,500", Color.rgb(22,163,74)), LinearLayout.LayoutParams(0, -2, 1f))
+        metrics.addView(metric("INCOME", "••••••", Color.rgb(22,163,74)), LinearLayout.LayoutParams(0, -2, 1f))
         metrics.addView(View(activity), LinearLayout.LayoutParams(dp(8), 1))
-        metrics.addView(metric("Expense", "− Rs 12,800", Color.rgb(239,68,68)), LinearLayout.LayoutParams(0, -2, 1f))
+        metrics.addView(metric("EXPENSE", "••••••", Color.rgb(239,68,68)), LinearLayout.LayoutParams(0, -2, 1f))
         previewCard.addView(metrics, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         val action = TextView(activity).apply {
-            text = "＋  Add Transaction"
+            text = "＋  New Transaction"
             gravity = Gravity.CENTER
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
