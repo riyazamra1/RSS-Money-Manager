@@ -254,10 +254,12 @@ class MainActivity : AppCompatActivity() {
         }
         updateHomeViewModeUi()
 
-        val initialTab = when (openScreen) {
-            "reports" -> 1
-            "accounts" -> 2
-            "more" -> 3
+        val isSecondaryFeature = openScreen in setOf("budgets", "backup", "categories", "goals", "debts", "recurring")
+        val initialTab = when {
+            isSecondaryFeature -> 0
+            openScreen == "reports" -> 1
+            openScreen == "accounts" -> 2
+            openScreen == "more" -> 3
             else -> savedInstanceState?.getInt(KEY_CURRENT_TAB, -1)?.takeIf { it in 0..3 } ?: 0
         }
         selectTab(initialTab)
@@ -284,7 +286,12 @@ class MainActivity : AppCompatActivity() {
             "reports" -> selectTab(1)
             "accounts" -> selectTab(2)
             "more" -> selectTab(3)
-            else -> handleSecondaryOpenScreenAction(openScreen)
+            else -> {
+                if (openScreen in setOf("budgets", "backup", "categories", "goals", "debts", "recurring")) {
+                    selectTab(0)
+                }
+                handleSecondaryOpenScreenAction(openScreen)
+            }
         }
     }
 
@@ -304,7 +311,7 @@ class MainActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 if (activeOverlays.isNotEmpty()) {
                     val topOverlay = activeOverlays.removeAt(activeOverlays.lastIndex)
-                    (binding.root as? ViewGroup)?.removeView(topOverlay)
+                    (topOverlay.parent as? ViewGroup)?.removeView(topOverlay)
                     return
                 }
                 if (binding.mainDrawerLayout.isDrawerOpen(GravityCompat.START)) {
