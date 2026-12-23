@@ -271,16 +271,10 @@ class FullScreenFeaturesAndLockLogoTest {
         assertNotNull("PIN recovery must open as a full-screen page, not a popup", recoveryPage)
         assertTrue("PIN recovery must not display an AlertDialog", ShadowDialog.getLatestDialog() == null)
 
-        val matchingViews = ArrayList<View>()
-        (recoveryPage as ViewGroup).findViewsWithText(
-            matchingViews,
-            "user@example.com",
-            View.FIND_VIEWS_WITH_TEXT
-        )
-        assertTrue("The registered device email must be displayed on the recovery page",
-            matchingViews.any { it is TextView && it.text.toString() == "user@example.com" })
-        assertTrue("Recovery must not provide an editable email field",
-            matchingViews.none { it is EditText })
+        val emailInput = recoveryPage.findViewWithTag<EditText>("forgot_pin_email_input")
+        assertNotNull("Recovery must provide an editable email field", emailInput)
+        assertEquals("The registered email must not be pre-filled", "", emailInput!!.text.toString())
+        assertEquals("The field must ask for an email address", "Enter your registered email", emailInput.hint.toString())
         activity.finish()
     }
 

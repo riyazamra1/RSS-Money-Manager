@@ -2288,6 +2288,11 @@ class MainActivity : AppCompatActivity() {
                 emailInput.error = "Enter a valid registered email address."
                 return@recoveryButton
             }
+            val registeredDeviceEmail = account.currentEmail().trim().lowercase(Locale.US)
+            if (registeredDeviceEmail.isBlank() || recoveryEmail != registeredDeviceEmail) {
+                emailInput.error = "Enter the email registered to this device."
+                return@recoveryButton
+            }
             button.isEnabled = false
             button.text = "SENDING CODE..."
             lifecycleScope.launch {
