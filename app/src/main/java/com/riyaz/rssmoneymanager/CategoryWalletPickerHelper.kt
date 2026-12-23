@@ -154,7 +154,6 @@ object CategoryWalletPickerHelper {
                                 activeType = tabType
                                 categories = (if (includeOverall) listOf("Overall") else emptyList()) + CategoryIconHelper.loadOrderedCategories(context, activeType)
                                 search.setText("")
-                                surface.title.text = "Select $activeType Category"
                                 onTypeChanged?.invoke(activeType)
                                 render()
                             }
@@ -216,7 +215,7 @@ object CategoryWalletPickerHelper {
                 val allParents = categories.filter { CategoryIconHelper.getParentCategory(context, it, activeType).isBlank() }
                 allParents.forEach { parentName ->
                     val children = categories.filter {
-                        CategoryIconHelper.getParentCategory(context, it, type).equals(parentName, ignoreCase = true)
+                        CategoryIconHelper.getParentCategory(context, it, activeType).equals(parentName, ignoreCase = true)
                     }
                     val parentMatches = parentName.contains(query, ignoreCase = true)
                     val matchingChildren = if (parentMatches || query.isBlank()) children
@@ -224,7 +223,7 @@ object CategoryWalletPickerHelper {
                     if (!parentMatches && matchingChildren.isEmpty()) return@forEach
 
                     fun addTreeRow(name: String, isChild: Boolean) {
-                        val badge = CategoryIconHelper.badgeForCategory(name, context, type)
+                        val badge = CategoryIconHelper.badgeForCategory(name, context, activeType)
                         val chosen = name.equals(selected, true)
                         val row = LinearLayout(context).apply {
                             orientation = LinearLayout.HORIZONTAL
