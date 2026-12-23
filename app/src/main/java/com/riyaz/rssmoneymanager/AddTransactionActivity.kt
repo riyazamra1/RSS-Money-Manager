@@ -18,6 +18,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -1293,6 +1294,8 @@ class AddTransactionActivity : AppCompatActivity() {
     private fun showNumberKeypad(field: EditText) {
         keypadTarget = field
         field.showSoftInputOnFocus = false
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.hideSoftInputFromWindow(field.windowToken, 0)
         if (!field.hasFocus()) field.requestFocus()
         val panel = binding.entryKeypadContainer
         panel.animate().cancel()
