@@ -204,13 +204,13 @@ class NavigationTemplatesAndWalletsTest {
         assertNotNull(activity.findViewById(R.id.accounts_slide_menu_button))
         assertNotNull(activity.findViewById(R.id.mine_slide_menu_button))
 
-        // 4. Verify Wallets Grid (default) -> List -> Icon switcher
+        // 4. Verify Wallets Grid (default) -> Tree -> Icon switcher
         activity.findViewById<View>(R.id.nav_accounts).performClick()
         val prefs = appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         assertEquals("grid", prefs.getString("wallet_view_mode", "grid"))
 
         activity.findViewById<View>(R.id.wallets_view_list_btn).performClick()
-        assertEquals("list", prefs.getString("wallet_view_mode", "grid"))
+        assertEquals("tree", prefs.getString("wallet_view_mode", "grid"))
 
         activity.findViewById<View>(R.id.wallets_view_icon_btn).performClick()
         assertEquals("icon", prefs.getString("wallet_view_mode", "grid"))
