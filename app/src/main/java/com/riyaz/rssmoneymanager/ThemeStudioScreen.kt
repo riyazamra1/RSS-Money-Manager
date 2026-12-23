@@ -64,16 +64,16 @@ object ThemeStudioScreen {
                 setColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
             }
         }
-        val previewTitle = label("Live preview • Home", 12.5f, true)
+        val previewTitle = label("Live preview • Home", 11.5f, true)
         previewCard.addView(previewTitle)
         val balance = TextView(activity).apply {
             text = "TOTAL BALANCE\n••••••••"
-            textSize = 20f
+            textSize = 16f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(6), dp(3), dp(6), dp(3))
         }
-        previewCard.addView(balance, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
+        previewCard.addView(balance, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(4) })
         val metrics = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         fun metric(title: String, value: String, color: Int) = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -82,30 +82,30 @@ object ThemeStudioScreen {
                 cornerRadius = dp(12).toFloat()
                 setColor(ContextCompat.getColor(activity, R.color.rss_surface))
             }
-            setPadding(dp(6), dp(7), dp(6), dp(7))
-            addView(label(title, 12f))
+            setPadding(dp(5), dp(4), dp(5), dp(4))
+            addView(label(title, 10.5f))
             addView(TextView(activity).apply {
-                text = value; textSize = 13f; setTypeface(typeface, Typeface.BOLD); setTextColor(color)
+                text = value; textSize = 11.5f; setTypeface(typeface, Typeface.BOLD); setTextColor(color)
             })
         }
         metrics.addView(metric("INCOME", "••••••", Color.rgb(22,163,74)), LinearLayout.LayoutParams(0, -2, 1f))
         metrics.addView(View(activity), LinearLayout.LayoutParams(dp(8), 1))
         metrics.addView(metric("EXPENSE", "••••••", Color.rgb(239,68,68)), LinearLayout.LayoutParams(0, -2, 1f))
-        previewCard.addView(metrics, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        previewCard.addView(metrics, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         val action = TextView(activity).apply {
             text = "＋  New Transaction"
             gravity = Gravity.CENTER
-            textSize = 15f
+            textSize = 12.5f
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(8), dp(5), dp(8), dp(5))
+            setPadding(dp(7), dp(3), dp(7), dp(3))
             setOnClickListener { }
         }
-        previewCard.addView(action, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        previewCard.addView(action, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
         val pageTabs = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Home", "Wallets", "Transactions").forEach { page ->
-            val tab = label(page, 12f, true).apply {
+            val tab = label(page, 10.5f, true).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(6), dp(6), dp(6), dp(6))
+                setPadding(dp(4), dp(3), dp(4), dp(3))
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 setOnClickListener {
                     previewPage = page
@@ -115,7 +115,7 @@ object ThemeStudioScreen {
             }
             pageTabs.addView(tab)
         }
-        previewCard.addView(pageTabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        previewCard.addView(pageTabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
         renderPreview = {
             val darkPreview = when (appearance) {
                 ThemeManager.APPEARANCE_DARK -> true
@@ -178,7 +178,6 @@ object ThemeStudioScreen {
             }
             previewTitle.text = "Live preview • $previewPage"
         }
-        paletteContainer.addView(label("COLOR THEMES", 12f, true))
         val grid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val savedCustomGrid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         var editCustomButton: TextView? = null
