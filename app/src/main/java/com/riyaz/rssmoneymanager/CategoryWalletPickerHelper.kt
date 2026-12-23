@@ -119,7 +119,7 @@ object CategoryWalletPickerHelper {
         val selectorPrefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         var mode = selectorPrefs.getString("category_selector_view_mode", "GRID")?.takeIf { it in setOf("GRID", "TREE", "ICON") } ?: "GRID"
         var query = ""
-        var activeType = type
+        var activeType = if (type.equals("Income", true)) "Income" else "Expense"
         var categories = (if (includeOverall) listOf("Overall") else emptyList()) + CategoryIconHelper.loadOrderedCategories(context, activeType)
         val surface = createSurface(context, root, activeOverlays, "Select $type Category", "shared_category_picker", "categories", anchor)
         val typeTabs = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
