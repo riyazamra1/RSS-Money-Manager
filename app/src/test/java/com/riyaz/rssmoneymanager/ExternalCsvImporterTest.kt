@@ -103,8 +103,7 @@ line two",LKR"""
         assertTrue(preview.message, preview.isValid)
         val transaction = preview.transactions.single()
         assertEquals("Shop, \"Main\"", transaction.description)
-        assertEquals("line one
-line two", transaction.memo)
+        assertEquals("line one\\nline two", transaction.memo)
         assertEquals("LKR", transaction.currencyCode)
     }
 
