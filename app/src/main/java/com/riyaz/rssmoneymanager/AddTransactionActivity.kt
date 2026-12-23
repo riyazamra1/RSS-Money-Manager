@@ -1345,58 +1345,46 @@ class AddTransactionActivity : AppCompatActivity() {
             }
         }
 
-        // Conventional calculator arrangement: utility row, then 7–9, 4–6,
-        // 1–3 and a final decimal/zero/equals/Done row.
+        // Compact, number-first RMM keypad: no calculator operators competing with digit entry.
         val keypadRows = listOf(
-            listOf("AC", "÷", "×", "⌫"),
-            listOf("7", "8", "9", "−"),
-            listOf("4", "5", "6", "+"),
-            listOf("1", "2", "3", "="),
-            listOf(".", "0", "00", "DONE")
+            listOf("7", "8", "9"),
+            listOf("4", "5", "6"),
+            listOf("1", "2", "3"),
+            listOf(".", "0", "⌫")
         )
         binding.entryKeypadContainer.removeAllViews()
         val activeTheme = ThemeManager.getColorTheme(this)
         val darkAppearance = ThemeManager.isDarkActive(this)
-        binding.entryKeypadContainer.background = GradientDrawable().apply {
+        val panel = binding.entryKeypadContainer
+        panel.setPadding(dp(7), dp(7), dp(7), dp(5))
+        panel.background = GradientDrawable().apply {
             cornerRadius = dp(20).toFloat()
-            setColor(activeTheme.accentSoft(darkAppearance))
-            setStroke(dp(1), Color.argb(55, Color.red(activeTheme.accent), Color.green(activeTheme.accent), Color.blue(activeTheme.accent)))
+            setColor(if (darkAppearance) Color.rgb(31, 36, 47) else Color.rgb(242, 246, 252))
+            setStroke(dp(1), Color.argb(45, Color.red(activeTheme.accent), Color.green(activeTheme.accent), Color.blue(activeTheme.accent)))
         }
 
         val calculationPreview = TextView(this).apply {
-            text = "Enter amount"
-            textSize = 13f
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            text = "AMOUNT  •  0"
+            textSize = 12.5f
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            setTypeface(typeface, Typeface.BOLD)
             setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_muted))
-            setPadding(dp(12), 0, dp(12), dp(8))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(32))
+            setPadding(dp(8), 0, dp(8), dp(5))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(27))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        binding.entryKeypadContainer.addView(calculationPreview)
+        panel.addView(calculationPreview)
 
-        fun refreshCalculationPreview() {
+        fun refreshKeypadValue() {
             val field = keypadTarget ?: binding.entryAmountInput
-            val current = field.text.toString().toBigDecimalOrNull()
-            val first = pendingCalcFirst
-            val operator = pendingCalcOp
-            calculationPreview.text = if (first != null && operator != null && current != null) {
-                val preview = runCatching {
-                    when (operator) {
-                        '+' -> first + current
-                        '-' -> first - current
-                        '×' -> first * current
-                        '÷' -> if (current.compareTo(BigDecimal.ZERO) == 0) null
-                            else first.divide(current, 2, RoundingMode.HALF_UP)
-                        else -> current
-                    }
-                }.getOrNull()
-                if (preview == null) {
-                    "${first.stripTrailingZeros().toPlainString()} $operator ${current.stripTrailingZeros().toPlainString()} = —"
-                } else {
-                    "${first.stripTrailingZeros().toPlainString()} $operator ${current.stripTrailingZeros().toPlainString()} = ${preview.stripTrailingZeros().toPlainString()}"
-                }
-            } else current?.stripTrailingZeros()?.toPlainString() ?: "Enter amount"
+            val fieldLabel = when (field.id) {
+                R.id.entryCountInput -> "QUANTITY"
+                R.id.entryFeeInput -> "FEE"
+                else -> "AMOUNT"
+            }
+            val value = field.text?.toString()?.ifBlank { "0" } ?: "0"
+            calculationPreview.text = "$fieldLabel  •  $value"
         }
 
         keypadRows.forEach { keys ->
@@ -1404,67 +1392,96 @@ class AddTransactionActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(-1, dp(46)).apply {
-                    bottomMargin = dp(6)
+                    bottomMargin = dp(5)
                 }
             }
             keys.forEachIndexed { index, key ->
-                val isDone = key == "DONE"
-                val isEquals = key == "="
-                val isUtility = key in listOf("AC", "⌫", "+", "−", "×", "÷")
-                val isNumber = key.firstOrNull()?.isDigit() == true || key == "."
+                val isDelete = key == "⌫"
                 val button = TextView(this).apply {
-                    text = if (isDone) "Done" else key
-                    textSize = when {
-                        isDone -> 13f
-                        isUtility -> 17f
-                        else -> 18f
-                    }
-                    setTypeface(if (isDone || isEquals || isUtility) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-medium", Typeface.NORMAL))
+                    text = key
+                    textSize = if (isDelete) 21f else 20f
+                    setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
                     gravity = Gravity.CENTER
                     setTextColor(
-                        when {
-                            isDone || isEquals -> activeTheme.onAccent
-                            isUtility -> activeTheme.accent
-                            else -> ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_text)
-                        }
+                        if (isDelete) activeTheme.accent
+                        else ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_text)
                     )
                     background = GradientDrawable().apply {
                         cornerRadius = dp(14).toFloat()
                         setColor(
                             when {
-                                isDone || isEquals -> activeTheme.accent
-                                isUtility -> activeTheme.accentSoft(darkAppearance)
-                                darkAppearance -> Color.rgb(43, 49, 61)
+                                isDelete -> activeTheme.accentSoft(darkAppearance)
+                                darkAppearance -> Color.rgb(45, 51, 64)
                                 else -> Color.WHITE
                             }
                         )
-                        if (isNumber) setStroke(dp(1), Color.argb(24, Color.red(activeTheme.accent), Color.green(activeTheme.accent), Color.blue(activeTheme.accent)))
+                        setStroke(
+                            dp(1),
+                            Color.argb(28, Color.red(activeTheme.accent), Color.green(activeTheme.accent), Color.blue(activeTheme.accent))
+                        )
                     }
                     isClickable = true
                     isFocusable = true
-                    contentDescription = when (key) {
-                        "⌫" -> "Delete last digit"
-                        "AC" -> "Clear amount"
-                        "DONE" -> "Close number keypad"
-                        else -> key
-                    }
+                    contentDescription = if (isDelete) "Delete last digit" else if (key == ".") "Decimal point" else key
                     layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
-                        if (index > 0) marginStart = dp(6)
+                        if (index > 0) marginStart = dp(7)
                     }
                     setOnClickListener {
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         animate().cancel()
                         scaleX = 0.96f
                         scaleY = 0.96f
-                        animate().scaleX(1f).scaleY(1f).setDuration(115L).start()
+                        animate().scaleX(1f).scaleY(1f).setDuration(105L).start()
                         applyKeypadKey(key)
-                        refreshCalculationPreview()
+                        refreshKeypadValue()
                     }
                 }
                 row.addView(button)
             }
-            binding.entryKeypadContainer.addView(row)
+            panel.addView(row)
         }
-        refreshCalculationPreview()
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, dp(40))
+        }
+        val clearButton = TextView(this).apply {
+            text = "Clear"
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(activeTheme.accent)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(activeTheme.accentSoft(darkAppearance))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(7) }
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                applyKeypadKey("AC")
+                refreshKeypadValue()
+            }
+        }
+        val doneButton = TextView(this).apply {
+            text = "Done"
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(activeTheme.onAccent)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(activeTheme.accent)
+            }
+            layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                applyKeypadKey("DONE")
+            }
+        }
+        actions.addView(clearButton)
+        actions.addView(doneButton)
+        panel.addView(actions)
+        refreshKeypadValue()
     }
 
     private fun applyKeypadKey(key: String) {
