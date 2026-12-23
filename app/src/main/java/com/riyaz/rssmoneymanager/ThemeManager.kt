@@ -113,6 +113,10 @@ object ThemeManager {
 
     private const val KEY_CUSTOM_THEMES = "app_custom_color_themes"
 
+    /** Saved custom palettes are kept separate from the six built-in presets. */
+    fun getSavedCustomThemes(context: Context): List<AppColorTheme> =
+        getAllThemes(context).filter { it.id.startsWith("custom_") }
+
     fun getAllThemes(context: Context): List<AppColorTheme> =
         AVAILABLE_THEMES + runCatching {
             val json = org.json.JSONArray(prefs(context).getString(KEY_CUSTOM_THEMES, "[]"))
