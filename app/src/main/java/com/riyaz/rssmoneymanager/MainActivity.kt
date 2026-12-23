@@ -1749,7 +1749,7 @@ class MainActivity : AppCompatActivity() {
         binding.walletsViewGridBtn.setOnClickListener { setWalletViewMode("grid") }
         binding.walletsViewListBtn.setOnClickListener { setWalletViewMode("tree") }
         binding.walletsViewListLabel.text = "TREE"
-        if (walletViewMode == "tree") {
+        if (walletViewMode == "list") {
             walletViewMode = "tree"
             prefs.edit().putString("wallet_view_mode", "tree").apply()
         }
@@ -1780,10 +1780,6 @@ class MainActivity : AppCompatActivity() {
         updateWalletViewModeButtons()
     }
 
-    /**
-     * Keep the complete wallet summary pinned above the independently scrolling
-     * wallet list. Assets, Debt and the RSS barcode branding remain visible.
-     */
     /**
      * Keep the wallet summary visually stable while the wallet list scrolls.
      * Resizing the card and all of its children on every scroll frame caused
