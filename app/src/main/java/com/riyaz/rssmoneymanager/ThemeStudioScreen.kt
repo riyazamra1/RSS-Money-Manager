@@ -129,6 +129,7 @@ object ThemeStudioScreen {
         }
         paletteContainer.addView(label("COLOR THEMES", 12f, true))
         val grid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        var editCustomButton: TextView? = null
         fun addThemeRows() {
             grid.removeAllViews()
             val themes = ThemeManager.getAllThemes(activity)
@@ -150,7 +151,7 @@ object ThemeStudioScreen {
                             if (theme.id != selected.id) setStroke(dp(1), theme.accent)
                         }
                         layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(6) }
-                        setOnClickListener { selected = theme; addThemeRows(); editCustom.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE; renderPreview() }
+                        setOnClickListener { selected = theme; addThemeRows(); editCustomButton?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE; renderPreview() }
                         if (theme.id.startsWith("custom_")) setOnLongClickListener {
                             androidx.appcompat.app.AlertDialog.Builder(activity)
                                 .setTitle("Delete custom colour?")
@@ -216,6 +217,7 @@ object ThemeStudioScreen {
                 }
             }
         }
+        editCustomButton = editCustom
         paletteContainer.addView(editCustom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
         scrollContent.addView(paletteContainer)
