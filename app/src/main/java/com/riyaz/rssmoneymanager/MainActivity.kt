@@ -1785,6 +1785,8 @@ class MainActivity : AppCompatActivity() {
         card.clipToPadding = false
         card.elevation = dp(5).toFloat()
         val title = card.getChildAt(0) as? TextView
+        title?.gravity = Gravity.CENTER
+        binding.netAssetsText.gravity = Gravity.CENTER
         val expandedPaddingTop = dp(14)
         val expandedPaddingBottom = dp(14)
         val expandedAssetsMargin = (binding.accountsAssetsDebtsRow.layoutParams as LinearLayout.LayoutParams).topMargin

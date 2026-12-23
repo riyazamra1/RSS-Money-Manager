@@ -1089,22 +1089,26 @@
                         android:id="@+id/accounts_balance_card"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="-16dp"
                         android:layout_marginTop="10dp"
+                        android:layout_marginEnd="-16dp"
                         android:background="@drawable/surface_card"
                         android:orientation="vertical">
 
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Net Assets"
+                            android:gravity="center"
+                            android:text="Total Balance"
                             android:textColor="@color/rss_muted"
                             android:textSize="13sp" />
 
                         <TextView
                             android:id="@+id/net_assets_text"
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
+                            android:gravity="center"
                             android:text="Rs. 0.00"
                             android:textColor="@color/rss_text"
                             android:textSize="30sp"
