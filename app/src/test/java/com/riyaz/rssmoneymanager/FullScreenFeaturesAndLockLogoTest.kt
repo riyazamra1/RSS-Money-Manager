@@ -80,7 +80,8 @@ class FullScreenFeaturesAndLockLogoTest {
             val overlay = PinLockOverlay.show(
                 context = activity,
                 root = root,
-                allowBiometric = false,
+                allowBiometric = true,
+                onBiometricAuthenticated = {},
                 onPinEntered = { _, _, _ -> }
             ) as ViewGroup
 
@@ -230,6 +231,10 @@ class FullScreenFeaturesAndLockLogoTest {
             assertNotNull("Keypad key $digit should exist", key)
             key!!.performClick()
         }
+        assertEquals("PIN must wait for explicit Enter", "", capturedPin)
+        val enterKey = findTextViewByText(overlay, "↵")
+        assertNotNull("Explicit Enter key should exist", enterKey)
+        enterKey!!.performClick()
         assertEquals("1234", capturedPin)
     }
 
