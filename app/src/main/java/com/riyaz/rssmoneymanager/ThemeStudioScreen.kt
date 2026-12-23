@@ -198,7 +198,7 @@ object ThemeStudioScreen {
             }
         }
         paletteContainer.addView(custom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        editCustom = TextView(activity).apply {
+        val editCustomView = TextView(activity).apply {
             text = "✎  Edit selected custom colour"
             gravity = Gravity.CENTER
             textSize = 14f
@@ -220,8 +220,9 @@ object ThemeStudioScreen {
                 }
             }
         }
-        editCustomButton = editCustom
-        paletteContainer.addView(editCustom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        editCustom = editCustomView
+        editCustomButton = editCustomView
+        paletteContainer.addView(editCustomView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
         scrollContent.addView(paletteContainer)
         scrollContent.addView(label("APPEARANCE", 12f, true).apply { setPadding(0, dp(14), 0, dp(8)) })
