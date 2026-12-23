@@ -63,7 +63,6 @@ class RssKitMenuActivity : AppCompatActivity() {
     private val activeOverlays = mutableListOf<View>()
     private var securityBiometricValue: TextView? = null
     private var securityIntervalValue: TextView? = null
-    private var selectorModeValue: TextView? = null
     private val originalSettingTextVisibility = java.util.WeakHashMap<View, Int>()
 
     private val exportRmmLauncher =
@@ -359,14 +358,8 @@ class RssKitMenuActivity : AppCompatActivity() {
         syncRows.getOrNull(1)?.let { findFirstSettingsLabel(it)?.text = "Export" }
         syncRows.getOrNull(2)?.let { findFirstSettingsLabel(it)?.text = "Import" }
         syncRows.getOrNull(3)?.let { findFirstSettingsLabel(it)?.text = "SD Card" }
-        val selectorMode = createSecurityActionRow(
-            "▦", "Category & Wallet Picker",
-            if (prefs.getBoolean("selector_full_screen", true)) "Full-screen • Enabled" else "Compact dropdown • Enabled"
-        )
-        selectorModeValue = selectorMode.second
-        selectorMode.first.contentDescription = "Category and wallet selector display mode"
-        selectorMode.first.setOnClickListener { showPickerDisplayModeDialog() }
-        rows["configuration"]?.add(selectorMode.first)
+        rows["configuration"]?.add(createPickerModeSwitchRow("🏷️", "Category View Mode", "category_selector_full_screen"))
+        rows["configuration"]?.add(createPickerModeSwitchRow("👛", "Wallet View Mode", "wallet_selector_full_screen"))
 
         content.removeAllViews()
 
@@ -562,25 +555,39 @@ class RssKitMenuActivity : AppCompatActivity() {
         if (view is ViewGroup) for (i in 0 until view.childCount) setIconOnlyTextVisibility(view.getChildAt(i), iconOnly)
     }
 
-    private fun showPickerDisplayModeDialog() {
-        val options = arrayOf("Full-screen selector", "Compact dropdown selector")
-        val fullScreen = prefs.getBoolean("selector_full_screen", true)
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Category & Wallet Picker")
-            .setMessage("Choose how category and wallet selection opens. Grid and Tree views are available in both modes.")
-            .setSingleChoiceItems(options, if (fullScreen) 0 else 1) { dialog, which ->
-                val enabled = which == 0
-                prefs.edit().putBoolean("selector_full_screen", enabled).apply()
-                selectorModeValue?.text = if (enabled) "Full-screen • Enabled" else "Compact dropdown • Enabled"
-                binding.settingsStatus.text = if (enabled) {
-                    "Category and wallet selectors will open full-screen."
-                } else {
-                    "Category and wallet selectors will open in a compact dropdown."
-                }
-                dialog.dismiss()
+    private fun createPickerModeSwitchRow(icon: String, title: String, preferenceKey: String): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            minimumHeight = dp(64)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.WHITE)
+                setStroke(dp(1), Color.parseColor("#E8EDF4"))
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        }
+        row.addView(TextView(this).apply {
+            text = icon
+            textSize = 19f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) }
+        })
+        row.addView(TextView(this).apply {
+            text = title + "\\nFull-screen / Compact dropdown"
+            textSize = 14f
+            setTextColor(Color.parseColor("#182230"))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        row.addView(Switch(this).apply {
+            isChecked = prefs.getBoolean(preferenceKey, prefs.getBoolean("selector_full_screen", true))
+            contentDescription = "$title full-screen selector"
+            setOnCheckedChangeListener { _, enabled ->
+                prefs.edit().putBoolean(preferenceKey, enabled).apply()
+                binding.settingsStatus.text = "$title set to " + if (enabled) "Full-screen" else "Compact dropdown"
+            }
+        })
+        return row
     }
 
     private fun createSecurityActionRow(icon: String, title: String, subtitle: String): Pair<LinearLayout, TextView> {

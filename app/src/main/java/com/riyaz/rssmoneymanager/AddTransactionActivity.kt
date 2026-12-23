@@ -373,7 +373,7 @@ class AddTransactionActivity : AppCompatActivity() {
     private fun setupCategoryAndWalletDropdowns() {
         binding.entryCategoryDropdown.setOnClickListener {
             val overlayRoot = findViewById<ViewGroup>(android.R.id.content) ?: return@setOnClickListener
-            CategoryWalletPickerHelper.showCategoryPicker(this, overlayRoot, activeOverlays, selectedType, selectedCategory) { picked ->
+            CategoryWalletPickerHelper.showCategoryPicker(this, overlayRoot, activeOverlays, selectedType, selectedCategory, anchor = binding.entryCategoryDropdown) { picked ->
                 selectedCategory = picked
                 isCategoryDropdownExpanded = false
                 updateDropdownLabels()
@@ -386,7 +386,8 @@ class AddTransactionActivity : AppCompatActivity() {
                 this, overlayRoot, activeOverlays, selectedWallet,
                 walletLabel = { formatWalletWithBalance(it) },
                 onSplitMode = { enableSplitWalletMode() },
-                onManageWallet = { launchWalletManager("main") }
+                onManageWallet = { launchWalletManager("main") },
+                anchor = binding.entryWalletDropdown
             ) { picked ->
                 selectedWallet = picked
                 isWalletDropdownExpanded = false
@@ -400,7 +401,8 @@ class AddTransactionActivity : AppCompatActivity() {
             CategoryWalletPickerHelper.showWalletPicker(
                 this, overlayRoot, activeOverlays, selectedFromWallet,
                 walletLabel = { formatWalletWithBalance(it) },
-                onManageWallet = { launchWalletManager("from") }
+                onManageWallet = { launchWalletManager("from") },
+                anchor = binding.entryFromWalletDropdown
             ) { picked ->
                 selectedFromWallet = picked
                 isWalletDropdownExpanded = false
@@ -422,7 +424,8 @@ class AddTransactionActivity : AppCompatActivity() {
             CategoryWalletPickerHelper.showWalletPicker(
                 this, overlayRoot, activeOverlays, selectedToWallet,
                 walletLabel = { formatWalletWithBalance(it) },
-                onManageWallet = { launchWalletManager("to") }
+                onManageWallet = { launchWalletManager("to") },
+                anchor = binding.entryToWalletDropdown
             ) { picked ->
                 selectedToWallet = picked
                 isWalletDropdownExpanded = false
@@ -554,7 +557,7 @@ class AddTransactionActivity : AppCompatActivity() {
                         ?: binding.root
                     CategoryWalletPickerHelper.showWalletPicker(
                         this@AddTransactionActivity, overlayRoot, activeOverlays,
-                        draft.wallet, walletLabel = { formatWalletWithBalance(it) }
+                        draft.wallet, walletLabel = { formatWalletWithBalance(it) }, anchor = this
                     ) { picked ->
                         draft.wallet = picked
                         renderSplitWalletRows()
