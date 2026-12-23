@@ -205,7 +205,8 @@ object ThemeStudioScreen {
                         layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(6) }
                         setOnClickListener {
                             selected = theme
-                            addThemeRows()
+                            renderThemeRows(grid, ThemeManager.AVAILABLE_THEMES, customThemes = false)
+                            renderThemeRows(savedCustomGrid, ThemeManager.getSavedCustomThemes(activity), customThemes = true)
                             editCustomButton?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
                             renderPreview()
                         }
@@ -217,7 +218,8 @@ object ThemeStudioScreen {
                                 .setPositiveButton("Delete") { _, _ ->
                                     ThemeManager.deleteCustomTheme(activity, theme.id)
                                     if (selected.id == theme.id) selected = ThemeManager.getColorTheme(activity)
-                                    addThemeRows()
+                                    renderThemeRows(grid, ThemeManager.AVAILABLE_THEMES, customThemes = false)
+                                    renderThemeRows(savedCustomGrid, ThemeManager.getSavedCustomThemes(activity), customThemes = true)
                                     editCustom?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
                                     renderPreview()
                                 }.show()
