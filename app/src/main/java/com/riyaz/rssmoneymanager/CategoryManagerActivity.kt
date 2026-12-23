@@ -283,7 +283,7 @@ class CategoryManagerActivity : AppCompatActivity() {
         content.animate().cancel()
         content.animate().translationX(direction * dp(24)).alpha(0f).setDuration(90L).withEndAction {
             activeTypeTab = nextType; loadCategories(); updateTypeTabStyles(); renderCategories()
-            content.translationX(-direction * dp(24))
+            content.translationX = -direction * dp(24)
             content.animate().translationX(0f).alpha(1f).setDuration(150L).start()
         }.start()
     }
