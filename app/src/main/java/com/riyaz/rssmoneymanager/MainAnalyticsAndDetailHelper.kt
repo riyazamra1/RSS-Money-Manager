@@ -1505,64 +1505,102 @@ object MainAnalyticsAndDetailHelper {
             })
         } else {
             val dateFmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
-            matchedTxs.forEach { tx ->
-                val txBadge = if (tx.type == "Transfer") CategoryIconHelper.badgeForCategory("Transfer")
-                else CategoryIconHelper.badgeForCategory(tx.category)
+            var renderedTransactionCount = 0
+            val pageSize = 50
 
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setBackgroundResource(R.drawable.surface_card)
-                    setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
-                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 8) }
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener { onTransactionClick(tx) }
+            fun appendNextTransactionPage() {
+                val endIndex = minOf(renderedTransactionCount + pageSize, matchedTxs.size)
+                for (index in renderedTransactionCount until endIndex) {
+                    val tx = matchedTxs[index]
+                    val txBadge = if (tx.type == "Transfer") CategoryIconHelper.badgeForCategory("Transfer")
+                    else CategoryIconHelper.badgeForCategory(tx.category)
+
+                    val row = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setBackgroundResource(R.drawable.surface_card)
+                        setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 8) }
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { onTransactionClick(tx) }
+                    }
+                    row.addView(TextView(context).apply {
+                        text = txBadge.emoji
+                        textSize = 19f
+                        gravity = Gravity.CENTER
+                        background = CategoryIconHelper.colorfulBadgeDrawable(txBadge, solidVibrant = true)
+                        layoutParams = LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)).apply { marginEnd = dp(context, 12) }
+                    })
+                    val meta = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    }
+                    meta.addView(TextView(context).apply {
+                        text = tx.description.ifBlank { tx.category.ifBlank { tx.type } }
+                        textSize = 15f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(textColor)
+                    })
+                    val catLabel = CategoryIconHelper.formatCategoryWithParent(context, tx.category)
+                    val walletShareMinor = WalletSplitHelper.amountShareForWallet(tx.type, wallet.name, tx.totalMinor, tx.wallet, tx.walletSplitsJson)
+                    val isSplitShare = tx.type != "Transfer" && walletShareMinor > 0L && walletShareMinor < tx.totalMinor
+                    meta.addView(TextView(context).apply {
+                        text = if (isSplitShare) {
+                            "$catLabel • Split share of ${dispWalletUnmasked(tx.totalMinor)} • ${dateFmt.format(Date(tx.timestampMillis))}"
+                        } else {
+                            "$catLabel • ${dateFmt.format(Date(tx.timestampMillis))}"
+                        }
+                        textSize = 12f
+                        setTextColor(mutedColor)
+                    })
+                    row.addView(meta)
+                    row.addView(TextView(context).apply {
+                        val sign = if (tx.type == "Income") "+" else if (tx.type == "Expense") "-" else "⇄ "
+                        val displayAmt = if (tx.type == "Transfer" || isSplitShare) walletShareMinor else tx.totalMinor
+                        text = "$sign${dispWalletUnmasked(displayAmt)}"
+                        textSize = 14.5f
+                        setTypeface(null, Typeface.BOLD)
+                        val colRes = when (tx.type) {
+                            "Income" -> R.color.rss_income
+                            "Expense" -> R.color.rss_expense
+                            else -> R.color.rss_blue
+                        }
+                        setTextColor(ContextCompat.getColor(context, colRes))
+                    })
+                    content.addView(row)
                 }
-                row.addView(TextView(context).apply {
-                    text = txBadge.emoji
-                    textSize = 19f
+                renderedTransactionCount = endIndex
+            }
+
+            appendNextTransactionPage()
+            if (renderedTransactionCount < matchedTxs.size) {
+                val loadMore = TextView(context).apply {
+                    textSize = 13f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(blueAccent)
                     gravity = Gravity.CENTER
-                    background = CategoryIconHelper.colorfulBadgeDrawable(txBadge, solidVibrant = true)
-                    layoutParams = LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)).apply { marginEnd = dp(context, 12) }
-                })
-                val meta = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 16))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(context, 14).toFloat()
+                        setColor(ContextCompat.getColor(context, R.color.rss_surface))
+                        setStroke(dp(context, 1), ContextCompat.getColor(context, R.color.rss_card_border))
+                    }
                 }
-                meta.addView(TextView(context).apply {
-                    text = tx.description.ifBlank { tx.category.ifBlank { tx.type } }
-                    textSize = 15f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(textColor)
-                })
-                val catLabel = CategoryIconHelper.formatCategoryWithParent(context, tx.category)
-                val walletShareMinor = WalletSplitHelper.amountShareForWallet(tx.type, wallet.name, tx.totalMinor, tx.wallet, tx.walletSplitsJson)
-                val isSplitShare = tx.type != "Transfer" && walletShareMinor > 0L && walletShareMinor < tx.totalMinor
-                meta.addView(TextView(context).apply {
-                    text = if (isSplitShare) {
-                        "$catLabel • Split share of ${dispWalletUnmasked(tx.totalMinor)} • ${dateFmt.format(Date(tx.timestampMillis))}"
-                    } else {
-                        "$catLabel • ${dateFmt.format(Date(tx.timestampMillis))}"
+                fun updateLoadMoreLabel() {
+                    val remaining = matchedTxs.size - renderedTransactionCount
+                    loadMore.text = "Load 50 more • $remaining remaining"
+                }
+                updateLoadMoreLabel()
+                loadMore.setOnClickListener {
+                    content.removeView(loadMore)
+                    appendNextTransactionPage()
+                    if (renderedTransactionCount < matchedTxs.size) {
+                        updateLoadMoreLabel()
+                        content.addView(loadMore)
                     }
-                    textSize = 12f
-                    setTextColor(mutedColor)
-                })
-                row.addView(meta)
-                row.addView(TextView(context).apply {
-                    val sign = if (tx.type == "Income") "+" else if (tx.type == "Expense") "-" else "⇄ "
-                    val displayAmt = if (tx.type == "Transfer" || isSplitShare) walletShareMinor else tx.totalMinor
-                    text = "$sign${dispWalletUnmasked(displayAmt)}"
-                    textSize = 14.5f
-                    setTypeface(null, Typeface.BOLD)
-                    val colRes = when (tx.type) {
-                        "Income" -> R.color.rss_income
-                        "Expense" -> R.color.rss_expense
-                        else -> R.color.rss_blue
-                    }
-                    setTextColor(ContextCompat.getColor(context, colRes))
-                })
-                content.addView(row)
+                }
+                content.addView(loadMore)
             }
         }
 

@@ -306,30 +306,30 @@ object ExternalCsvImporter {
             })
         }
 
-        // Recalculate every wallet in one pass instead of rescanning all transactions per wallet.
+        // Recalculate wallet balances with the same canonical split/transfer rules
+        // used by the live dashboard. This handles source and destination wallets
+        // consistently instead of maintaining a separate simplified calculation.
         val walletBalances = linkedMapOf<String, Long>()
+        val walletNamesByKey = linkedMapOf<String, String>()
         existingWallets.filter { !it.optBoolean("excluded", false) }.forEach { wallet ->
-            walletBalances[wallet.optString("name").trim().lowercase(Locale.US)] = wallet.optLong("openingMinor", 0L)
+            val name = wallet.optString("name").trim()
+            val key = name.lowercase(Locale.US)
+            if (name.isNotBlank()) {
+                walletNamesByKey[key] = name
+                walletBalances[key] = wallet.optLong("openingMinor", 0L)
+            }
         }
         finalAll.forEach { transaction ->
-            when (transaction.type) {
-                "Income" -> {
-                    val key = transaction.wallet.trim().lowercase(Locale.US)
-                    if (key in walletBalances) walletBalances[key] = walletBalances.getValue(key) + transaction.amount
-                }
-                "Expense" -> {
-                    val key = transaction.wallet.trim().lowercase(Locale.US)
-                    if (key in walletBalances) walletBalances[key] = walletBalances.getValue(key) - transaction.amount
-                }
-                "Transfer" -> {
-                    val parts = transaction.wallet.split("→").map { it.trim() }
-                    if (parts.size == 2) {
-                        val fromKey = parts[0].lowercase(Locale.US)
-                        val toKey = parts[1].lowercase(Locale.US)
-                        if (fromKey in walletBalances) walletBalances[fromKey] = walletBalances.getValue(fromKey) - transaction.amount
-                        if (toKey in walletBalances) walletBalances[toKey] = walletBalances.getValue(toKey) + transaction.amount
-                    }
-                }
+            walletBalances.keys.toList().forEach walletLoop@ { key ->
+                val walletName = walletNamesByKey[key] ?: return@walletLoop
+                val delta = WalletSplitHelper.signedDeltaForWallet(
+                    type = transaction.type,
+                    targetWallet = walletName,
+                    totalMinor = transaction.amount,
+                    walletField = transaction.wallet,
+                    walletSplitsJson = transaction.walletSplitsJson
+                )
+                if (delta != 0L) walletBalances[key] = walletBalances.getValue(key) + delta
             }
         }
         val netBalance = walletBalances.values.sum()

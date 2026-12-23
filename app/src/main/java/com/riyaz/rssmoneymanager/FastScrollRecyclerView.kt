@@ -24,10 +24,17 @@ class FastScrollRecyclerView @JvmOverloads constructor(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val count = adapter?.itemCount ?: 0
         val expandedMeasure = count in 1..100
-        val measuredHeightSpec = if (expandedMeasure) {
-            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        } else {
-            heightMeasureSpec
+        val measuredHeightSpec = when {
+            expandedMeasure -> MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            count > 100 -> {
+                // The RecyclerView is nested in the dashboard ScrollView. A wrap_content
+                // list with an unspecified height can measure thousands of transaction rows.
+                // Give large histories a bounded viewport so RecyclerView recycles off-screen rows.
+                val viewportHeight = (resources.displayMetrics.heightPixels * 0.58f).toInt()
+                    .coerceAtLeast((320f * resources.displayMetrics.density).toInt())
+                MeasureSpec.makeMeasureSpec(viewportHeight, MeasureSpec.EXACTLY)
+            }
+            else -> heightMeasureSpec
         }
         super.onMeasure(widthMeasureSpec, measuredHeightSpec)
     }
