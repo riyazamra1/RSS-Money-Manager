@@ -70,6 +70,7 @@ object ColorWheelPicker {
         })
         column.addView(header)
 
+        val pickerTheme = ThemeManager.getColorTheme(activity)
         val hsv = FloatArray(3)
         Color.colorToHSV(initialColor, hsv)
         var selectedColor = initialColor
@@ -140,8 +141,8 @@ object ColorWheelPicker {
         val brightness = SeekBar(activity).apply {
             max = 100
             progress = (hsv[2] * 100).toInt()
-            progressTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_blue))
-            thumbTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.rss_blue))
+            progressTintList = android.content.res.ColorStateList.valueOf(pickerTheme.accent)
+            thumbTintList = android.content.res.ColorStateList.valueOf(pickerTheme.accent)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     hsv[2] = (progress / 100f).coerceIn(0.05f, 1f)
@@ -265,7 +266,7 @@ object ColorWheelPicker {
                 onApply(finalColor)
                 close()
             }
-            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(ContextCompat.getColor(activity, R.color.rss_blue)) }
+            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(pickerTheme.accent) }
         })
         column.addView(actions)
 
