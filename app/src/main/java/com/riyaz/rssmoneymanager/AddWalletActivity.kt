@@ -449,9 +449,9 @@ class AddWalletActivity : AppCompatActivity() {
         binding.walletIconGridContainer.addView(EditText(this).apply {
             hint = "Search emojis online"
             textSize = 13f
-            singleLine = true
+            setSingleLine(true)
             setTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_text))
-            setHintTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_text_secondary))
+            setHintTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_muted))
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
@@ -488,7 +488,7 @@ class AddWalletActivity : AppCompatActivity() {
             binding.walletIconGridContainer.addView(TextView(this).apply {
                 text = if (onlineIcons.isNotEmpty()) "🌐 Online emoji results (${onlineIcons.size})" else "Searching online…"
                 textSize = 11f
-                setTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_text_secondary))
+                setTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_muted))
                 setPadding(0, 0, 0, dp(8))
             })
         }
