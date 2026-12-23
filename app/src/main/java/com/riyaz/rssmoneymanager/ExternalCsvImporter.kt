@@ -422,8 +422,10 @@ object ExternalCsvImporter {
             CategoryIconHelper.setCategoryType(context, category, type)
         }
 
-        AccountBookManager.saveActiveAccountSnapshot(context)
-        RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
+        // These are post-commit side effects. They must not turn a completed local
+        // restore into a reported failure after the user's data has already been saved.
+        runCatching { AccountBookManager.saveActiveAccountSnapshot(context) }
+        runCatching { RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true) }
 
         runCatching { WidgetDataHelper.refreshAllWidgetsAsync(context) }
         runCatching { RssMoneyWidgetProvider.updateAllWidgets(context) }
