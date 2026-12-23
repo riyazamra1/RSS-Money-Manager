@@ -195,7 +195,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         assertNotNull("Category screen must expose its View Mode action", viewModeAction)
 
         viewModeAction!!.performClick()
-        val firstDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val firstDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
         assertNotNull("View Mode must open a choice dialog", firstDialog)
         val firstList = firstDialog!!.listView
         assertEquals("Exactly three category layouts are supported", 3, firstList.adapter.count)
@@ -207,7 +207,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         assertEquals("tree", prefs.getString("category_view_mode", null))
 
         findViewByContentDescription(activity.window.decorView, "Choose category view mode")!!.performClick()
-        val secondDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val secondDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
         assertNotNull(secondDialog)
         val secondList = secondDialog!!.listView
         secondList.performItemClick(secondList.getChildAt(2), 2, secondList.adapter.getItemId(2))
