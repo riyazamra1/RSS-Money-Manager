@@ -19,10 +19,9 @@ object ThemeStudioScreen {
         fun dp(v: Int) = (v * activity.resources.displayMetrics.density).toInt()
         val original = ThemeManager.getColorTheme(activity)
         var selected = original
-        var appearance = ThemeManager.getAppearanceMode(activity)
+        val appearance = ThemeManager.getAppearanceMode(activity)
         var previewPage = "Home"
         var renderPreview: () -> Unit = {}
-        var updateModeButtons: () -> Unit = {}
         var editCustom: TextView? = null
         val root = FrameLayout(activity).apply {
             setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
@@ -59,7 +58,7 @@ object ThemeStudioScreen {
         }
         val previewCard = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(11), dp(9), dp(11), dp(9))
             background = GradientDrawable().apply {
                 cornerRadius = dp(18).toFloat()
                 setColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
@@ -72,9 +71,9 @@ object ThemeStudioScreen {
             textSize = 20f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(dp(10), dp(18), dp(10), dp(18))
+            setPadding(dp(8), dp(7), dp(8), dp(7))
         }
-        previewCard.addView(balance, LinearLayout.LayoutParams(-1, dp(104)).apply { topMargin = dp(10) })
+        previewCard.addView(balance, LinearLayout.LayoutParams(-1, dp(58)).apply { topMargin = dp(6) })
         val metrics = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         fun metric(title: String, value: String, color: Int) = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -83,10 +82,10 @@ object ThemeStudioScreen {
                 cornerRadius = dp(12).toFloat()
                 setColor(ContextCompat.getColor(activity, R.color.rss_surface))
             }
-            setPadding(dp(8), dp(12), dp(8), dp(12))
+            setPadding(dp(6), dp(7), dp(6), dp(7))
             addView(label(title, 12f))
             addView(TextView(activity).apply {
-                text = value; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(color)
+                text = value; textSize = 13f; setTypeface(typeface, Typeface.BOLD); setTextColor(color)
             })
         }
         metrics.addView(metric("INCOME", "••••••", Color.rgb(22,163,74)), LinearLayout.LayoutParams(0, -2, 1f))
@@ -98,7 +97,7 @@ object ThemeStudioScreen {
             gravity = Gravity.CENTER
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(12), dp(13), dp(12), dp(13))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             setOnClickListener { }
         }
         previewCard.addView(action, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
@@ -106,7 +105,7 @@ object ThemeStudioScreen {
         listOf("Home", "Wallets", "Transactions").forEach { page ->
             val tab = label(page, 12f, true).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(8), dp(10), dp(8), dp(10))
+                setPadding(dp(6), dp(6), dp(6), dp(6))
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 setOnClickListener {
                     previewPage = page
@@ -274,28 +273,6 @@ object ThemeStudioScreen {
         paletteContainer.addView(editCustomView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
         scrollContent.addView(paletteContainer)
-        scrollContent.addView(label("APPEARANCE", 12f, true).apply { setPadding(0, dp(14), 0, dp(8)) })
-        val modes = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Light" to "light", "Dark" to "dark", "System" to "system").forEach { (title, value) ->
-            val b = label(title, 14f, true).apply {
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) }
-                setOnClickListener { appearance = value; renderPreview(); updateModeButtons() }
-            }
-            modes.addView(b)
-        }
-        updateModeButtons = {
-            for (i in 0 until modes.childCount) {
-                val child = modes.getChildAt(i) as TextView
-                val value = listOf("light", "dark", "system")[i]
-                child.background = GradientDrawable().apply {
-                    cornerRadius = dp(12).toFloat()
-                    setColor(if (appearance == value) selected.accent else ContextCompat.getColor(activity, R.color.rss_surface_soft))
-                }
-                child.setTextColor(if (appearance == value) selected.onAccent else ContextCompat.getColor(activity, R.color.rss_text))
-            }
-        }
-        scrollContent.addView(modes)
         scrollContent.addView(label("Preview updates here only. Your current theme stays unchanged until you tap Apply.", 12f).apply {
             setPadding(0, dp(8), 0, dp(8))
         })
@@ -317,14 +294,12 @@ object ThemeStudioScreen {
         footer.addView(footerButton("Cancel", false) { onClose(root) })
         footer.addView(footerButton("Apply", true) {
             ThemeManager.setColorTheme(activity, selected.id)
-            ThemeManager.setAppearanceMode(activity, appearance)
             onClose(root)
             activity.recreate()
         })
         column.addView(footer)
         root.addView(column, FrameLayout.LayoutParams(-1, -1))
         renderPreview()
-        updateModeButtons()
         return root
     }
 
