@@ -111,8 +111,9 @@ class FullScreenFeaturesAndLockLogoTest {
             assertEquals("Keypad must have four rows", 4, keypad!!.childCount)
             val fingerprint = overlay.findViewWithTag<View>(PinLockOverlay.TAG_BIOMETRIC_BADGE)
             assertNotNull(fingerprint)
-            assertNotNull("PIN delete key must be available", findTextViewByText(overlay, "⌫"))
-            assertNotNull("Explicit PIN Enter key must be available", findTextViewByText(overlay, "↵"))
+            assertNotNull("Original PIN delete key must be available", findTextViewByText(overlay, "×"))
+            assertNotNull("Original fingerprint shortcut must remain in the bottom keypad row", overlay.findViewWithTag<View>(PinLockOverlay.TAG_BIOMETRIC_BADGE))
+            assertNull("Approved lock-screen preview has no oversized Enter key", findTextViewByText(overlay, "↵"))
             assertEquals(Color.WHITE, (canvas!!.background as ColorDrawable).color)
         } finally {
             controller.pause().stop()
@@ -232,11 +233,7 @@ class FullScreenFeaturesAndLockLogoTest {
             assertNotNull("Keypad key $digit should exist", key)
             key!!.performClick()
         }
-        assertEquals("PIN must wait for explicit Enter", "", capturedPin)
-        val enterKey = findTextViewByText(overlay, "↵")
-        assertNotNull("Explicit Enter key should exist", enterKey)
-        enterKey!!.performClick()
-        assertEquals("1234", capturedPin)
+        assertEquals("PIN should unlock automatically after the final digit, as in the approved preview", "1234", capturedPin)
     }
 
     @Test
