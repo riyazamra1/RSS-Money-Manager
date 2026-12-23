@@ -1,0 +1,637 @@
+package com.riyaz.rssmoneymanager
+
+import android.content.Context
+import android.graphics.Color
+import android.net.Uri
+import androidx.room.withTransaction
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Universal `.csv` / `.cvs` backup importer that parses CSV exports from other money-manager apps
+ * (as well as RSS Money Manager CSV exports), validates & previews entries, auto-registers
+ * missing wallets, categories, and parent-child category links, and performs safe Merge or Replace
+ * with an automatic encrypted `.rmm` pre-restore emergency backup.
+ */
+object ExternalCsvImporter {
+
+    data class ParsedCsvTransaction(
+        val type: String, // "Expense", "Income", "Transfer"
+        val totalMinor: Long,
+        val unitMinor: Long,
+        val count: Long,
+        val description: String,
+        val category: String,
+        val parentCategory: String,
+        val wallet: String,
+        val toWallet: String,
+        val memo: String,
+        val recurring: Boolean,
+        val timestampMillis: Long
+    )
+
+    data class CsvPreviewResult(
+        val isValid: Boolean,
+        val message: String,
+        val transactions: List<ParsedCsvTransaction> = emptyList(),
+        val detectedWallets: Set<String> = emptySet(),
+        val detectedCategories: Set<String> = emptySet(),
+        val skippedRows: Int = 0,
+        val delimiter: Char = ','
+    )
+
+    data class ImportSummary(
+        val importedTransactions: Int,
+        val addedWallets: Int,
+        val addedCategories: Int,
+        val mode: String
+    )
+
+    fun isSupportedCsvExtension(fileNameOrUri: String): Boolean {
+        val lower = fileNameOrUri.lowercase(Locale.US)
+        return lower.endsWith(".csv") || lower.endsWith(".cvs") || lower.endsWith(".txt")
+    }
+
+    fun readTextFromUri(context: Context, uri: Uri): Result<String> = runCatching {
+        val bytes = BackupRestoreManager.readBytesFromUri(context, uri).getOrThrow()
+        String(bytes, StandardCharsets.UTF_8)
+    }
+
+    fun parseCsvContent(rawContent: String): CsvPreviewResult {
+        val cleanedText = rawContent
+            .removePrefix("\uFEFF") // Strip UTF-8 BOM
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+            .trim()
+
+        if (cleanedText.isBlank()) {
+            return CsvPreviewResult(false, "Selected file is empty.")
+        }
+
+        val delimiter = detectDelimiter(cleanedText)
+        val rows = parseCsvRows(cleanedText, delimiter).filter { row -> row.any { it.isNotBlank() } }
+        if (rows.size < 2) {
+            return CsvPreviewResult(false, "CSV/CVS file must contain a header row and at least one transaction row.")
+        }
+
+        val headerRow = rows.first()
+        val headerMap = mapHeaders(headerRow)
+        if (!headerMap.hasAnyAmountColumn() && !headerMap.hasAnyDescriptionOrCategory()) {
+            return CsvPreviewResult(
+                false,
+                "Could not find recognizable Date, Amount, or Category columns in header: ${headerRow.joinToString(", ")}"
+            )
+        }
+
+        val parsed = mutableListOf<ParsedCsvTransaction>()
+        val wallets = linkedSetOf<String>()
+        val categories = linkedSetOf<String>()
+        var skipped = 0
+
+        for (i in 1 until rows.size) {
+            val row = rows[i]
+            val tx = parseRow(row, headerMap)
+            if (tx == null) {
+                skipped++
+                continue
+            }
+            parsed.add(tx)
+            if (tx.type == "Transfer") {
+                if (tx.wallet.isNotBlank()) wallets.add(tx.wallet)
+                if (tx.toWallet.isNotBlank()) wallets.add(tx.toWallet)
+            } else {
+                if (tx.wallet.isNotBlank()) wallets.add(tx.wallet)
+                if (tx.category.isNotBlank()) categories.add(tx.category)
+                if (tx.parentCategory.isNotBlank()) categories.add(tx.parentCategory)
+            }
+        }
+
+        if (parsed.isEmpty()) {
+            return CsvPreviewResult(false, "No valid transactions found in the selected .csv/.cvs file ($skipped skipped rows).")
+        }
+
+        val expCount = parsed.count { it.type == "Expense" }
+        val incCount = parsed.count { it.type == "Income" }
+        val trCount = parsed.count { it.type == "Transfer" }
+
+        return CsvPreviewResult(
+            isValid = true,
+            message = "Ready to restore ${parsed.size} transactions ($expCount expense, $incCount income, $trCount transfer) across ${wallets.size} wallets and ${categories.size} categories.",
+            transactions = parsed,
+            detectedWallets = wallets,
+            detectedCategories = categories,
+            skippedRows = skipped,
+            delimiter = delimiter
+        )
+    }
+
+    fun applyCsvImport(
+        context: Context,
+        preview: CsvPreviewResult,
+        replaceExisting: Boolean
+    ): ImportSummary = runBlocking {
+        RssCoreSyncManager.withExclusiveLocalRestore {
+            applyCsvImportLocked(context, preview, replaceExisting)
+        }
+    }
+
+    private suspend fun applyCsvImportLocked(
+        context: Context,
+        preview: CsvPreviewResult,
+        replaceExisting: Boolean
+    ): ImportSummary {
+        require(preview.isValid && preview.transactions.isNotEmpty()) {
+            "No valid CSV/CVS transactions to import."
+        }
+
+        // Save automatic emergency backup before modifying user data
+        runCatching {
+            val email = BackupRestoreManager.resolveCurrentUserEmail(context)
+            val suffix = if (email.isNotBlank()) {
+                MessageDigest.getInstance("SHA-256")
+                    .digest(email.toByteArray(StandardCharsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) }
+                    .take(12)
+            } else "guest"
+            val emergencyFile = java.io.File(context.filesDir, "emergency_pre_csv_restore_$suffix.rmm")
+            emergencyFile.writeBytes(BackupRestoreManager.createEncryptedRmmBytes(context))
+        }.getOrElse { error ->
+            throw IllegalStateException("Could not create the emergency backup. No data was changed. ${error.localizedMessage.orEmpty()}", error)
+        }
+
+        val prefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+        val database = AppDatabase.getInstance(context.applicationContext)
+        val dao = database.transactionDao()
+
+        // 1. Merge / Ensure Wallets exist
+        val existingWallets = if (replaceExisting) mutableListOf() else loadWalletsMap(prefs)
+        var addedWallets = 0
+        preview.detectedWallets.forEach { wName ->
+            val clean = wName.trim()
+            if (clean.isNotBlank() && existingWallets.none { it.optString("name").equals(clean, ignoreCase = true) }) {
+                val badge = CategoryIconHelper.badgeForWallet(clean)
+                existingWallets.add(JSONObject().apply {
+                    put("name", clean)
+                    put("type", inferWalletType(clean))
+                    put("openingMinor", 0L)
+                    put("icon", badge.emoji)
+                    put("color", badge.accentColor)
+                })
+                addedWallets++
+            }
+        }
+        val walletsArr = JSONArray().apply { existingWallets.forEach { put(it) } }
+
+        // 2. Restore categories into both the legacy list and the separate Income /
+        // Expense lists. The category screen reads the typed lists when present; updating
+        // only "categories" leaves stale typed lists in place after a Replace restore.
+        val existingCats = linkedSetOf<String>()
+        val incomeCats = linkedSetOf<String>()
+        val expenseCats = linkedSetOf<String>()
+        if (!replaceExisting) {
+            runCatching {
+                val arr = JSONArray(prefs.getString("categories", "[]") ?: "[]")
+                for (i in 0 until arr.length()) {
+                    val c = arr.optString(i).trim()
+                    if (c.isNotBlank()) existingCats.add(c)
+                }
+            }
+            incomeCats.addAll(CategoryIconHelper.loadOrderedCategories(context, "Income"))
+            expenseCats.addAll(CategoryIconHelper.loadOrderedCategories(context, "Expense"))
+        }
+        val initialCatSize = existingCats.size
+        val importedCategoryTypes = linkedMapOf<String, String>()
+        preview.transactions.forEach { tx ->
+            if (tx.type != "Transfer") {
+                val type = if (tx.type == "Income") "Income" else "Expense"
+                val category = tx.category.trim()
+                val parent = tx.parentCategory.trim()
+                if (category.isNotBlank()) {
+                    existingCats.add(category)
+                    importedCategoryTypes[category] = type
+                    if (type == "Income") incomeCats.add(category) else expenseCats.add(category)
+                }
+                if (parent.isNotBlank()) {
+                    existingCats.add(parent)
+                    importedCategoryTypes.putIfAbsent(parent, type)
+                    if (type == "Income") incomeCats.add(parent) else expenseCats.add(parent)
+                }
+                if (parent.isNotBlank() && category.isNotBlank() && !parent.equals(category, ignoreCase = true)) {
+                    CategoryIconHelper.setParentCategory(context, category, parent)
+                }
+            }
+        }
+        // Persist category type metadata once per distinct imported category, not once
+        // per transaction (a large CSV can contain thousands of repeated categories).
+        importedCategoryTypes.forEach { (category, type) ->
+            CategoryIconHelper.setCategoryType(context, category, type)
+        }
+        val addedCategories = (existingCats.size - initialCatSize).coerceAtLeast(0)
+        val catsArr = JSONArray().apply { existingCats.forEach { put(it) } }
+        val incomeCatsArr = JSONArray().apply { incomeCats.forEach { put(it) } }
+        val expenseCatsArr = JSONArray().apply { expenseCats.forEach { put(it) } }
+
+        // 3. Build Transactions list & update Room + SharedPreferences
+        val existingTransactionCount = dao.getTransactionCount()
+
+        val importedEntities = preview.transactions.map { p ->
+            val storedWallet = if (p.type == "Transfer" && p.toWallet.isNotBlank()) {
+                "${p.wallet} → ${p.toWallet}"
+            } else {
+                p.wallet.ifBlank { "Cash" }
+            }
+            Transaction(
+                id = 0L,
+                amount = p.totalMinor,
+                description = p.description,
+                category = if (p.type == "Transfer") "Transfer" else p.category.ifBlank { "Other" },
+                date = p.timestampMillis,
+                type = p.type,
+                count = p.count.coerceAtLeast(1L),
+                unitMinor = p.unitMinor,
+                wallet = storedWallet,
+                memo = p.memo,
+                recurring = p.recurring,
+                itemsJson = "[]"
+            )
+        }
+
+        // Batch the import inside one Room transaction; individual inserts made large CSV restores slow.
+        database.withTransaction {
+            if (replaceExisting) dao.deleteAllTransactions()
+            dao.insertTransactions(importedEntities)
+        }
+
+        val expectedTransactionCount = if (replaceExisting) {
+            importedEntities.size
+        } else {
+            existingTransactionCount + importedEntities.size
+        }
+        val actualTransactionCount = dao.getTransactionCount()
+        check(actualTransactionCount == expectedTransactionCount) {
+            "CSV restore verification failed: expected $expectedTransactionCount transactions, but Room contains $actualTransactionCount."
+        }
+
+        val finalAll = dao.getAllTransactionsSnapshot()
+        check(finalAll.size == expectedTransactionCount) {
+            "CSV restore snapshot verification failed: expected $expectedTransactionCount transactions, but read ${finalAll.size}."
+        }
+        val txJsonArr = JSONArray()
+        var incMinor = 0L
+        var expMinor = 0L
+        finalAll.forEach { t ->
+            if (t.type == "Income") incMinor += t.amount
+            else if (t.type == "Expense") expMinor += t.amount
+            txJsonArr.put(JSONObject().apply {
+                put("id", t.id)
+                put("type", t.type)
+                put("count", t.count)
+                put("unitMinor", t.unitMinor)
+                put("totalMinor", t.amount)
+                put("description", t.description)
+                put("category", t.category)
+                put("wallet", t.wallet)
+                put("memo", t.memo)
+                put("recurring", t.recurring)
+                put("timestampMillis", t.date)
+                put("items", JSONArray())
+            })
+        }
+
+        // Recalculate wallet balances with the same canonical split/transfer rules
+        // used by the live dashboard. This handles source and destination wallets
+        // consistently instead of maintaining a separate simplified calculation.
+        val walletBalances = linkedMapOf<String, Long>()
+        val walletNamesByKey = linkedMapOf<String, String>()
+        existingWallets.filter { !it.optBoolean("excluded", false) }.forEach { wallet ->
+            val name = wallet.optString("name").trim()
+            val key = name.lowercase(Locale.US)
+            if (name.isNotBlank()) {
+                walletNamesByKey[key] = name
+                walletBalances[key] = wallet.optLong("openingMinor", 0L)
+            }
+        }
+        finalAll.forEach { transaction ->
+            walletBalances.keys.toList().forEach walletLoop@ { key ->
+                val walletName = walletNamesByKey[key] ?: return@walletLoop
+                val delta = WalletSplitHelper.signedDeltaForWallet(
+                    type = transaction.type,
+                    targetWallet = walletName,
+                    totalMinor = transaction.amount,
+                    walletField = transaction.wallet,
+                    walletSplitsJson = transaction.walletSplitsJson
+                )
+                if (delta != 0L) walletBalances[key] = walletBalances.getValue(key) + delta
+            }
+        }
+        val netBalance = walletBalances.values.sum()
+
+        prefs.edit()
+            .putString("wallets", walletsArr.toString())
+            .putString("wallets_json", walletsArr.toString())
+            .putString("categories", catsArr.toString())
+            .putString("categories_json", catsArr.toString())
+            .putString("categories_income_json", incomeCatsArr.toString())
+            .putString("categories_expense_json", expenseCatsArr.toString())
+            .putString("transactions", txJsonArr.toString())
+            .putLong("incomeMinor", incMinor)
+            .putLong("expenseMinor", expMinor)
+            .putLong("balanceMinor", netBalance)
+            .commit()
+            .also { saved ->
+                check(saved) { "Could not save restored CSV data to device storage." }
+            }
+
+        AccountBookManager.saveActiveAccountSnapshot(context)
+        RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
+
+        runCatching { WidgetDataHelper.refreshAllWidgetsAsync(context) }
+        runCatching { RssMoneyWidgetProvider.updateAllWidgets(context) }
+
+        return ImportSummary(
+            importedTransactions = importedEntities.size,
+            addedWallets = addedWallets,
+            addedCategories = addedCategories,
+            mode = if (replaceExisting) "Replace ($existingTransactionCount replaced)" else "Merge"
+        )
+    }
+
+    private fun inferWalletType(name: String): String {
+        val lower = name.lowercase(Locale.US)
+        return when {
+            lower.contains("cash") -> "Cash"
+            lower.contains("credit") -> "Credit card"
+            lower.contains("saving") -> "Savings"
+            lower.contains("bank") || lower.contains("boc") || lower.contains("hnb") || lower.contains("sampath") || lower.contains("commercial") -> "Bank"
+            lower.contains("card") -> "Card"
+            else -> "General"
+        }
+    }
+
+    private fun loadWalletsMap(prefs: android.content.SharedPreferences): MutableList<JSONObject> {
+        val out = mutableListOf<JSONObject>()
+        val raw = prefs.getString("wallets", prefs.getString("wallets_json", "[]")).orEmpty()
+        runCatching {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let { out.add(it) }
+            }
+        }
+        return out
+    }
+
+    private data class HeaderIndices(
+        val dateIdx: Int = -1,
+        val timeIdx: Int = -1,
+        val typeIdx: Int = -1,
+        val amountIdx: Int = -1,
+        val totalAmountIdx: Int = -1,
+        val unitAmountIdx: Int = -1,
+        val countIdx: Int = -1,
+        val descIdx: Int = -1,
+        val categoryIdx: Int = -1,
+        val subCategoryIdx: Int = -1,
+        val walletIdx: Int = -1,
+        val toWalletIdx: Int = -1,
+        val memoIdx: Int = -1,
+        val recurringIdx: Int = -1
+    ) {
+        fun hasAnyAmountColumn(): Boolean = amountIdx >= 0 || totalAmountIdx >= 0 || unitAmountIdx >= 0
+        fun hasAnyDescriptionOrCategory(): Boolean = descIdx >= 0 || categoryIdx >= 0
+    }
+
+    private fun mapHeaders(headerRow: List<String>): HeaderIndices {
+        var dateIdx = -1
+        var timeIdx = -1
+        var typeIdx = -1
+        var amountIdx = -1
+        var totalAmountIdx = -1
+        var unitAmountIdx = -1
+        var countIdx = -1
+        var descIdx = -1
+        var categoryIdx = -1
+        var subCategoryIdx = -1
+        var walletIdx = -1
+        var toWalletIdx = -1
+        var memoIdx = -1
+        var recurringIdx = -1
+
+        headerRow.forEachIndexed { idx, raw ->
+            val h = raw.trim().lowercase(Locale.US).replace("_", " ").replace("-", " ")
+            when {
+                h in listOf("date", "date time", "datetime", "timestamp", "time stamp", "created at", "created") && dateIdx < 0 -> dateIdx = idx
+                h == "time" && timeIdx < 0 -> timeIdx = idx
+                h in listOf("type", "transaction type", "tx type", "income/expense", "kind", "mode") && typeIdx < 0 -> typeIdx = idx
+                h in listOf("total amount", "total", "total minor") && totalAmountIdx < 0 -> totalAmountIdx = idx
+                h in listOf("unit amount", "unit price", "unit") && unitAmountIdx < 0 -> unitAmountIdx = idx
+                h in listOf("amount", "value", "price", "sum", "money", "cost") && amountIdx < 0 -> amountIdx = idx
+                h in listOf("count", "qty", "quantity") && countIdx < 0 -> countIdx = idx
+                h in listOf("description", "title", "payee", "merchant", "name", "particulars", "item", "details") && descIdx < 0 -> descIdx = idx
+                h in listOf("subcategory", "sub category", "child category") && subCategoryIdx < 0 -> subCategoryIdx = idx
+                h in listOf("category", "cat", "group", "tag") && categoryIdx < 0 -> categoryIdx = idx
+                h in listOf("to wallet", "to account", "target wallet", "target account", "destination") && toWalletIdx < 0 -> toWalletIdx = idx
+                h in listOf("wallet", "account", "from wallet", "from account", "payment method", "source") && walletIdx < 0 -> walletIdx = idx
+                h in listOf("memo", "note", "notes", "remark", "remarks", "comment", "comments") && memoIdx < 0 -> memoIdx = idx
+                h in listOf("recurring", "repeat") && recurringIdx < 0 -> recurringIdx = idx
+            }
+        }
+        return HeaderIndices(
+            dateIdx, timeIdx, typeIdx, amountIdx, totalAmountIdx, unitAmountIdx, countIdx,
+            descIdx, categoryIdx, subCategoryIdx, walletIdx, toWalletIdx, memoIdx, recurringIdx
+        )
+    }
+
+    private fun parseRow(row: List<String>, h: HeaderIndices): ParsedCsvTransaction? {
+        fun cell(idx: Int): String = if (idx in row.indices) row[idx].trim() else ""
+
+        val rawTotal = cell(h.totalAmountIdx).ifBlank { cell(h.amountIdx) }.ifBlank { cell(h.unitAmountIdx) }
+        val signedTotalMinor = parseSignedMinor(rawTotal)
+        val countVal = cell(h.countIdx).toLongOrNull()?.coerceAtLeast(1L) ?: 1L
+        val unitVal = cell(h.unitAmountIdx).let { if (it.isNotBlank()) kotlin.math.abs(parseSignedMinor(it)) else kotlin.math.abs(signedTotalMinor) }
+        val absTotal = kotlin.math.abs(signedTotalMinor).takeIf { it > 0L } ?: (unitVal * countVal)
+
+        if (absTotal <= 0L) return null
+
+        val rawType = cell(h.typeIdx).lowercase(Locale.US)
+        val resolvedType = when {
+            rawType.contains("transfer") || rawType == "trans" -> "Transfer"
+            rawType.contains("income") || rawType == "inc" || rawType == "credit" || rawType == "+" -> "Income"
+            rawType.contains("expense") || rawType == "exp" || rawType == "debit" || rawType == "-" -> "Expense"
+            signedTotalMinor > 0L && rawType.isBlank() && h.typeIdx < 0 -> "Income"
+            else -> "Expense"
+        }
+
+        val parentCat = cell(h.categoryIdx)
+        val subCat = cell(h.subCategoryIdx)
+        val effectiveCat = if (subCat.isNotBlank()) subCat else parentCat.ifBlank { "Other" }
+
+        var rawWallet = cell(h.walletIdx).ifBlank { "Cash" }
+        var rawToWallet = cell(h.toWalletIdx)
+        if (resolvedType == "Transfer" && rawToWallet.isBlank() && rawWallet.contains("→")) {
+            val parts = rawWallet.split("→")
+            if (parts.size >= 2) {
+                rawWallet = parts[0].trim()
+                rawToWallet = parts[1].trim()
+            }
+        } else if (resolvedType == "Transfer" && rawToWallet.isBlank() && rawWallet.contains("->")) {
+            val parts = rawWallet.split("->")
+            if (parts.size >= 2) {
+                rawWallet = parts[0].trim()
+                rawToWallet = parts[1].trim()
+            }
+        }
+
+        // For this source backup, CSV Memo maps to the RMM Description field.
+        // If a CSV also has a separate Description column, preserve that column and
+        // keep its Memo in the app's memo field for backwards-compatible imports.
+        val csvDescription = cell(h.descIdx)
+        val csvMemo = cell(h.memoIdx)
+        val hasSeparateDescription = h.descIdx >= 0
+        val desc = if (resolvedType == "Transfer") {
+            "Transfer"
+        } else {
+            when {
+                hasSeparateDescription -> csvDescription.ifBlank { effectiveCat }
+                h.memoIdx >= 0 -> csvMemo
+                else -> effectiveCat
+            }
+        }
+        val memo = if (hasSeparateDescription) csvMemo else ""
+        val recRaw = cell(h.recurringIdx).lowercase(Locale.US)
+        val recurring = recRaw == "yes" || recRaw == "true" || recRaw == "1"
+
+        val dateRaw = cell(h.dateIdx)
+        val timeRaw = cell(h.timeIdx)
+        val combinedDate = if (timeRaw.isNotBlank() && !dateRaw.contains(":")) "$dateRaw $timeRaw" else dateRaw
+        val ts = parseFlexibleDate(combinedDate) ?: return null
+
+        return ParsedCsvTransaction(
+            type = resolvedType,
+            totalMinor = absTotal,
+            unitMinor = if (unitVal > 0L) unitVal else absTotal,
+            count = countVal,
+            description = desc,
+            category = effectiveCat,
+            parentCategory = if (subCat.isNotBlank()) parentCat else "",
+            wallet = rawWallet,
+            toWallet = rawToWallet,
+            memo = memo,
+            recurring = recurring,
+            timestampMillis = ts
+        )
+    }
+
+    private fun parseSignedMinor(raw: String): Long {
+        if (raw.isBlank()) return 0L
+        val negative = raw.trim().startsWith("-") || (raw.trim().startsWith("(") && raw.trim().endsWith(")"))
+        val digitsOnly = raw.replace(Regex("[^0-9.]"), "")
+        if (digitsOnly.isBlank()) return 0L
+        val absMinor = runCatching {
+            BigDecimal(digitsOnly).setScale(2, RoundingMode.HALF_UP).multiply(BigDecimal(100)).toLong()
+        }.getOrDefault(0L)
+        return if (negative) -absMinor else absMinor
+    }
+
+    private fun parseFlexibleDate(raw: String): Long? {
+        val clean = raw.trim()
+        if (clean.isBlank()) return null
+        clean.toLongOrNull()?.let { num ->
+            return if (num < 10_000_000_000L) num * 1000L else num
+        }
+        val patterns = listOf(
+            // Date format used by the supplied export, for example 12/14/2026, 8:14 PM.
+            "M/d/yyyy, h:mm a",
+            "MM/dd/yyyy, h:mm a",
+            "M/d/yyyy, hh:mm a",
+            "MM/dd/yyyy, hh:mm a",
+            "M/d/yyyy, h:mm:ss a",
+            "MM/dd/yyyy, h:mm:ss a",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd HH:mm",
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd",
+            "dd/MM/yyyy HH:mm:ss",
+            "dd/MM/yyyy HH:mm",
+            "dd/MM/yyyy",
+            "MM/dd/yyyy HH:mm:ss",
+            "MM/dd/yyyy HH:mm",
+            "MM/dd/yyyy",
+            "dd-MM-yyyy HH:mm",
+            "dd-MM-yyyy",
+            "yyyy/MM/dd HH:mm",
+            "yyyy/MM/dd",
+            "dd MMM yyyy HH:mm",
+            "dd MMM yyyy",
+            "MMM dd, yyyy",
+            "EEE, dd MMM yyyy"
+        )
+        for (p in patterns) {
+            runCatching {
+                val fmt = SimpleDateFormat(p, Locale.US)
+                fmt.isLenient = false
+                val position = java.text.ParsePosition(0)
+                val parsed = fmt.parse(clean, position)
+                if (parsed != null && position.index == clean.length) return parsed.time
+            }
+        }
+        return null
+    }
+
+    private fun detectDelimiter(text: String): Char {
+        val firstLine = text.lineSequence().firstOrNull().orEmpty()
+        val candidates = listOf(',', ';', '\t', '|')
+        return candidates.maxByOrNull { c -> firstLine.count { it == c } }?.takeIf { firstLine.contains(it) } ?: ','
+    }
+
+    private fun parseCsvRows(content: String, delimiter: Char): List<List<String>> {
+        val rows = mutableListOf<List<String>>()
+        var currentRow = mutableListOf<String>()
+        val field = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < content.length) {
+            val c = content[i]
+            if (inQuotes) {
+                if (c == '"') {
+                    if (i + 1 < content.length && content[i + 1] == '"') {
+                        field.append('"')
+                        i++
+                    } else {
+                        inQuotes = false
+                    }
+                } else {
+                    field.append(c)
+                }
+            } else {
+                when (c) {
+                    '"' -> inQuotes = true
+                    delimiter -> {
+                        currentRow.add(field.toString())
+                        field.setLength(0)
+                    }
+                    '\n' -> {
+                        currentRow.add(field.toString())
+                        rows.add(currentRow)
+                        currentRow = mutableListOf()
+                        field.setLength(0)
+                    }
+                    else -> field.append(c)
+                }
+            }
+            i++
+        }
+        if (field.isNotEmpty() || currentRow.isNotEmpty()) {
+            currentRow.add(field.toString())
+            rows.add(currentRow)
+        }
+        return rows
+    }
+}
