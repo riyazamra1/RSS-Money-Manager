@@ -38,9 +38,9 @@ class ExternalCsvImporterTest {
     @Test
     fun memoOnlyBackupMapsMemoToRmmDescriptionAndLeavesRmmMemoEmpty() {
         val preview = ExternalCsvImporter.parseCsvContent(
-            \"\"\"Date,Type,Category,Amount,Currency,Memo,Wallet
+            """Date,Type,Category,Amount,Currency,Memo,Wallet
 "12/23/2026, 8:52 PM",Expense,"House Expenses",-425.00,LKR,"Eggs 🥚 and Coconut 🥥",Cash
-"12/23/2026, 8:51 PM",Expense,Food,-193.00,LKR,,Cash\"\"\"
+"12/23/2026, 8:51 PM",Expense,Food,-193.00,LKR,,Cash"""
         )
         assertTrue(preview.message, preview.isValid)
         assertEquals(2, preview.transactions.size)
