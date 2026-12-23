@@ -152,6 +152,7 @@ object CategoryWalletPickerHelper {
             }
         }
         lateinit var surface: PickerSurface
+        lateinit var renderPicker: () -> Unit
         surface = createSurface(
             context, root, activeOverlays, "Select Category", "shared_category_picker", "",
             anchor, showBackButton = true,
@@ -170,7 +171,7 @@ object CategoryWalletPickerHelper {
                         .setTitle("Category settings")
                         .setItems(options) { _, which ->
                             when (which) {
-                                0 -> { mode = "GRID"; selectorPrefs.edit().putString("category_selector_view_mode", mode).apply(); render() }
+                                0 -> { mode = "GRID"; selectorPrefs.edit().putString("category_selector_view_mode", mode).apply(); renderPicker() }
                                 1 -> { mode = "TREE"; selectorPrefs.edit().putString("category_selector_view_mode", mode).apply(); render() }
                                 2 -> { mode = "ICON"; selectorPrefs.edit().putString("category_selector_view_mode", mode).apply(); render() }
                                 3 -> {
@@ -410,7 +411,8 @@ object CategoryWalletPickerHelper {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
-        render()
+        renderPicker = { render() }
+        renderPicker()
     }
 
     fun showWalletPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
