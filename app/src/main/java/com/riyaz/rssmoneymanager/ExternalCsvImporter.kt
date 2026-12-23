@@ -35,7 +35,8 @@ object ExternalCsvImporter {
         val toWallet: String,
         val memo: String,
         val recurring: Boolean,
-        val timestampMillis: Long
+        val timestampMillis: Long,
+        val currencyCode: String = "LKR"
     )
 
     data class CsvPreviewResult(
@@ -286,31 +287,30 @@ object ExternalCsvImporter {
                 wallet = storedWallet,
                 memo = p.memo,
                 recurring = p.recurring,
-                itemsJson = "[]"
+                itemsJson = "[]",
+                currencyCode = p.currencyCode
             )
         }
 
-        // Keep the Room mutation atomic. A failed insert leaves the original history intact.
+        // Keep mutation and verification inside one Room transaction. Any failure
+        // before commit automatically restores the complete pre-import history.
         val expectedTransactionCount = if (replaceExisting) {
             importedEntities.size
         } else {
             existingTransactionCount + importedEntities.size
         }
+        lateinit var finalAll: List<Transaction>
         database.withTransaction {
             if (replaceExisting) dao.deleteAllTransactions()
             importedEntities.chunked(500).forEach { batch -> dao.insertTransactions(batch) }
-            check(dao.getTransactionCount() == expectedTransactionCount) {
-                "CSV restore verification failed inside the database transaction."
+            val actualCount = dao.getTransactionCount()
+            check(actualCount == expectedTransactionCount) {
+                "CSV restore verification failed: expected $expectedTransactionCount transactions, but Room contains $actualCount."
             }
-        }
-        val actualTransactionCount = dao.getTransactionCount()
-        check(actualTransactionCount == expectedTransactionCount) {
-            "CSV restore verification failed: expected $expectedTransactionCount transactions, but Room contains $actualTransactionCount."
-        }
-
-        val finalAll = dao.getAllTransactionsSnapshot()
-        check(finalAll.size == expectedTransactionCount) {
-            "CSV restore snapshot verification failed: expected $expectedTransactionCount transactions, but read ${finalAll.size}."
+            finalAll = dao.getAllTransactionsSnapshot()
+            check(finalAll.size == expectedTransactionCount) {
+                "CSV restore snapshot verification failed: expected $expectedTransactionCount transactions, but read ${finalAll.size}."
+            }
         }
         val txJsonArr = JSONArray()
         var incMinor = 0L
@@ -474,7 +474,8 @@ object ExternalCsvImporter {
         val walletIdx: Int = -1,
         val toWalletIdx: Int = -1,
         val memoIdx: Int = -1,
-        val recurringIdx: Int = -1
+        val recurringIdx: Int = -1,
+        val currencyIdx: Int = -1
     ) {
         fun hasAnyAmountColumn(): Boolean = amountIdx >= 0 || totalAmountIdx >= 0 || unitAmountIdx >= 0
         fun hasAnyDescriptionOrCategory(): Boolean = descIdx >= 0 || categoryIdx >= 0
@@ -495,6 +496,7 @@ object ExternalCsvImporter {
         var toWalletIdx = -1
         var memoIdx = -1
         var recurringIdx = -1
+        var currencyIdx = -1
 
         headerRow.forEachIndexed { idx, raw ->
             val h = raw.trim().lowercase(Locale.US).replace("_", " ").replace("-", " ")
@@ -513,11 +515,12 @@ object ExternalCsvImporter {
                 h in listOf("wallet", "account", "from wallet", "from account", "payment method", "source") && walletIdx < 0 -> walletIdx = idx
                 h in listOf("memo", "note", "notes", "remark", "remarks", "comment", "comments") && memoIdx < 0 -> memoIdx = idx
                 h in listOf("recurring", "repeat") && recurringIdx < 0 -> recurringIdx = idx
+                h in listOf("currency", "currency code", "currencycode") && currencyIdx < 0 -> currencyIdx = idx
             }
         }
         return HeaderIndices(
             dateIdx, timeIdx, typeIdx, amountIdx, totalAmountIdx, unitAmountIdx, countIdx,
-            descIdx, categoryIdx, subCategoryIdx, walletIdx, toWalletIdx, memoIdx, recurringIdx
+            descIdx, categoryIdx, subCategoryIdx, walletIdx, toWalletIdx, memoIdx, recurringIdx, currencyIdx
         )
     }
 
@@ -597,7 +600,8 @@ object ExternalCsvImporter {
             toWallet = rawToWallet,
             memo = memo,
             recurring = recurring,
-            timestampMillis = ts
+            timestampMillis = ts,
+            currencyCode = cell(h.currencyIdx).uppercase(Locale.US).ifBlank { "LKR" }
         )
     }
 
