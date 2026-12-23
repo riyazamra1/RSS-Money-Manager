@@ -21,6 +21,9 @@ object ThemeStudioScreen {
         var selected = original
         var appearance = ThemeManager.getAppearanceMode(activity)
         var previewPage = "Home"
+        var renderPreview: () -> Unit = {}
+        var updateModeButtons: () -> Unit = {}
+        var editCustom: TextView? = null
         val root = FrameLayout(activity).apply {
             setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
             elevation = 100f
@@ -115,7 +118,7 @@ object ThemeStudioScreen {
             pageTabs.addView(tab)
         }
         previewCard.addView(pageTabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        fun renderPreview() {
+        renderPreview = {
             balance.background = GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
                 setColor(if (appearance == ThemeManager.APPEARANCE_DARK) selected.accentDark else selected.accent)
@@ -161,7 +164,7 @@ object ThemeStudioScreen {
                                     ThemeManager.deleteCustomTheme(activity, theme.id)
                                     if (selected.id == theme.id) selected = ThemeManager.getColorTheme(activity)
                                     addThemeRows()
-                                    editCustom.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
+                                    editCustom?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
                                     renderPreview()
                                 }.show()
                             true
@@ -195,7 +198,7 @@ object ThemeStudioScreen {
             }
         }
         paletteContainer.addView(custom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        val editCustom = TextView(activity).apply {
+        editCustom = TextView(activity).apply {
             text = "✎  Edit selected custom colour"
             gravity = Gravity.CENTER
             textSize = 14f
@@ -213,7 +216,7 @@ object ThemeStudioScreen {
                     selected = ThemeManager.saveCustomTheme(activity, color, editingId)
                     addThemeRows()
                     renderPreview()
-                    editCustom.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
+                    editCustom?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
                 }
             }
         }
@@ -231,7 +234,7 @@ object ThemeStudioScreen {
             }
             modes.addView(b)
         }
-        fun updateModeButtons() {
+        updateModeButtons = {
             for (i in 0 until modes.childCount) {
                 val child = modes.getChildAt(i) as TextView
                 val value = listOf("light", "dark", "system")[i]
@@ -259,7 +262,7 @@ object ThemeStudioScreen {
                 setColor(if (accent) selected.accent else ContextCompat.getColor(activity, R.color.rss_surface_soft))
             }
             setTextColor(if (accent) selected.onAccent else ContextCompat.getColor(activity, R.color.rss_text))
-            setOnClickListener(onClick)
+            setOnClickListener { onClick() }
         }
         footer.addView(footerButton("Cancel", false) { onClose(root) })
         footer.addView(footerButton("Apply", true) {
