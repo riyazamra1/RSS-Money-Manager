@@ -52,7 +52,7 @@ class ExternalCsvImporterTest {
         assertEquals("Expense", withMemo.type)
         assertEquals(42_500L, withMemo.totalMinor)
         val withoutMemo = preview.transactions[1]
-        assertEquals("Food", withoutMemo.description)
+        assertEquals("", withoutMemo.description)
         assertEquals("", withoutMemo.memo)
     }
 

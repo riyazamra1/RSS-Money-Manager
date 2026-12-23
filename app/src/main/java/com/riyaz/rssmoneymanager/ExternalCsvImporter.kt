@@ -477,7 +477,11 @@ object ExternalCsvImporter {
         val desc = if (resolvedType == "Transfer") {
             "Transfer"
         } else {
-            (if (hasSeparateDescription) csvDescription else csvMemo).ifBlank { effectiveCat }
+            when {
+                hasSeparateDescription -> csvDescription.ifBlank { effectiveCat }
+                h.memoIdx >= 0 -> csvMemo
+                else -> effectiveCat
+            }
         }
         val memo = if (hasSeparateDescription) csvMemo else ""
         val recRaw = cell(h.recurringIdx).lowercase(Locale.US)
