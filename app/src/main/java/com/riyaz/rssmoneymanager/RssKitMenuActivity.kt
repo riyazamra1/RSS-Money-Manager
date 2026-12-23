@@ -1479,21 +1479,14 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun showColorThemeDialog() {
-        val themes = ThemeManager.AVAILABLE_THEMES
-        val names = themes.map { it.displayName }.toTypedArray()
-        val current = ThemeManager.getColorTheme(this)
-        val selectedIndex = themes.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Select Color Theme")
-            .setSingleChoiceItems(names, selectedIndex) { dialog, which ->
-                val chosen = ThemeManager.setColorTheme(this, themes[which].id)
-                refreshAllSettingsValues()
-                binding.settingsStatus.text = "Color theme changed to ${chosen.displayName}"
-                dialog.dismiss()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        val content = findViewById<android.view.ViewGroup>(android.R.id.content)
+        val page = ThemeStudioScreen.show(this) { view ->
+            content.removeView(view)
+            activeOverlays.remove(view)
+            refreshAllSettingsValues()
+        }
+        content.addView(page, android.view.ViewGroup.LayoutParams(-1, -1))
+        activeOverlays.add(page)
     }
 
     private fun showCurrencyDialog() {

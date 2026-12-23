@@ -111,13 +111,73 @@ object ThemeManager {
         else -> "Light"
     }
 
+    private const val KEY_CUSTOM_THEMES = "app_custom_color_themes"
+
+    fun getAllThemes(context: Context): List<AppColorTheme> =
+        AVAILABLE_THEMES + runCatching {
+            val json = org.json.JSONArray(prefs(context).getString(KEY_CUSTOM_THEMES, "[]"))
+            (0 until json.length()).mapNotNull { index ->
+                val item = json.optJSONObject(index) ?: return@mapNotNull null
+                AppColorTheme(
+                    item.getString("id"), item.getString("name"), item.getString("accent"),
+                    item.getString("dark"), item.getString("softLight"), item.getString("softDark"),
+                    item.optString("onAccent", "#FFFFFF")
+                )
+            }
+        }.getOrDefault(emptyList())
+
+    fun saveCustomTheme(context: Context, color: Int, existingId: String? = null): AppColorTheme {
+        val hex = String.format("#%06X", 0xFFFFFF and color)
+        val hsl = FloatArray(3)
+        androidx.core.graphics.ColorUtils.colorToHSL(color, hsl)
+        val dark = androidx.core.graphics.ColorUtils.blendARGB(color, Color.BLACK, 0.20f)
+        val softLight = androidx.core.graphics.ColorUtils.blendARGB(color, Color.WHITE, 0.84f)
+        val softDark = androidx.core.graphics.ColorUtils.blendARGB(color, Color.BLACK, 0.72f)
+        val theme = AppColorTheme(
+            existingId ?: "custom_${Integer.toHexString(color).uppercase()}",
+            "Custom ${hex}", hex,
+            String.format("#%06X", 0xFFFFFF and dark),
+            String.format("#%06X", 0xFFFFFF and softLight),
+            String.format("#%06X", 0xFFFFFF and softDark),
+            if (androidx.core.graphics.ColorUtils.calculateLuminance(color) < 0.42) "#FFFFFF" else "#171717"
+        )
+        val json = org.json.JSONArray()
+        getAllThemes(context).filter { it.id.startsWith("custom_") && it.id != theme.id }.forEach {
+            json.put(org.json.JSONObject().put("id", it.id).put("name", it.displayName)
+                .put("accent", it.accentHex).put("dark", it.accentDarkHex)
+                .put("softLight", it.accentSoftLightHex).put("softDark", it.accentSoftDarkHex)
+                .put("onAccent", it.onAccentHex))
+        }
+        json.put(org.json.JSONObject().put("id", theme.id).put("name", theme.displayName)
+            .put("accent", theme.accentHex).put("dark", theme.accentDarkHex)
+            .put("softLight", theme.accentSoftLightHex).put("softDark", theme.accentSoftDarkHex)
+            .put("onAccent", theme.onAccentHex))
+        prefs(context).edit().putString(KEY_CUSTOM_THEMES, json.toString()).apply()
+        return theme
+    }
+
+    fun deleteCustomTheme(context: Context, themeId: String) {
+        if (!themeId.startsWith("custom_")) return
+        val json = org.json.JSONArray()
+        getAllThemes(context).filter { it.id.startsWith("custom_") && it.id != themeId }.forEach {
+            json.put(org.json.JSONObject().put("id", it.id).put("name", it.displayName)
+                .put("accent", it.accentHex).put("dark", it.accentDarkHex)
+                .put("softLight", it.accentSoftLightHex).put("softDark", it.accentSoftDarkHex)
+                .put("onAccent", it.onAccentHex))
+        }
+        prefs(context).edit().putString(KEY_CUSTOM_THEMES, json.toString()).apply()
+        if (prefs(context).getString(KEY_COLOR_THEME, "gold") == themeId) {
+            prefs(context).edit().putString(KEY_COLOR_THEME, "gold").apply()
+        }
+    }
+
     fun getColorTheme(context: Context): AppColorTheme {
         val id = prefs(context).getString(KEY_COLOR_THEME, "gold")
-        return AVAILABLE_THEMES.firstOrNull { it.id == id } ?: AVAILABLE_THEMES.first()
+        return getAllThemes(context).firstOrNull { it.id == id } ?: AVAILABLE_THEMES.first()
     }
 
     fun setColorTheme(context: Context, themeId: String): AppColorTheme {
-        val theme = AVAILABLE_THEMES.firstOrNull { it.id == themeId } ?: AVAILABLE_THEMES.first()
+        val theme = getAllThemes(context).firstOrNull { it.id == themeId } ?: AVAILABLE_THEMES.first()
         prefs(context).edit().putString(KEY_COLOR_THEME, theme.id).apply()
         return theme
     }

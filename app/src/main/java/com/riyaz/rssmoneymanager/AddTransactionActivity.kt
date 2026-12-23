@@ -104,6 +104,7 @@ class AddTransactionActivity : AppCompatActivity() {
     private var isDivideMode: Boolean = false
     private var pendingCalcOp: Char? = null
     private var pendingCalcFirst: BigDecimal? = null
+    private var keypadTarget: EditText? = null
     private var isApplyingSmartAmount: Boolean = false
     private var isApplyingSmartDescription: Boolean = false
     private var isAmountManuallyEdited: Boolean = false
@@ -196,6 +197,11 @@ class AddTransactionActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val rootContent = findViewById<android.view.ViewGroup>(android.R.id.content)
+                if (binding.entryKeypadContainer.visibility == View.VISIBLE) {
+                    binding.entryKeypadContainer.visibility = View.GONE
+                    keypadTarget?.clearFocus()
+                    return
+                }
                 if (activeOverlays.isNotEmpty()) {
                     val top = activeOverlays.removeAt(activeOverlays.lastIndex)
                     rootContent?.removeView(top)
@@ -562,6 +568,18 @@ class AddTransactionActivity : AppCompatActivity() {
                 setBackgroundResource(R.drawable.keypad_key_bg)
                 setPadding(dp(10), dp(8), dp(12), dp(8))
                 isSingleLine = true
+                showSoftInputOnFocus = false
+                setOnFocusChangeListener { view, hasFocus ->
+                    if (hasFocus) {
+                        keypadTarget = view as EditText
+                        binding.entryKeypadContainer.visibility = View.VISIBLE
+                    }
+                }
+                setOnClickListener {
+                    keypadTarget = this
+                    requestFocus()
+                    binding.entryKeypadContainer.visibility = View.VISIBLE
+                }
                 layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f)
                 addTextChangedListener(object : TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -1269,69 +1287,92 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun setupCalculatorKeypad() {
+        fun attachAmountKeyboard(field: EditText) {
+            field.showSoftInputOnFocus = false
+            field.setOnFocusChangeListener { view, hasFocus ->
+                if (hasFocus) {
+                    keypadTarget = view as EditText
+                    binding.entryKeypadContainer.visibility = View.VISIBLE
+                }
+            }
+            field.setOnClickListener {
+                keypadTarget = field
+                field.requestFocus()
+                binding.entryKeypadContainer.visibility = View.VISIBLE
+            }
+        }
+        attachAmountKeyboard(binding.entryAmountInput)
+        attachAmountKeyboard(binding.entryFeeInput)
         binding.entryToggleKeypadButton.setOnClickListener {
-            val showing = binding.entryKeypadContainer.visibility == View.VISIBLE
-            binding.entryKeypadContainer.visibility = if (showing) View.GONE else View.VISIBLE
+            if (binding.entryKeypadContainer.visibility == View.VISIBLE) {
+                binding.entryKeypadContainer.visibility = View.GONE
+            } else {
+                keypadTarget = (currentFocus as? EditText) ?: binding.entryAmountInput
+                keypadTarget?.requestFocus()
+                binding.entryKeypadContainer.visibility = View.VISIBLE
+            }
         }
 
         val keypadRows = listOf(
             listOf("1", "2", "3", "⌫"),
-            listOf("4", "5", "6", "+", "×"),
-            listOf("7", "8", "9", "-", "÷"),
-            listOf(".", "0", "00", "=")
+            listOf("4", "5", "6", "+"),
+            listOf("7", "8", "9", "−"),
+            listOf(".", "0", "00", "×"),
+            listOf("AC", "÷", "=", "DONE")
         )
         binding.entryKeypadContainer.removeAllViews()
         keypadRows.forEach { keys ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(6) }
+                layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) }
             }
-            keys.forEachIndexed { i, k ->
-                val isEquals = k == "="
-                val weight = if (keys.size == 5 && i >= 3) 0.5f else 1f
-                val btn = TextView(this).apply {
-                    text = k
-                    textSize = 16f
-                    setTypeface(typeface, if (isEquals) Typeface.BOLD else Typeface.NORMAL)
+            keys.forEachIndexed { index, key ->
+                val primary = key == "DONE" || key == "="
+                val utility = key == "AC" || key == "⌫" || key in listOf("+", "−", "×", "÷")
+                val button = TextView(this).apply {
+                    text = key
+                    textSize = if (key == "DONE") 13f else 16f
+                    setTypeface(typeface, if (primary || utility) Typeface.BOLD else Typeface.NORMAL)
                     gravity = Gravity.CENTER
-                    if (isEquals) {
-                        setTextColor(ThemeManager.getColorTheme(this@AddTransactionActivity).onAccent)
-                        background = ThemeManager.roundedAccentDrawable(this@AddTransactionActivity, 10f)
-                    } else {
-                        setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_text))
-                        setBackgroundResource(R.drawable.keypad_key_bg)
+                    setTextColor(
+                        if (primary) ThemeManager.getColorTheme(this@AddTransactionActivity).onAccent
+                        else ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_text)
+                    )
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(11).toFloat()
+                        setColor(
+                            if (primary) ThemeManager.getColorTheme(this@AddTransactionActivity).accent
+                            else if (utility) ThemeManager.getColorTheme(this@AddTransactionActivity).accentSoft(ThemeManager.isDarkActive(this@AddTransactionActivity))
+                            else ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_surface_soft)
+                        )
                     }
                     isClickable = true
-                    layoutParams = LinearLayout.LayoutParams(0, -1, weight).apply {
-                        if (i > 0) marginStart = dp(6)
+                    layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
+                        if (index > 0) marginStart = dp(5)
                     }
-                    setOnClickListener { applyKeypadKey(k) }
+                    setOnClickListener { applyKeypadKey(key) }
                 }
-                row.addView(btn)
+                row.addView(button)
             }
             binding.entryKeypadContainer.addView(row)
         }
     }
 
     private fun applyKeypadKey(key: String) {
-        val focused = currentFocus as? EditText
-        val target: EditText = when {
-            focused != null && (
-                focused === binding.entryCountInput ||
-                    focused === binding.entryFeeInput ||
-                    focused === binding.entryAmountInput ||
-                    focused.tag == "split_amount_input"
-                ) -> focused
-            binding.entryCountInput.hasFocus() -> binding.entryCountInput
-            binding.entryFeeInput.hasFocus() -> binding.entryFeeInput
-            else -> binding.entryAmountInput
-        }
+        val target = keypadTarget ?: (currentFocus as? EditText) ?: binding.entryAmountInput
+        keypadTarget = target
         val cur = target.text.toString()
         when (key) {
+            "DONE" -> {
+                binding.entryKeypadContainer.visibility = View.GONE
+                target.clearFocus()
+                return
+            }
+            "AC" -> target.setText("")
             "⌫" -> if (cur.isNotEmpty()) target.setText(cur.dropLast(1))
-            "+", "-", "×", "÷" -> {
+            "+", "-", "−", "×", "÷" -> {
                 pendingCalcFirst = cur.toBigDecimalOrNull() ?: BigDecimal.ZERO
-                pendingCalcOp = key[0]
+                pendingCalcOp = if (key == "−") '-' else key[0]
                 target.setText("")
             }
             "=" -> {
@@ -1339,7 +1380,7 @@ class AddTransactionActivity : AppCompatActivity() {
                     val second = cur.toBigDecimalOrNull() ?: BigDecimal.ZERO
                     val result = when (pendingCalcOp) {
                         '+' -> pendingCalcFirst!! + second
-                        '-' -> (pendingCalcFirst!! - second).max(BigDecimal.ZERO)
+                        '-' -> pendingCalcFirst!! - second
                         '×' -> pendingCalcFirst!! * second
                         '÷' -> if (second.compareTo(BigDecimal.ZERO) != 0) {
                             pendingCalcFirst!!.divide(second, 2, RoundingMode.HALF_UP)
@@ -1351,11 +1392,7 @@ class AddTransactionActivity : AppCompatActivity() {
                     pendingCalcFirst = null
                 }
             }
-            "." -> {
-                if (target !== binding.entryCountInput && !cur.contains(".")) {
-                    target.setText(if (cur.isEmpty()) "0." else "$cur.")
-                }
-            }
+            "." -> if (!cur.contains(".")) target.setText(if (cur.isEmpty()) "0." else "$cur.")
             else -> target.setText(if (cur == "0") key else cur + key)
         }
         target.setSelection(target.text.length)
