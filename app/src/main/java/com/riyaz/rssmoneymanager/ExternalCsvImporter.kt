@@ -299,7 +299,7 @@ object ExternalCsvImporter {
         } else {
             existingTransactionCount + importedEntities.size
         }
-        lateinit var finalAll: List<Transaction>
+        var finalAll: List<Transaction> = emptyList()
         database.withTransaction {
             if (replaceExisting) dao.deleteAllTransactions()
             importedEntities.chunked(500).forEach { batch -> dao.insertTransactions(batch) }
@@ -399,7 +399,7 @@ object ExternalCsvImporter {
                     is Long -> rollback.putLong(key, oldValue)
                     is Float -> rollback.putFloat(key, oldValue)
                     is Boolean -> rollback.putBoolean(key, oldValue)
-                    is Set<*> -> rollback.putStringSet(key, oldValue.filterIsInstance<String>().toSet())
+                    is Set<*> -> rollback.putStringSet(key, oldValue.filterIsInstance<String>().toMutableSet())
                 }
             }
             rollback.commit()
