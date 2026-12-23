@@ -58,13 +58,13 @@ object ThemeStudioScreen {
         }
         val previewCard = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(11), dp(9), dp(11), dp(9))
+            setPadding(dp(9), dp(7), dp(9), dp(7))
             background = GradientDrawable().apply {
                 cornerRadius = dp(18).toFloat()
                 setColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
             }
         }
-        val previewTitle = label("Live preview • Home", 14f, true)
+        val previewTitle = label("Live preview • Home", 12.5f, true)
         previewCard.addView(previewTitle)
         val balance = TextView(activity).apply {
             text = "TOTAL BALANCE\n••••••••"
@@ -73,7 +73,7 @@ object ThemeStudioScreen {
             setTextColor(Color.WHITE)
             setPadding(dp(8), dp(7), dp(8), dp(7))
         }
-        previewCard.addView(balance, LinearLayout.LayoutParams(-1, dp(58)).apply { topMargin = dp(6) })
+        previewCard.addView(balance, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
         val metrics = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         fun metric(title: String, value: String, color: Int) = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -91,13 +91,13 @@ object ThemeStudioScreen {
         metrics.addView(metric("INCOME", "••••••", Color.rgb(22,163,74)), LinearLayout.LayoutParams(0, -2, 1f))
         metrics.addView(View(activity), LinearLayout.LayoutParams(dp(8), 1))
         metrics.addView(metric("EXPENSE", "••••••", Color.rgb(239,68,68)), LinearLayout.LayoutParams(0, -2, 1f))
-        previewCard.addView(metrics, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        previewCard.addView(metrics, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         val action = TextView(activity).apply {
             text = "＋  New Transaction"
             gravity = Gravity.CENTER
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(8), dp(5), dp(8), dp(5))
             setOnClickListener { }
         }
         previewCard.addView(action, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
@@ -115,7 +115,7 @@ object ThemeStudioScreen {
             }
             pageTabs.addView(tab)
         }
-        previewCard.addView(pageTabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        previewCard.addView(pageTabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         renderPreview = {
             val darkPreview = when (appearance) {
                 ThemeManager.APPEARANCE_DARK -> true
@@ -180,33 +180,39 @@ object ThemeStudioScreen {
         }
         paletteContainer.addView(label("COLOR THEMES", 12f, true))
         val grid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val savedCustomGrid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         var editCustomButton: TextView? = null
-        fun addThemeRows() {
-            grid.removeAllViews()
-            val themes = ThemeManager.getAllThemes(activity)
+
+        fun renderThemeRows(target: LinearLayout, themes: List<AppColorTheme>, customThemes: Boolean) {
+            target.removeAllViews()
             themes.chunked(2).forEach { pair ->
                 val row = LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(-1, dp(58)).apply { topMargin = dp(7) }
+                    layoutParams = LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(6) }
                 }
                 pair.forEach { theme ->
-                    val tile = TextView(activity).apply {
-                        text = (if (selected.id == theme.id) "✓  " else "") + theme.displayName
-                        textSize = 13f
-                        setTypeface(typeface, Typeface.BOLD)
+                    val dark = appearance == ThemeManager.APPEARANCE_DARK ||
+                        (appearance == ThemeManager.APPEARANCE_SYSTEM && ThemeManager.isDarkActive(activity))
+                    val tile = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
-                        setTextColor(if (theme.id == selected.id) theme.onAccent else ContextCompat.getColor(activity, R.color.rss_text))
+                        setPadding(dp(8), dp(5), dp(8), dp(5))
                         background = GradientDrawable().apply {
                             cornerRadius = dp(12).toFloat()
-                            setColor(if (theme.id == selected.id) theme.accent else ContextCompat.getColor(activity, R.color.rss_surface_soft))
-                            if (theme.id != selected.id) setStroke(dp(1), theme.accent)
+                            setColor(if (theme.id == selected.id) theme.accentSoft(dark) else ContextCompat.getColor(activity, R.color.rss_surface_soft))
+                            setStroke(dp(if (theme.id == selected.id) 2 else 1), theme.accent)
                         }
                         layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(6) }
-                        setOnClickListener { selected = theme; addThemeRows(); editCustomButton?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE; renderPreview() }
-                        if (theme.id.startsWith("custom_")) setOnLongClickListener {
+                        setOnClickListener {
+                            selected = theme
+                            addThemeRows()
+                            editCustomButton?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
+                            renderPreview()
+                        }
+                        if (customThemes) setOnLongClickListener {
                             androidx.appcompat.app.AlertDialog.Builder(activity)
-                                .setTitle("Delete custom colour?")
-                                .setMessage("This saved custom theme will be removed.")
+                                .setTitle("Delete saved colour?")
+                                .setMessage("This custom palette will be removed. Built-in themes will not be affected.")
                                 .setNegativeButton("Cancel", null)
                                 .setPositiveButton("Delete") { _, _ ->
                                     ThemeManager.deleteCustomTheme(activity, theme.id)
@@ -218,14 +224,47 @@ object ThemeStudioScreen {
                             true
                         }
                     }
+                    val swatches = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+                    listOf(theme.accent, theme.accentDark, theme.accentSoftLightHex, theme.accentSoftDarkHex).forEach { value ->
+                        val color = when (value) {
+                            is Int -> value
+                            is String -> Color.parseColor(value)
+                            else -> theme.accent
+                        }
+                        swatches.addView(View(activity).apply {
+                            background = GradientDrawable().apply { setColor(color); cornerRadius = dp(3).toFloat() }
+                            layoutParams = LinearLayout.LayoutParams(0, dp(10), 1f).apply { marginEnd = dp(3) }
+                        })
+                    }
+                    tile.addView(swatches, LinearLayout.LayoutParams(-1, dp(10)))
+                    tile.addView(TextView(activity).apply {
+                        text = (if (selected.id == theme.id) "✓  " else "") + theme.displayName
+                        textSize = 12.5f
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER
+                        setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                    }, LinearLayout.LayoutParams(-1, 0, 1f))
                     row.addView(tile)
                 }
                 if (pair.size == 1) row.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
-                grid.addView(row)
+                target.addView(row)
             }
         }
-        addThemeRows()
+
+        fun addThemeRows() {
+            renderThemeRows(grid, ThemeManager.AVAILABLE_THEMES, customThemes = false)
+            renderThemeRows(savedCustomGrid, ThemeManager.getSavedCustomThemes(activity), customThemes = true)
+        }
+
+        paletteContainer.addView(label("BUILT-IN THEMES", 12f, true))
         paletteContainer.addView(grid)
+        paletteContainer.addView(label("SAVED CUSTOM THEMES", 12f, true).apply {
+            setPadding(0, dp(12), 0, dp(2))
+        })
+        paletteContainer.addView(savedCustomGrid)
+        addThemeRows()
         val custom = TextView(activity).apply {
             text = "＋  Create custom colour with colour wheel"
             gravity = Gravity.CENTER
