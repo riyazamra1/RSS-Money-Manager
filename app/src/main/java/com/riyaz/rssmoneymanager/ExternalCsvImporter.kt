@@ -84,6 +84,9 @@ object ExternalCsvImporter {
 
         val headerRow = rows.first()
         val headerMap = mapHeaders(headerRow)
+        if (headerMap.dateIdx < 0) {
+            return CsvPreviewResult(false, "CSV backup must contain a Date column. No data was restored.")
+        }
         if (!headerMap.hasAnyAmountColumn() && !headerMap.hasAnyDescriptionOrCategory()) {
             return CsvPreviewResult(
                 false,
@@ -116,6 +119,17 @@ object ExternalCsvImporter {
 
         if (parsed.isEmpty()) {
             return CsvPreviewResult(false, "No valid transactions found in the selected .csv/.cvs file ($skipped skipped rows).")
+        }
+        if (skipped > 0) {
+            return CsvPreviewResult(
+                isValid = false,
+                message = "$skipped transaction rows could not be read (for example, an invalid date or amount). Nothing was restored. Correct the CSV and try again to avoid a partial restore.",
+                transactions = parsed,
+                detectedWallets = wallets,
+                detectedCategories = categories,
+                skippedRows = skipped,
+                delimiter = delimiter
+            )
         }
 
         val expCount = parsed.count { it.type == "Expense" }
@@ -267,7 +281,7 @@ object ExternalCsvImporter {
         // Batch the import inside one Room transaction; individual inserts made large CSV restores slow.
         database.withTransaction {
             if (replaceExisting) dao.deleteAllTransactions()
-            dao.insertTransactions(importedEntities)
+            importedEntities.chunked(500).forEach { batch -> dao.insertTransactions(batch) }
         }
 
         val expectedTransactionCount = if (replaceExisting) {
@@ -547,7 +561,10 @@ object ExternalCsvImporter {
             return if (num < 10_000_000_000L) num * 1000L else num
         }
         val patterns = listOf(
-            // Date format used by the supplied export, for example 12/14/2026, 8:14 PM.
+            // RSS Money Manager CSV export format; check first for fast large-file restores.
+            "yyyy-MM-dd HH:mm",
+            "yyyy-MM-dd HH:mm:ss",
+            // Date format used by other exports, for example 12/14/2026, 8:14 PM.
             "M/d/yyyy, h:mm a",
             "MM/dd/yyyy, h:mm a",
             "M/d/yyyy, hh:mm a",
