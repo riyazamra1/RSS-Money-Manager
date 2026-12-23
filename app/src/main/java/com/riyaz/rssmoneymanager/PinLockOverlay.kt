@@ -200,20 +200,6 @@ object PinLockOverlay {
             contentDescription = "Enter $requiredPinLength digit PIN or use biometrics"
         }
         place(statusView, 234.9f, 831.4f, 610.2f, 52f)
-        if (allowBiometric && onBiometricAuthenticated != null) {
-            val biometricButton = ImageView(context).apply {
-                tag = TAG_BIOMETRIC_BADGE
-                setImageResource(R.drawable.ic_fingerprint_white)
-                setColorFilter(pinTheme.accent)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = "Unlock with fingerprint"
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { triggerBiometricPrompt() }
-            }
-            place(biometricButton, 890f, 804f, 100f, 100f)
-        }
-
         fun updateDots() {
             dots.forEachIndexed { index, dot ->
                 val filled = index < entered.length
@@ -277,6 +263,20 @@ object PinLockOverlay {
                 statusView.text = "Fingerprint unavailable. Enter your PIN to unlock."
                 statusView.setTextColor(Color.BLACK)
             }
+        }
+
+        if (allowBiometric && onBiometricAuthenticated != null) {
+            val biometricButton = ImageView(context).apply {
+                tag = TAG_BIOMETRIC_BADGE
+                setImageResource(R.drawable.ic_fingerprint_white)
+                setColorFilter(pinTheme.accent)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "Unlock with fingerprint"
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { triggerBiometricPrompt() }
+            }
+            place(biometricButton, 890f, 804f, 100f, 100f)
         }
 
         val keypad = LinearLayout(context).apply {
