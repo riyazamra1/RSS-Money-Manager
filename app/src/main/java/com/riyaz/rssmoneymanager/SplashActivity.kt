@@ -80,6 +80,6 @@ class SplashActivity : AppCompatActivity() {
     }
 
     companion object {
-        internal const val ENTRANCE_DURATION_MS = 180L
+        internal const val ENTRANCE_DURATION_MS = 80L
     }
 }
