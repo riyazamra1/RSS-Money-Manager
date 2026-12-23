@@ -73,8 +73,8 @@ not-a-date,Expense,8.00,"Invalid row",Food,Cash"""
     @Test
     fun rssMoneyManagerExportCsvFormatPreservesDateDescriptionAndAmounts() {
         val preview = ExternalCsvImporter.parseCsvContent(
-            "\uFEFFDate,Type,Description,Category,Wallet,Count,Amount,Currency,Memo\\r\\n" +
-                "2026-12-23 20:53,Expense,Groceries,Food,Cash,1,15.00,LKR,\\r\\n" +
+            "\uFEFFDate,Type,Description,Category,Wallet,Count,Amount,Currency,Memo\r\n" +
+                "2026-12-23 20:53,Expense,Groceries,Food,Cash,1,15.00,LKR,\r\n" +
                 "2024-08-25 11:53,Income,Salary,Work,Bank,1,25000.00,LKR,"
         )
 
