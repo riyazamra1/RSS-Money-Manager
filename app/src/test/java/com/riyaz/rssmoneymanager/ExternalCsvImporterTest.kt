@@ -93,6 +93,46 @@ not-a-date,Expense,8.00,"Invalid row",Food,Cash"""
     }
 
     @Test
+    fun quotedCommasQuotesAndMultilineMemoArePreservedWithoutColumnShift() {
+        val preview = ExternalCsvImporter.parseCsvContent(
+            """Date,Type,Amount,Description,Category,Wallet,Memo,Currency
+"12/23/2026, 8:52 PM",Expense,425.00,"Shop, ""Main""","House Expenses",Cash,"line one
+line two",LKR"""
+        )
+
+        assertTrue(preview.message, preview.isValid)
+        val transaction = preview.transactions.single()
+        assertEquals("Shop, \"Main\"", transaction.description)
+        assertEquals("line one
+line two", transaction.memo)
+        assertEquals("LKR", transaction.currencyCode)
+    }
+
+    @Test
+    fun malformedQuotedFieldIsRejectedBeforeRestore() {
+        val preview = ExternalCsvImporter.parseCsvContent(
+            """Date,Type,Amount,Description,Category,Wallet
+"12/23/2026, 8:52 PM",Expense,425.00,"unfinished,House Expenses,Cash"""
+        )
+
+        assertEquals(false, preview.isValid)
+        assertTrue(preview.message.contains("CSV format error"))
+        assertTrue(preview.message.contains("Nothing was restored"))
+    }
+
+    @Test
+    fun inconsistentColumnCountIsRejectedInsteadOfSilentlyShiftingValues() {
+        val preview = ExternalCsvImporter.parseCsvContent(
+            """Date,Type,Amount,Description,Category,Wallet
+"12/23/2026, 8:52 PM",Expense,425.00,Eggs,House Expenses,Cash,unexpected"""
+        )
+
+        assertEquals(false, preview.isValid)
+        assertTrue(preview.message.contains("CSV row 2"))
+        assertTrue(preview.message.contains("Nothing was restored"))
+    }
+
+    @Test
     fun transferSourceAndDestinationWalletsArePreserved() {
         val preview = ExternalCsvImporter.parseCsvContent(
             """Date,Type,Amount,Wallet,Category
