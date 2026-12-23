@@ -1321,6 +1321,35 @@ class AddTransactionActivity : AppCompatActivity() {
             listOf("AC", "÷", "=", "DONE")
         )
         binding.entryKeypadContainer.removeAllViews()
+        val calculationPreview = TextView(this).apply {
+            text = "Enter amount"
+            textSize = 13f
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_muted))
+            setPadding(dp(8), 0, dp(8), dp(6))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(28))
+        }
+        binding.entryKeypadContainer.addView(calculationPreview)
+        fun refreshCalculationPreview() {
+            val field = keypadTarget ?: binding.entryAmountInput
+            val current = field.text.toString().toBigDecimalOrNull()
+            val first = pendingCalcFirst
+            val operator = pendingCalcOp
+            calculationPreview.text = if (first != null && operator != null && current != null) {
+                val preview = runCatching {
+                    when (operator) {
+                        '+' -> first + current
+                        '-' -> first - current
+                        '×' -> first * current
+                        '÷' -> if (current.compareTo(BigDecimal.ZERO) == 0) null
+                            else first.divide(current, 2, RoundingMode.HALF_UP)
+                        else -> current
+                    }
+                }.getOrNull()
+                if (preview == null) "${first.stripTrailingZeros().toPlainString()} $operator ${current.stripTrailingZeros().toPlainString()} = —"
+                else "${first.stripTrailingZeros().toPlainString()} $operator ${current.stripTrailingZeros().toPlainString()} = ${preview.stripTrailingZeros().toPlainString()}"
+            } else current?.stripTrailingZeros()?.toPlainString() ?: "Enter amount"
+        }
         keypadRows.forEach { keys ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1350,12 +1379,13 @@ class AddTransactionActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
                         if (index > 0) marginStart = dp(5)
                     }
-                    setOnClickListener { applyKeypadKey(key) }
+                    setOnClickListener { applyKeypadKey(key); refreshCalculationPreview() }
                 }
                 row.addView(button)
             }
             binding.entryKeypadContainer.addView(row)
         }
+        refreshCalculationPreview()
     }
 
     private fun applyKeypadKey(key: String) {

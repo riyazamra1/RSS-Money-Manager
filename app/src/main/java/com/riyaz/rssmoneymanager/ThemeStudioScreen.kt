@@ -150,11 +150,20 @@ object ThemeStudioScreen {
                             if (theme.id != selected.id) setStroke(dp(1), theme.accent)
                         }
                         layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(6) }
-                        setOnClickListener { selected = theme; addThemeRows(); renderPreview() }
+                        setOnClickListener { selected = theme; addThemeRows(); editCustom.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE; renderPreview() }
                         if (theme.id.startsWith("custom_")) setOnLongClickListener {
-                            ThemeManager.deleteCustomTheme(activity, theme.id)
-                            if (selected.id == theme.id) selected = ThemeManager.getColorTheme(activity)
-                            addThemeRows(); renderPreview(); true
+                            androidx.appcompat.app.AlertDialog.Builder(activity)
+                                .setTitle("Delete custom colour?")
+                                .setMessage("This saved custom theme will be removed.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Delete") { _, _ ->
+                                    ThemeManager.deleteCustomTheme(activity, theme.id)
+                                    if (selected.id == theme.id) selected = ThemeManager.getColorTheme(activity)
+                                    addThemeRows()
+                                    editCustom.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
+                                    renderPreview()
+                                }.show()
+                            true
                         }
                     }
                     row.addView(tile)
@@ -177,7 +186,7 @@ object ThemeStudioScreen {
                 setColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
             }
             setOnClickListener {
-                ColorWheelPicker.show(activity, selected.accent) { color ->
+                ColorWheelPicker.show(activity, selected.accent, null) { color ->
                     selected = ThemeManager.saveCustomTheme(activity, color)
                     addThemeRows()
                     renderPreview()
@@ -185,6 +194,30 @@ object ThemeStudioScreen {
             }
         }
         paletteContainer.addView(custom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        val editCustom = TextView(activity).apply {
+            text = "✎  Edit selected custom colour"
+            gravity = Gravity.CENTER
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
+            }
+            visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
+            setOnClickListener {
+                val editingId = selected.id
+                ColorWheelPicker.show(activity, selected.accent, editingId) { color ->
+                    selected = ThemeManager.saveCustomTheme(activity, color, editingId)
+                    addThemeRows()
+                    renderPreview()
+                    editCustom.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
+                }
+            }
+        }
+        paletteContainer.addView(editCustom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+
         scrollContent.addView(paletteContainer)
         scrollContent.addView(label("APPEARANCE", 12f, true).apply { setPadding(0, dp(14), 0, dp(8)) })
         val modes = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }

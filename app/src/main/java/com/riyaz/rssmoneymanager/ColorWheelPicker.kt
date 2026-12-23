@@ -26,7 +26,7 @@ import kotlin.math.sqrt
 
 /** Full-screen HSV colour wheel used by wallet and category editors. */
 object ColorWheelPicker {
-    fun show(activity: Activity, initialColor: Int, onApply: (Int) -> Unit) {
+    fun show(activity: Activity, initialColor: Int, existingThemeId: String? = null, onApply: (Int) -> Unit) {
         val root = activity.findViewById<ViewGroup>(android.R.id.content)
         val page = FrameLayout(activity).apply {
             tag = "rss_fullscreen_color_wheel"
@@ -56,7 +56,7 @@ object ColorWheelPicker {
             setOnClickListener { close() }
         })
         header.addView(TextView(activity).apply {
-            text = "Custom Colour"
+            text = if (existingThemeId == null) "Custom Colour" else "Edit Custom Colour"
             textSize = 20f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
@@ -81,6 +81,8 @@ object ColorWheelPicker {
 
         var wheel: ColorWheelView? = null
         var hexInput: EditText? = null
+        val rgbInputs = mutableListOf<EditText>()
+        var syncingInputs = false
 
         fun updateColor() {
             selectedColor = Color.HSVToColor(hsv)
@@ -90,12 +92,20 @@ object ColorWheelPicker {
                 cornerRadius = dp(14).toFloat()
                 setColor(selectedColor)
             }
+            syncingInputs = true
             hexInput?.let { input ->
-                if (input.text.toString() != String.format("#%06X", 0xFFFFFF and selectedColor)) {
-                    input.setText(String.format("#%06X", 0xFFFFFF and selectedColor))
+                val formatted = String.format("#%06X", 0xFFFFFF and selectedColor)
+                if (input.text.toString() != formatted) {
+                    input.setText(formatted)
                     input.setSelection(input.text.length)
                 }
             }
+            val channels = listOf(Color.red(selectedColor), Color.green(selectedColor), Color.blue(selectedColor))
+            rgbInputs.forEachIndexed { index, input ->
+                val value = channels[index].toString()
+                if (input.text.toString() != value) input.setText(value)
+            }
+            syncingInputs = false
             wheel?.setSelection(hsv[0], hsv[1], hsv[2])
         }
 
@@ -161,20 +171,64 @@ object ColorWheelPicker {
         hexField.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (syncingInputs) return
                 val value = s?.toString()?.trim()?.removePrefix("#") ?: return
                 if (value.length == 6 && value.all { it.digitToIntOrNull(16) != null }) {
                     val parsed = runCatching { Color.parseColor("#$value") }.getOrNull() ?: return
                     Color.colorToHSV(parsed, hsv)
                     selectedColor = parsed
-                    preview.text = "Selected colour     #${value.uppercase()}"
-                    preview.setTextColor(if (ColorUtils.calculateLuminance(parsed) < 0.45f) Color.WHITE else Color.BLACK)
-                    preview.background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(parsed) }
                     brightness.progress = (hsv[2] * 100).toInt()
-                    wheel?.setSelection(hsv[0], hsv[1], hsv[2])
+                    updateColor()
                 }
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
+
+        column.addView(TextView(activity).apply {
+            text = "RGB values"
+            textSize = 14f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            setPadding(0, dp(12), 0, dp(6))
+        })
+        val rgbRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("R", "G", "B").forEachIndexed { index, channel ->
+            val field = EditText(activity).apply {
+                hint = channel
+                setSingleLine(true)
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(ContextCompat.getColor(activity, R.color.rss_surface))
+                    setStroke(dp(1), ContextCompat.getColor(activity, R.color.rss_card_border))
+                }
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                    if (index > 0) marginStart = dp(8)
+                }
+            }
+            rgbInputs.add(field)
+            rgbRow.addView(field)
+            field.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    if (syncingInputs || rgbInputs.size != 3) return
+                    val values = rgbInputs.map { it.text.toString().toIntOrNull() ?: return }
+                    if (values.all { it in 0..255 }) {
+                        selectedColor = Color.rgb(values[0], values[1], values[2])
+                        Color.colorToHSV(selectedColor, hsv)
+                        brightness.progress = (hsv[2] * 100).toInt()
+                        updateColor()
+                    }
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+        }
+        column.addView(rgbRow)
+        updateColor()
 
         val actions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
