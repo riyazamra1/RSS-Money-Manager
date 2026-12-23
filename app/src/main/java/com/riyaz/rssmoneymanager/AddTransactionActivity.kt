@@ -1381,8 +1381,8 @@ class AddTransactionActivity : AppCompatActivity() {
         fun refreshKeypadValue() {
             val field = keypadTarget ?: binding.entryAmountInput
             val fieldLabel = when (field.id) {
-                R.id.entryCountInput -> "QUANTITY"
-                R.id.entryFeeInput -> "FEE"
+                R.id.entry_count_input -> "QUANTITY"
+                R.id.entry_fee_input -> "FEE"
                 else -> "AMOUNT"
             }
             val value = field.text?.toString()?.ifBlank { "0" } ?: "0"
