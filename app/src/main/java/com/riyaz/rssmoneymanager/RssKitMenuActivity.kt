@@ -729,9 +729,12 @@ class RssKitMenuActivity : AppCompatActivity() {
                         }
                     }
                 }.getOrDefault(emptyList())
-                val walletNames = (savedWalletNames + transactions.flatMap { tx ->
-                    listOf(tx.wallet) + WalletSplitHelper.parseExplicitSplits(tx.walletSplitsJson).map { it.wallet }
-                }).filter { it.isNotBlank() }.distinctBy { it.trim().lowercase() }
+                // Export wallet choices must come only from actual saved wallet records.
+                // Transaction wallet strings can contain legacy labels or split summaries,
+                // which are not independently selectable wallets.
+                val walletNames = savedWalletNames
+                    .filter { it.isNotBlank() }
+                    .distinctBy { it.trim().lowercase() }
                 val root = binding.root as? ViewGroup ?: return@launch
                 ReportExportScreen.show(
                     activity = this@RssKitMenuActivity,
