@@ -190,8 +190,12 @@ object ExternalCsvImporter {
         }
         val walletsArr = JSONArray().apply { existingWallets.forEach { put(it) } }
 
-        // 2. Merge / Ensure Categories & Parent links exist
+        // 2. Restore categories into both the legacy list and the separate Income /
+        // Expense lists. The category screen reads the typed lists when present; updating
+        // only "categories" leaves stale typed lists in place after a Replace restore.
         val existingCats = linkedSetOf<String>()
+        val incomeCats = linkedSetOf<String>()
+        val expenseCats = linkedSetOf<String>()
         if (!replaceExisting) {
             runCatching {
                 val arr = JSONArray(prefs.getString("categories", "[]") ?: "[]")
@@ -200,25 +204,40 @@ object ExternalCsvImporter {
                     if (c.isNotBlank()) existingCats.add(c)
                 }
             }
+            incomeCats.addAll(CategoryIconHelper.loadOrderedCategories(context, "Income"))
+            expenseCats.addAll(CategoryIconHelper.loadOrderedCategories(context, "Expense"))
         }
         val initialCatSize = existingCats.size
+        val importedCategoryTypes = linkedMapOf<String, String>()
         preview.transactions.forEach { tx ->
             if (tx.type != "Transfer") {
-                if (tx.category.isNotBlank()) existingCats.add(tx.category)
-                if (tx.parentCategory.isNotBlank()) existingCats.add(tx.parentCategory)
-                if (tx.parentCategory.isNotBlank() && tx.category.isNotBlank() && !tx.parentCategory.equals(tx.category, ignoreCase = true)) {
-                    CategoryIconHelper.setParentCategory(context, tx.category, tx.parentCategory)
+                val type = if (tx.type == "Income") "Income" else "Expense"
+                val category = tx.category.trim()
+                val parent = tx.parentCategory.trim()
+                if (category.isNotBlank()) {
+                    existingCats.add(category)
+                    importedCategoryTypes[category] = type
+                    if (type == "Income") incomeCats.add(category) else expenseCats.add(category)
                 }
-                if (tx.category.isNotBlank()) {
-                    CategoryIconHelper.setCategoryType(context, tx.category, if (tx.type == "Income") "Income" else "Expense")
+                if (parent.isNotBlank()) {
+                    existingCats.add(parent)
+                    importedCategoryTypes.putIfAbsent(parent, type)
+                    if (type == "Income") incomeCats.add(parent) else expenseCats.add(parent)
                 }
-                if (tx.parentCategory.isNotBlank()) {
-                    CategoryIconHelper.setCategoryType(context, tx.parentCategory, if (tx.type == "Income") "Income" else "Expense")
+                if (parent.isNotBlank() && category.isNotBlank() && !parent.equals(category, ignoreCase = true)) {
+                    CategoryIconHelper.setParentCategory(context, category, parent)
                 }
             }
         }
+        // Persist category type metadata once per distinct imported category, not once
+        // per transaction (a large CSV can contain thousands of repeated categories).
+        importedCategoryTypes.forEach { (category, type) ->
+            CategoryIconHelper.setCategoryType(context, category, type)
+        }
         val addedCategories = (existingCats.size - initialCatSize).coerceAtLeast(0)
         val catsArr = JSONArray().apply { existingCats.forEach { put(it) } }
+        val incomeCatsArr = JSONArray().apply { incomeCats.forEach { put(it) } }
+        val expenseCatsArr = JSONArray().apply { expenseCats.forEach { put(it) } }
 
         // 3. Build Transactions list & update Room + SharedPreferences
         val existingTransactionCount = dao.getTransactionCount()
@@ -320,6 +339,8 @@ object ExternalCsvImporter {
             .putString("wallets_json", walletsArr.toString())
             .putString("categories", catsArr.toString())
             .putString("categories_json", catsArr.toString())
+            .putString("categories_income_json", incomeCatsArr.toString())
+            .putString("categories_expense_json", expenseCatsArr.toString())
             .putString("transactions", txJsonArr.toString())
             .putLong("incomeMinor", incMinor)
             .putLong("expenseMinor", expMinor)
