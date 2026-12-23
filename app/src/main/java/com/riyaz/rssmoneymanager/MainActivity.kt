@@ -3614,7 +3614,7 @@ class MainActivity : AppCompatActivity() {
             root = root,
             activeOverlays = activeOverlays,
             categoryNames = categoryNames(),
-            walletNames = WalletSplitHelper.realWalletNames(wallets.map { it.name }),
+            walletNames = walletNames(),
             formatMinor = ::formatMinor,
             parseMinor = ::parseMinor,
             onExecuteSchedule = { s ->
