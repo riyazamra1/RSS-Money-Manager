@@ -309,8 +309,13 @@ class FullScreenFeaturesAndLockLogoTest {
         assertNotNull("Add Debt editor must open full-screen", debtEditor)
         assertNotNull(debtEditor.findViewWithTag<View>("icon_color_picker_color_section"))
         assertNotNull(debtEditor.findViewWithTag<View>("icon_color_picker_icon_section"))
-        debtEditor.findViewWithTag<View>("debt_editor_fullscreen_back_button").performClick()
-        debtScreen.findViewWithTag<View>("debt_tracking_fullscreen_back_button").performClick()
+        activity.onBackPressedDispatcher.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        assertNull("Android Back should close the debt editor", root.findViewWithTag<View>("debt_editor_fullscreen"))
+        assertNotNull("Android Back should return to the debt list", root.findViewWithTag<View>("debt_tracking_fullscreen"))
+        activity.onBackPressedDispatcher.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        assertNull("Android Back should close the debt list", root.findViewWithTag<View>("debt_tracking_fullscreen"))
 
         // 3. Recurring Schedules -> Full-screen list -> Full-screen Add Recurring editor with icon & color pickers
         activity.findViewById<View>(R.id.recurring_button).performClick()
@@ -323,8 +328,13 @@ class FullScreenFeaturesAndLockLogoTest {
         assertNotNull("Add Recurring editor must open full-screen", recEditor)
         assertNotNull(recEditor.findViewWithTag<View>("icon_color_picker_color_section"))
         assertNotNull(recEditor.findViewWithTag<View>("icon_color_picker_icon_section"))
-        recEditor.findViewWithTag<View>("recurring_editor_fullscreen_back_button").performClick()
-        recScreen.findViewWithTag<View>("recurring_schedules_fullscreen_back_button").performClick()
+        activity.onBackPressedDispatcher.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        assertNull("Android Back should close the recurring editor", root.findViewWithTag<View>("recurring_editor_fullscreen"))
+        assertNotNull("Android Back should return to recurring schedules", root.findViewWithTag<View>("recurring_schedules_fullscreen"))
+        activity.onBackPressedDispatcher.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        assertNull("Android Back should close recurring schedules", root.findViewWithTag<View>("recurring_schedules_fullscreen"))
 
         // 4. Smart Budgets -> Full-screen list -> Full-screen Add Budget editor with icon & color pickers
         activity.findViewById<View>(R.id.budgets_button).performClick()
