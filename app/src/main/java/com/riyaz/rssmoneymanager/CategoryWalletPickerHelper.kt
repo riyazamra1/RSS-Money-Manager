@@ -49,7 +49,8 @@ object CategoryWalletPickerHelper {
             val overlayRoot = activity?.findViewById<ViewGroup>(android.R.id.content)
                 ?: root
             val handle = IconColorPickerHelper.openFullScreenOverlay(
-                context, overlayRoot, activeOverlays, title, screenTag, slideMenuKey, elevationDp = 48f
+                context, overlayRoot, activeOverlays, title, screenTag, slideMenuKey,
+                elevationDp = 48f, showBackButton = false
             )
             return PickerSurface(handle.content, handle.dismiss)
         }
