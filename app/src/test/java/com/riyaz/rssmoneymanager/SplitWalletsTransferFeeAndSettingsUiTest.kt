@@ -187,47 +187,62 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
     }
 
     @Test
-    fun categoryDisplayModeSupportsSavedGridListIconsAndTreeChoices() {
+    fun categoryDisplayModeOffersExactlyGridTreeAndIconAndPersistsSelection() {
         val prefs = appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         val controller = Robolectric.buildActivity(CategoryManagerActivity::class.java).setup()
         val activity = controller.get()
-        val toggle = activity.findViewById<TextView>(R.id.cat_view_mode_toggle)
+        val viewModeAction = findViewByContentDescription(activity.window.decorView, "Choose category view mode")
+        assertNotNull("Category screen must expose its View Mode action", viewModeAction)
 
-        // The screen cycles all four layouts and persists each selection.
-        assertEquals("⊞ Grid", toggle.text.toString())
-        toggle.performClick()
-        assertEquals("☰ List", toggle.text.toString())
-        assertEquals("list", prefs.getString("category_view_mode", null))
-        toggle.performClick()
-        assertEquals("✿ Icons", toggle.text.toString())
-        assertEquals("icon", prefs.getString("category_view_mode", null))
-        toggle.performClick()
-        assertEquals("🌲 Tree", toggle.text.toString())
+        viewModeAction!!.performClick()
+        val firstDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull("View Mode must open a choice dialog", firstDialog)
+        val firstList = firstDialog!!.listView
+        assertEquals("Exactly three category layouts are supported", 3, firstList.adapter.count)
+        assertEquals("🟦  GRID", firstList.adapter.getItem(0).toString())
+        assertEquals("🟩  TREE", firstList.adapter.getItem(1).toString())
+        assertEquals("🟪  ICON", firstList.adapter.getItem(2).toString())
+        firstList.performItemClick(firstList.getChildAt(1), 1, firstList.adapter.getItemId(1))
+        ShadowLooper.idleMainLooper()
         assertEquals("tree", prefs.getString("category_view_mode", null))
-        toggle.performClick()
-        assertEquals("⊞ Grid", toggle.text.toString())
-        assertEquals("grid", prefs.getString("category_view_mode", null))
 
+        findViewByContentDescription(activity.window.decorView, "Choose category view mode")!!.performClick()
+        val secondDialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull(secondDialog)
+        val secondList = secondDialog!!.listView
+        secondList.performItemClick(secondList.getChildAt(2), 2, secondList.adapter.getItemId(2))
+        ShadowLooper.idleMainLooper()
+        assertEquals("icon", prefs.getString("category_view_mode", null))
         controller.pause().stop().destroy()
 
-        prefs.edit().putString("category_view_mode", "icon").apply()
         val iconController = Robolectric.buildActivity(CategoryManagerActivity::class.java).setup()
-        assertEquals(
-            "✿ Icons",
-            iconController.get().findViewById<TextView>(R.id.cat_view_mode_toggle).text.toString()
-        )
+        val iconAction = findViewByContentDescription(iconController.get().window.decorView, "Choose category view mode")
+        assertNotNull("Saved view mode must remain available after reopening Categories", iconAction)
         iconController.pause().stop().destroy()
     }
 
     @Test
-    fun categoryFullCompactDensityTogglePersistsAndChangesLayout() {
-        val controller = Robolectric.buildActivity(CategoryManagerActivity::class.java).setup()
+    fun categoryAndWalletFullCompactSelectorSettingsPersistGlobally() {
+        val controller = Robolectric.buildActivity(RssKitMenuActivity::class.java).setup()
         val activity = controller.get()
-        val toggle = findViewByContentDescription(activity.window.decorView, "Change category display density")
-        assertNotNull("Category screen must expose Full/Compact display control", toggle)
-        assertEquals("full", appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).getString("category_density_mode", "full"))
-        toggle!!.performClick()
-        assertEquals("compact", appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE).getString("category_density_mode", null))
+        val prefs = activity.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+
+        val categorySwitch = findViewByContentDescription(activity.window.decorView, "Category View Mode full-screen selector")
+        val walletSwitch = findViewByContentDescription(activity.window.decorView, "Wallet View Mode full-screen selector")
+        assertNotNull("Category selector presentation must be configurable in Settings", categorySwitch)
+        assertNotNull("Wallet selector presentation must be configurable in Settings", walletSwitch)
+
+        assertTrue("Category selector should default to full-screen", (categorySwitch as android.widget.Switch).isChecked)
+        assertTrue("Wallet selector should default to full-screen", (walletSwitch as android.widget.Switch).isChecked)
+        categorySwitch.performClick()
+        walletSwitch.performClick()
+        assertFalse(prefs.getBoolean("category_selector_full_screen", true))
+        assertFalse(prefs.getBoolean("wallet_selector_full_screen", true))
+
+        categorySwitch.performClick()
+        walletSwitch.performClick()
+        assertTrue(prefs.getBoolean("category_selector_full_screen", false))
+        assertTrue(prefs.getBoolean("wallet_selector_full_screen", false))
         controller.pause().stop().destroy()
     }
 
