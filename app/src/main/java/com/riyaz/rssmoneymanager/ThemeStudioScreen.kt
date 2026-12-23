@@ -282,6 +282,8 @@ object ThemeStudioScreen {
                 ColorWheelPicker.show(activity, selected.accent, null) { color ->
                     selected = ThemeManager.saveCustomTheme(activity, color)
                     addThemeRows()
+                    editCustomButton?.visibility = View.VISIBLE
+                    editCustom?.visibility = View.VISIBLE
                     renderPreview()
                 }
             }
