@@ -27,7 +27,7 @@ import org.json.JSONArray
 
 /**
  * Full-screen Category Manager & Category Selector Activity.
- * - Default view is Colorful Grid Icon View (with optional List toggle)
+ * - Default view is Colorful Grid; alternate views are Tree and Icon.
  * - Full-screen Create / Edit Category page with live auto-selected colorful icon & color as you type
  * - Full-screen categorized "Pick Icon" library
  */
@@ -45,7 +45,7 @@ class CategoryManagerActivity : AppCompatActivity() {
     private val categories = mutableListOf<String>()
     private var selectMode: Boolean = false
     private var selectedCategoryName: String = ""
-    private var viewMode: String = "GRID" // GRID, LIST, ICON, TREE
+    private var viewMode: String = "GRID" // GRID, TREE, ICON
     private var densityMode: String = "full" // full | compact
     private lateinit var densityToggle: TextView
     private var activeTypeTab: String = "EXPENSE" // category list is scoped by transaction type
@@ -101,7 +101,6 @@ class CategoryManagerActivity : AppCompatActivity() {
 
         viewMode = when (prefs.getString("category_view_mode", "grid")) {
             "tree" -> "TREE"
-            "list" -> "LIST"
             "icon" -> "ICON"
             else -> "GRID"
         }
@@ -164,7 +163,6 @@ class CategoryManagerActivity : AppCompatActivity() {
     private fun updateViewToggleLabel() {
         binding.catViewModeToggle.text = when (viewMode) {
             "TREE" -> "🌲 Tree"
-            "LIST" -> "☰ List"
             "ICON" -> "✿ Icons"
             else -> "⊞ Grid"
         }
@@ -965,7 +963,6 @@ class CategoryManagerActivity : AppCompatActivity() {
 
         when (viewMode) {
             "TREE" -> renderHierarchicalTree(filtered)
-            "LIST" -> renderFlatList(filtered)
             "ICON" -> renderIconOnlyGrid(filtered)
             else -> renderColorfulGrid(filtered)
         }
@@ -1146,7 +1143,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                 )
             }
             binding.catItemsContainer.addView(View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(-1, 1).apply { topMargin = dp(2); bottomMargin = dp(2) }
+                layoutParams = LinearLayout.LayoutParams(-1, 1).apply { topMargin = dp(1); bottomMargin = dp(1) }
                 setBackgroundColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_card_border))
             })
         }
@@ -1160,8 +1157,9 @@ class CategoryManagerActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
             isFocusable = true
-            setPadding(dp(if (isSubCategory) 6 else 4), dp(2), dp(6), dp(2))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(if (isSubCategory) 42 else 46))
+            // Tighter parent/child rhythm while keeping hierarchy readable.
+            setPadding(dp(if (isSubCategory) 4 else 3), dp(1), dp(5), dp(1))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(if (isSubCategory) 34 else 38))
             setOnClickListener {
                 if (selectMode) returnSelectedCategory(catName)
                 else openEditor(existingCategoryName = catName)
@@ -1171,14 +1169,14 @@ class CategoryManagerActivity : AppCompatActivity() {
 
         if (isSubCategory) {
             row.addView(TreeBranchConnectorView(this, isLastChild).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(28), -1)
+                layoutParams = LinearLayout.LayoutParams(dp(24), -1)
             })
         }
 
-        val badgeSize = if (isSubCategory) dp(30) else dp(38)
+        val badgeSize = if (isSubCategory) dp(27) else dp(34)
         val iconCircle = TextView(this).apply {
             text = badge.emoji
-            textSize = if (isSubCategory) 15f else 19f
+            textSize = if (isSubCategory) 14f else 17f
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(badgeSize, badgeSize).apply { marginEnd = dp(8) }
             background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
@@ -1189,7 +1187,7 @@ class CategoryManagerActivity : AppCompatActivity() {
         }
         nameCol.addView(TextView(this).apply {
             text = catName
-            textSize = if (isSubCategory) 14f else 15.5f
+            textSize = if (isSubCategory) 13f else 14.5f
             setTypeface(null, if (isSubCategory) Typeface.NORMAL else Typeface.BOLD)
             setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
         })
