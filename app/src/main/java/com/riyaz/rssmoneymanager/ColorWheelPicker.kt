@@ -145,7 +145,10 @@ object ColorWheelPicker {
             thumbTintList = android.content.res.ColorStateList.valueOf(pickerTheme.accent)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    hsv[2] = (progress / 100f).coerceIn(0.05f, 1f)
+                    // Programmatic progress updates from HEX/RGB entry must not
+                    // overwrite the colour currently being entered.
+                    if (!fromUser) return
+                    hsv[2] = (progress / 100f).coerceIn(0f, 1f)
                     updateColor()
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
