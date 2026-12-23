@@ -81,6 +81,19 @@ object CategoryWalletPickerHelper {
             layoutParams = LinearLayout.LayoutParams(dp(context, 44), dp(context, 44))
             setOnClickListener { dismissSurface() }
         })
+        toolbarActions.forEachIndexed { index, action ->
+            header.addView(TextView(context).apply {
+                text = action.first
+                textSize = if (index == 0) 25f else 21f
+                gravity = Gravity.CENTER
+                setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
+                contentDescription = if (index == 0) "Search" else "Category settings"
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(dp(context, 42), dp(context, 44))
+                setOnClickListener { action.second.invoke() }
+            })
+        }
         outer.addView(header)
         val scroll = ScrollView(context).apply { isFillViewport = true; clipToPadding = false }
         val content = LinearLayout(context).apply {
