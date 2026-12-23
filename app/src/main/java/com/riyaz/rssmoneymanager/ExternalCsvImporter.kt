@@ -77,12 +77,24 @@ object ExternalCsvImporter {
         }
 
         val delimiter = detectDelimiter(cleanedText)
-        val rows = parseCsvRows(cleanedText, delimiter).filter { row -> row.any { it.isNotBlank() } }
+        val rows = try {
+            parseCsvRows(cleanedText, delimiter).filter { row -> row.any { it.isNotBlank() } }
+        } catch (error: IllegalArgumentException) {
+            return CsvPreviewResult(false, "CSV format error: ${error.message ?: "invalid quoting"}. Nothing was restored.")
+        }
         if (rows.size < 2) {
             return CsvPreviewResult(false, "CSV/CVS file must contain a header row and at least one transaction row.")
         }
 
         val headerRow = rows.first()
+        val expectedColumns = headerRow.size
+        val malformedRow = rows.drop(1).indexOfFirst { it.size != expectedColumns }
+        if (malformedRow >= 0) {
+            return CsvPreviewResult(
+                false,
+                "CSV row ${malformedRow + 2} has ${rows[malformedRow + 1].size} columns; the header has $expectedColumns. Nothing was restored. Check the CSV separators and quoted text."
+            )
+        }
         val headerMap = mapHeaders(headerRow)
         if (headerMap.dateIdx < 0) {
             return CsvPreviewResult(false, "CSV backup must contain a Date column. No data was restored.")
@@ -98,12 +110,14 @@ object ExternalCsvImporter {
         val wallets = linkedSetOf<String>()
         val categories = linkedSetOf<String>()
         var skipped = 0
+        var firstInvalidRow = -1
 
         for (i in 1 until rows.size) {
             val row = rows[i]
             val tx = parseRow(row, headerMap)
             if (tx == null) {
                 skipped++
+                if (firstInvalidRow < 0) firstInvalidRow = i + 1
                 continue
             }
             parsed.add(tx)
@@ -123,7 +137,7 @@ object ExternalCsvImporter {
         if (skipped > 0) {
             return CsvPreviewResult(
                 isValid = false,
-                message = "$skipped transaction rows could not be read (for example, an invalid date or amount). Nothing was restored. Correct the CSV and try again to avoid a partial restore.",
+                message = "$skipped transaction rows could not be read (first invalid row: $firstInvalidRow; check its date and amount). Nothing was restored. Correct the CSV and try again to avoid a partial restore.",
                 transactions = parsed,
                 detectedWallets = wallets,
                 detectedCategories = categories,
@@ -238,23 +252,21 @@ object ExternalCsvImporter {
                     importedCategoryTypes.putIfAbsent(parent, type)
                     if (type == "Income") incomeCats.add(parent) else expenseCats.add(parent)
                 }
-                if (parent.isNotBlank() && category.isNotBlank() && !parent.equals(category, ignoreCase = true)) {
-                    CategoryIconHelper.setParentCategory(context, category, parent)
-                }
             }
-        }
-        // Persist category type metadata once per distinct imported category, not once
-        // per transaction (a large CSV can contain thousands of repeated categories).
-        importedCategoryTypes.forEach { (category, type) ->
-            CategoryIconHelper.setCategoryType(context, category, type)
         }
         val addedCategories = (existingCats.size - initialCatSize).coerceAtLeast(0)
         val catsArr = JSONArray().apply { existingCats.forEach { put(it) } }
         val incomeCatsArr = JSONArray().apply { incomeCats.forEach { put(it) } }
         val expenseCatsArr = JSONArray().apply { expenseCats.forEach { put(it) } }
 
-        // 3. Build Transactions list & update Room + SharedPreferences
-        val existingTransactionCount = dao.getTransactionCount()
+        // 3. Prepare the complete restore before touching either Room or preferences.
+        val previousEntities = dao.getAllTransactionsSnapshot()
+        val existingTransactionCount = previousEntities.size
+        val previousPreferenceValues = prefs.all.filterKeys { it in setOf(
+            "wallets", "wallets_json", "categories", "categories_json",
+            "categories_income_json", "categories_expense_json", "transactions",
+            "incomeMinor", "expenseMinor", "balanceMinor"
+        ) }
 
         val importedEntities = preview.transactions.map { p ->
             val storedWallet = if (p.type == "Transfer" && p.toWallet.isNotBlank()) {
@@ -278,16 +290,18 @@ object ExternalCsvImporter {
             )
         }
 
-        // Batch the import inside one Room transaction; individual inserts made large CSV restores slow.
-        database.withTransaction {
-            if (replaceExisting) dao.deleteAllTransactions()
-            importedEntities.chunked(500).forEach { batch -> dao.insertTransactions(batch) }
-        }
-
+        // Keep the Room mutation atomic. A failed insert leaves the original history intact.
         val expectedTransactionCount = if (replaceExisting) {
             importedEntities.size
         } else {
             existingTransactionCount + importedEntities.size
+        }
+        database.withTransaction {
+            if (replaceExisting) dao.deleteAllTransactions()
+            importedEntities.chunked(500).forEach { batch -> dao.insertTransactions(batch) }
+            check(dao.getTransactionCount() == expectedTransactionCount) {
+                "CSV restore verification failed inside the database transaction."
+            }
         }
         val actualTransactionCount = dao.getTransactionCount()
         check(actualTransactionCount == expectedTransactionCount) {
@@ -348,7 +362,7 @@ object ExternalCsvImporter {
         }
         val netBalance = walletBalances.values.sum()
 
-        prefs.edit()
+        val preferencesSaved = prefs.edit()
             .putString("wallets", walletsArr.toString())
             .putString("wallets_json", walletsArr.toString())
             .putString("categories", catsArr.toString())
@@ -360,9 +374,53 @@ object ExternalCsvImporter {
             .putLong("expenseMinor", expMinor)
             .putLong("balanceMinor", netBalance)
             .commit()
-            .also { saved ->
-                check(saved) { "Could not save restored CSV data to device storage." }
+        if (!preferencesSaved) {
+            // Preferences and Room are separate stores. If the preference commit fails,
+            // restore the exact previous Room rows and the previous preference values.
+            database.withTransaction {
+                dao.deleteAllTransactions()
+                previousEntities.chunked(500).forEach { batch -> dao.insertTransactions(batch) }
+                check(dao.getTransactionCount() == previousEntities.size) {
+                    "Rollback verification failed after CSV restore preferences could not be saved."
+                }
             }
+            val rollback = prefs.edit()
+            val changedKeys = setOf(
+                "wallets", "wallets_json", "categories", "categories_json",
+                "categories_income_json", "categories_expense_json", "transactions",
+                "incomeMinor", "expenseMinor", "balanceMinor"
+            )
+            changedKeys.forEach { key ->
+                val oldValue = previousPreferenceValues[key]
+                when (oldValue) {
+                    null -> rollback.remove(key)
+                    is String -> rollback.putString(key, oldValue)
+                    is Int -> rollback.putInt(key, oldValue)
+                    is Long -> rollback.putLong(key, oldValue)
+                    is Float -> rollback.putFloat(key, oldValue)
+                    is Boolean -> rollback.putBoolean(key, oldValue)
+                    is Set<*> -> rollback.putStringSet(key, oldValue.filterIsInstance<String>().toSet())
+                }
+            }
+            rollback.commit()
+            throw IllegalStateException("Could not save restored CSV data. Your previous transactions have been restored; no CSV import was kept.")
+        }
+
+        // Category metadata is written only after both the database and app-state
+        // preferences have committed successfully.
+        preview.transactions.forEach { tx ->
+            if (tx.type != "Transfer") {
+                val type = if (tx.type == "Income") "Income" else "Expense"
+                val category = tx.category.trim()
+                val parent = tx.parentCategory.trim()
+                if (parent.isNotBlank() && category.isNotBlank() && !parent.equals(category, ignoreCase = true)) {
+                    CategoryIconHelper.setParentCategory(context, category, parent, type)
+                }
+            }
+        }
+        importedCategoryTypes.forEach { (category, type) ->
+            CategoryIconHelper.setCategoryType(context, category, type)
+        }
 
         AccountBookManager.saveActiveAccountSnapshot(context)
         RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
@@ -603,17 +661,79 @@ object ExternalCsvImporter {
     }
 
     private fun detectDelimiter(text: String): Char {
-        val firstLine = text.lineSequence().firstOrNull().orEmpty()
         val candidates = listOf(',', ';', '\t', '|')
-        return candidates.maxByOrNull { c -> firstLine.count { it == c } }?.takeIf { firstLine.contains(it) } ?: ','
+        val firstRecord = StringBuilder()
+        var quoted = false
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (c == '"') {
+                if (quoted && i + 1 < text.length && text[i + 1] == '"') {
+                    i++
+                } else {
+                    quoted = !quoted
+                }
+            }
+            if ((c == '\n' || c == '\r') && !quoted) break
+            firstRecord.append(c)
+            i++
+        }
+        val record = firstRecord.toString()
+        return candidates.maxByOrNull { delimiter ->
+            var inQuotes = false
+            var count = 0
+            var index = 0
+            while (index < record.length) {
+                val char = record[index]
+                if (char == '"') {
+                    if (inQuotes && index + 1 < record.length && record[index + 1] == '"') {
+                        index++
+                    } else inQuotes = !inQuotes
+                } else if (char == delimiter && !inQuotes) {
+                    count++
+                }
+                index++
+            }
+            count
+        }?.takeIf { candidate ->
+            var inQuotes = false
+            var count = 0
+            var index = 0
+            while (index < record.length) {
+                val char = record[index]
+                if (char == '"') inQuotes = !inQuotes
+                else if (char == candidate && !inQuotes) count++
+                index++
+            }
+            count > 0
+        } ?: ','
     }
 
+    /**
+     * RFC-4180-style parser. Quoted commas, escaped quotes and embedded newlines are
+     * preserved. Invalid quoting and characters after a closing quote are rejected
+     * instead of silently shifting columns and importing corrupted transactions.
+     */
     private fun parseCsvRows(content: String, delimiter: Char): List<List<String>> {
         val rows = mutableListOf<List<String>>()
         var currentRow = mutableListOf<String>()
         val field = StringBuilder()
         var inQuotes = false
+        var quoteClosed = false
         var i = 0
+
+        fun finishField() {
+            currentRow.add(field.toString())
+            field.setLength(0)
+            quoteClosed = false
+        }
+
+        fun finishRow() {
+            finishField()
+            rows.add(currentRow)
+            currentRow = mutableListOf()
+        }
+
         while (i < content.length) {
             val c = content[i]
             if (inQuotes) {
@@ -623,32 +743,29 @@ object ExternalCsvImporter {
                         i++
                     } else {
                         inQuotes = false
+                        quoteClosed = true
                     }
                 } else {
                     field.append(c)
                 }
             } else {
-                when (c) {
-                    '"' -> inQuotes = true
-                    delimiter -> {
-                        currentRow.add(field.toString())
-                        field.setLength(0)
-                    }
-                    '\n' -> {
-                        currentRow.add(field.toString())
-                        rows.add(currentRow)
-                        currentRow = mutableListOf()
-                        field.setLength(0)
-                    }
+                when {
+                    quoteClosed && c == delimiter -> finishField()
+                    quoteClosed && c == '\n' -> finishRow()
+                    quoteClosed && c.isWhitespace() -> Unit
+                    quoteClosed -> throw IllegalArgumentException("unexpected character '$c' after a closing quote at character ${i + 1}")
+                    c == '"' && field.isEmpty() -> inQuotes = true
+                    c == '"' -> throw IllegalArgumentException("quote inside an unquoted field at character ${i + 1}")
+                    c == delimiter -> finishField()
+                    c == '\n' -> finishRow()
                     else -> field.append(c)
                 }
             }
             i++
         }
-        if (field.isNotEmpty() || currentRow.isNotEmpty()) {
-            currentRow.add(field.toString())
-            rows.add(currentRow)
-        }
+
+        if (inQuotes) throw IllegalArgumentException("a quoted field was never closed")
+        if (field.isNotEmpty() || currentRow.isNotEmpty() || quoteClosed) finishRow()
         return rows
     }
 }
