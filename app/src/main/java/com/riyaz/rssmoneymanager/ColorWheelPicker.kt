@@ -287,6 +287,8 @@ object ColorWheelPicker {
         brightness: Float,
         private val onColorSelected: (Float, Float) -> Unit
     ) : View(context) {
+        init { isClickable = true; isFocusable = true }
+
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private var bitmap: Bitmap? = null
         private var selectedHue = hue
@@ -349,24 +351,60 @@ object ColorWheelPicker {
             paint.style = Paint.Style.FILL
         }
 
+        private var trackingSelection = false
+
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) parent?.requestDisallowInterceptTouchEvent(true)
-            if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
-                parent?.requestDisallowInterceptTouchEvent(false)
-                return true
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val radius = wheelRect.width() / 2f
+                    if (radius <= 0f) return false
+                    val dx = event.x - wheelRect.centerX()
+                    val dy = event.y - wheelRect.centerY()
+                    if (dx * dx + dy * dy > radius * radius) return false
+                    trackingSelection = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    updateSelectionFromTouch(event.x, event.y)
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!trackingSelection) return false
+                    updateSelectionFromTouch(event.x, event.y)
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (trackingSelection) updateSelectionFromTouch(event.x, event.y)
+                    trackingSelection = false
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    performClick()
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    trackingSelection = false
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    return true
+                }
+                else -> return trackingSelection
             }
-            if (event.actionMasked != MotionEvent.ACTION_DOWN && event.actionMasked != MotionEvent.ACTION_MOVE && event.actionMasked != MotionEvent.ACTION_UP) return true
-            val dx = event.x - wheelRect.centerX()
-            val dy = event.y - wheelRect.centerY()
+        }
+
+        private fun updateSelectionFromTouch(touchX: Float, touchY: Float) {
             val radius = wheelRect.width() / 2f
+            if (radius <= 0f) return
+            val dx = touchX - wheelRect.centerX()
+            val dy = touchY - wheelRect.centerY()
             val distance = sqrt(dx * dx + dy * dy)
-            if (distance <= radius && event.actionMasked != MotionEvent.ACTION_UP) {
-                selectedHue = ((Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())) + 360.0 + 90.0) % 360.0).toFloat()
-                selectedSaturation = (distance / radius).coerceIn(0f, 1f)
-                onColorSelected(selectedHue, selectedSaturation)
-                invalidate()
-            }
-            if (event.actionMasked == MotionEvent.ACTION_UP) parent?.requestDisallowInterceptTouchEvent(false)
+            // Keep a drag that starts inside the wheel active at its edge rather
+            // than dropping the final colour when the finger slips outside.
+            val boundedDistance = distance.coerceAtMost(radius)
+            val angle = atan2(dy.toDouble(), dx.toDouble())
+            selectedHue = ((Math.toDegrees(angle) + 360.0 + 90.0) % 360.0).toFloat()
+            selectedSaturation = (boundedDistance / radius).coerceIn(0f, 1f)
+            onColorSelected(selectedHue, selectedSaturation)
+            invalidate()
+        }
+
+        override fun performClick(): Boolean {
+            super.performClick()
             return true
         }
     }
