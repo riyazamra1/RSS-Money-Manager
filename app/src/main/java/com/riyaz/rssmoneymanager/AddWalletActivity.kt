@@ -9,6 +9,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -20,6 +21,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.riyaz.rssmoneymanager.databinding.ActivityAddWalletBinding
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -52,6 +55,9 @@ class AddWalletActivity : AppCompatActivity() {
     private var userManuallyPickedColor: Boolean = false
     private var visibleWalletIconCount: Int = 48
     private var visibleBankCount: Int = 12
+    private var walletIconQuery: String = ""
+    private var walletOnlineResults: List<OnlineIconSearchHelper.OnlineIconResult> = emptyList()
+    private var walletOnlineSearchJob: Job? = null
     private var isSavingWallet: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -440,7 +446,52 @@ class AddWalletActivity : AppCompatActivity() {
         })
 
         val allWalletIcons = (CategoryIconHelper.WALLET_ICONS + CategoryIconHelper.AVAILABLE_EMOJIS).distinct()
-        val icons = allWalletIcons.take(visibleWalletIconCount)
+        binding.walletIconGridContainer.addView(EditText(this).apply {
+            hint = "Search emojis online"
+            textSize = 13f
+            setSingleLine(true)
+            setTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_text))
+            setHintTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_muted))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(softSurface)
+                setStroke(dp(1), ContextCompat.getColor(this@AddWalletActivity, R.color.rss_card_border))
+            }
+            setText(walletIconQuery)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    walletIconQuery = s?.toString().orEmpty()
+                    walletOnlineSearchJob?.cancel()
+                    if (walletIconQuery.trim().length < 2) {
+                        walletOnlineResults = emptyList()
+                        renderIconGrid()
+                        return
+                    }
+                    walletOnlineSearchJob = lifecycleScope.launch {
+                        delay(420L)
+                        val query = walletIconQuery.trim()
+                        val results = OnlineIconSearchHelper.searchIconsOnline(query, limit = 48)
+                        if (query.equals(walletIconQuery.trim(), ignoreCase = true)) {
+                            walletOnlineResults = results
+                            renderIconGrid()
+                        }
+                    }
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        val onlineIcons = walletOnlineResults.map { it.emoji }.distinct()
+        val icons = if (walletIconQuery.trim().length >= 2 && onlineIcons.isNotEmpty()) onlineIcons else allWalletIcons.take(visibleWalletIconCount)
+        if (walletIconQuery.trim().length >= 2) {
+            binding.walletIconGridContainer.addView(TextView(this).apply {
+                text = if (onlineIcons.isNotEmpty()) "🌐 Online emoji results (${onlineIcons.size})" else "Searching online…"
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_muted))
+                setPadding(0, 0, 0, dp(8))
+            })
+        }
         binding.walletMoreIconsToggle.text = when {
             visibleWalletIconCount >= allWalletIcons.size -> "Show Fewer ▴"
             visibleWalletIconCount > 48 -> "More Icons (" + (allWalletIcons.size - visibleWalletIconCount) + " left) ▾"
