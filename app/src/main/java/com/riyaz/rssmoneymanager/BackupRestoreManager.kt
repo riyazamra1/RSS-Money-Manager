@@ -7,8 +7,11 @@ import kotlinx.coroutines.runBlocking
 import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -32,7 +35,8 @@ import javax.crypto.spec.SecretKeySpec
 object BackupRestoreManager {
     private const val BACKUP_VERSION = 2
     private const val APP_IDENTIFIER = "com.riyaz.rssmoneymanager"
-    private const val RMM_MAGIC_HEADER = "RMMENC1:"
+    private const val RMM_MAGIC_HEADER_V1 = "RMMENC1:"
+    private const val RMM_MAGIC_HEADER_V2 = "RMMENC2:"
     private const val GCM_IV_BYTES = 12
     private const val GCM_TAG_BITS = 128
     private const val PBKDF2_ITERATIONS = 32_000
@@ -216,39 +220,68 @@ object BackupRestoreManager {
         return String(createEncryptedRmmBytes(context), StandardCharsets.UTF_8)
     }
 
+    /**
+     * RMMENC2 stores compressed JSON and raw authenticated ciphertext. This avoids
+     * Base64 expansion of the complete encrypted payload while retaining AES-GCM integrity.
+     * RMMENC1 backups remain readable through decryptRmmBytes for backward compatibility.
+     */
     fun encryptToRmmBytes(plainJson: String): ByteArray {
+        val compressed = ByteArrayOutputStream().use { output ->
+            GZIPOutputStream(output).use { gzip ->
+                gzip.write(plainJson.toByteArray(StandardCharsets.UTF_8))
+            }
+            output.toByteArray()
+        }
         val iv = ByteArray(GCM_IV_BYTES)
         SecureRandom().nextBytes(iv)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, deriveRmmSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-        cipher.updateAAD(APP_IDENTIFIER.toByteArray(StandardCharsets.UTF_8))
-        val cipherBytes = cipher.doFinal(plainJson.toByteArray(StandardCharsets.UTF_8))
-
-        val combined = ByteBuffer.allocate(iv.size + cipherBytes.size)
-            .put(iv)
-            .put(cipherBytes)
-            .array()
-        val base64Payload = Base64.encodeToString(combined, Base64.NO_WRAP)
-        return (RMM_MAGIC_HEADER + base64Payload).toByteArray(StandardCharsets.UTF_8)
+        cipher.updateAAD((APP_IDENTIFIER + "::RMMENC2").toByteArray(StandardCharsets.UTF_8))
+        val cipherBytes = cipher.doFinal(compressed)
+        return RMM_MAGIC_HEADER_V2.toByteArray(StandardCharsets.UTF_8) + iv + cipherBytes
     }
 
     fun decryptRmmBytes(rawBytes: ByteArray): Result<String> = runCatching {
-        val text = String(rawBytes, StandardCharsets.UTF_8).trim()
-        require(text.startsWith(RMM_MAGIC_HEADER)) {
+        val v1Header = RMM_MAGIC_HEADER_V1.toByteArray(StandardCharsets.UTF_8)
+        val v2Header = RMM_MAGIC_HEADER_V2.toByteArray(StandardCharsets.UTF_8)
+        fun hasHeader(header: ByteArray): Boolean =
+            rawBytes.size >= header.size && header.indices.all { rawBytes[it] == header[it] }
+
+        if (hasHeader(v1Header)) {
+            // Legacy text/Base64 encrypted backup support.
+            val text = String(rawBytes, StandardCharsets.UTF_8).trim()
+            val encoded = text.removePrefix(RMM_MAGIC_HEADER_V1).trim()
+            val combined = Base64.decode(encoded, Base64.DEFAULT)
+            require(combined.size > GCM_IV_BYTES + 16) { "Corrupted legacy .rmm backup payload." }
+            val iv = combined.copyOfRange(0, GCM_IV_BYTES)
+            val cipherBytes = combined.copyOfRange(GCM_IV_BYTES, combined.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, deriveRmmSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.updateAAD(APP_IDENTIFIER.toByteArray(StandardCharsets.UTF_8))
+            return@runCatching String(cipher.doFinal(cipherBytes), StandardCharsets.UTF_8)
+        }
+
+        require(hasHeader(v2Header)) {
             "Invalid .rmm file header. Only encrypted RSS Money Manager (.rmm) files can be opened."
         }
-        val encoded = text.removePrefix(RMM_MAGIC_HEADER).trim()
-        val combined = Base64.decode(encoded, Base64.DEFAULT)
-        require(combined.size > GCM_IV_BYTES + 16) {
-            "Corrupted .rmm backup payload."
-        }
-        val iv = combined.copyOfRange(0, GCM_IV_BYTES)
-        val cipherBytes = combined.copyOfRange(GCM_IV_BYTES, combined.size)
-
+        val payloadStart = v2Header.size
+        require(rawBytes.size > payloadStart + GCM_IV_BYTES + 16) { "Corrupted .rmm backup payload." }
+        val iv = rawBytes.copyOfRange(payloadStart, payloadStart + GCM_IV_BYTES)
+        val cipherBytes = rawBytes.copyOfRange(payloadStart + GCM_IV_BYTES, rawBytes.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, deriveRmmSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-        cipher.updateAAD(APP_IDENTIFIER.toByteArray(StandardCharsets.UTF_8))
-        val plainBytes = cipher.doFinal(cipherBytes)
+        cipher.updateAAD((APP_IDENTIFIER + "::RMMENC2").toByteArray(StandardCharsets.UTF_8))
+        val compressed = cipher.doFinal(cipherBytes)
+        val plainBytes = GZIPInputStream(ByteArrayInputStream(compressed)).use { gzip ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = gzip.read(buffer)
+                if (count < 0) break
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
         String(plainBytes, StandardCharsets.UTF_8)
     }
 
