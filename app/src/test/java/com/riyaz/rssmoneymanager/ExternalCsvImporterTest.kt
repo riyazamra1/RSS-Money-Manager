@@ -94,11 +94,12 @@ not-a-date,Expense,8.00,"Invalid row",Food,Cash"""
 
     @Test
     fun quotedCommasQuotesAndMultilineMemoArePreservedWithoutColumnShift() {
-        val preview = ExternalCsvImporter.parseCsvContent(
-            """Date,Type,Amount,Description,Category,Wallet,Memo,Currency
-"12/23/2026, 8:52 PM",Expense,425.00,"Shop, ""Main""","House Expenses",Cash,"line one
-line two",LKR"""
-        )
+        val csv = listOf(
+            "Date,Type,Amount,Description,Category,Wallet,Memo,Currency",
+            "\"12/23/2026, 8:52 PM\",Expense,425.00,\"Shop, \"\"Main\"\"\",\"House Expenses\",Cash,\"line one",
+            "line two\",LKR"
+        ).joinToString("\n")
+        val preview = ExternalCsvImporter.parseCsvContent(csv)
 
         assertTrue(preview.message, preview.isValid)
         val transaction = preview.transactions.single()
