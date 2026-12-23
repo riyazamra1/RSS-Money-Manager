@@ -299,7 +299,8 @@ object IconColorPickerHelper {
         bottomButtonTag: String? = null,
         onBottomButton: (() -> Unit)? = null,
         elevationDp: Float = 30f,
-        showBackButton: Boolean = true
+        showBackButton: Boolean = true,
+        toolbarActions: List<Pair<String, () -> Unit>> = emptyList()
     ): FullScreenOverlayHandle {
         fun dp(v: Int) = dp(context, v)
 
@@ -369,6 +370,21 @@ object IconColorPickerHelper {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) }
         }
         toolbar.addView(titleView)
+
+        toolbarActions.forEachIndexed { index, action ->
+            val actionView = TextView(context).apply {
+                text = action.first
+                textSize = if (index == 0) 27f else 23f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                contentDescription = if (index == 0) "Search" else "Category settings"
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(48))
+                setOnClickListener { action.second.invoke() }
+            }
+            toolbar.addView(actionView)
+        }
 
         val rightBtn: TextView? = if (!rightActionLabel.isNullOrBlank()) {
             TextView(context).apply {
