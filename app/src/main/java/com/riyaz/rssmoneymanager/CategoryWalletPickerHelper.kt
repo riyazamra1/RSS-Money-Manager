@@ -172,8 +172,8 @@ object CategoryWalletPickerHelper {
                         .setItems(options) { _, which ->
                             when (which) {
                                 0 -> { mode = "GRID"; selectorPrefs.edit().putString("category_selector_view_mode", mode).apply(); renderPicker() }
-                                1 -> { mode = "TREE"; selectorPrefs.edit().putString("category_selector_view_mode", mode).apply(); render() }
-                                2 -> { mode = "ICON"; selectorPrefs.edit().putString("category_selector_view_mode", mode).apply(); render() }
+                                1 -> { mode = "TREE"; selectorPrefs.edit().putString("category_selector_view_mode", mode).apply(); renderPicker() }
+                                2 -> { mode = "ICON"; selectorPrefs.edit().putString("category_selector_view_mode", mode).apply(); renderPicker() }
                                 3 -> {
                                     surface.dismiss()
                                     context.startActivity(Intent(context, CategoryManagerActivity::class.java).apply {
