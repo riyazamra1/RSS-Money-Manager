@@ -529,7 +529,8 @@ class CategoryManagerActivity : AppCompatActivity() {
                 pickerQuery = s?.toString()?.trim().orEmpty()
                 pickerOnlineResults = emptyList()
                 renderCategorizedIconPicker()
-                if (pickerQuery.length >= 2 && autoDetectOnlineEnabled) {
+                // Icon search is independent from category-name auto-detection settings.
+                if (pickerQuery.length >= 2) {
                     runPickerOnlineSearch(pickerQuery, immediate = false)
                 } else {
                     pickerOnlineSearchJob?.cancel()
@@ -538,8 +539,8 @@ class CategoryManagerActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) = Unit
         })
         binding.iconPickerOnlineButton.setOnClickListener {
+            // Never use the category name as the icon-search query.
             val q = binding.iconPickerSearchInput.text.toString().trim()
-                .ifEmpty { binding.editorNameInput.text.toString().trim() }
             if (q.length < 2) {
                 Snackbar.make(binding.root, "Enter a keyword to search icons online", Snackbar.LENGTH_SHORT).show()
             } else {
