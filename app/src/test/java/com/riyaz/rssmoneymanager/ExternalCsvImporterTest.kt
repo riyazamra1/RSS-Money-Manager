@@ -57,17 +57,39 @@ class ExternalCsvImporterTest {
     }
 
     @Test
-    fun invalidDateRowsAreSkippedInsteadOfBeingAssignedToday() {
+    fun invalidDateRowsBlockRestoreInsteadOfSilentlyImportingPartialBackup() {
         val preview = ExternalCsvImporter.parseCsvContent(
             """Date,Type,Amount,Description,Category,Wallet
 "12/14/2026, 8:14 PM",Expense,12.50,"Valid row",Food,Cash
 not-a-date,Expense,8.00,"Invalid row",Food,Cash"""
         )
 
-        assertTrue(preview.message, preview.isValid)
+        assertTrue(preview.message.contains("Nothing was restored"))
+        assertEquals(false, preview.isValid)
         assertEquals(1, preview.transactions.size)
         assertEquals(1, preview.skippedRows)
-        assertEquals("Valid row", preview.transactions.single().description) // app Description
+    }
+
+    @Test
+    fun rssMoneyManagerExportCsvFormatPreservesDateDescriptionAndAmounts() {
+        val preview = ExternalCsvImporter.parseCsvContent(
+            "\uFEFFDate,Type,Description,Category,Wallet,Count,Amount,Currency,Memo\\r\\n" +
+                "2026-12-23 20:53,Expense,Groceries,Food,Cash,1,15.00,LKR,\\r\\n" +
+                "2024-08-25 11:53,Income,Salary,Work,Bank,1,25000.00,LKR,"
+        )
+
+        assertTrue(preview.message, preview.isValid)
+        assertEquals(2, preview.transactions.size)
+        val first = preview.transactions[0]
+        assertEquals("Groceries", first.description)
+        assertEquals("Food", first.category)
+        assertEquals("Cash", first.wallet)
+        assertEquals(1L, first.count)
+        assertEquals(1500L, first.totalMinor)
+        assertEquals("", first.memo)
+        assertTrue(first.timestampMillis > preview.transactions[1].timestampMillis)
+        assertEquals(2, preview.transactions.size)
+        assertEquals(0, preview.skippedRows)
     }
 
     @Test
