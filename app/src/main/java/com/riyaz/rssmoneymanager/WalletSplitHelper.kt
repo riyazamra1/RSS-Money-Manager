@@ -102,8 +102,10 @@ object WalletSplitHelper {
             .distinctBy { it.lowercase() }
         val known = names.map { it.lowercase() }.toSet()
         return names.filterNot { candidate ->
-            val parts = candidate.split(Regex("\\s*\\+\\s*")).map { it.trim() }
-            parts.size > 1 && parts.all { it.isNotEmpty() && it.lowercase() in known }
+            val splitParts = candidate.split(Regex("\\s*\\+\\s*")).map { it.trim() }
+            val transferParts = candidate.split("→").map { it.trim() }
+            (splitParts.size > 1 && splitParts.all { it.isNotEmpty() && it.lowercase() in known }) ||
+                (transferParts.size == 2 && transferParts.all { it.isNotEmpty() && it.lowercase() in known })
         }
     }
 

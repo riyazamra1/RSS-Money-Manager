@@ -103,7 +103,9 @@ object ReportExportScreen {
         var selectedWallet = "All Wallets"
         var selectedFormat = ".rmm"
         val wallets = (listOf("All Wallets") + walletNames)
-            .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.contains("+") && !it.contains("→") }
+            .distinct()
 
         fun fieldCard(title: String, value: TextView, onClick: (() -> Unit)? = null): MaterialCardView {
             val card = MaterialCardView(exportContext).apply {

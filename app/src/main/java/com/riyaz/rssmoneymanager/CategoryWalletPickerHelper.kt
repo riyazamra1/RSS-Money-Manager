@@ -174,63 +174,84 @@ object CategoryWalletPickerHelper {
                     list.addView(row)
                 }
             } else {
-                visibleCategories.forEach { name ->
-                    val parent = CategoryIconHelper.getParentCategory(context, name, type)
-                    val badge = CategoryIconHelper.badgeForCategory(name, context, type)
-                    val chosen = name.equals(selected, true)
-                    val row = LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        minimumHeight = dp(context, 72)
-                        setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10))
-                        background = GradientDrawable().apply {
-                            cornerRadius = dp(context, 16).toFloat()
-                            setColor(if (chosen) theme.accentSoft(ThemeManager.isDarkActive(context))
-                                else androidx.core.content.ContextCompat.getColor(context, R.color.rss_surface))
-                            if (chosen) setStroke(dp(context, 2), theme.accent)
-                            else setStroke(dp(context, 1), androidx.core.content.ContextCompat.getColor(context, R.color.rss_card_border))
+                val allParents = categories.filter { CategoryIconHelper.getParentCategory(context, it, type).isBlank() }
+                allParents.forEach { parentName ->
+                    val children = categories.filter {
+                        CategoryIconHelper.getParentCategory(context, it, type).equals(parentName, ignoreCase = true)
+                    }
+                    val parentMatches = parentName.contains(query, ignoreCase = true)
+                    val matchingChildren = if (parentMatches || query.isBlank()) children
+                        else children.filter { it.contains(query, ignoreCase = true) }
+                    if (!parentMatches && matchingChildren.isEmpty()) return@forEach
+
+                    fun addTreeRow(name: String, isChild: Boolean) {
+                        val badge = CategoryIconHelper.badgeForCategory(name, context, type)
+                        val chosen = name.equals(selected, true)
+                        val row = LinearLayout(context).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            minimumHeight = dp(context, if (isChild) 60 else 68)
+                            setPadding(dp(context, 10), dp(context, 6), dp(context, 12), dp(context, 6))
+                            isClickable = true
+                            isFocusable = true
+                            contentDescription = name
+                            tag = "shared_category_option"
+                            background = GradientDrawable().apply {
+                                cornerRadius = dp(context, 12).toFloat()
+                                setColor(if (chosen) theme.accentSoft(ThemeManager.isDarkActive(context))
+                                    else Color.TRANSPARENT)
+                                if (chosen) setStroke(dp(context, 1), theme.accent)
+                            }
+                            setOnClickListener { surface.dismiss(); onSelected(name) }
                         }
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 8) }
-                        isClickable = true
-                        isFocusable = true
-                        tag = "shared_category_option"
-                        contentDescription = if (parent.isBlank()) name else "$name, under $parent"
-                        setOnClickListener { surface.dismiss(); onSelected(name) }
+                        if (isChild) {
+                            row.addView(TextView(context).apply {
+                                text = "┆\n└···"
+                                textSize = 14f
+                                gravity = Gravity.CENTER
+                                setTextColor(theme.accent)
+                                layoutParams = LinearLayout.LayoutParams(dp(context, 42), -1)
+                            })
+                        } else {
+                            row.addView(View(context), LinearLayout.LayoutParams(dp(context, 42), 1))
+                        }
+                        row.addView(TextView(context).apply {
+                            text = badge.emoji
+                            textSize = if (isChild) 19f else 22f
+                            gravity = Gravity.CENTER
+                            background = CategoryIconHelper.colorfulBadgeDrawable(badge, true)
+                            layoutParams = LinearLayout.LayoutParams(dp(context, 44), dp(context, 44))
+                        })
+                        row.addView(TextView(context).apply {
+                            text = name
+                            textSize = if (isChild) 14f else 15f
+                            maxLines = 1
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                            setTypeface(if (chosen || !isChild) Typeface.DEFAULT_BOLD else Typeface.DEFAULT)
+                            setTextColor(if (chosen) theme.accent else androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
+                            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(context, 10) }
+                        })
+                        row.addView(TextView(context).apply {
+                            text = if (chosen) "●" else "○"
+                            textSize = 21f
+                            gravity = Gravity.CENTER
+                            setTextColor(if (chosen) theme.accent else androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted))
+                            contentDescription = if (chosen) "Selected" else "Not selected"
+                            layoutParams = LinearLayout.LayoutParams(dp(context, 34), dp(context, 42))
+                        })
+                        list.addView(row)
                     }
-                    row.addView(TextView(context).apply {
-                        text = badge.emoji
-                        textSize = 21f
-                        gravity = Gravity.CENTER
-                        background = CategoryIconHelper.colorfulBadgeDrawable(badge, true)
-                        layoutParams = LinearLayout.LayoutParams(dp(context, 48), dp(context, 48))
-                    })
-                    val labels = LinearLayout(context).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(context, 12) }
-                    }
-                    labels.addView(TextView(context).apply {
-                        text = name
-                        textSize = 15f
-                        maxLines = 1
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                        setTypeface(if (chosen) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-medium", Typeface.NORMAL))
-                        setTextColor(if (chosen) theme.accent else androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
-                    })
-                    if (parent.isNotBlank()) labels.addView(TextView(context).apply {
-                        text = "Subcategory • $parent"
-                        textSize = 12f
+                    // Keep the parent visible as context whenever any of its children match the search.
+                    addTreeRow(parentName, false)
+                    matchingChildren.forEach { addTreeRow(it, true) }
+                }
+                if (visibleCategories.isEmpty()) {
+                    list.addView(TextView(context).apply {
+                        text = "No matching categories. Try another search."
+                        textSize = 14f
                         setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted))
-                        setPadding(0, dp(context, 3), 0, 0)
+                        setPadding(dp(context, 14), dp(context, 20), dp(context, 14), dp(context, 20))
                     })
-                    row.addView(labels)
-                    if (chosen) row.addView(TextView(context).apply {
-                        text = "✓"
-                        textSize = 18f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(theme.accent)
-                    })
-                    list.addView(row)
                 }
             }
             list.addView(TextView(context).apply {
