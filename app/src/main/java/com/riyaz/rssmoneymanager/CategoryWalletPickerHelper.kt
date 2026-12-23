@@ -144,7 +144,7 @@ object CategoryWalletPickerHelper {
                         background = GradientDrawable().apply {
                             cornerRadius = dp(context, 12).toFloat()
                             setColor(if (selectedTab) {
-                                ContextCompat.getColor(context, if (tabType.equals("Income", true)) R.color.rss_income else R.color.rss_expense)
+                                androidx.core.content.ContextCompat.getColor(context, if (tabType.equals("Income", true)) R.color.rss_income else R.color.rss_expense)
                             } else Color.TRANSPARENT)
                         }
                         layoutParams = LinearLayout.LayoutParams(0, dp(context, 42), 1f).apply { marginEnd = dp(context, 6) }
