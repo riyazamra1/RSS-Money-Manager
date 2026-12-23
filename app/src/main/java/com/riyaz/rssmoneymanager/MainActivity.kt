@@ -1823,22 +1823,29 @@ class MainActivity : AppCompatActivity() {
         if (!::walletsDensityToggle.isInitialized) return
         walletsDensityToggle.text = if (walletDensityMode == "compact") "Compact" else "Full"
         walletsDensityToggle.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
-        walletsDensityToggle.setBackgroundResource(
-            if (walletDensityMode == "compact") R.drawable.yellow_pill else R.drawable.soft_pill
-        )
+        val accent = ThemeManager.getColorTheme(this).accent
+        walletsDensityToggle.background = GradientDrawable().apply {
+            cornerRadius = dp(11).toFloat()
+            setColor(CategoryIconHelper.softTintFromAccent(accent))
+            setStroke(dp(1), Color.argb(95, Color.red(accent), Color.green(accent), Color.blue(accent)))
+        }
     }
 
     private fun updateWalletViewModeButtons() {
         val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
-        val navyColor = ContextCompat.getColor(this, R.color.rss_navy)
         val buttons = listOf(
-            Triple(binding.walletsViewGridBtn, binding.walletsViewGridLabel, walletViewMode == "grid"),
-            Triple(binding.walletsViewListBtn, binding.walletsViewListLabel, walletViewMode == "tree"),
-            Triple(binding.walletsViewIconBtn, binding.walletsViewIconLabel, walletViewMode == "icon")
+            Triple(binding.walletsViewGridBtn, binding.walletsViewGridLabel, walletViewMode == "grid") to Color.parseColor("#0D8BFF"),
+            Triple(binding.walletsViewListBtn, binding.walletsViewListLabel, walletViewMode == "tree") to Color.parseColor("#10B981"),
+            Triple(binding.walletsViewIconBtn, binding.walletsViewIconLabel, walletViewMode == "icon") to Color.parseColor("#8B5CF6")
         )
-        buttons.forEach { (btn, label, active) ->
-            btn.setBackgroundResource(if (active) R.drawable.yellow_pill else R.drawable.soft_pill)
-            label.setTextColor(if (active) navyColor else mutedColor)
+        buttons.forEach { (entry, accent) ->
+            val (btn, label, active) = entry
+            btn.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(if (active) CategoryIconHelper.softTintFromAccent(accent) else Color.argb(18, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                setStroke(dp(if (active) 2 else 1), Color.argb(if (active) 210 else 85, Color.red(accent), Color.green(accent), Color.blue(accent)))
+            }
+            label.setTextColor(if (active) accent else mutedColor)
             label.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
         }
     }

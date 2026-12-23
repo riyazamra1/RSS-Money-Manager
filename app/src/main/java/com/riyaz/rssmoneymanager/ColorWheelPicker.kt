@@ -18,6 +18,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import kotlin.math.atan2
@@ -36,7 +38,12 @@ object ColorWheelPicker {
             isFocusable = true
         }
         fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
-        fun close() { root.removeView(page) }
+        var backCallback: OnBackPressedCallback? = null
+        fun close() {
+            backCallback?.remove()
+            backCallback = null
+            root.removeView(page)
+        }
 
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -265,6 +272,11 @@ object ColorWheelPicker {
         val scroll = android.widget.ScrollView(activity).apply { isFillViewport = true; addView(column) }
         page.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         root.addView(page, ViewGroup.LayoutParams(-1, -1))
+        (activity as? AppCompatActivity)?.let { host ->
+            backCallback = object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() { close() }
+            }.also { host.onBackPressedDispatcher.addCallback(host, it) }
+        }
     }
 
     private class ColorWheelView(

@@ -82,8 +82,16 @@ object SwipeTabNavigator {
                 manager.orientation == RecyclerView.HORIZONTAL
             ) return true
         }
-        return generateSequence(target as? View) { it.parent as? View }
-            .any { it is HorizontalScrollView }
+        val ancestors = generateSequence(target as? View) { it.parent as? View }.toList()
+        if (ancestors.any { it is HorizontalScrollView }) return true
+        val screenWidth = activity.resources.displayMetrics.widthPixels
+        val controlHeight = (80f * activity.resources.displayMetrics.density).toInt()
+        // Keep swipes on small buttons, chips and icon actions owned by their controls.
+        // Large cards and page surfaces remain valid swipe-start areas.
+        return ancestors.any { view ->
+            view.isClickable && view.height in 1..controlHeight &&
+                view.width in 1 until (screenWidth * 0.72f).toInt()
+        }
     }
 
     private fun findDeepestView(view: View, x: Float, y: Float): View? {

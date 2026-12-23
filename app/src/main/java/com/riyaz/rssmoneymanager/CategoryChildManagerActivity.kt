@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -33,13 +34,17 @@ class CategoryChildManagerActivity : AppCompatActivity() {
         parentName = intent.getStringExtra(EXTRA_PARENT).orEmpty()
         categoryType = intent.getStringExtra(EXTRA_TYPE).orEmpty().ifBlank { "Expense" }
         if (parentName.isBlank()) { finish(); return }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
+        val surfaceColor = ContextCompat.getColor(this, R.color.rss_surface)
+        val textColor = ContextCompat.getColor(this, R.color.rss_text)
+        val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
+        val borderColor = ContextCompat.getColor(this, R.color.rss_card_border)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(surfaceColor) }
         val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
-        toolbar.addView(TextView(this).apply { text = "←"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(Color.BLACK); layoutParams = LinearLayout.LayoutParams(dp(44), dp(48)); setOnClickListener { finish() } })
-        toolbar.addView(TextView(this).apply { text = parentName; textSize = 19f; setTypeface(null, Typeface.BOLD); setTextColor(Color.BLACK); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
-        toolbar.addView(TextView(this).apply { text = "+"; textSize = 28f; gravity = Gravity.CENTER; setTextColor(Color.BLACK); layoutParams = LinearLayout.LayoutParams(dp(44), dp(48)); setOnClickListener { addChild() } })
+        toolbar.addView(TextView(this).apply { text = "←"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(textColor); layoutParams = LinearLayout.LayoutParams(dp(44), dp(48)); setOnClickListener { finish() } })
+        toolbar.addView(TextView(this).apply { text = parentName; textSize = 19f; setTypeface(null, Typeface.BOLD); setTextColor(textColor); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+        toolbar.addView(TextView(this).apply { text = "+"; textSize = 28f; gravity = Gravity.CENTER; setTextColor(textColor); layoutParams = LinearLayout.LayoutParams(dp(44), dp(48)); setOnClickListener { addChild() } })
         root.addView(toolbar)
-        root.addView(View(this).apply { setBackgroundColor(0xFFEAEAEA.toInt()); layoutParams = LinearLayout.LayoutParams(-1, dp(1)) })
+        root.addView(View(this).apply { setBackgroundColor(borderColor); layoutParams = LinearLayout.LayoutParams(-1, dp(1)) })
         list = RecyclerView(this).apply { layoutManager = LinearLayoutManager(this@CategoryChildManagerActivity); setPadding(dp(12), dp(8), dp(12), dp(8)); clipToPadding = false }
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -124,7 +129,7 @@ class CategoryChildManagerActivity : AppCompatActivity() {
         override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): Holder {
             val row = LinearLayout(this@CategoryChildManagerActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(8))
-                background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.WHITE); setStroke(dp(1), 0xFFEAEAEA.toInt()) }
+                background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(ContextCompat.getColor(this@CategoryChildManagerActivity, R.color.rss_surface)); setStroke(dp(1), ContextCompat.getColor(this@CategoryChildManagerActivity, R.color.rss_card_border)) }
             }
             return Holder(row)
         }
@@ -132,9 +137,9 @@ class CategoryChildManagerActivity : AppCompatActivity() {
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val name = children[position]; val badge = CategoryIconHelper.badgeForCategory(name, this@CategoryChildManagerActivity, categoryType)
             val row = holder.row; row.removeAllViews()
-            row.addView(TextView(this@CategoryChildManagerActivity).apply { text = "⠿"; textSize = 23f; gravity = Gravity.CENTER; setTextColor(0xFFBDBDBD.toInt()); layoutParams = LinearLayout.LayoutParams(dp(34), dp(46)); contentDescription = "Drag to reorder" })
+            row.addView(TextView(this@CategoryChildManagerActivity).apply { text = "⠿"; textSize = 23f; gravity = Gravity.CENTER; setTextColor(ContextCompat.getColor(this@CategoryChildManagerActivity, R.color.rss_muted)); layoutParams = LinearLayout.LayoutParams(dp(34), dp(46)); contentDescription = "Drag to reorder" })
             row.addView(TextView(this@CategoryChildManagerActivity).apply { text = badge.emoji; textSize = 20f; gravity = Gravity.CENTER; background = CategoryIconHelper.colorfulBadgeDrawable(badge, true); layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) } })
-            row.addView(TextView(this@CategoryChildManagerActivity).apply { text = name; textSize = 15f; setTextColor(Color.DKGRAY); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            row.addView(TextView(this@CategoryChildManagerActivity).apply { text = name; textSize = 15f; setTextColor(ContextCompat.getColor(this@CategoryChildManagerActivity, R.color.rss_text)); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
             row.addView(action("✎", "Edit $name") { editChild(name) })
             row.addView(action("▤", "Delete $name") { deleteChild(name) })
             holder.itemView.setPadding(0, 0, 0, dp(8))

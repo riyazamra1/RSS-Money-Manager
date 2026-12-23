@@ -188,6 +188,21 @@ class AddTransactionActivity : AppCompatActivity() {
         walletPickerLauncher.launch(Intent(this, AddWalletActivity::class.java))
     }
 
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (::binding.isInitialized && event.actionMasked == MotionEvent.ACTION_DOWN &&
+            binding.entryKeypadContainer.visibility == View.VISIBLE
+        ) {
+            val keyboardBounds = android.graphics.Rect()
+            if (binding.entryKeypadContainer.getGlobalVisibleRect(keyboardBounds) &&
+                !keyboardBounds.contains(event.rawX.toInt(), event.rawY.toInt())
+            ) {
+                // Keep the target field focused so its current amount remains editable.
+                binding.entryKeypadContainer.visibility = View.GONE
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applySavedAppearance(this)
         super.onCreate(savedInstanceState)
