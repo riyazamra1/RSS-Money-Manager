@@ -175,7 +175,6 @@ object CategoryWalletPickerHelper {
                 }
             } else {
                 val allParents = categories.filter { CategoryIconHelper.getParentCategory(context, it, type).isBlank() }
-                val parentNames = allParents.toSet()
                 allParents.forEach { parentName ->
                     val children = categories.filter {
                         CategoryIconHelper.getParentCategory(context, it, type).equals(parentName, ignoreCase = true)
@@ -242,7 +241,8 @@ object CategoryWalletPickerHelper {
                         })
                         list.addView(row)
                     }
-                    if (parentMatches || query.isBlank()) addTreeRow(parentName, false)
+                    // Keep the parent visible as context whenever any of its children match the search.
+                    addTreeRow(parentName, false)
                     matchingChildren.forEach { addTreeRow(it, true) }
                 }
                 if (visibleCategories.isEmpty()) {

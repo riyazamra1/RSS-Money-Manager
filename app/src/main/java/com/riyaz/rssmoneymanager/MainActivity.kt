@@ -3614,7 +3614,7 @@ class MainActivity : AppCompatActivity() {
             root = root,
             activeOverlays = activeOverlays,
             categoryNames = categoryNames(),
-            walletNames = walletNames(),
+            walletNames = WalletSplitHelper.realWalletNames(wallets.map { it.name }),
             formatMinor = ::formatMinor,
             parseMinor = ::parseMinor,
             onExecuteSchedule = { s ->
@@ -3872,7 +3872,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             root = root,
             overlays = activeOverlays,
-            walletNames = WalletSplitHelper.realWalletNames(wallets.map { it.name }),
+            walletNames = walletNames(),
             onExport = { selection, onReady, onError ->
                 lifecycleScope.launch {
                     try {

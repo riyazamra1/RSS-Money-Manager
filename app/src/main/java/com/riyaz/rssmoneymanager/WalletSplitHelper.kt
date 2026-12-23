@@ -100,6 +100,7 @@ object WalletSplitHelper {
         val names = walletNames.map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinctBy { it.lowercase() }
+        val known = names.map { it.lowercase() }.toSet()
         return names.filterNot { candidate ->
             // Composite split and transfer labels belong to transactions, never the wallet registry.
             candidate.contains("+") || candidate.contains("→")
