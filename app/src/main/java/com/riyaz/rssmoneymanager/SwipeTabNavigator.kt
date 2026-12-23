@@ -99,4 +99,31 @@ object SwipeTabNavigator {
         }
         return view
     }
+
+    /**
+     * Backwards-compatible view-scoped swipe listener for tabs hosted inside overlays.
+     * Returns false so the view hierarchy continues handling normal taps and scrolling.
+     */
+    fun attach(view: View, tabCount: Int, onSwipe: (direction: Int) -> Unit) {
+        if (tabCount < 2) return
+        val touchSlop = ViewConfiguration.get(view.context).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        view.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    downY = event.y
+                }
+                MotionEvent.ACTION_UP -> {
+                    val dx = event.x - downX
+                    val dy = event.y - downY
+                    if (abs(dx) > touchSlop * 2 && abs(dx) > abs(dy) * 1.35f) {
+                        onSwipe(if (dx < 0f) 1 else -1)
+                    }
+                }
+            }
+            false
+        }
+    }
 }
