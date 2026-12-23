@@ -3872,7 +3872,7 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             root = root,
             overlays = activeOverlays,
-            walletNames = walletNames(),
+            walletNames = WalletSplitHelper.realWalletNames(wallets.map { it.name }),
             onExport = { selection, onReady, onError ->
                 lifecycleScope.launch {
                     try {
