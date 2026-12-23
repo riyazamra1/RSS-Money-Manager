@@ -178,6 +178,8 @@ class ThemeManagerTest {
 
         assertEquals(firstColor, saved.accent)
         assertEquals(saved.id, ThemeManager.getAllThemes(context).first { it.id == saved.id }.id)
+        assertEquals(6, ThemeManager.AVAILABLE_THEMES.size)
+        assertEquals(listOf(saved.id), ThemeManager.getSavedCustomThemes(context).map { it.id })
 
         ThemeManager.setColorTheme(context, saved.id)
         assertEquals(firstColor, ThemeManager.getColorTheme(context).accent)
