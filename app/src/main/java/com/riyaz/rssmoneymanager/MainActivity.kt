@@ -1833,7 +1833,7 @@ class MainActivity : AppCompatActivity() {
         val navyColor = ContextCompat.getColor(this, R.color.rss_navy)
         val buttons = listOf(
             Triple(binding.walletsViewGridBtn, binding.walletsViewGridLabel, walletViewMode == "grid"),
-            Triple(binding.walletsViewListBtn, binding.walletsViewListLabel, walletViewMode == "list"),
+            Triple(binding.walletsViewListBtn, binding.walletsViewListLabel, walletViewMode == "tree"),
             Triple(binding.walletsViewIconBtn, binding.walletsViewIconLabel, walletViewMode == "icon")
         )
         buttons.forEach { (btn, label, active) ->
