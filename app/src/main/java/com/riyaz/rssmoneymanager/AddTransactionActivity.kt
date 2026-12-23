@@ -1356,6 +1356,7 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryKeypadContainer.removeAllViews()
         val activeTheme = ThemeManager.getColorTheme(this)
         val darkAppearance = ThemeManager.isDarkActive(this)
+        binding.entryToggleKeypadButton.setCardBackgroundColor(activeTheme.accent)
         val panel = binding.entryKeypadContainer
         panel.setPadding(dp(7), dp(7), dp(7), dp(5))
         panel.background = GradientDrawable().apply {
