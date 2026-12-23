@@ -361,9 +361,9 @@ object ColorWheelPicker {
                 MotionEvent.ACTION_DOWN -> {
                     val radius = wheelRect.width() / 2f
                     if (radius <= 0f) return false
-                    val dx = event.x - wheelRect.centerX()
-                    val dy = event.y - wheelRect.centerY()
-                    if (dx * dx + dy * dy > radius * radius) return false
+                    // Capture the gesture anywhere inside the wheel's touch area.
+                    // Clamp selection to the circular edge instead of ignoring a touch
+                    // that lands a few pixels outside the bitmap.
                     trackingSelection = true
                     parent?.requestDisallowInterceptTouchEvent(true)
                     updateSelectionFromTouch(event.x, event.y)
