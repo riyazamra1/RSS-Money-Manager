@@ -170,4 +170,25 @@ class ThemeManagerTest {
     }
 
 
+    @Test
+    fun customColourWheelSelectionPersistsExactColourAndCanBeEdited() {
+        val context = RuntimeEnvironment.getApplication()
+        val firstColor = android.graphics.Color.rgb(12, 134, 219)
+        val saved = ThemeManager.saveCustomTheme(context, firstColor)
+
+        assertEquals(firstColor, saved.accent)
+        assertEquals(saved.id, ThemeManager.getAllThemes(context).first { it.id == saved.id }.id)
+
+        ThemeManager.setColorTheme(context, saved.id)
+        assertEquals(firstColor, ThemeManager.getColorTheme(context).accent)
+
+        val replacementColor = android.graphics.Color.rgb(211, 45, 98)
+        val edited = ThemeManager.saveCustomTheme(context, replacementColor, saved.id)
+        assertEquals(saved.id, edited.id)
+        assertEquals(replacementColor, ThemeManager.getColorTheme(context).let {
+            ThemeManager.getAllThemes(context).first { theme -> theme.id == edited.id }.accent
+        })
+        assertEquals(1, ThemeManager.getAllThemes(context).count { it.id == saved.id })
+    }
+
 }
