@@ -2257,44 +2257,47 @@ class MainActivity : AppCompatActivity() {
 
     private fun startForgotPinRecovery() {
         val account = AuthAccountStore(this)
-        val boundEmail = account.currentEmail().trim().lowercase(Locale.US)
-        if (boundEmail.isBlank() || !android.util.Patterns.EMAIL_ADDRESS.matcher(boundEmail).matches()) {
-            Snackbar.make(binding.root, "PIN recovery requires a valid registered account email. Sign in again if account details are missing.", Snackbar.LENGTH_LONG).show()
-            return
-        }
         val (page, content) = createPinRecoveryPage(
             "Recover Your PIN",
-            "Verify your registered email address to securely create a new app PIN."
+            "Enter your registered email address to receive a verification code."
         )
         val emailCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
         }
         emailCard.addView(TextView(this).apply {
-            text = "REGISTERED EMAIL"
+            text = "EMAIL ADDRESS"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(95, 112, 140))
         })
-        emailCard.addView(TextView(this).apply {
-            text = boundEmail
+        val emailInput = EditText(this).apply {
+            hint = "Enter your registered email"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setSingleLine(true)
             textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(25, 42, 72))
             setPadding(0, dp(8), 0, dp(4))
-        })
+            tag = "forgot_pin_email_input"
+        }
+        emailCard.addView(emailInput, LinearLayout.LayoutParams(-1, dp(52)))
         addRecoveryCard(content, emailCard)
         content.addView(recoveryButton("SEND VERIFICATION CODE", Color.rgb(37, 99, 235)) { button ->
+            val recoveryEmail = emailInput.text.toString().trim().lowercase(Locale.US)
+            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(recoveryEmail).matches()) {
+                emailInput.error = "Enter a valid registered email address."
+                return@recoveryButton
+            }
             button.isEnabled = false
             button.text = "SENDING CODE..."
             lifecycleScope.launch {
                 val client = RssKitAccountClient(this@MainActivity)
                 val result = withContext(Dispatchers.IO) {
-                    client.requestOtp(boundEmail, account.currentDisplayName(), "reset_pin")
+                    client.requestOtp(recoveryEmail, account.currentDisplayName(), "reset_pin")
                 }
                 if (result.ok) {
                     closePinRecoveryPage(page)
-                    showPinRecoveryOtpScreen(client, boundEmail)
+                    showPinRecoveryOtpScreen(client, recoveryEmail)
                 } else {
                     button.isEnabled = true
                     button.text = "SEND VERIFICATION CODE"
@@ -3611,7 +3614,7 @@ class MainActivity : AppCompatActivity() {
             root = root,
             activeOverlays = activeOverlays,
             categoryNames = categoryNames(),
-            walletNames = walletNames(),
+            walletNames = WalletSplitHelper.realWalletNames(wallets.map { it.name }),
             formatMinor = ::formatMinor,
             parseMinor = ::parseMinor,
             onExecuteSchedule = { s ->
