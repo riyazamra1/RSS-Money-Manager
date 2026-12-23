@@ -32,7 +32,9 @@ object CategoryWalletPickerHelper {
         title: String,
         screenTag: String,
         slideMenuKey: String,
-        anchor: View? = null
+        anchor: View? = null,
+        showBackButton: Boolean = false,
+        toolbarActions: List<Pair<String, () -> Unit>> = emptyList()
     ): PickerSurface {
         val selectorPrefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         val selectorKey = if (screenTag.contains("wallet", ignoreCase = true)) "wallet_selector_full_screen" else "category_selector_full_screen"
@@ -50,7 +52,8 @@ object CategoryWalletPickerHelper {
                 ?: root
             val handle = IconColorPickerHelper.openFullScreenOverlay(
                 context, overlayRoot, activeOverlays, title, screenTag, slideMenuKey,
-                elevationDp = 48f, showBackButton = false
+                elevationDp = 48f, showBackButton = showBackButton,
+                toolbarActions = toolbarActions
             )
             return PickerSurface(handle.content, handle.dismiss)
         }
@@ -135,9 +138,10 @@ object CategoryWalletPickerHelper {
                 setStroke(dp(context, 1), androidx.core.content.ContextCompat.getColor(context, R.color.rss_card_border))
             }
         }
-        val surface = createSurface(
+        lateinit var surface: PickerSurface
+        surface = createSurface(
             context, root, activeOverlays, "Select Category", "shared_category_picker", "",
-            anchor,
+            anchor, showBackButton = true,
             toolbarActions = listOf(
                 "⌕" to {
                     search.visibility = if (search.visibility == View.VISIBLE) View.GONE else View.VISIBLE
