@@ -172,7 +172,7 @@ object ExternalCsvImporter {
         val dao = database.transactionDao()
 
         // 1. Merge / Ensure Wallets exist
-        val existingWallets = loadWalletsMap(prefs)
+        val existingWallets = if (replaceExisting) mutableListOf() else loadWalletsMap(prefs)
         var addedWallets = 0
         preview.detectedWallets.forEach { wName ->
             val clean = wName.trim()
@@ -192,11 +192,13 @@ object ExternalCsvImporter {
 
         // 2. Merge / Ensure Categories & Parent links exist
         val existingCats = linkedSetOf<String>()
-        runCatching {
-            val arr = JSONArray(prefs.getString("categories", "[]") ?: "[]")
-            for (i in 0 until arr.length()) {
-                val c = arr.optString(i).trim()
-                if (c.isNotBlank()) existingCats.add(c)
+        if (!replaceExisting) {
+            runCatching {
+                val arr = JSONArray(prefs.getString("categories", "[]") ?: "[]")
+                for (i in 0 until arr.length()) {
+                    val c = arr.optString(i).trim()
+                    if (c.isNotBlank()) existingCats.add(c)
+                }
             }
         }
         val initialCatSize = existingCats.size
@@ -466,11 +468,18 @@ object ExternalCsvImporter {
             }
         }
 
-        // Keep CSV fields mapped to their matching app fields:
-        // Category -> app Category, Description -> app Description, Memo -> app Note.
+        // For this source backup, CSV Memo maps to the RMM Description field.
+        // If a CSV also has a separate Description column, preserve that column and
+        // keep its Memo in the app's memo field for backwards-compatible imports.
         val csvDescription = cell(h.descIdx)
-        val desc = if (resolvedType == "Transfer") "Transfer" else csvDescription.ifBlank { effectiveCat }
-        val memo = cell(h.memoIdx)
+        val csvMemo = cell(h.memoIdx)
+        val hasSeparateDescription = h.descIdx >= 0
+        val desc = if (resolvedType == "Transfer") {
+            "Transfer"
+        } else {
+            (if (hasSeparateDescription) csvDescription else csvMemo).ifBlank { effectiveCat }
+        }
+        val memo = if (hasSeparateDescription) csvMemo else ""
         val recRaw = cell(h.recurringIdx).lowercase(Locale.US)
         val recurring = recRaw == "yes" || recRaw == "true" || recRaw == "1"
 

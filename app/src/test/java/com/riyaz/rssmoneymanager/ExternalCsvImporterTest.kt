@@ -34,6 +34,28 @@ class ExternalCsvImporterTest {
         assertEquals("Card payment note", transaction.memo) // CSV Memo -> app Note
     }
 
+
+    @Test
+    fun memoOnlyBackupMapsMemoToRmmDescriptionAndLeavesRmmMemoEmpty() {
+        val preview = ExternalCsvImporter.parseCsvContent(
+            \"\"\"Date,Type,Category,Amount,Currency,Memo,Wallet
+"12/23/2026, 8:52 PM",Expense,"House Expenses",-425.00,LKR,"Eggs 🥚 and Coconut 🥥",Cash
+"12/23/2026, 8:51 PM",Expense,Food,-193.00,LKR,,Cash\"\"\"
+        )
+        assertTrue(preview.message, preview.isValid)
+        assertEquals(2, preview.transactions.size)
+        val withMemo = preview.transactions[0]
+        assertEquals("Eggs 🥚 and Coconut 🥥", withMemo.description)
+        assertEquals("", withMemo.memo)
+        assertEquals("House Expenses", withMemo.category)
+        assertEquals("Cash", withMemo.wallet)
+        assertEquals("Expense", withMemo.type)
+        assertEquals(42_500L, withMemo.totalMinor)
+        val withoutMemo = preview.transactions[1]
+        assertEquals("Food", withoutMemo.description)
+        assertEquals("", withoutMemo.memo)
+    }
+
     @Test
     fun invalidDateRowsAreSkippedInsteadOfBeingAssignedToday() {
         val preview = ExternalCsvImporter.parseCsvContent(
