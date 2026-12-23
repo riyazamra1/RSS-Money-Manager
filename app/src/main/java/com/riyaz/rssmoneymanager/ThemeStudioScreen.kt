@@ -112,7 +112,6 @@ object ThemeStudioScreen {
                     previewPage = page
                     previewTitle.text = "Live preview • $page"
                     renderPreview()
-                    pageTabs.childrenTint(selected.accent)
                 }
             }
             pageTabs.addView(tab)
