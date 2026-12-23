@@ -1747,7 +1747,12 @@ class MainActivity : AppCompatActivity() {
         binding.accountsVisibilityToggle.setOnClickListener { toggleAmountVisibility() }
         binding.addWalletButton.setOnClickListener { openAddWalletScreen(null) }
         binding.walletsViewGridBtn.setOnClickListener { setWalletViewMode("grid") }
-        binding.walletsViewListBtn.setOnClickListener { setWalletViewMode("list") }
+        binding.walletsViewListBtn.setOnClickListener { setWalletViewMode("tree") }
+        binding.walletsViewListLabel.text = "TREE"
+        if (walletViewMode == "tree") {
+            walletViewMode = "tree"
+            prefs.edit().putString("wallet_view_mode", "tree").apply()
+        }
         binding.walletsViewIconBtn.setOnClickListener { setWalletViewMode("icon") }
         walletDensityMode = prefs.getString("wallet_density_mode", "full") ?: "full"
         val switcher = binding.walletsViewGridBtn.parent as? ViewGroup
@@ -1779,63 +1784,27 @@ class MainActivity : AppCompatActivity() {
      * Keep the complete wallet summary pinned above the independently scrolling
      * wallet list. Assets, Debt and the RSS barcode branding remain visible.
      */
+    /**
+     * Keep the wallet summary visually stable while the wallet list scrolls.
+     * Resizing the card and all of its children on every scroll frame caused
+     * repeated measure/layout passes and visible flicker. The summary now stays
+     * at a fixed size; only the wallet list scrolls beneath it.
+     */
     private fun setupWalletBalanceCardCollapse() {
         val card = binding.accountsBalanceCard
         card.clipChildren = false
         card.clipToPadding = false
         card.elevation = dp(5).toFloat()
-        val title = card.getChildAt(0) as? TextView
-        title?.gravity = Gravity.CENTER
+        (card.layoutParams as? ViewGroup.LayoutParams)?.let { params ->
+            if (params.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                params.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                card.layoutParams = params
+            }
+        }
+        card.setPadding(dp(16), dp(14), dp(16), dp(14))
+        (card.getChildAt(0) as? TextView)?.gravity = Gravity.CENTER
         binding.netAssetsText.gravity = Gravity.CENTER
-        val expandedPaddingTop = dp(14)
-        val expandedPaddingBottom = dp(14)
-        val expandedAssetsMargin = (binding.accountsAssetsDebtsRow.layoutParams as LinearLayout.LayoutParams).topMargin
-        val expandedDividerMargin = (binding.accountsBalanceDivider.layoutParams as LinearLayout.LayoutParams).topMargin
-        val expandedBrandingMargin = (binding.accountsBalanceBranding.layoutParams as LinearLayout.LayoutParams).topMargin
-        var expandedHeight = 0
-        card.setPadding(dp(16), expandedPaddingTop, dp(16), expandedPaddingBottom)
-        fun applyCompactProgress(progress: Float) {
-            val p = progress.coerceIn(0f, 1f)
-            fun mix(start: Float, end: Float): Int = (start + (end - start) * p).toInt()
-            if (expandedHeight == 0 && card.height > 0) expandedHeight = card.height
-            val targetHeight = if (expandedHeight > 0) mix(expandedHeight.toFloat(), dp(112).toFloat()) else -2
-            if (targetHeight > 0 && card.layoutParams.height != targetHeight) card.layoutParams = card.layoutParams.apply { height = targetHeight }
-            card.setPadding(dp(16), mix(expandedPaddingTop.toFloat(), dp(6).toFloat()), dp(16), mix(expandedPaddingBottom.toFloat(), dp(6).toFloat()))
-            title?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, mix(13f, 11f).toFloat())
-            binding.netAssetsText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, mix(30f, 23f).toFloat())
-            val netParams = binding.netAssetsText.layoutParams as LinearLayout.LayoutParams
-            netParams.topMargin = mix(dp(4).toFloat(), 0f)
-            binding.netAssetsText.layoutParams = netParams
-            (binding.accountsAssetsDebtsRow.layoutParams as LinearLayout.LayoutParams).also {
-                it.topMargin = mix(expandedAssetsMargin.toFloat(), dp(5).toFloat())
-                binding.accountsAssetsDebtsRow.layoutParams = it
-            }
-            for (columnIndex in 0 until binding.accountsAssetsDebtsRow.childCount) {
-                val column = binding.accountsAssetsDebtsRow.getChildAt(columnIndex) as? ViewGroup ?: continue
-                for (childIndex in 0 until column.childCount) (column.getChildAt(childIndex) as? TextView)?.setTextSize(
-                    android.util.TypedValue.COMPLEX_UNIT_SP,
-                    mix(if (childIndex == 0) 12f else 17f, if (childIndex == 0) 9f else 12f).toFloat()
-                )
-            }
-            (binding.accountsBalanceDivider.layoutParams as LinearLayout.LayoutParams).also {
-                it.topMargin = mix(expandedDividerMargin.toFloat(), dp(4).toFloat())
-                binding.accountsBalanceDivider.layoutParams = it
-            }
-            (binding.accountsBalanceBranding.layoutParams as LinearLayout.LayoutParams).also {
-                it.topMargin = mix(expandedBrandingMargin.toFloat(), dp(2).toFloat())
-                binding.accountsBalanceBranding.layoutParams = it
-            }
-            card.elevation = dp(5).toFloat()
-        }
-        card.post {
-            if (!isFinishing && !isDestroyed) {
-                expandedHeight = card.height
-                applyCompactProgress(0f)
-            }
-        }
-        binding.accountsWalletScroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            applyCompactProgress((scrollY.toFloat() / dp(54).coerceAtLeast(1)).coerceIn(0f, 1f))
-        }
+        binding.netAssetsText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 30f)
     }
 
     private fun openAddWalletScreen(existing: Wallet?) {
@@ -2878,7 +2847,7 @@ class MainActivity : AppCompatActivity() {
         binding.debtsTotalText.text = if (totalDebtsMinor > 0L) "-${displayMinor(totalDebtsMinor)}" else displayMinor(0L)
 
         when (walletViewMode) {
-            "list" -> {
+            "tree", "list" -> {
                 balances.forEach { (wallet, bal) ->
                     val badge = CategoryIconHelper.badgeForWallet(
                         wallet.name.ifBlank { wallet.type },
