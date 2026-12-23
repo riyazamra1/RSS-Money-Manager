@@ -2866,7 +2866,6 @@ class MainActivity : AppCompatActivity() {
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(if (walletDensityMode == "compact") 6 else 10) }
                         setOnClickListener { showAccountHistory(wallet) }
-                        setOnLongClickListener { startWalletReorderDrag(it, wallet); true }
                         setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
                     }
                     val listIconSize = if (walletDensityMode == "compact") 34 else 44
@@ -2898,6 +2897,7 @@ class MainActivity : AppCompatActivity() {
                     card.addView(iconCircle)
                     card.addView(info)
                     card.addView(amountView)
+                    card.addView(walletDragHandle(wallet))
                     binding.accountsContainer.addView(card)
                 }
             }
@@ -2924,10 +2924,10 @@ class MainActivity : AppCompatActivity() {
                                 if (colIdx > 0) marginStart = dp(8)
                             }
                             setOnClickListener { showAccountHistory(wallet) }
-                            setOnLongClickListener { startWalletReorderDrag(it, wallet); true }
                         setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
                         }
                         val walletIconSize = if (walletDensityMode == "compact") 38 else 52
+                        tile.addView(walletDragHandle(wallet))
                         tile.addView(walletIconView(wallet, badge, walletIconSize).apply {
                             layoutParams = LinearLayout.LayoutParams(dp(walletIconSize), dp(walletIconSize))
                         })
@@ -3026,16 +3026,15 @@ class MainActivity : AppCompatActivity() {
                                     if (colIdx > 0) marginStart = dp(10)
                                 }
                                 setOnClickListener { showAccountHistory(wallet) }
-                                setOnLongClickListener { startWalletReorderDrag(it, wallet); true }
-                        setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
+                               setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
                             }
                             val topLine = LinearLayout(this).apply {
                                 orientation = LinearLayout.HORIZONTAL
                                 gravity = Gravity.CENTER_VERTICAL
                                 layoutParams = LinearLayout.LayoutParams(-1, -2)
                             }
-                            topLine.addView(View(this).apply {
-                                layoutParams = LinearLayout.LayoutParams(0, dp(16), 1f)
+                            topLine.addView(walletDragHandle(wallet).apply {
+                                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
                             })
                             // Keep the first Cash wallet as the permanent default account.
                             if (!WalletPolicy.isPrimaryCashWallet(wallets.map { it.name to it.type }, wallet.name)) {
@@ -4006,6 +4005,40 @@ class MainActivity : AppCompatActivity() {
             putExtra(CategoryManagerActivity.EXTRA_SELECT_MODE, false)
         }
         categoryManagerLauncher.launch(intent)
+    }
+
+    /** Dedicated grip: drag starts on movement, without a long-press delay. */
+    private fun walletDragHandle(wallet: Wallet): TextView {
+        return TextView(this).apply {
+            text = "⠿"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+            contentDescription = "Drag to reorder " + wallet.name
+            isClickable = true
+            isFocusable = true
+            val touchSlop = android.view.ViewConfiguration.get(this@MainActivity).scaledTouchSlop
+            var downX = 0f
+            var downY = 0f
+            var dragging = false
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
+                        downY = event.rawY
+                        dragging = false
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        if (!dragging && (kotlin.math.abs(event.rawX - downX) > touchSlop || kotlin.math.abs(event.rawY - downY) > touchSlop)) {
+                            dragging = true
+                            startWalletReorderDrag(view, wallet)
+                        }
+                    }
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> dragging = false
+                }
+                true
+            }
+        }
     }
 
     private fun startWalletReorderDrag(view: View, wallet: Wallet) {
