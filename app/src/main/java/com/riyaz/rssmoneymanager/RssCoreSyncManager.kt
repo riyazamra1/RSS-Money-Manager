@@ -71,6 +71,9 @@ object RssCoreSyncManager {
     private const val KEY_LAST_SYNCED_CHECKSUM = "last_synced_checksum"
     private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
     private const val KEY_LAST_SYNC_EMAIL = "last_sync_email"
+    private const val KEY_LOCAL_RESET_PENDING = "local_reset_pending"
+    private const val KEY_LOCAL_RESET_EMAIL = "local_reset_email"
+    private const val KEY_LOCAL_RESET_HAS_NEW_DATA = "local_reset_has_new_data"
 
     private const val PATH_PUSH = "/api/v1/sync/push"
     private const val PATH_PULL = "/api/v1/sync/pull"
@@ -264,13 +267,54 @@ object RssCoreSyncManager {
      * Marks local financial data as modified and triggers instant debounced auto-sync
      * plus a guaranteed WorkManager fallback if the app is closed or currently offline.
      */
-    fun markLocalDataChanged(context: Context, triggerPush: Boolean = true) {
+    /** Persists an intentional in-app workspace reset before records are cleared. */
+    fun beginLocalWorkspaceReset(context: Context) {
+        val appCtx = context.applicationContext
+        val email = BackupRestoreManager.resolveCurrentUserEmail(appCtx).trim().lowercase(Locale.US)
+        prefs(appCtx).edit()
+            .putBoolean(KEY_LOCAL_RESET_PENDING, true)
+            .putString(KEY_LOCAL_RESET_EMAIL, email)
+            .putBoolean(KEY_LOCAL_RESET_HAS_NEW_DATA, false)
+            .putLong(KEY_LAST_LOCAL_CHANGE, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun isAwaitingPostResetData(context: Context): Boolean {
+        val p = prefs(context)
+        if (!p.getBoolean(KEY_LOCAL_RESET_PENDING, false)) return false
+        val resetEmail = p.getString(KEY_LOCAL_RESET_EMAIL, "").orEmpty().trim().lowercase(Locale.US)
+        val activeEmail = BackupRestoreManager.resolveCurrentUserEmail(context).trim().lowercase(Locale.US)
+        return resetEmail.isNotBlank() && resetEmail == activeEmail
+    }
+
+    /** Called only after a successfully validated explicit restore. */
+    fun clearLocalWorkspaceReset(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_LOCAL_RESET_PENDING)
+            .remove(KEY_LOCAL_RESET_EMAIL)
+            .remove(KEY_LOCAL_RESET_HAS_NEW_DATA)
+            .apply()
+    }
+
+    fun markLocalDataChanged(
+        context: Context,
+        triggerPush: Boolean = true,
+        countsAsPostResetData: Boolean = true
+    ) {
         val appCtx = context.applicationContext
         val now = System.currentTimeMillis()
-        prefs(appCtx).edit().putLong(KEY_LAST_LOCAL_CHANGE, now).apply()
-        if (triggerPush) {
-            triggerAutoPushAsync(appCtx)
+        val syncPrefs = prefs(appCtx)
+        val editor = syncPrefs.edit().putLong(KEY_LAST_LOCAL_CHANGE, now)
+        val resetEmail = syncPrefs.getString(KEY_LOCAL_RESET_EMAIL, "").orEmpty().trim().lowercase(Locale.US)
+        val activeEmail = BackupRestoreManager.resolveCurrentUserEmail(appCtx).trim().lowercase(Locale.US)
+        if (countsAsPostResetData &&
+            syncPrefs.getBoolean(KEY_LOCAL_RESET_PENDING, false) &&
+            resetEmail == activeEmail
+        ) {
+            editor.putBoolean(KEY_LOCAL_RESET_HAS_NEW_DATA, true)
         }
+        editor.apply()
+        if (triggerPush) triggerAutoPushAsync(appCtx)
     }
 
     /**
@@ -402,6 +446,17 @@ object RssCoreSyncManager {
         }
 
         val syncPrefs = prefs(appCtx)
+        val resetEmail = syncPrefs.getString(KEY_LOCAL_RESET_EMAIL, "").orEmpty().trim().lowercase(Locale.US)
+        if (syncPrefs.getBoolean(KEY_LOCAL_RESET_PENDING, false) && resetEmail != activeEmail) {
+            syncPrefs.edit()
+                .remove(KEY_LOCAL_RESET_PENDING)
+                .remove(KEY_LOCAL_RESET_EMAIL)
+                .remove(KEY_LOCAL_RESET_HAS_NEW_DATA)
+                .apply()
+        }
+        val resetPendingForUser =
+            syncPrefs.getBoolean(KEY_LOCAL_RESET_PENDING, false) && resetEmail == activeEmail
+        val resetHasNewData = syncPrefs.getBoolean(KEY_LOCAL_RESET_HAS_NEW_DATA, false)
         val previousEmail = syncPrefs.getString(KEY_LAST_SYNC_EMAIL, "").orEmpty().trim().lowercase(Locale.US)
         val userSwitchedOnDevice = previousEmail.isNotBlank() && previousEmail != activeEmail
         if (userSwitchedOnDevice) {
@@ -446,6 +501,53 @@ object RssCoreSyncManager {
                 action = SyncAction.OFFLINE_OR_ERROR,
                 message = statusMsg
             )
+        }
+
+        // An intentional in-app clear is not a first-install empty workspace.
+        // Never pull, merge, or upload an empty snapshot while waiting for replacement data.
+        if (resetPendingForUser) {
+            if (!resetHasNewData) {
+                val accounts = AccountBookManager.getAllAccounts(appCtx)
+                val totalTx = accounts.sumOf { it.transactionCount }
+                recordStatus(appCtx, "Local data cleared — waiting for new entries before replacing the cloud backup", updateTimestamp = false)
+                return@withContext SyncResult(
+                    ok = true,
+                    action = SyncAction.UP_TO_DATE,
+                    message = "Local data is cleared. Add new records to replace the old cloud backup; automatic restore is paused.",
+                    accountCount = accounts.size,
+                    transactionCount = totalTx,
+                    revision = pull.revision
+                )
+            }
+            val pushRes = pushCurrentWorkspace(
+                context = appCtx, baseUrl = baseUrl, email = activeEmail,
+                appKey = appKey, customerId = customerId, deviceId = deviceId,
+                nextRevision = maxOf(lastSyncedRevision, pull.revision) + 1L
+            )
+            val accounts = AccountBookManager.getAllAccounts(appCtx)
+            val totalTx = accounts.sumOf { it.transactionCount }
+            return@withContext if (pushRes.first.ok) {
+                saveSyncWatermark(
+                    context = appCtx, email = activeEmail,
+                    syncedAt = maxOf(System.currentTimeMillis(), pushRes.first.updatedAtMillis),
+                    revision = pushRes.first.revision, checksum = pushRes.second,
+                    status = "New local data replaced the previous RSS Core backup",
+                    resetLocalChangeToSyncedAt = true, clearLocalResetMarker = true
+                )
+                SyncResult(
+                    ok = true, action = SyncAction.PUSHED,
+                    message = "New local data uploaded. The previous cloud backup has been replaced.",
+                    accountCount = accounts.size, transactionCount = totalTx,
+                    revision = pushRes.first.revision
+                )
+            } else {
+                recordStatus(appCtx, "New local data upload pending (${pushRes.first.message})", updateTimestamp = false)
+                SyncResult(
+                    ok = false, action = SyncAction.OFFLINE_OR_ERROR,
+                    message = "New local data is safe on this device, but replacing the cloud backup failed: ${pushRes.first.message}",
+                    accountCount = accounts.size, transactionCount = totalTx
+                )
+            }
         }
 
         // Step 2: Handle when RSS Core has an existing encrypted snapshot for this user
@@ -887,7 +989,8 @@ object RssCoreSyncManager {
         revision: Long,
         checksum: String,
         status: String,
-        resetLocalChangeToSyncedAt: Boolean
+        resetLocalChangeToSyncedAt: Boolean,
+        clearLocalResetMarker: Boolean = false
     ) {
         val editor = prefs(context).edit()
             .putString(KEY_LAST_SYNC_EMAIL, email)
@@ -895,8 +998,11 @@ object RssCoreSyncManager {
             .putLong(KEY_LAST_SYNCED_REVISION, revision)
             .putString(KEY_LAST_SYNCED_CHECKSUM, checksum)
             .putString(KEY_LAST_SYNC_STATUS, status)
-        if (resetLocalChangeToSyncedAt) {
-            editor.putLong(KEY_LAST_LOCAL_CHANGE, syncedAt)
+        if (resetLocalChangeToSyncedAt) editor.putLong(KEY_LAST_LOCAL_CHANGE, syncedAt)
+        if (clearLocalResetMarker) {
+            editor.remove(KEY_LOCAL_RESET_PENDING)
+                .remove(KEY_LOCAL_RESET_EMAIL)
+                .remove(KEY_LOCAL_RESET_HAS_NEW_DATA)
         }
         editor.apply()
     }

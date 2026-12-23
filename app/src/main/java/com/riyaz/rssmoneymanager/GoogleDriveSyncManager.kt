@@ -307,6 +307,9 @@ object GoogleDriveSyncManager {
      */
     suspend fun uploadEncryptedBackupToDrive(context: Context): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
+            check(!RssCoreSyncManager.isAwaitingPostResetData(context)) {
+                "Cloud backup is paused until new local data has replaced the previous RSS Core snapshot."
+            }
             val activeUserEmail = BackupRestoreManager.resolveCurrentUserEmail(context)
             require(activeUserEmail.isNotBlank()) {
                 "Sign in to your RSS Money Manager account before creating a cloud backup."
@@ -532,6 +535,9 @@ object GoogleDriveSyncManager {
             if (!isAutoSyncEnabled(applicationContext)) {
                 return if (rssCoreResult == null || rssCoreResult.ok) Result.success() else Result.retry()
             }
+            // Never mirror an empty reset workspace or stale local state to Drive.
+            if (RssCoreSyncManager.isAwaitingPostResetData(applicationContext)) return Result.success()
+            if (rssCoreResult == null || !rssCoreResult.ok) return Result.retry()
             return uploadEncryptedBackupToDrive(applicationContext).fold(
                 onSuccess = { Result.success() },
                 onFailure = { if (rssCoreResult?.ok == true) Result.success() else Result.retry() }

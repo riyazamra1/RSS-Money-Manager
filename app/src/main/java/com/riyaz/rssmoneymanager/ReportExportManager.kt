@@ -29,7 +29,14 @@ object ReportExportManager {
 
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
         val ext = selection.format.removePrefix(".").lowercase(Locale.US)
-        val fileName = "RSS_Money_Manager_Export_" + stamp + "." + ext
+        val typeSlug = when (selection.type) {
+            "Record" -> "transactions"
+            "Report" -> "reports"
+            "By Category" -> "categories"
+            "By Wallet" -> "wallets"
+            else -> selection.type.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "export" }
+        }
+        val fileName = "RSS_Money_Manager_Export_${stamp}_${typeSlug}.${ext}"
         val description = selected.size.toString() + " matching transaction(s)"
 
         val bytes = when (ext) {

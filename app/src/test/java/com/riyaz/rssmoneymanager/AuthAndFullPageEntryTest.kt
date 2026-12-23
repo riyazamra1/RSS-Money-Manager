@@ -262,7 +262,7 @@ class AuthAndFullPageEntryTest {
 
     @Test
     fun splashRoutesToOnboardingThenAuthThenMain() {
-        // 1. Fresh install -> stays on splash before 2800ms, then routes to AuthActivity in register mode
+        // 1. Fresh install -> route after the short branded entrance animation.
         val splash1 = Robolectric.buildActivity(SplashActivity::class.java).setup().get()
         assertNotNull(
             splash1.findViewById<ImageView>(R.id.splash_footer_brand_logo)
@@ -270,11 +270,7 @@ class AuthAndFullPageEntryTest {
         assertTrue(
             splash1.findViewById<TextView>(R.id.splash_footer_version).text.toString().contains("Version")
         )
-        ShadowLooper.idleMainLooper(500L, java.util.concurrent.TimeUnit.MILLISECONDS)
-        // Must still be showing splash screen at 500ms (not just a few milliseconds)
-        org.junit.Assert.assertNull(shadowOf(splash1).nextStartedActivity)
-
-        ShadowLooper.idleMainLooper(SplashActivity.SPLASH_DURATION_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        ShadowLooper.idleMainLooper(SplashActivity.ENTRANCE_DURATION_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         val next1 = shadowOf(splash1).nextStartedActivity
         assertNotNull(next1)
         assertEquals(AuthActivity::class.java.name, next1.component?.className)
@@ -284,7 +280,7 @@ class AuthAndFullPageEntryTest {
         val store = AuthAccountStore(context)
         store.setOnboardingCompleted(true)
         val splash2 = Robolectric.buildActivity(SplashActivity::class.java).setup().get()
-        ShadowLooper.idleMainLooper(SplashActivity.SPLASH_DURATION_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        ShadowLooper.idleMainLooper(SplashActivity.ENTRANCE_DURATION_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         val next2 = shadowOf(splash2).nextStartedActivity
         assertNotNull(next2)
         assertEquals(AuthActivity::class.java.name, next2.component?.className)
@@ -295,7 +291,7 @@ class AuthAndFullPageEntryTest {
         CurrencyManager.setFirstTimeWorkspaceSetupCompleted(context, true)
         store.setFeatureTourCompleted(true)
         val splash3 = Robolectric.buildActivity(SplashActivity::class.java).setup().get()
-        ShadowLooper.idleMainLooper(SplashActivity.SPLASH_DURATION_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        ShadowLooper.idleMainLooper(SplashActivity.ENTRANCE_DURATION_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         val next3 = shadowOf(splash3).nextStartedActivity
         assertNotNull(next3)
         assertEquals(MainActivity::class.java.name, next3.component?.className)

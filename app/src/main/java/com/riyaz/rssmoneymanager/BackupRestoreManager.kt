@@ -431,6 +431,7 @@ object BackupRestoreManager {
             (data.optJSONArray("accountBooks")?.length() ?: 0) > 0
         ) {
             AccountBookManager.importAllAccountsBundleJson(context, data)
+            RssCoreSyncManager.clearLocalWorkspaceReset(context)
             return
         }
 
@@ -490,6 +491,7 @@ object BackupRestoreManager {
         runCatching { SmartMemoryManager.getInstance(context.applicationContext).reloadFromPrefs() }
         runCatching { WidgetDataHelper.refreshAllWidgetsAsync(context) }
         runCatching { RssMoneyWidgetProvider.updateAllWidgets(context) }
+        RssCoreSyncManager.clearLocalWorkspaceReset(context)
     }
 
     fun writeEncryptedRmmToUri(context: Context, targetUri: Uri): Result<Int> = runCatching {
@@ -515,7 +517,7 @@ object BackupRestoreManager {
 
     fun defaultRmmFileName(): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-        return "RSS_Money_Manager_$stamp.rmm"
+        return "RSS_Money_Manager_Export_${stamp}_backup.rmm"
     }
 
     fun exportTransactionsToCsv(context: Context): String {

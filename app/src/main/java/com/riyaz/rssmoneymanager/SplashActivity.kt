@@ -2,8 +2,6 @@ package com.riyaz.rssmoneymanager
 
 import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -18,10 +16,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
  * 3. Signed-in verified customer -> MainActivity (App Interface)
  */
 class SplashActivity : AppCompatActivity() {
-    private val handler = Handler(Looper.getMainLooper())
     private var navigated = false
-
-    private val proceedRunnable = Runnable { routeNextScreen() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -34,42 +29,30 @@ class SplashActivity : AppCompatActivity() {
         val logoCard = findViewById<View>(R.id.splash_logo_card) ?: findViewById(R.id.splash_logo_image)
         val title = findViewById<View>(R.id.splash_app_title)
 
-        val authStore = AuthAccountStore(this)
-        val splashPrefs = getSharedPreferences(PREFS_SPLASH, MODE_PRIVATE)
-        val hasShownSplash = splashPrefs.getBoolean(KEY_SPLASH_SHOWN, false)
-        // Existing installations upgraded from a version without this marker must
-        // be treated as returning users when account/onboarding state already exists.
-        val hasExistingAppState = authStore.isSignedIn() || authStore.isOnboardingCompleted()
-        val isFirstAppLaunch = !hasShownSplash && !hasExistingAppState
-        splashPrefs.edit().putBoolean(KEY_SPLASH_SHOWN, true).apply()
-
-        val animDuration = if (isFirstAppLaunch) FIRST_RUN_ANIMATION_MS else RETURN_ANIMATION_MS
-        val splashDelay = if (isFirstAppLaunch) SPLASH_DURATION_MS else SPLASH_RETURN_DURATION_MS
-
+        // Route as soon as the short branded entrance finishes. There is no
+        // first-install hold or returning-user timer; destination screens perform
+        // their own required initialization.
         logoCard.alpha = 0f
-        logoCard.scaleX = 0.88f
-        logoCard.scaleY = 0.88f
+        logoCard.scaleX = 0.94f
+        logoCard.scaleY = 0.94f
         logoCard.animate()
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(animDuration)
+            .setDuration(ENTRANCE_DURATION_MS)
+            .withEndAction { routeNextScreen() }
             .start()
 
         title?.apply {
             alpha = 0f
-            translationY = 10f
-            animate().alpha(1f).translationY(0f).setStartDelay(if (isFirstAppLaunch) 120L else 0L).setDuration(animDuration).start()
+            translationY = 6f
+            animate().alpha(1f).translationY(0f).setDuration(ENTRANCE_DURATION_MS).start()
         }
-
-        handler.postDelayed(proceedRunnable, splashDelay)
     }
 
     private fun routeNextScreen() {
-        if (navigated || isFinishing) return
+        if (navigated || isFinishing || isDestroyed) return
         navigated = true
-        handler.removeCallbacks(proceedRunnable)
-
         val authStore = AuthAccountStore(this)
         val nextIntent = when {
             // First-ever launch must complete RSS Core registration before the feature tour
@@ -93,16 +76,10 @@ class SplashActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(proceedRunnable)
         super.onDestroy()
     }
 
     companion object {
-        private const val PREFS_SPLASH = "rss_splash_preferences"
-        private const val KEY_SPLASH_SHOWN = "first_splash_shown"
-        internal const val SPLASH_DURATION_MS = 1200L
-        internal const val SPLASH_RETURN_DURATION_MS = 80L
-        private const val FIRST_RUN_ANIMATION_MS = 450L
-        private const val RETURN_ANIMATION_MS = 100L
+        internal const val ENTRANCE_DURATION_MS = 180L
     }
 }

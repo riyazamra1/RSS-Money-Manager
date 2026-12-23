@@ -48,7 +48,7 @@ class ReportExportManagerTest {
         )
         val csv = payload.bytes.toString(Charsets.UTF_8)
 
-        assertTrue(payload.fileName.endsWith(".csv"))
+        assertTrue(payload.fileName.matches(Regex("""RSS_Money_Manager_Export_\d{8}_\d{4}_transactions\.csv""")))
         assertTrue(csv.contains("\"Test, transaction 1\""))
         assertTrue(csv.contains("Cash"))
         assertTrue(!csv.contains("Test, transaction 2"))
@@ -65,7 +65,8 @@ class ReportExportManagerTest {
         val xls = payload.bytes.toString(Charsets.UTF_8)
 
         assertEquals("application/vnd.ms-excel", payload.mimeType)
-        assertTrue(payload.fileName.endsWith(".xls"))
+        assertTrue(payload.fileName.matches(Regex("""RSS_Money_Manager_Export_\d{8}_\d{4}_reports\.xls""")))
+        assertTrue(BackupRestoreManager.defaultRmmFileName().matches(Regex("""RSS_Money_Manager_Export_\d{8}_\d{4}_backup\.rmm""")))
         assertTrue(xls.contains("mso-application progid=\"Excel.Sheet\""))
         assertTrue(xls.contains("RSS Money Manager"))
     }

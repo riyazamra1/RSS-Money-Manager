@@ -1035,8 +1035,11 @@ class RssKitMenuActivity : AppCompatActivity() {
                         lifecycleScope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    AccountBookManager.applyWorkspaceJson(applicationContext, JSONObject().put("transactions", JSONArray()))
-                                    AccountBookManager.saveActiveAccountSnapshot(applicationContext)
+                                    RssCoreSyncManager.withExclusiveLocalRestore {
+                                        RssCoreSyncManager.beginLocalWorkspaceReset(applicationContext)
+                                        AccountBookManager.applyWorkspaceJson(applicationContext, JSONObject().put("transactions", JSONArray()))
+                                        AccountBookManager.saveActiveAccountSnapshot(applicationContext)
+                                    }
                                 }
                             }
                             result.fold(

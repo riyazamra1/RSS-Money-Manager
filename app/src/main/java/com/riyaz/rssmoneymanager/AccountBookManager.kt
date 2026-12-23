@@ -244,7 +244,13 @@ object AccountBookManager {
 
         // Update active metadata timestamp without clobbering the loaded data
         val refreshed = getActiveAccount(context)
-        RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
+        // Switching the active book is navigation, not new financial data. It must
+        // not release an intentional local-reset guard before a user adds/edits records.
+        RssCoreSyncManager.markLocalDataChanged(
+            context,
+            triggerPush = true,
+            countsAsPostResetData = false
+        )
         refreshed
     }
 

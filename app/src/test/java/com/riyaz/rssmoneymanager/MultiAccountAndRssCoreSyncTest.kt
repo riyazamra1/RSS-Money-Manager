@@ -422,6 +422,54 @@ class MultiAccountAndRssCoreSyncTest {
         assertFalse("Pending local changes should be cleared once auto-sync completes", RssCoreSyncManager.hasPendingLocalChanges(context))
     }
     @Test
+    fun intentionalInAppClearWaitsForNewLocalDataThenReplacesCloudWithoutRestoringOldSnapshot() = runBlocking {
+        val (baseUrl, cloudStore) = startMockRssCoreServer()
+        val email = "local.reset@example.com"
+        signInUser(email, "Local Reset")
+
+        insertRoomTx("Old cloud transaction", 4_000L, 1_735_100_000_000L)
+        val initial = RssCoreSyncManager.syncWithRssCore(context, baseUrl = baseUrl)
+        assertTrue(initial.ok)
+        val originalCloudPayload = cloudStore[email]?.optString("encrypted_payload").orEmpty()
+        assertTrue(originalCloudPayload.isNotBlank())
+
+        // Same sequence as Settings > Clean Local Money Manager Data.
+        RssCoreSyncManager.withExclusiveLocalRestore {
+            RssCoreSyncManager.beginLocalWorkspaceReset(context)
+            AccountBookManager.applyWorkspaceJson(context, JSONObject().put("transactions", org.json.JSONArray()))
+            AccountBookManager.saveActiveAccountSnapshot(context)
+        }
+        assertTrue(RssCoreSyncManager.isAwaitingPostResetData(context))
+        assertTrue(AccountBookManager.isLocalWorkspaceEmpty(context))
+
+        val waiting = RssCoreSyncManager.syncWithRssCore(context, preferRemoteOnEmpty = true, baseUrl = baseUrl)
+        assertTrue(waiting.ok)
+        assertEquals(RssCoreSyncManager.SyncAction.UP_TO_DATE, waiting.action)
+        assertTrue(RssCoreSyncManager.isAwaitingPostResetData(context))
+        assertTrue(AccountBookManager.isLocalWorkspaceEmpty(context))
+        assertEquals(originalCloudPayload, cloudStore[email]?.optString("encrypted_payload"))
+
+        insertRoomTx("New local transaction", 9_500L, 1_735_200_000_000L)
+        RssCoreSyncManager.markLocalDataChanged(context, triggerPush = false)
+        val replaced = RssCoreSyncManager.syncWithRssCore(context, preferRemoteOnEmpty = true, baseUrl = baseUrl)
+
+        assertTrue("New local data should replace the old cloud snapshot: ${replaced.message}", replaced.ok)
+        assertEquals(RssCoreSyncManager.SyncAction.PUSHED, replaced.action)
+        assertFalse(RssCoreSyncManager.isAwaitingPostResetData(context))
+        val cloudPayload = cloudStore[email]?.optString("encrypted_payload").orEmpty()
+        assertTrue(originalCloudPayload != cloudPayload)
+        val validation = BackupRestoreManager.validateRmmOrJson(
+            cloudPayload.toByteArray(StandardCharsets.UTF_8),
+            context,
+            email
+        )
+        assertTrue(validation.isValid)
+        val cloudTransactions = validation.parsedJson?.optJSONArray("transactions")
+        assertEquals(1, cloudTransactions?.length())
+        assertEquals("New local transaction", cloudTransactions?.optJSONObject(0)?.optString("description"))
+    }
+
+    @Test
     fun walletAndCategoryOnlySetupIsNotTreatedAsAnEmptyWorkspace() {
         signInUser("setup.only@example.com", "Setup Only")
         assertTrue(AccountBookManager.isLocalWorkspaceEmpty(context))
