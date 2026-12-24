@@ -73,10 +73,13 @@ object GlobalStickyHeaderHelper {
 
         val surfaceColor = ContextCompat.getColor(group.context, R.color.rss_surface)
         val navigationBackground = navigation.background
-        val groupBackground = group.background
         val cardBackground = card.background
         val dailyBackground = dailySummary.background
+        val stickyNavigationBackground = (navigationBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 232 }
+        val stickyCardBackground = (cardBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 232 }
+        val stickyDailyBackground = (dailyBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 232 }
         val historyParams = historyHeader.layoutParams as? ViewGroup.MarginLayoutParams
+        val navigationPadding = intArrayOf(navigation.paddingLeft, navigation.paddingTop, navigation.paddingRight, navigation.paddingBottom)
         val normalHistoryTopMargin = dp(6f)
         val stickyHistoryTopMargin = dp(3f)
         val clipRect = Rect()
@@ -97,9 +100,8 @@ object GlobalStickyHeaderHelper {
             val navigationSticky = scrollY > 0
             if (lastNavigationStickyState != navigationSticky) {
                 lastNavigationStickyState = navigationSticky
-                navigation.background = if (navigationSticky) {
-                    ColorDrawable(withAlpha(surfaceColor, 232))
-                } else navigationBackground
+                navigation.background = if (navigationSticky) stickyNavigationBackground else navigationBackground
+                navigation.setPadding(navigationPadding[0], navigationPadding[1], navigationPadding[2], navigationPadding[3])
                 navigation.elevation = if (navigationSticky) dp(1f).toFloat() else 0f
             }
 
@@ -119,12 +121,11 @@ object GlobalStickyHeaderHelper {
             val compactHeight = computeCompactHeight(expandedHeight, dp(48f).coerceAtMost(expandedHeight))
             val collapseDistance = (expandedHeight - compactHeight).coerceAtLeast(dp(24f)).toFloat()
             val linearProgress = ((scrollY - pinThreshold) / collapseDistance).coerceIn(0f, 1f)
-            val progress = smoothstep(linearProgress)
             val visualHeight = lerp(expandedHeight.toFloat(), compactHeight.toFloat(), linearProgress)
                 .roundToInt()
                 .coerceIn(1, expandedHeight)
 
-            val cardScale = lerp(1f, 0.60f, progress)
+            val cardScale = lerp(1f, compactHeight.toFloat() / expandedHeight.toFloat(), linearProgress)
             card.pivotY = 0f
             card.scaleY = cardScale
             dailySummary.pivotY = 0f
@@ -144,11 +145,9 @@ object GlobalStickyHeaderHelper {
             if (lastStickyState != isPinned) {
                 lastStickyState = isPinned
                 if (isPinned) {
-                    group.background = ColorDrawable(withAlpha(surfaceColor, 232))
-                    card.background = ColorDrawable(withAlpha(surfaceColor, 232))
-                    dailySummary.background = ColorDrawable(withAlpha(surfaceColor, 232))
+                    card.background = stickyCardBackground
+                    dailySummary.background = stickyDailyBackground
                 } else {
-                    group.background = groupBackground
                     card.background = cardBackground
                     dailySummary.background = dailyBackground
                 }

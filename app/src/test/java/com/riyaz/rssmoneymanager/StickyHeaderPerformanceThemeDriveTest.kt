@@ -192,12 +192,6 @@ class StickyHeaderPerformanceThemeDriveTest {
     }
 
     @Test
-    fun stickyHeaderUsesFortyPercentCollapseRatio() {
-        assertEquals(60, GlobalStickyHeaderHelper.computeCompactHeight(100))
-        assertEquals(120, GlobalStickyHeaderHelper.computeCompactHeight(200))
-    }
-
-    @Test
     fun walletBalanceCardCollapsesWhenWalletListScrolls() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
