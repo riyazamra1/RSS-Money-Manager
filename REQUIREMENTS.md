@@ -574,3 +574,15 @@ The app must remain responsive after restoring large financial histories (includ
 - Use the existing `BankLogoEntry` model from `SriLankanBankCatalog` for transaction wallet-logo caching and rendering; do not introduce a duplicate bank model.
 - Preserve startup RSS dynamic-pricing refresh, GitHub release update checks, RSS Core periodic auto-sync scheduling and Google Drive periodic auto-sync scheduling. Build repairs must not remove or bypass these existing operations.
 - Verify the Android debug build and inspect the resulting CI diagnostics before claiming the build is fixed. Sync and update runtime behavior still requires device/network acceptance testing.
+
+
+## 2026-12-25 — Unified sticky balance header and daily summary
+
+- Pin the Home navigation row (drawer, RSS logo, account switcher, search, appearance, Mine/tools and update-progress control) while the Home transaction/calendar content scrolls.
+- Keep the Home balance summary and the one-line daily date/income/expense totals attached as a single sticky group.
+- Keep the main balance card at 96dp expanded height; its visual layout is total balance centered in the top section, income and expenses in the middle section, and right-aligned RSS Money Manager branding with a multi-colour barcode at the bottom.
+- The daily line uses one 14sp font size for date, income and expenses. It shows the selected calendar day when a day is selected; otherwise it shows the current local day. Income and expense totals are derived from persisted transaction data in LKR minor units.
+- Collapse the combined sticky group by 40% (60% of expanded height) after it pins. Keep the normal transaction-history gap at 6dp and reduce it to 3dp while the group is pinned.
+- Use a low-elevation translucent frosted surface only in the sticky state; keep the expanded state free of the sticky treatment. Do not blur transaction rows or change sync/update flows.
+- Apply the 40% collapse ratio and minimal sticky elevation to the existing Wallets, Reports and Wallet Detail sticky balance surfaces as well.
+- Verification required: Android compile, unit tests, and physical-device checks for touch targets, exact card proportions, blur/frosted appearance, scroll smoothness and no overlap across Home, Calendar, Wallets, Reports and Wallet Detail.

@@ -597,10 +597,13 @@ class MainActivity : AppCompatActivity() {
      * using GlobalStickyHeaderHelper with zero layout-pass jitter during scroll.
      */
     private fun setupStickyHomeSummary() {
-        GlobalStickyHeaderHelper.attachInScrollStickyCard(
+        GlobalStickyHeaderHelper.attachHomeStickyHeader(
             scroll = binding.homeScreen,
-            summary = binding.homeHeroBalanceCard,
-            stickyTopPx = 0f
+            navigation = binding.homeTopHeader,
+            group = binding.homeStickyBalanceGroup,
+            card = binding.homeHeroBalanceCard,
+            dailySummary = binding.homeDailySummaryRow,
+            historyHeader = binding.transactionHistoryHeader
         )
     }
 
@@ -2429,6 +2432,38 @@ class MainActivity : AppCompatActivity() {
         }
         binding.incomeText.setTextColor(Color.parseColor(incomeExpensePalette.first))
         binding.expenseText.setTextColor(Color.parseColor(incomeExpensePalette.second))
+        updateHomeDailySummary()
+    }
+
+    private fun updateHomeDailySummary() {
+        val day = Calendar.getInstance().apply {
+            if (isCalendarMode && selectedCalendarDayOfMonth != null) {
+                set(Calendar.YEAR, calendarYear)
+                set(Calendar.MONTH, calendarMonth)
+                set(Calendar.DAY_OF_MONTH, selectedCalendarDayOfMonth!!)
+            }
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val startMillis = day.timeInMillis
+        day.add(Calendar.DAY_OF_MONTH, 1)
+        val endMillis = day.timeInMillis - 1L
+
+        var dailyIncome = 0L
+        var dailyExpense = 0L
+        recentTransactions.forEach { tx ->
+            if (tx.timestampMillis !in startMillis..endMillis) return@forEach
+            when (tx.type) {
+                "Income" -> dailyIncome = Math.addExact(dailyIncome, tx.lkrAmountMinor)
+                "Expense" -> dailyExpense = Math.addExact(dailyExpense, tx.lkrAmountMinor)
+            }
+        }
+
+        binding.homeDailyDate.text = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(startMillis))
+        binding.homeDailyIncome.text = "↑ ${displayLkrMinor(dailyIncome)}"
+        binding.homeDailyExpense.text = "↓ ${displayLkrMinor(dailyExpense)}"
     }
 
     private fun computeActiveRenderDateRange(): Pair<Long, Long>? {
@@ -2498,6 +2533,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderTransactions() {
+        updateHomeDailySummary()
         val query = currentSearchQuery.trim()
         val persistedSource = if (dbTransactions.isNotEmpty() || recentTransactions.isEmpty()) {
             dbTransactions
