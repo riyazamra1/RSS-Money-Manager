@@ -643,6 +643,62 @@ object BackupScreensHelper {
      * Handles multi-select restore. When several files are selected, they must be the
      * transaction, category and wallet CSV exports from the same legacy backup set.
      */
+    fun handleImportedBackupOneByOne(
+        activity: Activity, uri: Uri, collectedUris: MutableList<Uri>,
+        lifecycleScope: LifecycleCoroutineScope, onPickNext: () -> Unit, onRestored: () -> Unit
+    ) {
+        lifecycleScope.launch {
+            val bytes = withContext(Dispatchers.IO) { BackupRestoreManager.readBytesFromUri(activity, uri).getOrNull() }
+            if (bytes == null) {
+                MaterialAlertDialogBuilder(activity).setTitle("Cannot Read Selected File")
+                    .setMessage("The selected file could not be opened. Please select it again.")
+                    .setPositiveButton("OK", null).show()
+                return@launch
+            }
+            fun kindOf(csv: String): String {
+                val header = csv.removePrefix("\uFEFF").lineSequence().firstOrNull().orEmpty().replace("\"", "").lowercase(Locale.US)
+                val columns = header.split(',', ';', '\\t', '|').map { it.trim() }.toSet()
+                return when {
+                    "date" in columns && "type" in columns && ("amount" in columns || "total" in columns) -> "transactions"
+                    "category" in columns && "type" in columns && "total" in columns -> "categories"
+                    "wallet" in columns && "currency" in columns && "income" in columns && "expense" in columns -> "wallets"
+                    else -> "unknown"
+                }
+            }
+            val kind = kindOf(String(bytes, Charsets.UTF_8))
+            if (kind == "unknown") {
+                collectedUris.clear()
+                handleImportedBackupUri(activity, uri, lifecycleScope, onRestored)
+                return@launch
+            }
+            val existingKinds = mutableSetOf<String>()
+            for (selectedUri in collectedUris) {
+                val selectedBytes = withContext(Dispatchers.IO) { BackupRestoreManager.readBytesFromUri(activity, selectedUri).getOrNull() }
+                if (selectedBytes != null) existingKinds.add(kindOf(String(selectedBytes, Charsets.UTF_8)))
+            }
+            if (kind in existingKinds) {
+                MaterialAlertDialogBuilder(activity).setTitle("CSV Already Selected")
+                    .setMessage("You already selected the $kind CSV. Choose the missing CSV file.")
+                    .setPositiveButton("Select Again") { _, _ -> onPickNext() }
+                    .setNegativeButton("Cancel Recovery") { _, _ -> collectedUris.clear() }.show()
+                return@launch
+            }
+            collectedUris.add(uri)
+            if (collectedUris.size == 3) {
+                val completeSet = collectedUris.toList()
+                collectedUris.clear()
+                handleImportedBackupUris(activity, completeSet, lifecycleScope, onRestored)
+                return@launch
+            }
+            val selectedKinds = existingKinds + kind
+            val missing = (listOf("transactions", "categories", "wallets") - selectedKinds).joinToString(" and ")
+            MaterialAlertDialogBuilder(activity).setTitle("CSV ${collectedUris.size} of 3 Selected")
+                .setMessage("Selected: $kind CSV.\nNext, select the $missing CSV file.\n\nYour existing data has not been changed.")
+                .setNegativeButton("Cancel Recovery") { _, _ -> collectedUris.clear() }
+                .setPositiveButton("Select Next CSV") { _, _ -> onPickNext() }
+                .setCancelable(false).show()
+        }
+    }
     fun handleImportedBackupUris(
         activity: Activity,
         uris: List<Uri>,
