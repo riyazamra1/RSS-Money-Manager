@@ -1337,13 +1337,10 @@ class AddTransactionActivity : AppCompatActivity() {
         attachNumberKeypad(binding.entryCountInput)
         attachNumberKeypad(binding.entryFeeInput)
 
+        // The keypad launcher always targets Amount, even when a text field currently
+        // has focus. Text fields continue to use the Android system keyboard.
         binding.entryToggleKeypadButton.setOnClickListener {
-            if (binding.entryKeypadContainer.visibility == View.VISIBLE) {
-                hideNumberKeypad()
-            } else {
-                val focusedNumber = currentFocus as? EditText
-                showNumberKeypad(focusedNumber ?: binding.entryAmountInput)
-            }
+            showNumberKeypad(binding.entryAmountInput)
         }
 
         // Compact, number-first RMM keypad: no calculator operators competing with digit entry.
@@ -1372,11 +1369,38 @@ class AddTransactionActivity : AppCompatActivity() {
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_muted))
             setPadding(dp(8), 0, dp(8), dp(5))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(27))
+            layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        panel.addView(calculationPreview)
+        val switchTargetButton = TextView(this).apply {
+            text = "Tab: Qty"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(activeTheme.accent)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(activeTheme.accentSoft(darkAppearance))
+            }
+            setPadding(dp(12), 0, dp(12), 0)
+            layoutParams = LinearLayout.LayoutParams(-2, dp(32)).apply {
+                marginStart = dp(8)
+            }
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Switch between quantity and amount"
+        }
+        val keypadHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, dp(34)).apply {
+                bottomMargin = dp(5)
+            }
+            addView(calculationPreview)
+            addView(switchTargetButton)
+        }
+        panel.addView(keypadHeader)
 
         fun refreshKeypadValue() {
             val field = keypadTarget ?: binding.entryAmountInput
@@ -1387,6 +1411,19 @@ class AddTransactionActivity : AppCompatActivity() {
             }
             val value = field.text?.toString()?.ifBlank { "0" } ?: "0"
             calculationPreview.text = "$fieldLabel  •  $value"
+            switchTargetButton.text =
+                if (field.id == R.id.entry_count_input) "Tab: Amount" else "Tab: Qty"
+        }
+
+        switchTargetButton.setOnClickListener {
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            val nextTarget = if (keypadTarget?.id == R.id.entry_count_input) {
+                binding.entryAmountInput
+            } else {
+                binding.entryCountInput
+            }
+            showNumberKeypad(nextTarget)
+            refreshKeypadValue()
         }
 
         keypadRows.forEach { keys ->
