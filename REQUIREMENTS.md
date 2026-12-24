@@ -566,3 +566,11 @@ The app must remain responsive after restoring large financial histories (includ
 - Keep first-install splash presentation slightly longer (650 ms), while returning launches use a minimal 40 ms transition. Persist the first-launch marker locally so the longer splash is not repeated.
 - Reduce foreground refresh work by rendering the currently visible main tab only. Hidden Reports, Accounts and More screens are refreshed when selected; shared financial state and drawer identity remain refreshed.
 - Do not move database, authentication, sync or financial calculations onto the UI thread as part of startup optimization. Preserve existing data and background sync behavior.
+
+
+## 2026-12-25 — Build repair and feature-preservation guardrails
+
+- Correct sticky-header Float/Int type mismatches without changing the collapse ratios, thresholds or scroll behavior.
+- Use the existing `BankLogoEntry` model from `SriLankanBankCatalog` for transaction wallet-logo caching and rendering; do not introduce a duplicate bank model.
+- Preserve startup RSS dynamic-pricing refresh, GitHub release update checks, RSS Core periodic auto-sync scheduling and Google Drive periodic auto-sync scheduling. Build repairs must not remove or bypass these existing operations.
+- Verify the Android debug build and inspect the resulting CI diagnostics before claiming the build is fixed. Sync and update runtime behavior still requires device/network acceptance testing.

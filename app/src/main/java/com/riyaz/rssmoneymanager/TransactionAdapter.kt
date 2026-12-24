@@ -24,7 +24,7 @@ class TransactionAdapter(
     private val onTransactionLongClick: (Transaction) -> Unit = onTransactionClick
 ) : ListAdapter<Transaction, TransactionAdapter.TransactionViewHolder>(TransactionDiffCallback) {
 
-    private var cachedWalletLogos: Map<String, SriLankanBank> = emptyMap()
+    private var cachedWalletLogos: Map<String, BankLogoEntry> = emptyMap()
     private var lastWalletsRaw: String? = null
     private var lastColorSchemeKey: String? = null
     private var cachedIncomeColor: Int = Color.parseColor("#16A34A")
@@ -41,7 +41,7 @@ class TransactionAdapter(
         val walletsRaw = prefs.getString("wallets", prefs.getString("wallets_json", "[]")) ?: "[]"
         if (walletsRaw != lastWalletsRaw) {
             lastWalletsRaw = walletsRaw
-            val built = HashMap<String, SriLankanBank>()
+            val built = HashMap<String, BankLogoEntry>()
             runCatching {
                 val wallets = JSONArray(walletsRaw)
                 for (index in 0 until wallets.length()) {
@@ -51,7 +51,7 @@ class TransactionAdapter(
                     val walletType = wallet.optString("type", "")
                     if (!WalletPolicy.supportsBankLogo(walletType)) continue
                     val bankId = wallet.optString("bankLogoId", "")
-                    val bank = SriLankanBankCatalog.find(bankId)
+                    val bank = BankLogoEntryCatalog.find(bankId)
                     if (bank != null && !bank.imageUrl.isNullOrBlank()) {
                         built[name.lowercase(Locale.ROOT)] = bank
                     }
