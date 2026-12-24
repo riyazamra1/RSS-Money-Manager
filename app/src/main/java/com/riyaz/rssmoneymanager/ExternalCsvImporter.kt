@@ -541,7 +541,14 @@ object ExternalCsvImporter {
         }
 
         // Category metadata is written only after both the database and app-state
-        // preferences have committed successfully.
+        // preferences have committed successfully. A Replace restore has no hierarchy
+        // information in the source export, so clear stale parent links for imported
+        // category/type pairs rather than accidentally reusing old relationships.
+        if (replaceExisting) {
+            preview.categoryDefinitions.forEach { definition ->
+                CategoryIconHelper.setParentCategory(context, definition.name, "", definition.type)
+            }
+        }
         preview.transactions.forEach { tx ->
             if (tx.type != "Transfer") {
                 val type = if (tx.type == "Income") "Income" else "Expense"
