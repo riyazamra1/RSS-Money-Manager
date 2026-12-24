@@ -451,7 +451,7 @@ object BackupScreensHelper {
         heroPanel.addView(createBtn)
 
         val formatHint = TextView(activity).apply {
-            text = "Tap 📎 above to import a .db (SQLite), .rmm, or .csv/.cvs backup file from another app or SD/USB."
+            text = "Tap 📎 above and select all three CSV exports together (transactions, categories and wallets) for a complete legacy restore. Single .db and .rmm backups are also supported."
             textSize = 12f
             setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
             gravity = Gravity.CENTER
@@ -639,6 +639,106 @@ object BackupScreensHelper {
      * Auto-detects `.db` SQLite databases, `.csv`/`.cvs` spreadsheets, or encrypted `.rmm` files
      * from any SAF Uri, displays a preview, creates an emergency backup, and restores safely.
      */
+    /**
+     * Handles multi-select restore. When several files are selected, they must be the
+     * transaction, category and wallet CSV exports from the same legacy backup set.
+     */
+    fun handleImportedBackupUris(
+        activity: Activity,
+        uris: List<Uri>,
+        lifecycleScope: LifecycleCoroutineScope,
+        onRestored: () -> Unit
+    ) {
+        if (uris.isEmpty()) return
+        if (uris.size == 1) {
+            handleImportedBackupUri(activity, uris.first(), lifecycleScope, onRestored)
+            return
+        }
+        lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                uris.mapNotNull { uri ->
+                    val bytes = BackupRestoreManager.readBytesFromUri(activity, uri).getOrNull()
+                        ?: return@mapNotNull null
+                    val name = resolveFileName(activity, uri)
+                    name to String(bytes, Charsets.UTF_8)
+                }
+            }
+            if (loaded.size != uris.size) {
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle("CSV Recovery Files Missing")
+                    .setMessage("One or more selected files could not be read. Select all three CSV files again.")
+                    .setPositiveButton("OK", null)
+                    .show()
+                return@launch
+            }
+
+            fun kindOf(text: String): String {
+                val header = text.removePrefix("\uFEFF").lineSequence().firstOrNull().orEmpty()
+                    .replace("\"", "").lowercase(Locale.US)
+                val columns = header.split(',', ';', '\t', '|').map { it.trim() }.toSet()
+                return when {
+                    "date" in columns && "type" in columns && ("amount" in columns || "total" in columns) -> "transactions"
+                    "category" in columns && "type" in columns && "total" in columns -> "categories"
+                    "wallet" in columns && "currency" in columns && "income" in columns && "expense" in columns -> "wallets"
+                    else -> "unknown"
+                }
+            }
+
+            val classified = loaded.map { (name, text) -> Triple(name, kindOf(text), text) }
+            val transactionFiles = classified.filter { it.second == "transactions" }
+            val categoryFiles = classified.filter { it.second == "categories" }
+            val walletFiles = classified.filter { it.second == "wallets" }
+            val unknownFiles = classified.filter { it.second == "unknown" }
+            if (transactionFiles.size != 1 || categoryFiles.size != 1 || walletFiles.size != 1 || unknownFiles.isNotEmpty()) {
+                val details = classified.joinToString("\n") { "${it.first}: ${it.second}" }
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle("Select the Three CSV Exports")
+                    .setMessage("Select exactly one transaction CSV, one category CSV and one wallet CSV together.\n\n$details")
+                    .setPositiveButton("OK", null)
+                    .show()
+                return@launch
+            }
+
+            val preview = withContext(Dispatchers.IO) {
+                ExternalCsvImporter.combineRecoveryCsvFiles(
+                    transactionFiles.single().third,
+                    categoryFiles.single().third,
+                    walletFiles.single().third
+                )
+            }
+            if (!preview.isValid) {
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle("CSV Recovery Validation Failed")
+                    .setMessage(preview.message)
+                    .setPositiveButton("OK", null)
+                    .show()
+                return@launch
+            }
+
+            val categoryCount = preview.categoryDefinitions.size
+            val walletExportCount = preview.walletDefinitions.size
+            MaterialAlertDialogBuilder(activity)
+                .setTitle("Restore Complete CSV Set")
+                .setMessage(
+                    "${preview.transactions.size} transactions\n" +
+                        "${preview.transactions.count { it.type == "Expense" }} expenses • " +
+                        "${preview.transactions.count { it.type == "Income" }} income • " +
+                        "${preview.transactions.count { it.type == "Transfer" }} transfers\n\n" +
+                        "$categoryCount typed category entries (${preview.detectedCategories.size} unique names), " +
+                        "$walletExportCount exported wallets plus transaction-only transfer wallets.\n\n" +
+                        "All three files passed validation. An encrypted emergency backup will be saved before Replace All."
+                )
+                .setNegativeButton("Cancel", null)
+                .setNeutralButton("Merge") { _, _ ->
+                    launchCsvRestore(activity, preview, replaceExisting = false, lifecycleScope, onRestored)
+                }
+                .setPositiveButton("Replace All") { _, _ ->
+                    launchCsvRestore(activity, preview, replaceExisting = true, lifecycleScope, onRestored)
+                }
+                .show()
+        }
+    }
+
     fun handleImportedBackupUri(
         activity: Activity,
         uri: Uri,
