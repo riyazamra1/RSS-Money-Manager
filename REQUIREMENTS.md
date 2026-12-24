@@ -520,3 +520,39 @@ A distributable update is not ready merely because the debug APK compiles or one
 9. Record exact release tag, commit SHA, workflow run, test results, artifact names/checksums and device-upgrade evidence.
 
 A green debug workflow is not a production release. A GitHub Release upload does not prove the in-app updater works. An update is not accepted until an older installed app can discover, download and hand off the verified new release for user-approved installation without losing existing data.
+
+## 22. Large-history performance, Search and sticky transaction headers — mandatory (2026-12-24)
+
+The app must remain responsive after restoring large financial histories (including the verified recovery scenario of 10,510 transactions). Search and transaction-history rendering must not create one Android View per database record or perform large filtering/sorting workloads synchronously on the main thread.
+
+### Search requirements
+- Search the complete persisted transaction history; do not silently cap results or search only the currently loaded/visible page.
+- Render results through a recycling list (RecyclerView or an equivalent virtualized component). Do not inflate and retain a separate view hierarchy for every matching transaction.
+- Perform filtering and sorting away from the Android main thread; publish adapter/list updates on the main thread.
+- Discard stale query results when a newer query supersedes them, and safely stop or ignore work when the Search overlay is dismissed.
+- Preserve the existing search semantics: free-text matching and the available period, category, transaction-type and wallet filters, including newest-first ordering and linked-fee ordering.
+- Keep scrolling smooth and memory use bounded for thousands of matches. Empty results, rapid query changes and overlay dismissal must not crash the app.
+
+### Transaction-history and calculation performance
+- Use a genuinely pinned date header while scrolling, with push-off behavior at the next date boundary; the header must remain visible rather than behaving as an ordinary scrolling decoration.
+- Keep the sticky header compact (current implementation target: 52dp) and transaction rows compact without clipping content or reducing touch usability.
+- Avoid nested transaction-by-wallet scans for derived balances. Parse/resolve reusable wallet metadata once and calculate transaction effects in a single pass where equivalent financial results can be preserved.
+- Do not parse large legacy JSON snapshots or rebuild thousands of row views on the main thread during normal startup, Search, or restored-history display.
+- Preserve exact balances, split-wallet allocation, transfer treatment, fee ordering and transaction counts while optimizing performance.
+
+### Regression and acceptance tests
+- Exercise Search with at least 10,510 persisted transactions and verify that matching records can be found across the full date range.
+- Verify rapid successive queries do not allow older results to overwrite the newest query.
+- Verify period, category, type and wallet filters work individually and in combination; verify newest-first and linked-fee ordering.
+- Verify opening and dismissing Search during active filtering does not crash or update a removed overlay.
+- Verify large-result scrolling does not instantiate a view for every record and remains responsive under memory pressure.
+- Verify the date header remains pinned, transitions cleanly between dates and is pushed off by the next header.
+- Compare wallet balances and transaction totals before and after performance optimizations, including split-wallet and transfer cases.
+- Test on a physical Android device with a representative large restored database; CI success alone is not proof of device-level responsiveness or crash resolution.
+
+### Implementation and verification status (2026-12-24)
+- Search result rendering was changed to a RecyclerView-backed adapter; filtering/sorting runs on a background executor and stale query generations are ignored. Source commits: `894c185a`, `d343c15e`, and duplicate-declaration correction `78ceb7d4`.
+- Sticky date-header drawing/push-off behavior, compact header sizing and transaction/wallet calculation optimizations are present in the repository history (`2932ef8b`, `198bb15b`, `a5cfba65`, `357e8914`).
+- GitHub Actions run [#1340](https://github.com/riyazamra1/RSS-Money-Manager/actions/runs/51605605797) on commit `78ceb7d43cb90402f5c40b9ffcc8f5fa7852372e` completed successfully: debug APK build, blocking Android unit tests, APK artifact upload and repository prerelease publication all passed.
+- The APK artifact and unit-test report are available from that workflow run.
+- Physical-device acceptance of Search stability, 10,510-record responsiveness and sticky-header behavior remains **pending**. Do not mark these runtime behaviors fully verified until tested on the target device.
