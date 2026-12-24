@@ -134,10 +134,12 @@ not-a-date,Expense,8.00,"Invalid row",Food,Cash"""
 
     @Test
     fun combinedLegacyExportsRestoreZeroActivityCategoriesAndTransferOnlyWallets() {
-        val transactions = """Date,Type,Category,Amount,Currency,Memo,Wallet
-"12/23/2026, 8:52 PM",Expense,Food,-425.00,LKR,Groceries,Cash
-"12/23/2026, 8:51 PM",Income,Salary,2500.00,LKR,Pay,Bank
-"12/23/2026, 8:50 PM",Transfer,Transfer,500.00,LKR,,"Cash -> Transfer Wallet""""
+        val transactions = listOf(
+            "Date,Type,Category,Amount,Currency,Memo,Wallet",
+            "\"12/23/2026, 8:52 PM\",Expense,Food,-425.00,LKR,Groceries,Cash",
+            "\"12/23/2026, 8:51 PM\",Income,Salary,2500.00,LKR,Pay,Bank",
+            "\"12/23/2026, 8:50 PM\",Transfer,Transfer,500.00,LKR,,\"Cash -> Transfer Wallet\""
+        ).joinToString("\n")
         val categories = """Category,Total,Type
 Food,-425.00,Expense
 Bills,0.00,Expense
