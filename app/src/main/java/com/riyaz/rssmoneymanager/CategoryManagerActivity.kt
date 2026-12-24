@@ -272,12 +272,13 @@ class CategoryManagerActivity : AppCompatActivity() {
     private fun updateManageModeUi() {
         binding.catPageTitle.text = if (isManageCategoriesMode) "Manage Categories" else if (selectMode) "Select Category" else "Categories"
         // Management keeps Income and Expense tabs available; the gear page manages both trees.
-        binding.catTabIncome.visibility = if (selectMode) View.GONE else View.VISIBLE
-        binding.catTabExpense.visibility = if (selectMode) View.GONE else View.VISIBLE
-        binding.catAddTopButton.visibility = if (selectMode) View.GONE else View.VISIBLE
+        binding.catTabIncome.visibility = View.VISIBLE
+        binding.catTabExpense.visibility = View.VISIBLE
+        binding.catAddTopButton.visibility = if (selectMode && !isManageCategoriesMode) View.GONE else View.VISIBLE
         binding.catReorderToggle.visibility = if (isManageCategoriesMode || selectMode) View.GONE else View.VISIBLE
-        binding.catViewModeControls.visibility = if (isManageCategoriesMode || selectMode) View.GONE else View.VISIBLE
+        binding.catViewModeControls.visibility = if (isManageCategoriesMode) View.GONE else View.VISIBLE
         searchAction.visibility = View.VISIBLE
+        manageAction.visibility = View.VISIBLE
         manageAction.text = if (isManageCategoriesMode) "←" else ""
         manageAction.setCompoundDrawablesWithIntrinsicBounds(if (isManageCategoriesMode) 0 else R.drawable.ic_settings_colorful, 0, 0, 0)
         manageAction.contentDescription = if (isManageCategoriesMode) "Back to categories" else "Manage categories"
@@ -308,10 +309,9 @@ class CategoryManagerActivity : AppCompatActivity() {
         binding.catAddTopButton.setOnClickListener { openEditor(existingCategoryName = null) }
         if (selectMode) {
             binding.catViewModeToggle.visibility = View.GONE
-            binding.catViewModeControls.visibility = View.GONE
             binding.catAddTopButton.visibility = View.GONE
             searchAction.visibility = View.VISIBLE
-            manageAction.visibility = View.GONE
+            manageAction.visibility = View.VISIBLE
             binding.catSearchInput.visibility = View.GONE
         }
         binding.catViewGridBtn.setOnClickListener { setCategoryViewMode("GRID") }
