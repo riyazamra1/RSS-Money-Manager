@@ -194,17 +194,17 @@ class TransactionAdapter(
 
             root.orientation = LinearLayout.HORIZONTAL
             root.gravity = Gravity.CENTER_VERTICAL
-            root.minimumHeight = dp(68)
+            root.minimumHeight = dp(60)
             root.layoutParams?.let { params ->
                 params.height = ViewGroup.LayoutParams.WRAP_CONTENT
                 root.layoutParams = params
             }
             root.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            root.setPadding(dp(28), dp(10), dp(28), dp(10))
+            root.setPadding(dp(24), dp(6), dp(24), dp(6))
 
             (binding.transactionIconBadge.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
-                params.width = dp(44)
-                params.height = dp(44)
+                params.width = dp(40)
+                params.height = dp(40)
                 params.gravity = Gravity.CENTER_VERTICAL
                 params.marginEnd = dp(12)
                 params.bottomMargin = 0
