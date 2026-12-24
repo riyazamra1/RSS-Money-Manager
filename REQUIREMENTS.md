@@ -592,3 +592,10 @@ The app must remain responsive after restoring large financial histories (includ
 
 
 - CI follow-up: align sticky-header tests with the requested 40% height reduction; validate the sticky balance group (card plus daily summary) as one pinned unit; drain Robolectric's main-looper queue before asserting the asynchronous Google Sign-In sign-out callback. Do not change production sync scheduling or user data.
+
+
+## 2026-12-25 — Sticky-header and Google Drive test validation
+
+- Home's balance group is intentionally pinned immediately below the persistent navigation header. The scroll test must compare its visible top edge with the navigation header's bottom edge, not screen coordinate zero; production sticky positioning remains unchanged.
+- Google Drive sign-out remains asynchronous in production. Its Task-provider overload allows Robolectric to complete the same Task callback deterministically without relying on unavailable live Google Play Services. The production overload still calls GoogleSignInClient.signOut().
+- Preserve Auto Sync preferences and local settings during sign-out. Do not weaken, skip, or remove tests to obtain a passing build.

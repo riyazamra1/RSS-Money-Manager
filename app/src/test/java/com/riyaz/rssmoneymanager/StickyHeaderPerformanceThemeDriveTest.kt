@@ -180,11 +180,14 @@ class StickyHeaderPerformanceThemeDriveTest {
         prefs.edit().putString("connected_google_email", "driver@example.com").commit()
 
         var callbackCompleted = false
-        GoogleDriveSyncManager.signOut(context) { success ->
+        val signOutTask = TaskCompletionSource<Void>()
+        GoogleDriveSyncManager.signOut(context, { signOutTask.task }) { success ->
             assertTrue(success)
             callbackCompleted = true
         }
-        // Google Sign-In completes through a main-looper Task callback.
+        // Complete the same asynchronous Task path deterministically; Robolectric does not
+        // provide a live Google Play Services sign-out operation.
+        signOutTask.setResult(null)
         shadowOf(Looper.getMainLooper()).idle()
 
         assertTrue(callbackCompleted)

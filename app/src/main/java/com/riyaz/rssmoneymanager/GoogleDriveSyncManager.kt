@@ -18,6 +18,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.Scope
+import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -167,9 +168,22 @@ object GoogleDriveSyncManager {
      */
     fun signOut(context: Context, onComplete: (Boolean) -> Unit) {
         val appContext = context.applicationContext
+        signOut(appContext, { buildGoogleSignInClient(appContext).signOut() }, onComplete)
+    }
+
+    /**
+     * Task-provider overload keeps the Google Sign-In completion path deterministic in tests.
+     * Production still uses the real GoogleSignInClient task through the public overload.
+     */
+    internal fun signOut(
+        context: Context,
+        requestSignOut: () -> Task<Void>,
+        onComplete: (Boolean) -> Unit
+    ) {
+        val appContext = context.applicationContext
         clearConnectedAccount(appContext)
         runCatching {
-            buildGoogleSignInClient(appContext).signOut().addOnCompleteListener {
+            requestSignOut().addOnCompleteListener {
                 clearConnectedAccount(appContext)
                 onComplete(true)
             }

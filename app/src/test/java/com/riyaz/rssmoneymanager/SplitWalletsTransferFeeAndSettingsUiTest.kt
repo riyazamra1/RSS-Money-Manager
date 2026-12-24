@@ -534,7 +534,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
     }
 
     @Test
-    fun balanceSummaryRemainsPinnedAboveHistoryAtDifferentScrollPositions(): Unit = runBlocking {
+    fun balanceSummaryRemainsPinnedBelowNavigationAtDifferentScrollPositions(): Unit = runBlocking {
         val dao = AppDatabase.getInstance(appContext).transactionDao()
         dao.insertTransactions((0 until 40).map { index ->
             Transaction(
@@ -551,6 +551,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         val activity = controller.get()
         val scroll = activity.findViewById<ScrollView>(R.id.home_screen)
         val summary = activity.findViewById<View>(R.id.home_sticky_balance_group)
+        val navigation = activity.findViewById<View>(R.id.home_top_header)
         val display = activity.resources.displayMetrics
         val width = display.widthPixels
         val height = display.heightPixels
@@ -563,7 +564,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         ShadowLooper.idleMainLooper()
 
         val content = scroll.getChildAt(0)
-        val stickyTop = 0
+        val stickyTop = navigation.bottom
         val pinThreshold = (summary.top - stickyTop).coerceAtLeast(0)
         val maxScroll = (content.height - scroll.height).coerceAtLeast(0)
         assertTrue("History must be long enough to scroll past the summary", maxScroll > pinThreshold + height / 3)
