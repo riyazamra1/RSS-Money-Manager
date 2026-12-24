@@ -1,0 +1,23 @@
+// Original Google AI Studio integration from commit c5ed83221744695f4bc5df184aa83bacb8295c43.
+// Render directly beneath the top navigation and above the active page content.
+// Both screens use the same sticky balance summary component.
+{activeTab === 'transactions' && (
+  <StickyBalanceHeader
+    totalBalanceMinor={totalBalanceMinor}
+    totalIncomeMinor={txFilteredTotals.income}
+    totalExpenseMinor={txFilteredTotals.expense}
+    currency={currency}
+    title="Ledger Balance"
+    subtitle={`${txFilteredTotals.count} records active`}
+  />
+)}
+{activeTab === 'wallets' && (
+  <StickyBalanceHeader
+    totalBalanceMinor={totalBalanceMinor}
+    totalIncomeMinor={totalIncomeMinor}
+    totalExpenseMinor={totalExpenseMinor}
+    currency={currency}
+    title="Consolidated Net Worth"
+    subtitle={`${wallets.length} accounts connected`}
+  />
+)}
