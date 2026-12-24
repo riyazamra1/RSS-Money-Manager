@@ -146,38 +146,30 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) writePendingReport(uri) else pendingReportPayload = null
     }
 
-    // Keep the three CSV recovery selections while the user picks files one at a time.
-    private val pendingRecoveryCsvUris = mutableListOf<Uri>()
-
+    // Select a folder first; the app provides its own checkbox-based file selection.
     private val importRmmLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris: List<Uri> ->
+        ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri: Uri? ->
         RssMoneyManagerApplication.externalDocumentPickerActive = false
-        when {
-            uris.isEmpty() -> pendingRecoveryCsvUris.clear()
-            uris.size > 1 -> {
-                pendingRecoveryCsvUris.clear()
-                BackupScreensHelper.handleImportedBackupUris(
-                    activity = this,
-                    uris = uris,
-                    lifecycleScope = lifecycleScope,
-                    onRestored = { refreshAfterRestore() }
+        if (treeUri != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
-            else -> BackupScreensHelper.handleImportedBackupOneByOne(
+            BackupScreensHelper.showFolderBackupPicker(
                 activity = this,
-                uri = uris.single(),
-                collectedUris = pendingRecoveryCsvUris,
+                treeUri = treeUri,
                 lifecycleScope = lifecycleScope,
-                onPickNext = { launchNextImportPicker() },
                 onRestored = { refreshAfterRestore() }
             )
         }
     }
 
-    private fun launchNextImportPicker() {
+    private fun launchFolderPicker() {
         RssMoneyManagerApplication.externalDocumentPickerActive = true
-        runCatching { importRmmLauncher.launch(arrayOf("*/*")) }
+        runCatching { importRmmLauncher.launch(null) }
             .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
     }
 
@@ -3826,7 +3818,7 @@ class MainActivity : AppCompatActivity() {
                             activeOverlays = activeOverlays,
                             lifecycleScope = lifecycleScope,
                             onPickExternalBackupFile = {
-                                launchNextImportPicker()
+                                launchFolderPicker()
                             },
                             onExportRmmExternal = {
                                 if (BackupRestoreManager.resolveCurrentUserEmail(this@MainActivity).isBlank()) {
@@ -3842,7 +3834,7 @@ class MainActivity : AppCompatActivity() {
                                 refreshAllScreens()
                             }
                         )
-                        2 -> launchNextImportPicker()
+                        2 -> launchFolderPicker()
                         3 -> {
                             if (BackupRestoreManager.resolveCurrentUserEmail(this@MainActivity).isBlank()) {
                                 Snackbar.make(binding.root, "Sign in before exporting an encrypted .rmm backup.", Snackbar.LENGTH_LONG).show()
