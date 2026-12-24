@@ -4259,17 +4259,18 @@ class MainActivity : AppCompatActivity() {
                 "Income", "Expense" -> {
                     val sign = if (tx.type == "Income") 1L else -1L
                     val explicit = WalletSplitHelper.parseExplicitSplits(tx.walletSplitsJson)
-                    val eligibleMinor = if (explicit.isNotEmpty()) {
+                    val eligibleAmounts = if (explicit.isNotEmpty()) {
                         explicit.asSequence()
                             .filter { it.wallet.trim().lowercase(Locale.ROOT) in includedWalletNames }
-                            .sumOf { it.amountMinor }
+                            .map { it.amountMinor }
+                            .toList()
                     } else if (tx.wallet.trim().lowercase(Locale.ROOT) in includedWalletNames) {
-                        tx.totalMinor
-                    } else 0L
-                    if (eligibleMinor > 0L) {
+                        listOf(tx.totalMinor)
+                    } else emptyList()
+                    eligibleAmounts.forEach { amount ->
                         val converted = runCatching {
                             HistoricalCurrencyConversion.convertMinorToLkr(
-                                eligibleMinor, tx.currencyCode, tx.exchangeRateToLkrScaled
+                                amount, tx.currencyCode, tx.exchangeRateToLkrScaled
                             )
                         }.getOrDefault(0L)
                         movementLkr = Math.addExact(movementLkr, if (sign < 0L) -converted else converted)
@@ -4288,7 +4289,7 @@ class MainActivity : AppCompatActivity() {
                             }.getOrDefault(0L)
                             movementLkr = Math.addExact(movementLkr, -source)
                         }
-                        if (parts[1].lowercase(Locale.ROOT) in includedWalletNames) {
+                        else if (parts[1].lowercase(Locale.ROOT) in includedWalletNames) {
                             val details = WalletSplitHelper.parseTransferCurrencyDetails(tx.walletSplitsJson)
                             val targetAmount = details?.targetAmountMinor ?: tx.totalMinor
                             val targetCurrency = details?.targetCurrencyCode ?: tx.currencyCode
