@@ -46,8 +46,13 @@ object ExternalCsvImporter {
         val detectedWallets: Set<String> = emptySet(),
         val detectedCategories: Set<String> = emptySet(),
         val skippedRows: Int = 0,
-        val delimiter: Char = ','
+        val delimiter: Char = ',',
+        val categoryDefinitions: List<ParsedCsvCategory> = emptyList(),
+        val walletDefinitions: List<ParsedCsvWallet> = emptyList()
     )
+
+    data class ParsedCsvCategory(val name: String, val type: String)
+    data class ParsedCsvWallet(val name: String, val currencyCode: String)
 
     data class ImportSummary(
         val importedTransactions: Int,
@@ -162,6 +167,120 @@ object ExternalCsvImporter {
         )
     }
 
+    /**
+     * Combines the legacy transaction export with the companion category and wallet exports.
+     * The category file is a master list (including zero-activity categories); the wallet file
+     * supplies wallet currency metadata. Transaction-only wallets are retained for transfers.
+     */
+    fun combineRecoveryCsvFiles(
+        transactionCsv: String,
+        categoryCsv: String,
+        walletCsv: String
+    ): CsvPreviewResult {
+        val transactionPreview = parseCsvContent(transactionCsv)
+        if (!transactionPreview.isValid) return transactionPreview
+
+        fun readRows(raw: String, label: String): List<List<String>> {
+            val clean = raw.removePrefix("\uFEFF")
+                .replace("\r\n", "\n").replace("\r", "\n").trim()
+            require(clean.isNotBlank()) { "$label CSV is empty." }
+            val delimiter = detectDelimiter(clean)
+            val rows = parseCsvRows(clean, delimiter).filter { row -> row.any { it.isNotBlank() } }
+            require(rows.size >= 2) { "$label CSV must contain a header and at least one data row." }
+            val width = rows.first().size
+            val bad = rows.drop(1).indexOfFirst { it.size != width }
+            require(bad < 0) { "$label CSV row ${bad + 2} has an inconsistent number of columns." }
+            return rows
+        }
+
+        fun index(headers: List<String>, vararg aliases: String): Int {
+            val normalized = headers.map { it.trim().lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "") }
+            return aliases.firstNotNullOfOrNull { alias ->
+                normalized.indexOf(alias.lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "")).takeIf { it >= 0 }
+            } ?: -1
+        }
+
+        return try {
+            val categoryRows = readRows(categoryCsv, "Category")
+            val ch = categoryRows.first()
+            val categoryNameIdx = index(ch, "Category", "Category Name")
+            val categoryTypeIdx = index(ch, "Type", "Category Type")
+            require(categoryNameIdx >= 0 && categoryTypeIdx >= 0) {
+                "Category CSV must contain Category and Type columns."
+            }
+            val categoryDefinitions = linkedMapOf<String, ParsedCsvCategory>()
+            categoryRows.drop(1).forEachIndexed { rowIndex, row ->
+                val name = row[categoryNameIdx].trim()
+                val rawType = row[categoryTypeIdx].trim().lowercase(Locale.US)
+                if (name.isBlank()) throw IllegalArgumentException("Category CSV row ${rowIndex + 2} has an empty category name.")
+                val type = when (rawType) {
+                    "income", "inc" -> "Income"
+                    "expense", "exp" -> "Expense"
+                    else -> throw IllegalArgumentException("Category CSV row ${rowIndex + 2} has unsupported type '${row[categoryTypeIdx]}'.")
+                }
+                categoryDefinitions["${type.lowercase(Locale.US)}::${name.lowercase(Locale.US)}"] =
+                    ParsedCsvCategory(name, type)
+            }
+
+            val walletRows = readRows(walletCsv, "Wallet")
+            val wh = walletRows.first()
+            val walletNameIdx = index(wh, "Wallet", "Wallet Name", "Account")
+            val currencyIdx = index(wh, "Currency", "Currency Code")
+            require(walletNameIdx >= 0 && currencyIdx >= 0) {
+                "Wallet CSV must contain Wallet and Currency columns."
+            }
+            val walletDefinitions = linkedMapOf<String, ParsedCsvWallet>()
+            walletRows.drop(1).forEachIndexed { rowIndex, row ->
+                val name = row[walletNameIdx].trim()
+                val currency = row[currencyIdx].trim().uppercase(Locale.US)
+                if (name.isBlank()) throw IllegalArgumentException("Wallet CSV row ${rowIndex + 2} has an empty wallet name.")
+                if (currency.isBlank()) throw IllegalArgumentException("Wallet CSV row ${rowIndex + 2} has no currency code.")
+                val key = name.lowercase(Locale.US)
+                val previous = walletDefinitions[key]
+                if (previous != null && previous.currencyCode != currency) {
+                    throw IllegalArgumentException("Wallet '$name' has conflicting currencies in the Wallet CSV.")
+                }
+                walletDefinitions[key] = ParsedCsvWallet(name, currency)
+            }
+
+            val categoryList = categoryDefinitions.values.toList()
+            val walletList = walletDefinitions.values.toList()
+            val txCategoryKeys = transactionPreview.transactions
+                .filter { it.type != "Transfer" }
+                .map { "${it.type.lowercase(Locale.US)}::${it.category.trim().lowercase(Locale.US)}" }
+                .toSet()
+            val missingCategories = txCategoryKeys.filter { it !in categoryDefinitions.keys }
+            require(missingCategories.isEmpty()) {
+                "The category export is missing transaction categories: ${missingCategories.take(5).joinToString()}."
+            }
+
+            val allWalletNames = linkedSetOf<String>().apply {
+                addAll(walletList.map { it.name })
+                addAll(transactionPreview.detectedWallets)
+            }
+            val allCategoryNames = linkedSetOf<String>().apply {
+                addAll(categoryList.map { it.name })
+                addAll(transactionPreview.detectedCategories)
+            }
+            val message = "Validated ${transactionPreview.transactions.size} transactions, ${categoryList.size} typed category entries (${allCategoryNames.size} unique names), and ${allWalletNames.size} wallets (${walletList.size} from wallet export plus transaction-only wallets)."
+            transactionPreview.copy(
+                message = message,
+                detectedWallets = allWalletNames,
+                detectedCategories = allCategoryNames,
+                categoryDefinitions = categoryList,
+                walletDefinitions = walletList
+            )
+        } catch (error: Exception) {
+            CsvPreviewResult(
+                isValid = false,
+                message = "Could not combine the three CSV files. Nothing was restored. ${error.localizedMessage ?: error.javaClass.simpleName}",
+                transactions = transactionPreview.transactions,
+                detectedWallets = transactionPreview.detectedWallets,
+                detectedCategories = transactionPreview.detectedCategories
+            )
+        }
+    }
+
     fun applyCsvImport(
         context: Context,
         preview: CsvPreviewResult,
@@ -203,9 +322,14 @@ object ExternalCsvImporter {
         // 1. Merge / Ensure Wallets exist
         val existingWallets = if (replaceExisting) mutableListOf() else loadWalletsMap(prefs)
         var addedWallets = 0
+        val importedWalletCurrencies = preview.walletDefinitions.associate {
+            it.name.lowercase(Locale.US) to it.currencyCode
+        }
         preview.detectedWallets.forEach { wName ->
             val clean = wName.trim()
-            if (clean.isNotBlank() && existingWallets.none { it.optString("name").equals(clean, ignoreCase = true) }) {
+            if (clean.isBlank()) return@forEach
+            val existing = existingWallets.firstOrNull { it.optString("name").equals(clean, ignoreCase = true) }
+            if (existing == null) {
                 val badge = CategoryIconHelper.badgeForWallet(clean)
                 existingWallets.add(JSONObject().apply {
                     put("name", clean)
@@ -213,8 +337,13 @@ object ExternalCsvImporter {
                     put("openingMinor", 0L)
                     put("icon", badge.emoji)
                     put("color", badge.accentColor)
+                    put("currencyCode", importedWalletCurrencies[clean.lowercase(Locale.US)] ?: "LKR")
                 })
                 addedWallets++
+            } else {
+                importedWalletCurrencies[clean.lowercase(Locale.US)]?.let { currency ->
+                    existing.put("currencyCode", currency)
+                }
             }
         }
         val walletsArr = JSONArray().apply { existingWallets.forEach { put(it) } }
@@ -237,7 +366,12 @@ object ExternalCsvImporter {
             expenseCats.addAll(CategoryIconHelper.loadOrderedCategories(context, "Expense"))
         }
         val initialCatSize = existingCats.size
-        val importedCategoryTypes = linkedMapOf<String, String>()
+        val importedCategoryTypes = linkedSetOf<Pair<String, String>>()
+        preview.categoryDefinitions.forEach { definition ->
+            existingCats.add(definition.name)
+            importedCategoryTypes.add(definition.name to definition.type)
+            if (definition.type == "Income") incomeCats.add(definition.name) else expenseCats.add(definition.name)
+        }
         preview.transactions.forEach { tx ->
             if (tx.type != "Transfer") {
                 val type = if (tx.type == "Income") "Income" else "Expense"
@@ -245,12 +379,12 @@ object ExternalCsvImporter {
                 val parent = tx.parentCategory.trim()
                 if (category.isNotBlank()) {
                     existingCats.add(category)
-                    importedCategoryTypes[category] = type
+                    importedCategoryTypes.add(category to type)
                     if (type == "Income") incomeCats.add(category) else expenseCats.add(category)
                 }
                 if (parent.isNotBlank()) {
                     existingCats.add(parent)
-                    importedCategoryTypes.putIfAbsent(parent, type)
+                    importedCategoryTypes.add(parent to type)
                     if (type == "Income") incomeCats.add(parent) else expenseCats.add(parent)
                 }
             }
@@ -419,7 +553,7 @@ object ExternalCsvImporter {
             }
         }
         importedCategoryTypes.forEach { (category, type) ->
-            CategoryIconHelper.setCategoryType(context, category, type)
+            CategoryIconHelper.setCategoryType(context, category, type, scopeType = type)
         }
 
         // These are post-commit side effects. They must not turn a completed local
