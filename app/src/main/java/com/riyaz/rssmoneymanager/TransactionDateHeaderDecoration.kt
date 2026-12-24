@@ -19,7 +19,7 @@ class TransactionDateHeaderDecoration(
     private val adapter: TransactionAdapter,
     private val formatAmount: (Long) -> String
 ) : RecyclerView.ItemDecoration() {
-    private val headerHeightDp = 62
+    private val headerHeightDp = 52
     private val dayNumberFormat = SimpleDateFormat("dd", Locale.getDefault())
     private val weekdayFormat = SimpleDateFormat("EEEE", Locale.getDefault())
     private val monthYearFormat = SimpleDateFormat("MMM yyyy", Locale.getDefault())
@@ -158,6 +158,79 @@ class TransactionDateHeaderDecoration(
                 canvas.drawText("Expenses: ${formatAmount(totals.expenses)}", totalX, top + 43f * dp, expensePaint)
             }
         }
+    }
+
+    override fun onDrawOver(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+        ensureSummaryCache()
+        val layout = parent.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager ?: return
+        val firstPosition = layout.findFirstVisibleItemPosition()
+        if (firstPosition == RecyclerView.NO_POSITION || firstPosition !in cachedDayKeys.indices) return
+        val transaction = adapter.getTransactionAt(firstPosition) ?: return
+
+        val dp = parent.resources.displayMetrics.density
+        val scaled = parent.resources.displayMetrics.scaledDensity
+        val height = headerHeightDp * dp
+        val left = parent.paddingLeft.toFloat()
+        val right = (parent.width - parent.paddingRight).toFloat()
+        var top = parent.paddingTop.toFloat()
+
+        // Push the pinned header away as the next day's header approaches.
+        for (index in 0 until parent.childCount) {
+            val child = parent.getChildAt(index)
+            val position = parent.getChildAdapterPosition(child)
+            if (position > firstPosition && isFirstTransactionOfDay(position)) {
+                top = minOf(top, child.top - height)
+                break
+            }
+        }
+
+        val prefs = parent.context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE)
+        val palette = when (prefs.getString("cfg_income_expense_colors", "Green/Red")) {
+            "Blue/Orange" -> "#2563EB" to "#EA580C"
+            "Emerald/Crimson" -> "#059669" to "#E11D48"
+            else -> "#16A34A" to "#DC2626"
+        }
+        val background = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ContextCompat.getColor(parent.context, R.color.rss_surface)
+        }
+        val title = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ContextCompat.getColor(parent.context, R.color.rss_text)
+            textSize = 25f * scaled
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val weekday = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ContextCompat.getColor(parent.context, R.color.rss_muted)
+            textSize = 11f * scaled
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val month = Paint(weekday).apply { typeface = Typeface.DEFAULT }
+        val income = Paint(weekday).apply {
+            color = android.graphics.Color.parseColor(palette.first)
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.RIGHT
+        }
+        val expense = Paint(weekday).apply {
+            color = android.graphics.Color.parseColor(palette.second)
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.RIGHT
+        }
+
+        val date = Date(transaction.date)
+        val key = cachedDayKeys[firstPosition]
+        val totals = cachedDailyTotals[key] ?: DailyTotals(0L, 0L)
+        val save = canvas.save()
+        canvas.clipRect(parent.paddingLeft, parent.paddingTop, parent.width - parent.paddingRight, parent.height - parent.paddingBottom)
+        val rect = RectF(left, top, right, top + height)
+        canvas.drawRoundRect(rect, 10f * dp, 10f * dp, background)
+        val x = left + 14f * dp
+        canvas.drawText(dayNumberFormat.format(date), x, top + 35f * dp, title)
+        val dateX = x + 38f * dp
+        canvas.drawText(weekdayFormat.format(date), dateX, top + 21f * dp, weekday)
+        canvas.drawText(monthYearFormat.format(date), dateX, top + 38f * dp, month)
+        val totalX = right - 12f * dp
+        canvas.drawText("Income: ${formatAmount(totals.income)}", totalX, top + 21f * dp, income)
+        canvas.drawText("Expenses: ${formatAmount(totals.expenses)}", totalX, top + 38f * dp, expense)
+        canvas.restoreToCount(save)
     }
 
     private fun dayKey(timestamp: Long): String {
