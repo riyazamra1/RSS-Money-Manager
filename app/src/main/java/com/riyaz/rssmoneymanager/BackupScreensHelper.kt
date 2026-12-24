@@ -657,7 +657,7 @@ object BackupScreensHelper {
             }
             fun kindOf(csv: String): String {
                 val header = csv.removePrefix("\uFEFF").lineSequence().firstOrNull().orEmpty().replace("\"", "").lowercase(Locale.US)
-                val columns = header.split(',', ';', '\\t', '|').map { it.trim() }.toSet()
+                val columns = header.split(',', ';', '\t', '|').map { it.trim() }.toSet()
                 return when {
                     "date" in columns && "type" in columns && ("amount" in columns || "total" in columns) -> "transactions"
                     "category" in columns && "type" in columns && "total" in columns -> "categories"
