@@ -516,8 +516,8 @@
 
                                 <ImageView
                                     android:id="@+id/home_visibility_toggle"
-                                    android:layout_width="28dp"
-                                    android:layout_height="28dp"
+                                    android:layout_width="36dp"
+                                    android:layout_height="36dp"
                                     android:layout_gravity="end|center_vertical"
                                     android:background="?attr/selectableItemBackgroundBorderless"
                                     android:clickable="true"
@@ -527,10 +527,16 @@
                                     android:src="@drawable/ic_eye" />
                             </FrameLayout>
 
+                            <View
+                                android:id="@+id/appearance_mode_divider"
+                                android:layout_width="match_parent"
+                                android:layout_height="1dp"
+                                android:background="@color/rss_card_border" />
+
                             <LinearLayout
                                 android:id="@+id/home_balance_income_expense_row"
                                 android:layout_width="match_parent"
-                                android:layout_height="32dp"
+                                android:layout_height="30dp"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal">
 
@@ -596,7 +602,7 @@
 
                             <LinearLayout
                                 android:layout_width="match_parent"
-                                android:layout_height="8dp"
+                                android:layout_height="9dp"
                                 android:gravity="end|center_vertical"
                                 android:orientation="horizontal">
 
