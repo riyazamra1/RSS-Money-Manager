@@ -159,14 +159,16 @@ class MainActivity : AppCompatActivity() {
                 uri = uri,
                 collectedUris = pendingRecoveryCsvUris,
                 lifecycleScope = lifecycleScope,
-                onPickNext = {
-                    RssMoneyManagerApplication.externalDocumentPickerActive = true
-                    runCatching { importRmmLauncher.launch(arrayOf("*/*")) }
-                        .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
-                },
+                onPickNext = { launchNextImportPicker() },
                 onRestored = { refreshAfterRestore() }
             )
         }
+    }
+
+    private fun launchNextImportPicker() {
+        RssMoneyManagerApplication.externalDocumentPickerActive = true
+        runCatching { importRmmLauncher.launch(arrayOf("*/*")) }
+            .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
     }
 
     private val driveSignInLauncher = registerForActivityResult(
