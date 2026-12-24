@@ -134,8 +134,9 @@ object CategoryWalletPickerHelper {
         onSelected: (String) -> Unit) {
         CategoryIconHelper.init(context)
         val selectorPrefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-        var mode = selectorPrefs.getString("category_selector_view_mode", "TREE")
-            ?.takeIf { it in setOf("GRID", "TREE", "ICON") } ?: "TREE"
+        var mode = selectorPrefs.getString("category_view_mode", selectorPrefs.getString("category_selector_view_mode", "tree"))
+            ?.uppercase()?.takeIf { it in setOf("GRID", "TREE", "ICON") } ?: "TREE"
+        var densityMode = selectorPrefs.getString("category_density_mode", "full") ?: "full"
         var query = ""
         var activeType = if (type.equals("Income", true)) "Income" else "Expense"
         var categories = (if (includeOverall) listOf("Overall") else emptyList()) +
@@ -166,38 +167,79 @@ object CategoryWalletPickerHelper {
                     }
                 },
                 "⚙" to {
-                    val options = arrayOf("Grid View", "Tree View", "Icon View", "Manage Categories")
-                    android.app.AlertDialog.Builder(context)
-                        .setTitle("Category settings")
-                        .setItems(options) { _, which ->
-                            when (which) {
-                                0 -> { mode = "GRID"; selectorPrefs.edit().putString("category_selector_view_mode", mode).apply(); renderPicker() }
-                                1 -> { mode = "TREE"; selectorPrefs.edit().putString("category_selector_view_mode", mode).apply(); renderPicker() }
-                                2 -> { mode = "ICON"; selectorPrefs.edit().putString("category_selector_view_mode", mode).apply(); renderPicker() }
-                                3 -> {
-                                    surface.dismiss()
-                                    context.startActivity(Intent(context, CategoryManagerActivity::class.java).apply {
-                                        putExtra(CategoryManagerActivity.EXTRA_SELECT_MODE, true)
-                                        putExtra(CategoryManagerActivity.EXTRA_INITIAL_TYPE, activeType)
-                                    })
-                                }
-                            }
-                        }.show()
+                    surface.dismiss()
+                    context.startActivity(Intent(context, CategoryManagerActivity::class.java).apply {
+                        putExtra(CategoryManagerActivity.EXTRA_SELECT_MODE, false)
+                        putExtra(CategoryManagerActivity.EXTRA_INITIAL_TYPE, activeType)
+                    })
                 }
             )
         )
         val typeTabs = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val viewControls = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 6))
+        }
         val list = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(context, 8), 0, dp(context, 12))
+            setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 12))
         }
         surface.content.addView(typeTabs, LinearLayout.LayoutParams(-1, dp(context, 56)))
+        surface.content.addView(viewControls, LinearLayout.LayoutParams(-1, dp(context, 44)))
         surface.content.addView(search, LinearLayout.LayoutParams(-1, dp(context, 48)))
         surface.content.addView(list)
 
         val theme = ThemeManager.getColorTheme(context)
         val textColor = androidx.core.content.ContextCompat.getColor(context, R.color.rss_text)
         val mutedColor = androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted)
+        val gridAccent = Color.parseColor("#2563EB")
+        val listAccent = Color.parseColor("#16A34A")
+        val iconAccent = Color.parseColor("#7C3AED")
+        fun refreshViewControls() {
+            viewControls.removeAllViews()
+            listOf(Triple("GRID", "Grid", gridAccent), Triple("TREE", "List", listAccent), Triple("ICON", "Icons", iconAccent))
+                .forEach { (key, label, accent) ->
+                    viewControls.addView(TextView(context).apply {
+                        text = label
+                        gravity = Gravity.CENTER
+                        textSize = 11f
+                        setTypeface(null, if (mode == key) Typeface.BOLD else Typeface.NORMAL)
+                        setTextColor(if (mode == key) accent else mutedColor)
+                        background = GradientDrawable().apply {
+                            cornerRadius = dp(context, 10).toFloat()
+                            setColor(if (mode == key) Color.argb(22, Color.red(accent), Color.green(accent), Color.blue(accent)) else Color.TRANSPARENT)
+                            setStroke(dp(context, 1), if (mode == key) accent else androidx.core.content.ContextCompat.getColor(context, R.color.rss_card_border))
+                        }
+                        layoutParams = LinearLayout.LayoutParams(0, dp(context, 34), 1f).apply { marginEnd = dp(context, 4) }
+                        setOnClickListener {
+                            mode = key
+                            selectorPrefs.edit().putString("category_view_mode", mode.lowercase())
+                                .putString("category_selector_view_mode", mode).apply()
+                            renderPicker()
+                        }
+                    })
+                }
+            viewControls.addView(TextView(context).apply {
+                text = if (densityMode == "compact") "Compact" else "Full"
+                gravity = Gravity.CENTER
+                textSize = 10.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(textColor)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(context, 10).toFloat()
+                    setColor(Color.TRANSPARENT)
+                    setStroke(dp(context, 1), androidx.core.content.ContextCompat.getColor(context, R.color.rss_card_border))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(context, 70), dp(context, 34))
+                contentDescription = "Toggle category density"
+                setOnClickListener {
+                    densityMode = if (densityMode == "full") "compact" else "full"
+                    selectorPrefs.edit().putString("category_density_mode", densityMode).apply()
+                    renderPicker()
+                }
+            })
+        }
 
         fun selectCategory(name: String) {
             surface.dismiss()
@@ -212,7 +254,7 @@ object CategoryWalletPickerHelper {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(context, 84)
+                minimumHeight = dp(context, if (densityMode == "compact") 66 else 84)
                 setPadding(dp(context, 2), dp(context, 8), dp(context, 8), dp(context, 8))
                 isClickable = true
                 isFocusable = true
@@ -222,16 +264,16 @@ object CategoryWalletPickerHelper {
             }
             row.addView(TextView(context).apply {
                 text = badge.emoji
-                textSize = 27f
+                textSize = if (densityMode == "compact") 22f else 27f
                 gravity = Gravity.CENTER
                 background = CategoryIconHelper.colorfulBadgeDrawable(badge, true)
-                layoutParams = LinearLayout.LayoutParams(dp(context, 58), dp(context, 58)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(context, if (densityMode == "compact") 46 else 58), dp(context, if (densityMode == "compact") 46 else 58)).apply {
                     marginEnd = dp(context, 16)
                 }
             })
             row.addView(TextView(context).apply {
                 text = name
-                textSize = 19f
+                textSize = if (densityMode == "compact") 16f else 19f
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
@@ -255,7 +297,7 @@ object CategoryWalletPickerHelper {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(context, 104)
+                minimumHeight = dp(context, if (densityMode == "compact") 78 else 104)
                 setPadding(0, 0, dp(context, 8), 0)
                 isClickable = true
                 isFocusable = true
@@ -264,18 +306,18 @@ object CategoryWalletPickerHelper {
                 setOnClickListener { selectCategory(name) }
             }
             row.addView(CategoryTreeConnectorView(context, parentBadge.accentColor, first, last),
-                LinearLayout.LayoutParams(dp(context, 78), -1))
+                LinearLayout.LayoutParams(dp(context, if (densityMode == "compact") 60 else 78), -1))
             row.addView(View(context).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(parentBadge.accentColor)
                 }
-            }, LinearLayout.LayoutParams(dp(context, 14), dp(context, 14)).apply {
-                marginEnd = dp(context, 28)
+            }, LinearLayout.LayoutParams(dp(context, if (densityMode == "compact") 11 else 14), dp(context, if (densityMode == "compact") 11 else 14)).apply {
+                marginEnd = dp(context, if (densityMode == "compact") 20 else 28)
             })
             row.addView(TextView(context).apply {
                 text = name
-                textSize = 18f
+                textSize = if (densityMode == "compact") 15f else 18f
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
@@ -334,9 +376,14 @@ object CategoryWalletPickerHelper {
                 typeTabs.visibility = View.GONE
             }
 
+            refreshViewControls()
             val visible = categories.filter { it.contains(query, ignoreCase = true) }
             if (mode == "GRID" || mode == "ICON") {
-                visible.chunked(if (mode == "ICON") 4 else 3).forEach { chunk ->
+                val columns = when (mode) {
+                    "ICON" -> if (densityMode == "compact") 6 else 4
+                    else -> if (densityMode == "compact") 4 else 3
+                }
+                visible.chunked(columns).forEach { chunk ->
                     val line = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
                     chunk.forEach { name ->
                         val badge = if (name.equals("Overall", true))
@@ -346,18 +393,18 @@ object CategoryWalletPickerHelper {
                         line.addView(LinearLayout(context).apply {
                             orientation = LinearLayout.VERTICAL
                             gravity = Gravity.CENTER
-                            setPadding(dp(context, 6), dp(context, 10), dp(context, 6), dp(context, 10))
-                            layoutParams = LinearLayout.LayoutParams(0, dp(context, 126), 1f)
+                            setPadding(dp(context, 6), dp(context, if (densityMode == "compact") 6 else 10), dp(context, 6), dp(context, if (densityMode == "compact") 6 else 10))
+                            layoutParams = LinearLayout.LayoutParams(0, dp(context, if (densityMode == "compact") 98 else 126), 1f)
                             addView(TextView(context).apply {
                                 text = badge.emoji
-                                textSize = 29f
+                                textSize = if (densityMode == "compact") 22f else 29f
                                 gravity = Gravity.CENTER
                                 background = CategoryIconHelper.colorfulBadgeDrawable(badge, true)
-                                layoutParams = LinearLayout.LayoutParams(dp(context, 58), dp(context, 58))
+                                layoutParams = LinearLayout.LayoutParams(dp(context, if (densityMode == "compact") 44 else 58), dp(context, if (densityMode == "compact") 44 else 58))
                             })
                             addView(TextView(context).apply {
                                 text = if (mode == "ICON") "" else name
-                                textSize = 14f
+                                textSize = if (densityMode == "compact") 11f else 14f
                                 gravity = Gravity.CENTER
                                 maxLines = 2
                                 setTextColor(textColor)
@@ -370,7 +417,7 @@ object CategoryWalletPickerHelper {
                             setOnClickListener { selectCategory(name) }
                         })
                     }
-                    repeat((if (mode == "ICON") 4 else 3) - chunk.size) {
+                    repeat(columns - chunk.size) {
                         line.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
                     }
                     list.addView(line)
@@ -412,6 +459,7 @@ object CategoryWalletPickerHelper {
             override fun afterTextChanged(s: Editable?) {}
         })
         renderPicker = { render() }
+        refreshViewControls()
         renderPicker()
     }
 
