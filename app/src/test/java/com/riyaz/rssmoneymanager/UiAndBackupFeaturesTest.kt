@@ -145,7 +145,7 @@ class UiAndBackupFeaturesTest {
 
         val summary = ExternalCsvImporter.applyCsvImport(appContext, preview, replaceExisting = true)
         assertEquals(3, summary.importedTransactions)
-        assertEquals("Food", CategoryIconHelper.getParentCategory(appContext, "Lunch"))
+        assertEquals("Food", CategoryIconHelper.getParentCategory(appContext, "Lunch", "Expense"))
     }
 
     @Test
