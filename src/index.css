@@ -1,0 +1,72 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Base resets & typography */
+html, body {
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clean compact scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(156, 163, 175, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(156, 163, 175, 0.6);
+}
+
+/* Hide scrollbars for carousel / tabs while allowing scroll */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Scoped Custom Theme Variable Overrides (active ONLY during Theme Studio preview or applied custom theme) */
+html[data-custom-theme] body {
+  background-color: var(--rss-surface-bg);
+}
+
+html[data-custom-theme] .bg-white,
+html[data-custom-theme] .dark\:bg-slate-900:is(.dark *) {
+  background-color: var(--rss-card-bg);
+}
+
+html[data-custom-theme] .bg-amber-400 {
+  background-color: var(--rss-accent);
+}
+
+html[data-custom-theme] .text-amber-500,
+html[data-custom-theme] .text-amber-600 {
+  color: var(--rss-accent);
+}
+
+html[data-custom-theme] .text-emerald-600,
+html[data-custom-theme] .text-emerald-400 {
+  color: var(--rss-income-color);
+}
+
+html[data-custom-theme] .text-rose-600,
+html[data-custom-theme] .text-rose-400 {
+  color: var(--rss-expense-color);
+}
+

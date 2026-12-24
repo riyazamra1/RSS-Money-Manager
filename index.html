@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/assets/rss_logo.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>RSS Money Manager</title>
+    <meta name="description" content="Personal finance and money manager app with multi-currency, smart budgets, wallets, and reports" />
+    <meta property="og:title" content="RSS Money Manager" />
+    <meta property="og:description" content="Personal finance and money manager app with multi-currency, smart budgets, wallets, and reports" />
+    <meta property="og:image" content="/assets/rss_money_manager_full_logo_transparent.png" />
+    <link rel="preload" as="image" href="/assets/rss_money_manager_full_logo_transparent.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var rawSettings = localStorage.getItem('rss_mm_settings_v1');
+          var settings = rawSettings ? JSON.parse(rawSettings) : null;
+          var root = document.documentElement;
+          var theme = (settings && settings.theme) || 'light';
+          var isDark = theme === 'dark' || (theme === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) root.classList.add('dark');
+          if (settings && settings.activeCustomThemeId) {
+            var rawCustom = localStorage.getItem('rss_mm_active_custom_theme_css_v1');
+            if (rawCustom) {
+              var ct = JSON.parse(rawCustom);
+              if (ct && ct.id === settings.activeCustomThemeId && ct.colors) {
+                root.style.setProperty('--rss-accent', ct.colors.primaryAccent);
+                root.style.setProperty('--rss-header-bg', ct.colors.headerBg);
+                root.style.setProperty('--rss-surface-bg', ct.colors.surfaceBg);
+                root.style.setProperty('--rss-card-bg', ct.colors.cardBg);
+                root.style.setProperty('--rss-income-color', ct.colors.incomeColor);
+                root.style.setProperty('--rss-expense-color', ct.colors.expenseColor);
+                root.setAttribute('data-custom-theme', ct.id);
+                if (ct.baseMode === 'dark') root.classList.add('dark');
+                else root.classList.remove('dark');
+              }
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-amber-400 selection:text-slate-950 min-h-screen">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
