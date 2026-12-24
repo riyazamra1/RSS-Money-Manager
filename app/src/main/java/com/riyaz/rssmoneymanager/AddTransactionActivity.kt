@@ -1416,7 +1416,7 @@ class AddTransactionActivity : AppCompatActivity() {
         }
 
         switchTargetButton.setOnClickListener {
-            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            switchTargetButton.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             val nextTarget = if (keypadTarget?.id == R.id.entry_count_input) {
                 binding.entryAmountInput
             } else {
