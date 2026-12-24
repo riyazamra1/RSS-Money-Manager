@@ -133,6 +133,52 @@ not-a-date,Expense,8.00,"Invalid row",Food,Cash"""
     }
 
     @Test
+    fun combinedLegacyExportsRestoreZeroActivityCategoriesAndTransferOnlyWallets() {
+        val transactions = """Date,Type,Category,Amount,Currency,Memo,Wallet
+"12/23/2026, 8:52 PM",Expense,Food,-425.00,LKR,Groceries,Cash
+"12/23/2026, 8:51 PM",Income,Salary,2500.00,LKR,Pay,Bank
+"12/23/2026, 8:50 PM",Transfer,Transfer,500.00,LKR,,"Cash -> Transfer Wallet""""
+        val categories = """Category,Total,Type
+Food,-425.00,Expense
+Bills,0.00,Expense
+Salary,2500.00,Income
+Adjustment,0.00,Income
+Adjustment,0.00,Expense"""
+        val wallets = """Wallet,Currency,Income,Expense,Total
+Cash,LKR,0.00,-425.00,-425.00
+Bank,LKR,2500.00,0.00,2500.00"""
+
+        val combined = ExternalCsvImporter.combineRecoveryCsvFiles(transactions, categories, wallets)
+
+        assertTrue(combined.message, combined.isValid)
+        assertEquals(3, combined.transactions.size)
+        assertEquals(setOf("Food", "Bills", "Salary", "Adjustment"), combined.detectedCategories)
+        assertEquals(5, combined.categoryDefinitions.size)
+        assertTrue(combined.categoryDefinitions.any { it.name == "Bills" && it.type == "Expense" })
+        assertTrue(combined.categoryDefinitions.any { it.name == "Adjustment" && it.type == "Income" })
+        assertTrue(combined.categoryDefinitions.any { it.name == "Adjustment" && it.type == "Expense" })
+        assertEquals(setOf("Cash", "Bank", "Transfer Wallet"), combined.detectedWallets)
+        assertEquals("LKR", combined.walletDefinitions.first { it.name == "Bank" }.currencyCode)
+        assertEquals("Transfer Wallet", combined.transactions.last().toWallet)
+    }
+
+    @Test
+    fun combinedLegacyExportsRejectMissingTransactionCategoryDefinition() {
+        val transactions = """Date,Type,Category,Amount,Currency,Memo,Wallet
+"12/23/2026, 8:52 PM",Expense,Unlisted,-425.00,LKR,Groceries,Cash"""
+        val categories = """Category,Total,Type
+Food,-425.00,Expense"""
+        val wallets = """Wallet,Currency,Income,Expense,Total
+Cash,LKR,0.00,-425.00,-425.00"""
+
+        val combined = ExternalCsvImporter.combineRecoveryCsvFiles(transactions, categories, wallets)
+
+        assertEquals(false, combined.isValid)
+        assertTrue(combined.message.contains("missing transaction categories"))
+        assertTrue(combined.message.contains("Nothing was restored"))
+    }
+
+    @Test
     fun transferSourceAndDestinationWalletsArePreserved() {
         val preview = ExternalCsvImporter.parseCsvContent(
             """Date,Type,Amount,Wallet,Category
