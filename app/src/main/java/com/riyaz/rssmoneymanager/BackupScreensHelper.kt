@@ -660,8 +660,11 @@ object BackupScreensHelper {
                 val folder = DocumentFile.fromTreeUri(activity, treeUri)
                 folder?.listFiles()
                     ?.filter { file ->
-                        file.isFile && file.name?.substringAfterLast('.', "")?.lowercase(Locale.US)
-                            in setOf("csv", "cvs", "rmm", "db")
+                        val extension = file.name
+                            ?.substringAfterLast('.', "")
+                            ?.lowercase(Locale.US)
+                        file.isFile && extension != null &&
+                            extension in setOf("csv", "cvs", "rmm", "db")
                     }
                     ?.sortedBy { it.name?.lowercase(Locale.US).orEmpty() }
                     .orEmpty()
