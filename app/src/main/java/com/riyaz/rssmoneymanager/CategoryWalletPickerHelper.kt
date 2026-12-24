@@ -83,14 +83,20 @@ object CategoryWalletPickerHelper {
         })
         toolbarActions.forEachIndexed { index, action ->
             header.addView(TextView(context).apply {
-                text = action.first
+                text = if (action.first == "⚙") "" else action.first
                 textSize = if (index == 0) 25f else 21f
                 gravity = Gravity.CENTER
                 setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
-                contentDescription = if (index == 0) "Search" else "Category settings"
+                if (action.first == "⚙") {
+                    setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_settings_colorful, 0, 0, 0)
+                }
+                contentDescription = if (index == 0) "Search" else "Manage categories"
                 isClickable = true
                 isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(dp(context, 42), dp(context, 44))
+                setBackgroundResource(R.drawable.soft_pill)
+                layoutParams = LinearLayout.LayoutParams(dp(context, 42), dp(context, 44)).apply {
+                    marginStart = dp(context, 3)
+                }
                 setOnClickListener { action.second.invoke() }
             })
         }
