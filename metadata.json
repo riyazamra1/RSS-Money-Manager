@@ -1,6 +1,6 @@
 {
   "name": "RSS Money Manager",
-  "description": "Personal finance and money manager app with multi-currency, smart budgets, wallets, and reports",
+  "description": "Native Android personal finance and money manager app",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

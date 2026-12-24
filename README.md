@@ -1,43 +1,41 @@
-# RSS Money Manager (React Edition)
+# RSS Money Manager
 
-A personal finance and money manager web application ported from the native Android app, featuring offline-first local persistence, multi-currency support, smart budgets, debt tracking, split-wallet payments, and a responsive design.
+RSS Money Manager is an Android personal-finance application in active development.
 
-## Features
+## Project source of truth
+- **GitHub:** [riyazamra1/RSS-Money-Manager](https://github.com/riyazamra1/RSS-Money-Manager)
+- **Full requirements and acceptance criteria:** [REQUIREMENTS.md](REQUIREMENTS.md)
+- **Android application ID:** `com.riyaz.rssmoneymanager`
 
-- **Full-Width Sticky Balance Header**: Pinned compact sticky header on Transaction History and Account screens that shows net balance, period income, and period expenses in tabular numbers.
-- **Auto-Targeting Numeric Keyboard & Calculator**: Custom calculator keypad with arithmetic operators (`+`, `-`, `×`, `÷`, `=`), backspace, and a **Tab key (`Amount ⇄ Qty`)** to instantly jump between Amount and Quantity fields.
-- **Mandatory 1–10 Transaction Entry Sequence**:
-  1. Date / Time / Recurring schedule
-  2. Count (default 1)
-  3. Amount (unit price)
-  4. Calculated Total (read-only $\text{Count} \times \text{Amount}$ or sum of line items)
-  5. Description with real-time **Smart Memory** auto-fill suggestions
-  6. Optional Detailed Line Items (hidden when empty)
-  7. Category selection with auto-detected emoji badges
-  8. Wallet selection with split payments and transfer fees
-  9. Hairline separator
-  10. Memo and receipt/product photo attachments
-- **Accounts & Wallets**: Cash, bank, cards, and savings accounts with derived balances and Sri Lankan bank catalog logos.
-- **Smart Budgets**: Overall and category spending targets with circular budget rings, safe daily spending averages, and monthly bar charts.
-- **Debt & Loan Tracking**: Lent (receivables) and Borrowed (payables) records with repayment tracking and settlement states.
-- **Savings Goals**: Target amounts, current savings progress bars, and deposit history.
-- **Analytics & Reports**: Visual breakdowns by category, wallet outflow, and daily spending pace.
-- **9-Section Settings**: Management, Configuration, Backup & Restore, Auto Sync, Updates, Security, About, Privacy, and Contact with independent List / Grid / Icon view modes.
-- **Security & PIN Lock**: 4-digit PIN with SHA-256 hashing, configurable auto-lock intervals (Immediately, 30s, 1m, 5m, 15m), biometric prompt, and email OTP recovery.
-- **Universal CSV & JSON Backup**: Import and export standard CSV spreadsheets and encrypted `.rmm` JSON backups with SHA-256 integrity verification.
+The requirements document consolidates the project brief, RSS KIT design/account expectations, finance features, data integrity rules, offline/backup/cloud boundaries, security, CI/release process and a source-inspected implementation status snapshot.
 
-## Technology Stack
+## Implemented and verified feature areas
+- Dashboard with live balance, income, expenses and recent activity
+- Income, expenses, transfers with strict Count × Amount = Total locked calculation
+- Full transaction editor with mandatory 1-10 sequence and optional line items
+- Wallets and accounts (Cash, Bank, Card, Savings, Credit, Investment, Other)
+- Category management with live updates
+- Budgets with real-time expense progress and overbudget notifications
+- Savings goals with target dates and progress tracking
+- Reports and statistics by period, category, and wallet breakdown
+- Multi-currency support (LKR, USD, EUR, GBP, INR, AED, CAD, AUD, JPY, SGD)
+- Smart Memory local description-to-category learning with emoji/case normalization
+- Debt tracking (Lent/Borrowed, repayment logging, settlement status)
+- Recurring transaction manager with daily/weekly/monthly schedules
+- Transaction search and type filters (All, Income, Expense, Transfer)
+- Local backup and restore with SHA-256 integrity checksum verification
+- CSV transaction export compatible with Excel and Google Sheets
+- Security & PIN Lock with salted SHA-256 password protection
+- RSS KIT-style sliding menu, settings, themes (System, Light, Dark), and information pages
+- Automated unit test suite verifying arithmetic, transfers, Smart Memory, and backup integrity
 
-- **Framework**: React 19 + TypeScript + Vite
-- **Styling**: Tailwind CSS v4 with Light, Dark, and System theme support
-- **Icons**: Lucide React
-- **Persistence**: `localStorage` with decimal-safe integer minor units arithmetic
+## Build
+The repository includes a GitHub Actions workflow named **Android Debug APK**. To start a manual build, open **Actions → Android Debug APK → Run workflow** on the `main` branch. The workflow builds the debug APK and uploads it as an artifact. A workflow configuration or source commit is not evidence that a build succeeded; verify the run and artifact before distributing.
 
-## Development
+## Development rule
+Continue the existing application. Preserve working behavior and user data. Update [REQUIREMENTS.md](REQUIREMENTS.md) whenever a requirement or implementation status changes. Never report an unverified build, test, sync, backup or release as successful.
 
-```bash
-npm install
-npm run dev
-```
 
-Server runs on `http://0.0.0.0:3000`.
+## Continuation after an interrupted conversation
+
+Read docs/HANDOFF_STATE.md first. It records the latest checked branches, pull requests, CI run, APK artifact, RSS Core dependency and exact remaining work so development can resume in a new conversation without relying on chat history.
