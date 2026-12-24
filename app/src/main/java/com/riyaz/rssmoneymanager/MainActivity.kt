@@ -3840,7 +3840,10 @@ class MainActivity : AppCompatActivity() {
                                 refreshAllScreens()
                             }
                         )
-                        2 -> launchFolderPicker()
+                        2 -> {
+                            pendingCsvRecoveryUris.clear()
+                            launchImportBackupFilePicker()
+                        }
                         3 -> {
                             if (BackupRestoreManager.resolveCurrentUserEmail(this@MainActivity).isBlank()) {
                                 Snackbar.make(binding.root, "Sign in before exporting an encrypted .rmm backup.", Snackbar.LENGTH_LONG).show()
