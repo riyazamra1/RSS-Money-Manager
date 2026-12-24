@@ -586,3 +586,6 @@ The app must remain responsive after restoring large financial histories (includ
 - Use a low-elevation translucent frosted surface only in the sticky state; keep the expanded state free of the sticky treatment. Do not blur transaction rows or change sync/update flows.
 - Apply the 40% collapse ratio and minimal sticky elevation to the existing Wallets, Reports and Wallet Detail sticky balance surfaces as well.
 - Verification required: Android compile, unit tests, and physical-device checks for touch targets, exact card proportions, frosted appearance, scroll smoothness and no overlap across Home, Calendar, Wallets, Reports and Wallet Detail.
+
+
+- Build repair follow-up: corrected sticky-header minimum-distance calls to pass the `Int` returned by the `dp(Float)` helper, and changed transaction wallet-logo lookup to the existing `SriLankanBankCatalog`. No duplicate bank model/catalog was added. Existing RSS Core, Google Drive and GitHub update startup operations remain required and unchanged.

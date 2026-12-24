@@ -51,7 +51,7 @@ class TransactionAdapter(
                     val walletType = wallet.optString("type", "")
                     if (!WalletPolicy.supportsBankLogo(walletType)) continue
                     val bankId = wallet.optString("bankLogoId", "")
-                    val bank = BankLogoEntryCatalog.find(bankId)
+                    val bank = SriLankanBankCatalog.find(bankId)
                     if (bank != null && !bank.imageUrl.isNullOrBlank()) {
                         built[name.lowercase(Locale.ROOT)] = bank
                     }

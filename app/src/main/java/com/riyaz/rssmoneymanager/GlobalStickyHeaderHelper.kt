@@ -247,7 +247,7 @@ object GlobalStickyHeaderHelper {
             val minCompact = dp(48f).coerceAtMost(expandedHeight)
             val compactHeight = computeCompactHeight(expandedHeight, minCompact)
             val heightDelta = (expandedHeight - compactHeight).coerceAtLeast(0)
-            val compactDistance = heightDelta.coerceAtLeast(dp(48).toFloat())
+            val compactDistance = heightDelta.coerceAtLeast(dp(48f))
 
             val pinThreshold = (summaryTop - stickyTopPx).coerceAtLeast(0f)
             val linearProgress = ((scrollY - pinThreshold) / compactDistance).coerceIn(0f, 1f)
@@ -624,7 +624,7 @@ object GlobalStickyHeaderHelper {
             if (expandedHeight == 0) expandedHeight = card.height
 
             val compactHeight = computeCompactHeight(expandedHeight, dp(48f).coerceAtMost(expandedHeight))
-            val compactDistance = (expandedHeight - compactHeight).coerceAtLeast(dp(42).toFloat())
+            val compactDistance = (expandedHeight - compactHeight).coerceAtLeast(dp(42f))
             val linear = ((scrollY - absoluteTop.coerceAtLeast(0f)) / compactDistance).coerceIn(0f, 1f)
             val progress = smoothstep(linear)
 
