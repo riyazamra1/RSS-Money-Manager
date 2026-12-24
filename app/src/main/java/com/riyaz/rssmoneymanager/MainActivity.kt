@@ -147,13 +147,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val importRmmLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
         RssMoneyManagerApplication.externalDocumentPickerActive = false
-        if (uri != null) {
-            BackupScreensHelper.handleImportedBackupUri(
+        if (uris.isNotEmpty()) {
+            BackupScreensHelper.handleImportedBackupUris(
                 activity = this,
-                uri = uri,
+                uris = uris,
                 lifecycleScope = lifecycleScope,
                 onRestored = {
                     refreshAfterRestore()
