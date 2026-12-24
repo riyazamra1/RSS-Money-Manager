@@ -551,6 +551,9 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         val activity = controller.get()
         val scroll = activity.findViewById<ScrollView>(R.id.home_screen)
         val summary = activity.findViewById<View>(R.id.home_sticky_balance_group)
+        val card = activity.findViewById<View>(R.id.home_hero_balance_card)
+        val dailySummary = activity.findViewById<View>(R.id.home_daily_summary_row)
+        val dailyDate = activity.findViewById<TextView>(R.id.home_daily_date)
         val navigation = activity.findViewById<View>(R.id.home_top_header)
         val display = activity.resources.displayMetrics
         val width = display.widthPixels
@@ -580,6 +583,12 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
                 visibleTop.roundToInt()
             )
             assertTrue("Pinned summary must draw above transaction history", summary.elevation > 0f)
+            if (scrollPosition == maxScroll) {
+                assertTrue("Balance card must compact when the sticky group is pinned", card.scaleY < 1f)
+                assertEquals("Daily summary must retain its full scale", 1f, dailySummary.scaleY, 0.001f)
+                assertTrue("Daily summary must move with the compacted card", dailySummary.translationY < 0f)
+                assertEquals("Daily date text must remain 14sp", 14f, dailyDate.textSize / display.scaledDensity, 0.1f)
+            }
         }
 
         controller.pause().stop().destroy()

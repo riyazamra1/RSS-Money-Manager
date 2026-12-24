@@ -69,8 +69,8 @@ object GlobalStickyHeaderHelper {
      * Pins Home navigation controls and keeps the 96dp balance card plus its daily
      * date/income/expense line attached. The complete balance group collapses by 40%.
      *
-     * Sticky surfaces become translucent only while pinned. This is a lightweight
-     * frosted-glass treatment and does not blur transaction text or require bitmap work.
+     * Sticky surfaces become opaque while pinned so transaction text cannot bleed
+     * through. This avoids pretending that simple alpha blending is backdrop blur.
      */
     fun attachHomeStickyHeader(
         scroll: StickyBalanceScrollView,
