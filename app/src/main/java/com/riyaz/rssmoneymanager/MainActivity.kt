@@ -2170,14 +2170,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshAllScreens() {
         recalculateFinancialState()
-        renderDashboard()
-        if (isCalendarMode) {
-            renderMonthlyCalendar()
+        // Avoid rebuilding hidden Reports, Accounts and More screens during every
+        // foreground refresh. selectTab() renders each screen when it becomes visible.
+        when (currentTab) {
+            0 -> {
+                renderDashboard()
+                if (isCalendarMode) renderMonthlyCalendar()
+                renderTransactions()
+            }
+            1 -> renderReports()
+            2 -> renderAccounts()
+            3 -> updateMineBadge()
         }
-        renderTransactions()
-        renderReports()
-        renderAccounts()
-        updateMineBadge()
         updateSlideDrawerHeaderAndFooter()
     }
 

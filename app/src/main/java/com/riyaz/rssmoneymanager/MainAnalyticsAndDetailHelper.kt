@@ -194,9 +194,15 @@ object MainAnalyticsAndDetailHelper {
         val dateChip = makeFilterChip("DATE ▾")
         val catChip = makeFilterChip("CATEGORY ▾")
         val walletChip = makeFilterChip("WALLET ▾")
+        val clearFiltersChip = makeFilterChip("CLEAR").apply {
+            setTextColor(Color.parseColor("#0D8BFF"))
+            visibility = View.GONE
+            contentDescription = "Clear search text and all filters"
+        }
         chipsRow.addView(dateChip)
         chipsRow.addView(catChip)
         chipsRow.addView(walletChip)
+        chipsRow.addView(clearFiltersChip)
         outer.addView(chipsRow)
 
         outer.addView(View(context).apply {
@@ -416,6 +422,12 @@ object MainAnalyticsAndDetailHelper {
         fun renderResults() {
             val q = searchInput.text.toString().trim().lowercase(Locale.US)
             clearTextBtn.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
+            val hasActiveSearchOrFilter = q.isNotEmpty() ||
+                periodFilter.mode != PeriodMode.ALL ||
+                selectedCategory != null ||
+                selectedTypeFilter != null ||
+                selectedWallet != null
+            clearFiltersChip.visibility = if (hasActiveSearchOrFilter) View.VISIBLE else View.GONE
             dateChip.text = if (periodFilter.mode == PeriodMode.ALL) "DATE ▾" else "${periodFilter.mode.title.uppercase(Locale.US)} ▾"
             catChip.text = if (selectedCategory == null) "CATEGORY ▾" else "${selectedCategory!!.uppercase(Locale.US)} ▾"
             walletChip.text = if (selectedWallet == null) "WALLET ▾" else "${selectedWallet!!.uppercase(Locale.US)} ▾"
@@ -477,6 +489,18 @@ object MainAnalyticsAndDetailHelper {
                     resultsRecycler.visibility = if (isEmpty) View.GONE else View.VISIBLE
                     resultsRecycler.scrollToPosition(0)
                 }
+            }
+        }
+
+        clearFiltersChip.setOnClickListener {
+            periodFilter = PeriodFilterState()
+            selectedCategory = null
+            selectedTypeFilter = null
+            selectedWallet = null
+            if (searchInput.text.isNotEmpty()) {
+                searchInput.setText("")
+            } else {
+                renderResults()
             }
         }
 

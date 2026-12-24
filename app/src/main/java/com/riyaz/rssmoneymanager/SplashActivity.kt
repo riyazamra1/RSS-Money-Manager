@@ -17,11 +17,14 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
  */
 class SplashActivity : AppCompatActivity() {
     private var navigated = false
+    private var isFirstInstallLaunch = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_splash)
+        val launchPrefs = getSharedPreferences(SPLASH_PREFS, MODE_PRIVATE)
+        isFirstInstallLaunch = !launchPrefs.getBoolean(KEY_HAS_SEEN_SPLASH, false)
 
         findViewById<TextView>(R.id.splash_footer_version)?.text =
             "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
@@ -29,9 +32,9 @@ class SplashActivity : AppCompatActivity() {
         val logoCard = findViewById<View>(R.id.splash_logo_card) ?: findViewById(R.id.splash_logo_image)
         val title = findViewById<View>(R.id.splash_app_title)
 
-        // Route as soon as the short branded entrance finishes. There is no
-        // first-install hold or returning-user timer; destination screens perform
-        // their own required initialization.
+        // Give the first installation a brief branded introduction. Returning
+        // launches use only a minimal transition so the app opens immediately.
+        val entranceDuration = if (isFirstInstallLaunch) FIRST_INSTALL_DURATION_MS else RETURNING_DURATION_MS
         logoCard.alpha = 0f
         logoCard.scaleX = 0.94f
         logoCard.scaleY = 0.94f
@@ -39,20 +42,24 @@ class SplashActivity : AppCompatActivity() {
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(ENTRANCE_DURATION_MS)
+            .setDuration(entranceDuration)
             .withEndAction { routeNextScreen() }
             .start()
 
         title?.apply {
             alpha = 0f
             translationY = 6f
-            animate().alpha(1f).translationY(0f).setDuration(ENTRANCE_DURATION_MS).start()
+            animate().alpha(1f).translationY(0f).setDuration(entranceDuration).start()
         }
     }
 
     private fun routeNextScreen() {
         if (navigated || isFinishing || isDestroyed) return
         navigated = true
+        getSharedPreferences(SPLASH_PREFS, MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_HAS_SEEN_SPLASH, true)
+            .apply()
         val authStore = AuthAccountStore(this)
         val nextIntent = when {
             // First-ever launch must complete RSS Core registration before the feature tour
@@ -80,6 +87,9 @@ class SplashActivity : AppCompatActivity() {
     }
 
     companion object {
-        internal const val ENTRANCE_DURATION_MS = 80L
+        private const val SPLASH_PREFS = "rss_splash"
+        private const val KEY_HAS_SEEN_SPLASH = "has_seen_splash"
+        internal const val FIRST_INSTALL_DURATION_MS = 650L
+        internal const val RETURNING_DURATION_MS = 40L
     }
 }

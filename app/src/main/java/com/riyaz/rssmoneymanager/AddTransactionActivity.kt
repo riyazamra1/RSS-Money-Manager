@@ -1530,6 +1530,11 @@ class AddTransactionActivity : AppCompatActivity() {
         when (key) {
             "DONE" -> {
                 hideNumberKeypad(clearFocus = true)
+                binding.entryDescriptionInput.requestFocus()
+                binding.entryDescriptionInput.post {
+                    val inputMethod = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                    inputMethod.showSoftInput(binding.entryDescriptionInput, InputMethodManager.SHOW_IMPLICIT)
+                }
                 return
             }
             "AC" -> target.setText("")

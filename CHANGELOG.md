@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 - Add a fixed modern two-row summary to the full-screen Search page. Show Total, Income/Expense/Transfer counts on the first row and total transaction count plus full-format category amounts on the second row; values update with the active search and filters.
+- Make the numeric keypad Done action move focus to Description and open the Android text keyboard.
+- Add a Search Clear control beside Wallet to reset the query and all active filters together.
+- Shorten returning-user splash transitions to 40 ms while retaining a 650 ms first-install introduction.
+- Reduce refresh work by updating only the currently visible main tab; hidden tabs refresh when opened.
 
 # Changelog
 

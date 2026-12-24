@@ -3,7 +3,7 @@
 **Repository:** `riyazamra1/RSS-Money-Manager`  
 **Product:** RSS Money Manager (Android)  
 **Document status:** Consolidated product baseline and implementation checklist  
-**Last updated:** 2026-11-27
+**Last updated:** 2026-12-24
 
 This document consolidates the requirements and decisions currently recoverable from the RSS Money Manager project conversations and the existing repository. It is the project-level source of truth for future implementation. Preserve existing working code and approved design; do not restart or redesign the application from scratch.
 
@@ -557,3 +557,12 @@ The app must remain responsive after restoring large financial histories (includ
 - GitHub Actions run [#1340](https://github.com/riyazamra1/RSS-Money-Manager/actions/runs/51605605797) on commit `78ceb7d43cb90402f5c40b9ffcc8f5fa7852372e` completed successfully: debug APK build, blocking Android unit tests, APK artifact upload and repository prerelease publication all passed.
 - The APK artifact and unit-test report are available from that workflow run.
 - Physical-device acceptance of Search stability, 10,510-record responsiveness and sticky-header behavior remains **pending**. Do not mark these runtime behaviors fully verified until tested on the target device.
+
+
+## 2026-12-24 — Keypad flow, Search clear-all and launch responsiveness
+
+- When the custom numeric keypad's Done action is pressed, dismiss the keypad, move focus to the Description field and open the Android text keyboard.
+- Add a Clear control beside the Search screen's Wallet filter. It clears the query and resets the date, category, transaction-type and wallet filters together; show it only while a query or filter is active.
+- Keep first-install splash presentation slightly longer (650 ms), while returning launches use a minimal 40 ms transition. Persist the first-launch marker locally so the longer splash is not repeated.
+- Reduce foreground refresh work by rendering the currently visible main tab only. Hidden Reports, Accounts and More screens are refreshed when selected; shared financial state and drawer identity remain refreshed.
+- Do not move database, authentication, sync or financial calculations onto the UI thread as part of startup optimization. Preserve existing data and background sync behavior.
