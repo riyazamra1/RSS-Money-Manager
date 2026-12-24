@@ -599,3 +599,11 @@ The app must remain responsive after restoring large financial histories (includ
 - Home's balance group is intentionally pinned immediately below the persistent navigation header. The scroll test must compare its visible top edge with the navigation header's bottom edge, not screen coordinate zero; production sticky positioning remains unchanged.
 - Google Drive sign-out remains asynchronous in production. Its Task-provider overload allows Robolectric to complete the same Task callback deterministically without relying on unavailable live Google Play Services. The production overload still calls GoogleSignInClient.signOut().
 - Preserve Auto Sync preferences and local settings during sign-out. Do not weaken, skip, or remove tests to obtain a passing build.
+
+
+## 2026-12-25 — Home sticky header visual regression correction
+
+- Keep the Home daily date/income/expense summary row at its full 22dp height and authored 14sp text size while the balance card collapses. Do not scale the daily summary text with the card.
+- Collapse only the balance card enough that the combined balance-card + daily-summary group reaches 60% of its expanded height (40% total group reduction).
+- Sticky navigation, balance-card and daily-summary surfaces must be opaque until a genuine backdrop-blur implementation is available; never allow transaction text to ghost through the pinned header.
+- Verify the expanded 96dp card, one-line daily summary, compact pinned group, 3dp pinned / 6dp normal history gap, and scroll transitions on a physical device. A passing CI build alone does not satisfy visual acceptance.

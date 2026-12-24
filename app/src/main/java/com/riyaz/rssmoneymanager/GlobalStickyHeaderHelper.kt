@@ -43,6 +43,20 @@ object GlobalStickyHeaderHelper {
             .coerceIn(minHeightPx.coerceAtMost(expandedHeight), expandedHeight)
     }
 
+    /**
+     * Home keeps the daily summary row at its authored height and font size.
+     * Only the balance card gives up height so the complete group still reaches
+     * exactly 60% of its expanded height.
+     */
+    fun computeHomeCollapsedCardHeight(
+        expandedGroupHeight: Int,
+        dailySummaryHeight: Int,
+        minCardHeight: Int = 1
+    ): Int {
+        val compactGroupHeight = computeCompactHeight(expandedGroupHeight, dailySummaryHeight + minCardHeight)
+        return (compactGroupHeight - dailySummaryHeight).coerceAtLeast(minCardHeight)
+    }
+
     fun smoothstep(t: Float): Float {
         val c = t.coerceIn(0f, 1f)
         return c * c * (3f - 2f * c)
@@ -73,9 +87,11 @@ object GlobalStickyHeaderHelper {
         val navigationBackground = navigation.background
         val cardBackground = card.background
         val dailyBackground = dailySummary.background
-        val stickyNavigationBackground = (navigationBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 232 }
-        val stickyCardBackground = (cardBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 232 }
-        val stickyDailyBackground = (dailyBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 232 }
+        // Use an opaque surface while pinned. A translucent surface without a real
+        // backdrop-blur layer lets moving transaction text bleed through the header.
+        val stickyNavigationBackground = (navigationBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 255 }
+        val stickyCardBackground = (cardBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 255 }
+        val stickyDailyBackground = (dailyBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 255 }
         val navigationPadding = intArrayOf(navigation.paddingLeft, navigation.paddingTop, navigation.paddingRight, navigation.paddingBottom)
         val historyParams = historyHeader.layoutParams as? ViewGroup.MarginLayoutParams
         val normalHistoryTopMargin = dp(6f)
@@ -114,19 +130,27 @@ object GlobalStickyHeaderHelper {
             val isPinned = scrollY.toFloat() >= pinThreshold
             group.translationY = if (isPinned) scrollY - groupTop + stickyTop else 0f
 
-            val compactHeight = computeCompactHeight(expandedHeight, dp(48f).coerceAtMost(expandedHeight))
+            val dailyHeight = dailySummary.height.coerceAtLeast(dp(22f))
+            val compactHeight = computeCompactHeight(expandedHeight, dailyHeight + dp(24f))
+            val compactCardHeight = computeHomeCollapsedCardHeight(
+                expandedGroupHeight = expandedHeight,
+                dailySummaryHeight = dailyHeight,
+                minCardHeight = dp(24f)
+            )
             val collapseDistance = (expandedHeight - compactHeight).coerceAtLeast(dp(24f)).toFloat()
             val linearProgress = ((scrollY - pinThreshold) / collapseDistance).coerceIn(0f, 1f)
             val visualHeight = lerp(expandedHeight.toFloat(), compactHeight.toFloat(), linearProgress)
                 .roundToInt()
                 .coerceIn(1, expandedHeight)
-            val scale = lerp(1f, compactHeight.toFloat() / expandedHeight.toFloat(), linearProgress)
+            val cardScale = lerp(1f, compactCardHeight.toFloat() / card.height.coerceAtLeast(1), linearProgress)
 
+            // Keep the 14sp daily summary legible: move it with the card bottom,
+            // but do not scale its height or text.
             card.pivotY = 0f
-            card.scaleY = scale
+            card.scaleY = cardScale
             dailySummary.pivotY = 0f
-            dailySummary.scaleY = scale
-            dailySummary.translationY = (card.height * scale) - dailySummary.top
+            dailySummary.scaleY = 1f
+            dailySummary.translationY = (card.height * cardScale) - dailySummary.top
 
             if (lastVisualHeight != visualHeight) {
                 lastVisualHeight = visualHeight

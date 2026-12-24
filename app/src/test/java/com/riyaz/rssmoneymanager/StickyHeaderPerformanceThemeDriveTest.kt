@@ -45,11 +45,12 @@ class StickyHeaderPerformanceThemeDriveTest {
     }
 
     @Test
-    fun stickyHeaderCompactHeightTargetsApproxFortyFivePercentReduction() {
+    fun stickyHeaderCompactHeightTargetsFortyPercentReduction() {
         assertEquals(0.60f, GlobalStickyHeaderHelper.COMPACT_HEIGHT_RATIO, 0.001f)
         assertEquals(120, GlobalStickyHeaderHelper.computeCompactHeight(200, minHeightPx = 48))
         assertEquals(60, GlobalStickyHeaderHelper.computeCompactHeight(100, minHeightPx = 48))
         assertEquals(48, GlobalStickyHeaderHelper.computeCompactHeight(60, minHeightPx = 48))
+        assertEquals(49, GlobalStickyHeaderHelper.computeHomeCollapsedCardHeight(118, 22, 24))
         assertEquals(0f, GlobalStickyHeaderHelper.smoothstep(0f), 0.001f)
         assertEquals(0.5f, GlobalStickyHeaderHelper.smoothstep(0.5f), 0.001f)
         assertEquals(1f, GlobalStickyHeaderHelper.smoothstep(1f), 0.001f)
