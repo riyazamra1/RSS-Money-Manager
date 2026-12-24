@@ -9,6 +9,7 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
@@ -32,7 +33,7 @@ import kotlin.math.roundToInt
  */
 object GlobalStickyHeaderHelper {
 
-    const val COMPACT_HEIGHT_RATIO = 0.55f
+    const val COMPACT_HEIGHT_RATIO = 0.60f
     private const val CORNER_RADIUS_EXPANDED_DP = 20f
     private const val CORNER_RADIUS_COMPACT_BOTTOM_DP = 14f
 
@@ -49,6 +50,124 @@ object GlobalStickyHeaderHelper {
 
     fun lerp(start: Float, end: Float, progress: Float): Float =
         start + (end - start) * progress
+
+    /**
+     * Pins Home navigation controls and keeps the 96dp balance card plus its daily
+     * date/income/expense line attached. The complete balance group collapses by 40%.
+     *
+     * Sticky surfaces become translucent only while pinned. This is a lightweight
+     * frosted-glass treatment and does not blur transaction text or require bitmap work.
+     */
+    fun attachHomeStickyHeader(
+        scroll: StickyBalanceScrollView,
+        navigation: ViewGroup,
+        group: ViewGroup,
+        card: ViewGroup,
+        dailySummary: ViewGroup,
+        historyHeader: ViewGroup
+    ) {
+        val density = group.resources.displayMetrics.density
+        fun dp(value: Float): Int = (value * density).roundToInt()
+
+        val surfaceColor = ContextCompat.getColor(group.context, R.color.rss_surface)
+        val navigationBackground = navigation.background
+        val cardBackground = card.background
+        val dailyBackground = dailySummary.background
+        val stickyNavigationBackground = (navigationBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 232 }
+        val stickyCardBackground = (cardBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 232 }
+        val stickyDailyBackground = (dailyBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 232 }
+        val navigationPadding = intArrayOf(navigation.paddingLeft, navigation.paddingTop, navigation.paddingRight, navigation.paddingBottom)
+        val historyParams = historyHeader.layoutParams as? ViewGroup.MarginLayoutParams
+        val normalHistoryTopMargin = dp(6f)
+        val stickyHistoryTopMargin = dp(3f)
+        val clipRect = Rect()
+
+        group.clipChildren = true
+        group.clipToPadding = true
+        card.pivotY = 0f
+        dailySummary.pivotY = 0f
+
+        var expandedHeight = 0
+        var lastVisualHeight = -1
+        var lastStickyState: Boolean? = null
+        var lastNavigationStickyState: Boolean? = null
+
+        fun update(scrollY: Int) {
+            navigation.translationY = scrollY.toFloat()
+            val navigationSticky = scrollY > 0
+            if (lastNavigationStickyState != navigationSticky) {
+                lastNavigationStickyState = navigationSticky
+                navigation.background = if (navigationSticky) stickyNavigationBackground else navigationBackground
+                navigation.setPadding(
+                    navigationPadding[0], navigationPadding[1],
+                    navigationPadding[2], navigationPadding[3]
+                )
+                navigation.elevation = if (navigationSticky) dp(1f).toFloat() else 0f
+            }
+
+            if (group.height <= 0 || group.width <= 0 || navigation.height <= 0) return
+            if (expandedHeight == 0) expandedHeight = group.height
+
+            val stickyTop = navigation.bottom.toFloat()
+            val groupTop = group.top.toFloat()
+            val pinThreshold = (groupTop - stickyTop).coerceAtLeast(0f)
+            val isPinned = scrollY.toFloat() >= pinThreshold
+            group.translationY = if (isPinned) scrollY - groupTop + stickyTop else 0f
+
+            val compactHeight = computeCompactHeight(expandedHeight, dp(48f).coerceAtMost(expandedHeight))
+            val collapseDistance = (expandedHeight - compactHeight).coerceAtLeast(dp(24f)).toFloat()
+            val linearProgress = ((scrollY - pinThreshold) / collapseDistance).coerceIn(0f, 1f)
+            val visualHeight = lerp(expandedHeight.toFloat(), compactHeight.toFloat(), linearProgress)
+                .roundToInt()
+                .coerceIn(1, expandedHeight)
+            val scale = lerp(1f, compactHeight.toFloat() / expandedHeight.toFloat(), linearProgress)
+
+            card.pivotY = 0f
+            card.scaleY = scale
+            dailySummary.pivotY = 0f
+            dailySummary.scaleY = scale
+            dailySummary.translationY = (card.height * scale) - dailySummary.top
+
+            if (lastVisualHeight != visualHeight) {
+                lastVisualHeight = visualHeight
+                if (visualHeight < expandedHeight) {
+                    clipRect.set(0, 0, group.width, visualHeight)
+                    group.clipBounds = clipRect
+                } else {
+                    group.clipBounds = null
+                }
+            }
+
+            if (lastStickyState != isPinned) {
+                lastStickyState = isPinned
+                card.background = if (isPinned) stickyCardBackground else cardBackground
+                dailySummary.background = if (isPinned) stickyDailyBackground else dailyBackground
+                group.elevation = if (isPinned) dp(1f).toFloat() else 0f
+                card.elevation = 0f
+            }
+
+            historyParams?.let { params ->
+                val desired = if (isPinned) stickyHistoryTopMargin else normalHistoryTopMargin
+                if (params.topMargin != desired) {
+                    params.topMargin = desired
+                    historyHeader.layoutParams = params
+                }
+            }
+        }
+
+        scroll.onScrollYChanged = ::update
+        val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
+            if (expandedHeight == 0 && group.height > 0) expandedHeight = group.height
+            update(scroll.scrollY)
+        }
+        scroll.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
+        group.post {
+            if (group.isAttachedToWindow && group.height > 0) {
+                expandedHeight = group.height
+                update(scroll.scrollY)
+            }
+        }
+    }
 
     /**
      * Attaches the sticky, ~45%-compact full-width summary behavior to a card that
@@ -94,7 +213,7 @@ object GlobalStickyHeaderHelper {
         val incomeColumn = statsRow?.getChildAt(1) as? ViewGroup
 
         val expandedElevation = 0f
-        val stickyElevation = dp(6f).toFloat()
+        val stickyElevation = dp(1f).toFloat()
         summary.elevation = stickyElevation
 
         var expandedHeight = 0
@@ -125,7 +244,7 @@ object GlobalStickyHeaderHelper {
             if (expandedHeight == 0) {
                 expandedHeight = summary.height
             }
-            val minCompact = dp(92f).coerceAtMost(expandedHeight)
+            val minCompact = dp(48f).coerceAtMost(expandedHeight)
             val compactHeight = computeCompactHeight(expandedHeight, minCompact)
             val heightDelta = (expandedHeight - compactHeight).coerceAtLeast(0)
             val compactDistance = heightDelta.coerceAtLeast(dp(48).toFloat())
@@ -149,7 +268,8 @@ object GlobalStickyHeaderHelper {
             cardDrawable.update(
                 visualHeight = visualHeight,
                 topCornerPx = topCorner,
-                bottomCornerPx = bottomCorner
+                bottomCornerPx = bottomCorner,
+                fillAlpha = if (scrollY > pinThreshold) 232 else 255
             )
 
             lastBottomCornerPx = bottomCorner
@@ -271,7 +391,7 @@ object GlobalStickyHeaderHelper {
         card.clipChildren = true
         card.clipToPadding = true
         card.clipToOutline = true
-        card.elevation = dp(5f).toFloat()
+        card.elevation = dp(1f).toFloat()
 
         // Ensure edge-to-edge full width on card container
         (card.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
@@ -302,7 +422,7 @@ object GlobalStickyHeaderHelper {
             if (expandedHeight <= 0 || isApplying) return
             isApplying = true
             try {
-                val minCompact = dp(if (isAccountsCard) 128f else 92f).coerceAtMost(expandedHeight)
+                val minCompact = dp(if (isAccountsCard) 64f else 48f).coerceAtMost(expandedHeight)
                 val compactHeight = computeCompactHeight(expandedHeight, minCompact)
                 val targetHeight = lerp(expandedHeight.toFloat(), compactHeight.toFloat(), progress)
                     .roundToInt()
@@ -336,9 +456,10 @@ object GlobalStickyHeaderHelper {
                 dynamicDrawable?.update(
                     visualHeight = targetHeight,
                     topCornerPx = topCorner,
-                    bottomCornerPx = bottomCorner
+                    bottomCornerPx = bottomCorner,
+                    fillAlpha = if (progress > 0.01f) 232 else 255
                 )
-                card.elevation = lerp(dp(4f).toFloat(), dp(7f).toFloat(), progress)
+                card.elevation = lerp(dp(1f).toFloat(), dp(2f).toFloat(), progress)
 
                 // Fade decorative branding/dividers cleanly so financial figures remain crisp
                 val brandAlpha = (1f - progress * 2.2f).coerceIn(0f, 1f)
@@ -452,7 +573,7 @@ object GlobalStickyHeaderHelper {
         val density = reportsScroll.resources.displayMetrics.density
         fun dp(value: Float): Int = (value * density).roundToInt()
 
-        val stickyElevation = dp(6f).toFloat()
+        val stickyElevation = dp(1f).toFloat()
         reportsScroll.clipChildren = false
         reportsScroll.clipToPadding = false
         (reportsScroll.getChildAt(0) as? ViewGroup)?.apply {
@@ -502,7 +623,7 @@ object GlobalStickyHeaderHelper {
             if (card.height <= 0 || card.width <= 0) return
             if (expandedHeight == 0) expandedHeight = card.height
 
-            val compactHeight = computeCompactHeight(expandedHeight, dp(66f).coerceAtMost(expandedHeight))
+            val compactHeight = computeCompactHeight(expandedHeight, dp(48f).coerceAtMost(expandedHeight))
             val compactDistance = (expandedHeight - compactHeight).coerceAtLeast(dp(42).toFloat())
             val linear = ((scrollY - absoluteTop.coerceAtLeast(0f)) / compactDistance).coerceIn(0f, 1f)
             val progress = smoothstep(linear)
@@ -516,7 +637,12 @@ object GlobalStickyHeaderHelper {
                 CORNER_RADIUS_COMPACT_BOTTOM_DP * density,
                 progress
             )
-            activeDrawable?.update(visualHeight, topCorner, bottomCorner)
+            activeDrawable?.update(
+                visualHeight,
+                topCorner,
+                bottomCorner,
+                fillAlpha = if (linear > 0.01f) 232 else 255
+            )
 
             if (lastVisualHeight != visualHeight) {
                 lastVisualHeight = visualHeight
@@ -595,16 +721,26 @@ object GlobalStickyHeaderHelper {
         private var visualHeight: Int = -1
         private var topRadius: Float = cornerRadiusPx
         private var bottomRadius: Float = cornerRadiusPx
+        private var fillAlpha: Int = 255
         private val radii = FloatArray(8)
 
-        fun update(visualHeight: Int, topCornerPx: Float, bottomCornerPx: Float) {
+        fun update(
+            visualHeight: Int,
+            topCornerPx: Float,
+            bottomCornerPx: Float,
+            fillAlpha: Int = 255
+        ) {
+            val nextAlpha = fillAlpha.coerceIn(0, 255)
             if (this.visualHeight == visualHeight &&
                 this.topRadius == topCornerPx &&
-                this.bottomRadius == bottomCornerPx
+                this.bottomRadius == bottomCornerPx &&
+                this.fillAlpha == nextAlpha
             ) return
             this.visualHeight = visualHeight
             this.topRadius = topCornerPx
             this.bottomRadius = bottomCornerPx
+            this.fillAlpha = nextAlpha
+            fillPaint.alpha = nextAlpha
             invalidateSelf()
         }
 
