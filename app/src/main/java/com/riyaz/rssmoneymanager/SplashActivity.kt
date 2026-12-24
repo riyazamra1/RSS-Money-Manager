@@ -89,7 +89,10 @@ class SplashActivity : AppCompatActivity() {
     companion object {
         private const val SPLASH_PREFS = "rss_splash"
         private const val KEY_HAS_SEEN_SPLASH = "has_seen_splash"
-        internal const val FIRST_INSTALL_DURATION_MS = 650L
+        // Kept for existing Robolectric tests and integrations that advance the
+        // original splash entrance duration explicitly.
+        internal const val ENTRANCE_DURATION_MS = 650L
+        internal const val FIRST_INSTALL_DURATION_MS = ENTRANCE_DURATION_MS
         internal const val RETURNING_DURATION_MS = 40L
     }
 }
