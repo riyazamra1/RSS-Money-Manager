@@ -229,6 +229,26 @@ object BackupScreensHelper {
         }
         cardPanel.addView(loginBtn)
 
+        val signOutBtn = TextView(activity).apply {
+            text = "SIGN OUT OF GOOGLE DRIVE"
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(mutedColor)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(-1, dp(activity, 44)).apply {
+                bottomMargin = dp(activity, 14)
+            }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(activity, 22).toFloat()
+                setColor(mutedFill)
+            }
+            visibility = View.GONE
+        }
+        cardPanel.addView(signOutBtn)
+
         val dualRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(-1, -2)
@@ -282,6 +302,7 @@ object BackupScreensHelper {
             val isSigned = connectedEmail.isNotBlank()
             accountStatusText.text = if (isSigned) connectedEmail else "Not sign in"
             loginBtn.text = if (isSigned) "SWITCH GOOGLE ACCOUNT" else "LOGIN"
+            signOutBtn.visibility = if (isSigned) View.VISIBLE else View.GONE
 
             val actionBgColor = if (isSigned || appEmail.isNotBlank()) mutedFill else mutedFill
             val actionTextColor = if (isSigned) textColor else mutedColor
@@ -299,6 +320,29 @@ object BackupScreensHelper {
         loginBtn.setOnClickListener {
             onSignInRequested()
             page.postDelayed({ refreshDriveState() }, 1200L)
+        }
+
+        signOutBtn.setOnClickListener {
+            MaterialAlertDialogBuilder(activity)
+                .setTitle("Sign out of Google Drive?")
+                .setMessage("This disconnects the Google account from this app. Your Google Drive files and local backups will not be deleted. You can sign in with another Google account afterward.")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("SIGN OUT") { _, _ ->
+                    signOutBtn.isEnabled = false
+                    GoogleDriveSyncManager.signOut(activity) { success ->
+                        signOutBtn.post {
+                            signOutBtn.isEnabled = true
+                            refreshDriveState()
+                            val message = if (success) {
+                                "Google Drive signed out. Tap LOGIN to choose another account."
+                            } else {
+                                "Google Drive sign out failed. Please try again."
+                            }
+                            Snackbar.make(root, message, Snackbar.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                .show()
         }
 
         backupBtn.setOnClickListener {

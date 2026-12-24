@@ -148,6 +148,18 @@ object GoogleDriveSyncManager {
         prefs(context).edit().remove(KEY_CONNECTED_EMAIL).apply()
     }
 
+    /**
+     * Signs this app out of the selected Google account so the next LOGIN opens
+     * account selection again. This does not delete Drive files or local backups.
+     */
+    fun signOut(context: Context, onComplete: (Boolean) -> Unit) {
+        val appContext = context.applicationContext
+        buildGoogleSignInClient(appContext).signOut().addOnCompleteListener { task ->
+            if (task.isSuccessful) clearConnectedAccount(appContext)
+            onComplete(task.isSuccessful)
+        }
+    }
+
     internal fun backupFileNameForUser(email: String): String {
         val normalized = email.trim().lowercase(Locale.US)
         require(normalized.isNotBlank()) { "A signed-in RSS Money Manager account is required." }
