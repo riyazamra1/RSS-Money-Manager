@@ -1,3 +1,8 @@
+# RSS Money Manager — Changelog
+
+## [Unreleased]
+- Add a fixed modern two-row summary to the full-screen Search page. Show Total, Income/Expense/Transfer counts on the first row and total transaction count plus full-format category amounts on the second row; values update with the active search and filters.
+
 # Changelog
 
 ## [1.34] - 2026-12-16

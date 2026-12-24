@@ -237,6 +237,73 @@ object MainAnalyticsAndDetailHelper {
         }
         outer.addView(resultsFrame)
 
+        // Fixed, modern two-row search summary. Header counts and totals always
+        // reflect the exact filtered result set, not the full transaction database.
+        val summarySurface = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(
+                    dp(context, 18).toFloat(), dp(context, 18).toFloat(),
+                    dp(context, 18).toFloat(), dp(context, 18).toFloat(),
+                    0f, 0f, 0f, 0f
+                )
+                setColor(ContextCompat.getColor(context, R.color.rss_surface))
+            }
+            elevation = dp(context, 10).toFloat()
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        val summaryColumns = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val summaryHeaders = listOf(
+            TextView(context), TextView(context), TextView(context), TextView(context)
+        )
+        val summaryValues = listOf(
+            TextView(context), TextView(context), TextView(context), TextView(context)
+        )
+        val headerLabels = listOf("Total", "Income (0)", "Expenses (0)", "Transfer (0)")
+        for (index in 0..3) {
+            val column = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                if (index > 0) setPadding(dp(context, 3), 0, 0, 0)
+            }
+            summaryHeaders[index].apply {
+                text = headerLabels[index]
+                textSize = 10.5f
+                maxLines = 1
+                includeFontPadding = false
+                setTypeface(null, Typeface.BOLD)
+                gravity = if (index == 0) Gravity.START else Gravity.CENTER
+                setTextColor(ContextCompat.getColor(context, if (index == 1) R.color.rss_income else if (index == 2) R.color.rss_expense else R.color.rss_text))
+            }
+            summaryValues[index].apply {
+                text = if (index == 0) "0" else formatMinor(0L)
+                textSize = 10.5f
+                maxLines = 1
+                includeFontPadding = false
+                setTypeface(null, Typeface.BOLD)
+                gravity = if (index == 0) Gravity.START else Gravity.CENTER
+                setTextColor(ContextCompat.getColor(context, if (index == 1) R.color.rss_income else if (index == 2) R.color.rss_expense else R.color.rss_text))
+                setPadding(0, dp(context, 7), 0, 0)
+            }
+            column.addView(summaryHeaders[index])
+            column.addView(summaryValues[index])
+            summaryColumns.addView(column)
+        }
+        summarySurface.addView(summaryColumns)
+        summarySurface.addView(View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(context, 1)).apply {
+                topMargin = dp(context, 9)
+            }
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_card_border))
+        })
+        outer.addView(summarySurface)
+
         class SearchResultHolder(
             val row: LinearLayout,
             val icon: TextView,
@@ -388,6 +455,23 @@ object MainAnalyticsAndDetailHelper {
                     if (generation != searchGeneration || page.parent == null) return@post
                     resultAdapter.items = matched
                     resultAdapter.notifyDataSetChanged()
+
+                    val incomeMatches = matched.filter { it.type.equals("Income", true) }
+                    val expenseMatches = matched.filter { it.type.equals("Expense", true) }
+                    val transferMatches = matched.filter { it.type.equals("Transfer", true) }
+                    val incomeTotalMinor = incomeMatches.sumOf { if (it.currencyCode.equals("LKR", true)) it.totalMinor else it.lkrAmountMinor }
+                    val expenseTotalMinor = expenseMatches.sumOf { if (it.currencyCode.equals("LKR", true)) it.totalMinor else it.lkrAmountMinor }
+                    val transferTotalMinor = transferMatches.sumOf { if (it.currencyCode.equals("LKR", true)) it.totalMinor else it.lkrAmountMinor }
+
+                    summaryHeaders[0].text = "Total"
+                    summaryHeaders[1].text = "Income (${incomeMatches.size})"
+                    summaryHeaders[2].text = "Expenses (${expenseMatches.size})"
+                    summaryHeaders[3].text = "Transfer (${transferMatches.size})"
+                    summaryValues[0].text = matched.size.toString()
+                    summaryValues[1].text = if (hideAmounts) "••••••" else formatMinor(incomeTotalMinor)
+                    summaryValues[2].text = if (hideAmounts) "••••••" else formatMinor(expenseTotalMinor)
+                    summaryValues[3].text = if (hideAmounts) "••••••" else formatMinor(transferTotalMinor)
+
                     val isEmpty = matched.isEmpty()
                     emptyWrap.visibility = if (isEmpty) View.VISIBLE else View.GONE
                     resultsRecycler.visibility = if (isEmpty) View.GONE else View.VISIBLE

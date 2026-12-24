@@ -153,6 +153,7 @@ The current More screen contains entries for Debt Tracking, Categories, Search, 
 
 - Debt tracking: local Lent/Borrowed records, outstanding balances and repayment history are present. PR #28 adds record validation and rejects zero/negative/overpayments; debt repayments remain a separate debt ledger and are not silently double-counted as ordinary transactions. CI and full UI acceptance remain pending.
 - Search: search transactions with useful filters (date, type, category, wallet and text).
+- Search results include a fixed, modern two-row summary footer: first row shows Total, Income (count), Expenses (count), and Transfer (count); second row shows total transaction count followed by full-format income, expense and transfer amounts. Recalculate from the active search/filter result set, and show full amounts without K/M abbreviation.
 - Export/backup: implement safe export and restore with validation, integrity checks and clear user consent.
 - Settings: complete settings pages and connect each control to real behavior.
 - Categories: link the More-screen entry to the existing category manager.
