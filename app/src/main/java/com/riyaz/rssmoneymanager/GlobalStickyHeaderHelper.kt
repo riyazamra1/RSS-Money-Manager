@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
  * - Wallet Detail (`showWalletDetailScreen` hero card + `ScrollView`)
  *
  * Transitions smoothly between the full expanded card and a full-width compact
- * sticky bar (~45% height reduction, `COMPACT_HEIGHT_RATIO = 0.55f`) without
+ * sticky bar (40% height reduction, `COMPACT_HEIGHT_RATIO = 0.60f`) without
  * shifting downstream RecyclerViews or re-measuring long lists during scroll.
  */
 object GlobalStickyHeaderHelper {
@@ -170,7 +170,7 @@ object GlobalStickyHeaderHelper {
     }
 
     /**
-     * Attaches the sticky, ~45%-compact full-width summary behavior to a card that
+     * Attaches the sticky, 40%-reduced full-width summary behavior to a card that
      * lives *inside* a [StickyBalanceScrollView] (e.g. Home / Transactions screen).
      *
      * Visual height reduction is rendered via `clipBounds`, an animated [StickySurfaceDrawable],
@@ -362,7 +362,7 @@ object GlobalStickyHeaderHelper {
     }
 
     /**
-     * Attaches smooth ~45%-compact collapsible sticky behavior to a header [card] that sits
+     * Attaches smooth 40%-reduced collapsible sticky behavior to a header [card] that sits
      * directly above a sibling [ScrollView] (used on Wallets screen & Wallet Detail screen).
      */
     fun attachSiblingCollapsibleHeader(

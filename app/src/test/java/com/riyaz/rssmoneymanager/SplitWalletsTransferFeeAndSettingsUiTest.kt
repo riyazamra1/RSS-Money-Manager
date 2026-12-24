@@ -550,7 +550,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         val scroll = activity.findViewById<ScrollView>(R.id.home_screen)
-        val summary = activity.findViewById<View>(R.id.home_hero_balance_card)
+        val summary = activity.findViewById<View>(R.id.home_sticky_balance_group)
         val display = activity.resources.displayMetrics
         val width = display.widthPixels
         val height = display.heightPixels

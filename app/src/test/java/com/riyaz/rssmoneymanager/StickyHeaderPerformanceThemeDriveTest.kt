@@ -2,6 +2,7 @@ package com.riyaz.rssmoneymanager
 
 import android.content.Context
 import android.graphics.Color
+import android.os.Looper
 import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
@@ -44,9 +45,9 @@ class StickyHeaderPerformanceThemeDriveTest {
 
     @Test
     fun stickyHeaderCompactHeightTargetsApproxFortyFivePercentReduction() {
-        assertEquals(0.55f, GlobalStickyHeaderHelper.COMPACT_HEIGHT_RATIO, 0.001f)
-        assertEquals(110, GlobalStickyHeaderHelper.computeCompactHeight(200, minHeightPx = 48))
-        assertEquals(55, GlobalStickyHeaderHelper.computeCompactHeight(100, minHeightPx = 48))
+        assertEquals(0.60f, GlobalStickyHeaderHelper.COMPACT_HEIGHT_RATIO, 0.001f)
+        assertEquals(120, GlobalStickyHeaderHelper.computeCompactHeight(200, minHeightPx = 48))
+        assertEquals(60, GlobalStickyHeaderHelper.computeCompactHeight(100, minHeightPx = 48))
         assertEquals(48, GlobalStickyHeaderHelper.computeCompactHeight(60, minHeightPx = 48))
         assertEquals(0f, GlobalStickyHeaderHelper.smoothstep(0f), 0.001f)
         assertEquals(0.5f, GlobalStickyHeaderHelper.smoothstep(0.5f), 0.001f)
@@ -183,6 +184,8 @@ class StickyHeaderPerformanceThemeDriveTest {
             assertTrue(success)
             callbackCompleted = true
         }
+        // Google Sign-In completes through a main-looper Task callback.
+        shadowOf(Looper.getMainLooper()).idle()
 
         assertTrue(callbackCompleted)
         assertTrue(GoogleDriveSyncManager.isManuallySignedOut(context))

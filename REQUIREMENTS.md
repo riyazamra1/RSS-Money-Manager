@@ -589,3 +589,6 @@ The app must remain responsive after restoring large financial histories (includ
 
 
 - Build repair follow-up: corrected sticky-header minimum-distance calls to pass the `Int` returned by the `dp(Float)` helper, and changed transaction wallet-logo lookup to the existing `SriLankanBankCatalog`. No duplicate bank model/catalog was added. Existing RSS Core, Google Drive and GitHub update startup operations remain required and unchanged.
+
+
+- CI follow-up: align sticky-header tests with the requested 40% height reduction; validate the sticky balance group (card plus daily summary) as one pinned unit; drain Robolectric's main-looper queue before asserting the asynchronous Google Sign-In sign-out callback. Do not change production sync scheduling or user data.
