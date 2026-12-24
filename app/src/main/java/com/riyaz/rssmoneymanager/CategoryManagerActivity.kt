@@ -931,6 +931,12 @@ class CategoryManagerActivity : AppCompatActivity() {
             if (!original.equals(newName, true)) {
                 CategoryIconHelper.renameCustomStyle(this, original, newName, activeCategoryType())
                 renameCategoryInDatabase(original, newName, activeCategoryType())
+                // Preserve the hierarchy when a parent category is renamed.
+                categories.filter {
+                    CategoryIconHelper.getParentCategory(this, it, activeCategoryType()).equals(original, true)
+                }.forEach { child ->
+                    CategoryIconHelper.setParentCategory(this, child, newName, activeCategoryType())
+                }
             }
             CategoryIconHelper.saveCustomStyle(this, newName, editorEmoji, editorColor, activeCategoryType())
             CategoryIconHelper.setCategoryType(this, newName, editorType, activeCategoryType())
@@ -1036,6 +1042,16 @@ class CategoryManagerActivity : AppCompatActivity() {
 
     private fun renderManageCategories(filtered: List<String>) {
         val type = activeCategoryType()
+        if (filtered.isEmpty()) {
+            binding.catItemsContainer.addView(TextView(this).apply {
+                text = "No matching categories found."
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_muted))
+                setPadding(dp(16), dp(40), dp(16), dp(24))
+            })
+            return
+        }
         // Keep a parent visible when search matches only one of its child categories.
         val visibleNames = linkedSetOf<String>()
         filtered.forEach { name ->
