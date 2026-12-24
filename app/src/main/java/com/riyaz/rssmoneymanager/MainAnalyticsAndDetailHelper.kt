@@ -345,12 +345,6 @@ object MainAnalyticsAndDetailHelper {
         resultsRecycler.adapter = resultAdapter
 
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-        val dismiss: () -> Unit = {
-            searchGeneration++
-            searchExecutor.shutdownNow()
-            activeOverlays.remove(page)
-            root.removeView(page)
-        }
 
         fun renderResults() {
             val q = searchInput.text.toString().trim().lowercase(Locale.US)
