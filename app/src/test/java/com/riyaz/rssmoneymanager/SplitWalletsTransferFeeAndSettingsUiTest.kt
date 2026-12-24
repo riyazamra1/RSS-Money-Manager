@@ -563,8 +563,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         ShadowLooper.idleMainLooper()
 
         val content = scroll.getChildAt(0)
-        val density = display.density
-        val stickyTop = (8f * density).roundToInt()
+        val stickyTop = 0
         val pinThreshold = (summary.top - stickyTop).coerceAtLeast(0)
         val maxScroll = (content.height - scroll.height).coerceAtLeast(0)
         assertTrue("History must be long enough to scroll past the summary", maxScroll > pinThreshold + height / 3)

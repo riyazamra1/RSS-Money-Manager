@@ -102,6 +102,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var walletsDensityToggle: TextView
     private var photoUriHolder: Uri? = null
     private var isUpdatingAppearanceUi = false
+    private var lastAdapterFormattingKey: String? = null
+    private var hasCompletedInitialResume = false
+    private var renderTransactionsGeneration = 0L
 
     private val transactionRepository: TransactionRepository by lazy {
         TransactionRepository(AppDatabase.getInstance(applicationContext).transactionDao())
@@ -227,7 +230,6 @@ class MainActivity : AppCompatActivity() {
         CategoryIconHelper.init(this)
         _binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        RssDynamicPricing.refresh(this)
 
         appUpdateController = AppUpdateController(this)
         appUpdateController.startListening(
@@ -238,12 +240,6 @@ class MainActivity : AppCompatActivity() {
                 binding.homeDownloadProgressText.text = percent.coerceIn(0, 100).toString()
             }
         )
-        // Check releases on startup; when enabled, show an update prompt. Android always confirms APK installation.
-        appUpdateController.checkForUpdates(this, manualCheck = false)
-
-        // Schedule or cancel periodic RSS Core & Google Drive auto-sync
-        RssCoreSyncManager.scheduleOrCancelPeriodicAutoSync(this)
-        GoogleDriveSyncManager.scheduleOrCancelAutoSync(this)
         observeRssCoreSyncEvents()
 
         setupCharts()
@@ -258,10 +254,21 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
 
         loadPersistedState()
-        refreshOnlineExchangeRates()
+        lastAdapterFormattingKey = currentAdapterFormattingKey()
         observeTransactionsFromDatabase()
         applyActiveColorTheme()
         refreshAllScreens()
+
+        // Defer non-essential startup network and WorkManager checks off critical launch path
+        binding.root.post {
+            if (!isFinishing && !isDestroyed) {
+                RssDynamicPricing.refresh(this)
+                appUpdateController.checkForUpdates(this, manualCheck = false)
+                RssCoreSyncManager.scheduleOrCancelPeriodicAutoSync(this)
+                GoogleDriveSyncManager.scheduleOrCancelAutoSync(this)
+                refreshOnlineExchangeRates()
+            }
+        }
 
         val openScreen = intent.getStringExtra("open_screen")
         if (openScreen == "calendar") {
@@ -362,18 +369,35 @@ class MainActivity : AppCompatActivity() {
         outState.putBoolean(KEY_SESSION_UNLOCKED, isSessionUnlocked)
     }
 
+    private fun currentAdapterFormattingKey(): String {
+        val code = CurrencyManager.getSelectedCurrency(this).code
+        val colors = prefs.getString("cfg_income_expense_colors", "Green/Red") ?: "Green/Red"
+        val format = prefs.getString(RssKitMenuActivity.KEY_CURRENCY_FORMAT, "") ?: ""
+        val walletsRaw = prefs.getString("wallets", "") ?: ""
+        return "$code|$colors|$format|${walletsRaw.hashCode()}"
+    }
+
     override fun onResume() {
         super.onResume()
         // Keep Android screenshots and screen recording enabled, including on the PIN lock screen.
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         checkPinProtection()
         if (::appUpdateController.isInitialized) appUpdateController.onResume(this)
+        if (!hasCompletedInitialResume) {
+            hasCompletedInitialResume = true
+            startForegroundAutoSyncLoop()
+            return
+        }
         CategoryIconHelper.reloadFromPrefs(this)
         AccountBookManager.ensureDefaultAccount(this)
         loadPersistedState(forceReloadTransactionsFromPrefs = false)
         applyActiveColorTheme()
         refreshAllScreens()
-        transactionAdapter.refreshFormatting()
+        val formattingKey = currentAdapterFormattingKey()
+        if (formattingKey != lastAdapterFormattingKey) {
+            lastAdapterFormattingKey = formattingKey
+            transactionAdapter.refreshFormatting()
+        }
         reloadTransactionsFromRoomImmediately()
         startForegroundAutoSyncLoop()
     }
@@ -569,146 +593,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Pins the balance summary to the top edge while the home feed scrolls.
-     * The card's real height, typography, spacing, and vertical padding are
-     * reduced together so every balance metric remains visible when compact.
+     * Pins the balance summary flush to the top edge (full width, ~45% compact height)
+     * using GlobalStickyHeaderHelper with zero layout-pass jitter during scroll.
      */
     private fun setupStickyHomeSummary() {
-        val scroll = binding.homeScreen
-        val summary = binding.homeHeroBalanceCard
-        val stickyTop = dp(8).toFloat()
-        val compactDistance = dp(88).toFloat()
-        val compactHeight = dp(116)
-        val stickyElevation = dp(4).toFloat()
-        val scrollContent = scroll.getChildAt(0) as? ViewGroup
-        scroll.clipChildren = false
-        scroll.clipToPadding = false
-        scrollContent?.clipChildren = false
-        scrollContent?.clipToPadding = false
-        summary.elevation = stickyElevation
-
-        // XML order: header, net balance amount, divider, then Expenses/Income.
-        // These fields remain present and readable in both expanded and compact states.
-        val headerRow = summary.getChildAt(0) as ViewGroup
-        val balanceLabel = headerRow.getChildAt(0) as TextView
-        val visibilityToggle = headerRow.getChildAt(1) as ImageView
-        val balanceAmount = summary.findViewById<TextView>(R.id.balance_text)
-        val divider = summary.getChildAt(2)
-        val statsRow = summary.getChildAt(3) as ViewGroup
-        val expenseColumn = statsRow.getChildAt(0) as ViewGroup
-        val incomeColumn = statsRow.getChildAt(1) as ViewGroup
-        val expenseLabel = expenseColumn.getChildAt(0) as TextView
-        val expenseAmount = expenseColumn.getChildAt(1) as TextView
-        val incomeLabel = incomeColumn.getChildAt(0) as TextView
-        val incomeAmount = incomeColumn.getChildAt(1) as TextView
-
-        var expandedHeight = 0
-        val expandedPaddingTop = summary.paddingTop
-        val expandedPaddingBottom = summary.paddingBottom
-
-        fun lerp(start: Float, end: Float, progress: Float): Float =
-            start + (end - start) * progress
-
-        fun updateSummary(scrollY: Int) {
-            val summaryTop = summary.top.toFloat()
-            // Apply pinning even before the first layout pass assigns the card a height.
-            summary.translationY = if (summaryTop <= stickyTop && scrollY == 0) {
-                0f
-            } else {
-                (scrollY - summaryTop + stickyTop).coerceAtLeast(0f)
-            }
-            if (summary.height <= 0) return
-            if (expandedHeight == 0) expandedHeight = summary.height
-
-            // Both summary.top and ScrollView.scrollY use content coordinates.
-            val pinThreshold = (summaryTop - stickyTop).coerceAtLeast(0f)
-            val rawProgress = ((scrollY - pinThreshold) / compactDistance).coerceIn(0f, 1f)
-            val progress = rawProgress * rawProgress * (3f - 2f * rawProgress)
-
-            // Animate actual layout height instead of visually squashing the whole card.
-            val targetHeight = lerp(
-                expandedHeight.toFloat(),
-                minOf(compactHeight, expandedHeight).toFloat(),
-                progress
-            ).toInt().coerceAtLeast(1)
-            val cardParams = summary.layoutParams
-            if (cardParams.height != targetHeight) {
-                cardParams.height = targetHeight
-                summary.layoutParams = cardParams
-            }
-
-            summary.scaleX = 1f
-            summary.scaleY = 1f
-
-            // The surface drawable contributes 16dp of vertical padding on
-            // each side. Leaving it unchanged clips the metrics in a 116dp
-            // compact card, so interpolate the actual padding as well.
-            val compactPaddingTop = dp(4)
-            val compactPaddingBottom = dp(4)
-            val verticalPaddingTop = lerp(expandedPaddingTop.toFloat(), compactPaddingTop.toFloat(), progress).toInt()
-            val verticalPaddingBottom = lerp(expandedPaddingBottom.toFloat(), compactPaddingBottom.toFloat(), progress).toInt()
-            if (summary.paddingTop != verticalPaddingTop || summary.paddingBottom != verticalPaddingBottom) {
-                summary.setPadding(
-                    summary.paddingLeft,
-                    verticalPaddingTop,
-                    summary.paddingRight,
-                    verticalPaddingBottom
-                )
-            }
-
-            balanceLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(13f, 11f, progress))
-            balanceAmount.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(32f, 24f, progress))
-            expenseLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(12f, 10f, progress))
-            incomeLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(12f, 10f, progress))
-            expenseAmount.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(17f, 13f, progress))
-            incomeAmount.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lerp(17f, 13f, progress))
-
-            val toggleParams = visibilityToggle.layoutParams
-            val toggleSize = lerp(dp(36).toFloat(), dp(30).toFloat(), progress).toInt()
-            if (toggleParams.width != toggleSize || toggleParams.height != toggleSize) {
-                toggleParams.width = toggleSize
-                toggleParams.height = toggleSize
-                visibilityToggle.layoutParams = toggleParams
-            }
-
-            val amountParams = balanceAmount.layoutParams as LinearLayout.LayoutParams
-            val amountTopMargin = lerp(dp(4).toFloat(), dp(1).toFloat(), progress).toInt()
-            if (amountParams.topMargin != amountTopMargin) {
-                amountParams.topMargin = amountTopMargin
-                balanceAmount.layoutParams = amountParams
-            }
-
-            val dividerParams = divider.layoutParams as LinearLayout.LayoutParams
-            val dividerMargin = lerp(dp(14).toFloat(), dp(6).toFloat(), progress).toInt()
-            if (dividerParams.topMargin != dividerMargin || dividerParams.bottomMargin != dividerMargin) {
-                dividerParams.topMargin = dividerMargin
-                dividerParams.bottomMargin = dividerMargin
-                divider.layoutParams = dividerParams
-            }
-
-            listOf(expenseAmount, incomeAmount).forEach { amount ->
-                val params = amount.layoutParams as LinearLayout.LayoutParams
-                val topMargin = lerp(dp(2).toFloat(), 0f, progress).toInt()
-                if (params.topMargin != topMargin) {
-                    params.topMargin = topMargin
-                    amount.layoutParams = params
-                }
-            }
-        }
-
-        // RecyclerView is nestedScrollingEnabled=false inside this ScrollView; the
-        // parent ScrollView therefore owns vertical scrolling and viewport height.
-        scroll.onScrollYChanged = ::updateSummary
-        scroll.viewTreeObserver.addOnGlobalLayoutListener {
-            updateSummary(scroll.scrollY)
-        }
-
-        summary.post {
-            if (!isFinishing && !isDestroyed) {
-                expandedHeight = summary.height
-                updateSummary(scroll.scrollY)
-            }
-        }
+        GlobalStickyHeaderHelper.attachInScrollStickyCard(
+            scroll = binding.homeScreen,
+            summary = binding.homeHeroBalanceCard,
+            stickyTopPx = 0f
+        )
     }
 
     private fun setupTransactionsRecyclerView() {
@@ -1308,7 +1201,10 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 transactionRepository.allTransactions.collect { transactions ->
-                    applyRoomTransactions(transactions)
+                    val mapped = withContext(Dispatchers.Default) {
+                        transactions.map { it.toUiTransaction() }
+                    }
+                    applyRoomTransactions(transactions, mapped)
                 }
             }
         }
@@ -1316,17 +1212,23 @@ class MainActivity : AppCompatActivity() {
 
     private fun reloadTransactionsFromRoomImmediately() {
         lifecycleScope.launch {
-            val latest = withContext(Dispatchers.IO) {
-                runCatching { transactionRepository.getAllSnapshot() }.getOrNull()
+            val pair = withContext(Dispatchers.IO) {
+                runCatching {
+                    val latest = transactionRepository.getAllSnapshot()
+                    latest to latest.map { it.toUiTransaction() }
+                }.getOrNull()
             } ?: return@launch
-            applyRoomTransactions(latest)
+            applyRoomTransactions(pair.first, pair.second)
         }
     }
 
-    private fun applyRoomTransactions(transactions: List<Transaction>) {
+    private fun applyRoomTransactions(
+        transactions: List<Transaction>,
+        preMapped: List<UiTransaction>? = null
+    ) {
         dbTransactions = transactions
         recentTransactions.clear()
-        recentTransactions.addAll(transactions.map { it.toUiTransaction() })
+        recentTransactions.addAll(preMapped ?: transactions.map { it.toUiTransaction() })
         refreshAllScreens()
         WidgetDataHelper.refreshAllWidgetsAsync(this)
     }
@@ -1757,6 +1659,10 @@ class MainActivity : AppCompatActivity() {
             binding.reportsScopePill.text = if (reportRankingByWallet) "By Wallet ⇄" else "By Category ⇄"
             renderReports()
         }
+        GlobalStickyHeaderHelper.attachReportsStickyBalanceCard(
+            reportsScroll = binding.reportsScreen,
+            cardsContainer = binding.reportsStatisticCardsContainer
+        )
     }
 
     private fun setupAccountsControls() {
@@ -1798,26 +1704,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Keep the wallet summary visually stable while the wallet list scrolls.
-     * Resizing the card and all of its children on every scroll frame caused
-     * repeated measure/layout passes and visible flicker. The summary now stays
-     * at a fixed size; only the wallet list scrolls beneath it.
+     * Smoothly collapses the Wallets Net Worth header by ~45% when the wallet list
+     * scrolls, expanding edge-to-edge cleanly while preserving all balance metrics.
      */
     private fun setupWalletBalanceCardCollapse() {
         val card = binding.accountsBalanceCard
-        card.clipChildren = false
-        card.clipToPadding = false
-        card.elevation = dp(5).toFloat()
-        (card.layoutParams as? ViewGroup.LayoutParams)?.let { params ->
-            if (params.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
-                params.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                card.layoutParams = params
-            }
-        }
         card.setPadding(dp(16), dp(14), dp(16), dp(14))
         (card.getChildAt(0) as? TextView)?.gravity = Gravity.CENTER
         binding.netAssetsText.gravity = Gravity.CENTER
         binding.netAssetsText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 30f)
+        GlobalStickyHeaderHelper.attachSiblingCollapsibleHeader(
+            scroll = binding.accountsWalletScroll,
+            card = card,
+            brandViewsToFade = listOf(binding.accountsBalanceDivider, binding.accountsBalanceBranding),
+            fullWidthHorizontalMarginPx = -dp(18)
+        )
     }
 
     private fun openAddWalletScreen(existing: Wallet?) {
@@ -2482,20 +2383,37 @@ class MainActivity : AppCompatActivity() {
         val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
         val carryOver = prefs.getBoolean(RssKitMenuActivity.KEY_CARRY_OVER, false)
         val nowMs = System.currentTimeMillis()
-        val eligible = recentTransactions.filter { !ignoreFuture || it.timestampMillis <= nowMs }
-        val periodTx = eligible.filter(::inSelectedPeriod)
-        val periodIncome = periodTx.filter { it.type == "Income" }.sumOf { it.lkrAmountMinor }
-        val periodExpense = periodTx.filter { it.type == "Expense" }.sumOf { it.lkrAmountMinor }
+        val range = periodFilterState.dateRangeMillis()
+        val endMs = range?.second ?: nowMs
+
+        var periodIncome = 0L
+        var periodExpense = 0L
+        var upToIncome = 0L
+        var upToExpense = 0L
+
+        for (tx in recentTransactions) {
+            if (ignoreFuture && tx.timestampMillis > nowMs) continue
+            val ts = tx.timestampMillis
+            val inPeriod = range == null || ts in range.first..range.second
+            if (inPeriod) {
+                when (tx.type) {
+                    "Income" -> periodIncome += tx.lkrAmountMinor
+                    "Expense" -> periodExpense += tx.lkrAmountMinor
+                }
+            }
+            if (carryOver && ts <= endMs) {
+                when (tx.type) {
+                    "Income" -> upToIncome += tx.lkrAmountMinor
+                    "Expense" -> upToExpense += tx.lkrAmountMinor
+                }
+            }
+        }
 
         val netBalance = when {
             periodFilterState.mode == PeriodMode.ALL -> balanceMinor
             carryOver -> {
-                val endMs = periodFilterState.dateRangeMillis()?.second ?: nowMs
                 val includedOpening = wallets.filter { !it.excluded }.sumOf { walletOpeningBalanceLkr(it) }
-                val upToPeriod = eligible.filter { it.timestampMillis <= endMs }
-                includedOpening +
-                    upToPeriod.filter { it.type == "Income" }.sumOf { it.lkrAmountMinor } -
-                    upToPeriod.filter { it.type == "Expense" }.sumOf { it.lkrAmountMinor }
+                includedOpening + upToIncome - upToExpense
             }
             else -> periodIncome - periodExpense
         }
@@ -2513,41 +2431,46 @@ class MainActivity : AppCompatActivity() {
         binding.expenseText.setTextColor(Color.parseColor(incomeExpensePalette.second))
     }
 
-    private fun renderTransactions() {
-        val query = currentSearchQuery.lowercase()
-        val persistedSource = if (dbTransactions.isNotEmpty() || recentTransactions.isEmpty()) {
-            dbTransactions
+    private fun computeActiveRenderDateRange(): Pair<Long, Long>? {
+        if (!isCalendarMode) return periodFilterState.dateRangeMillis()
+        val cal = Calendar.getInstance().apply {
+            clear()
+            set(Calendar.YEAR, calendarYear)
+            set(Calendar.MONTH, calendarMonth)
+            set(Calendar.DAY_OF_MONTH, selectedCalendarDayOfMonth ?: 1)
+        }
+        val start = cal.timeInMillis
+        if (selectedCalendarDayOfMonth != null) {
+            cal.add(Calendar.DAY_OF_MONTH, 1)
         } else {
-            recentTransactions.map { it.toEntity() }
+            cal.add(Calendar.MONTH, 1)
         }
-        // Upcoming recurring rows are virtual previews only: they are not saved to Room,
-        // do not affect balances/reports, and use negative IDs to prevent edit/delete actions.
-        val nowMillis = System.currentTimeMillis()
-        val upcomingPreviews = RecurringTransactionManager.getInstance(this).getAll()
-            .flatMap { schedule -> RecurringSchedulePreview.build(schedule, nowMillis) }
-        val source = persistedSource + upcomingPreviews
-        val filtered = source.filter { t ->
-            val matchesPeriod = if (isCalendarMode) {
-                val cal = Calendar.getInstance().apply { timeInMillis = t.date }
-                val sameMonth = cal.get(Calendar.YEAR) == calendarYear && cal.get(Calendar.MONTH) == calendarMonth
-                val selDay = selectedCalendarDayOfMonth
-                sameMonth && (selDay == null || cal.get(Calendar.DAY_OF_MONTH) == selDay)
-            } else {
-                inSelectedPeriodMillis(t.date)
-            }
-            val matchesQuery = query.isBlank() ||
-                t.description.lowercase().contains(query) ||
-                t.category.lowercase().contains(query) ||
-                t.wallet.lowercase().contains(query) ||
-                t.walletSplitsJson.lowercase().contains(query) ||
-                t.memo.lowercase().contains(query) ||
-                t.itemsJson.lowercase().contains(query)
-            matchesPeriod && matchesQuery
-        }
+        return start to (cal.timeInMillis - 1L)
+    }
 
-        val sorted = filtered.sortedWith { left, right ->
-            val dateOrder = if (historySortDescending) right.date.compareTo(left.date)
-                else left.date.compareTo(right.date)
+    private fun filterAndSortTransactions(
+        source: List<Transaction>,
+        range: Pair<Long, Long>?,
+        query: String,
+        descending: Boolean
+    ): List<Transaction> {
+        val hasQuery = query.isNotEmpty()
+        val filtered = ArrayList<Transaction>(source.size)
+        for (t in source) {
+            if (range != null && t.date !in range.first..range.second) continue
+            if (hasQuery) {
+                val matchesQuery = t.description.contains(query, ignoreCase = true) ||
+                    t.category.contains(query, ignoreCase = true) ||
+                    t.wallet.contains(query, ignoreCase = true) ||
+                    t.walletSplitsJson.contains(query, ignoreCase = true) ||
+                    t.memo.contains(query, ignoreCase = true) ||
+                    t.itemsJson.contains(query, ignoreCase = true)
+                if (!matchesQuery) continue
+            }
+            filtered.add(t)
+        }
+        filtered.sortWith { left, right ->
+            val dateOrder = if (descending) right.date.compareTo(left.date) else left.date.compareTo(right.date)
             if (dateOrder != 0) dateOrder else {
                 val leftIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(left.memo)
                 val rightIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(right.memo)
@@ -2558,13 +2481,56 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        return filtered
+    }
+
+    private fun applyRenderedTransactionsList(sorted: List<Transaction>) {
         binding.transactionCount.text = "${sorted.size} transaction${if (sorted.size == 1) "" else "s"}"
         binding.transactionsEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
         binding.transactionsRecyclerView.visibility = if (sorted.isEmpty()) View.GONE else View.VISIBLE
         updateHistorySortControl()
         transactionAdapter.submitList(ArrayList(sorted)) {
-            binding.transactionsRecyclerView.requestLayout()
-            (binding.transactionsRecyclerView.parent as? View)?.requestLayout()
+            if (sorted.size <= 30) {
+                binding.transactionsRecyclerView.requestLayout()
+                (binding.transactionsRecyclerView.parent as? View)?.requestLayout()
+            }
+        }
+    }
+
+    private fun renderTransactions() {
+        val query = currentSearchQuery.trim()
+        val persistedSource = if (dbTransactions.isNotEmpty() || recentTransactions.isEmpty()) {
+            dbTransactions
+        } else {
+            recentTransactions.map { it.toEntity() }
+        }
+        // Upcoming recurring rows are virtual previews only: they are not saved to Room,
+        // do not affect balances/reports, and use negative IDs to prevent edit/delete actions.
+        val nowMillis = System.currentTimeMillis()
+        val schedules = RecurringTransactionManager.getInstance(this).getAll()
+        val upcomingPreviews = if (schedules.isEmpty()) {
+            emptyList()
+        } else {
+            schedules.flatMap { schedule -> RecurringSchedulePreview.build(schedule, nowMillis) }
+        }
+        val source = if (upcomingPreviews.isEmpty()) persistedSource else persistedSource + upcomingPreviews
+        val activeRange = computeActiveRenderDateRange()
+        val descending = historySortDescending
+        val generation = ++renderTransactionsGeneration
+
+        if (source.size <= 150) {
+            val sorted = filterAndSortTransactions(source, activeRange, query, descending)
+            applyRenderedTransactionsList(sorted)
+            return
+        }
+
+        lifecycleScope.launch {
+            val sorted = withContext(Dispatchers.Default) {
+                filterAndSortTransactions(source, activeRange, query, descending)
+            }
+            if (!isFinishing && !isDestroyed && generation == renderTransactionsGeneration) {
+                applyRenderedTransactionsList(sorted)
+            }
         }
     }
 
@@ -2575,9 +2541,33 @@ class MainActivity : AppCompatActivity() {
         updatePeriodHeaderLabels()
         val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
         val nowMs = System.currentTimeMillis()
-        val eligible = recentTransactions.filter { !ignoreFuture || it.timestampMillis <= nowMs }
-        val periodTx = eligible.filter(::inSelectedPeriod)
+        val range = periodFilterState.dateRangeMillis()
+        val rangeStart = range?.first
 
+        var priorFlow = 0L
+        var periodIncome = 0L
+        var periodExpense = 0L
+        val periodTx = ArrayList<UiTransaction>(recentTransactions.size.coerceAtMost(256))
+
+        for (tx in recentTransactions) {
+            if (ignoreFuture && tx.timestampMillis > nowMs) continue
+            val ts = tx.timestampMillis
+            if (rangeStart != null && ts < rangeStart) {
+                when (tx.type) {
+                    "Income" -> priorFlow += tx.totalMinor
+                    "Expense" -> priorFlow -= tx.totalMinor
+                }
+            }
+            if (range == null || ts in range.first..range.second) {
+                periodTx.add(tx)
+                when (tx.type) {
+                    "Income" -> periodIncome += tx.totalMinor
+                    "Expense" -> periodExpense += tx.totalMinor
+                }
+            }
+        }
+
+        val balanceByWallet = computeAllWalletBalances(ignoreFuture, nowMs)
         // Statistic Tab Balance / Overview / Expense Structure Preview Cards (Screenshot 003248)
         val walletSnapshots = wallets.map { w ->
             WalletSnapshot(
@@ -2588,20 +2578,12 @@ class MainActivity : AppCompatActivity() {
                 currencyCode = w.currencyCode,
                 icon = w.icon,
                 color = w.color,
-                currentBalanceMinor = walletBalance(w)
+                currentBalanceMinor = balanceByWallet[w.name] ?: w.openingMinor
             )
         }
         val includedOpening = wallets.filter { !it.excluded }.sumOf { it.openingMinor }
-        val rangeStart = periodFilterState.dateRangeMillis()?.first
-        val priorFlow = if (rangeStart != null) {
-            val before = eligible.filter { it.timestampMillis < rangeStart }
-            before.filter { it.type == "Income" }.sumOf { it.totalMinor } -
-                before.filter { it.type == "Expense" }.sumOf { it.totalMinor }
-        } else 0L
         val openingPeriodMinor = includedOpening + priorFlow
-        val endingPeriodMinor = openingPeriodMinor +
-            periodTx.filter { it.type == "Income" }.sumOf { it.totalMinor } -
-            periodTx.filter { it.type == "Expense" }.sumOf { it.totalMinor }
+        val endingPeriodMinor = openingPeriodMinor + periodIncome - periodExpense
 
         MainAnalyticsAndDetailHelper.populateStatisticSummaryCards(
             context = this,
@@ -2857,7 +2839,10 @@ class MainActivity : AppCompatActivity() {
         binding.accountsContainer.removeAllViews()
         updateWalletViewModeButtons()
 
-        val balances = wallets.map { it to walletBalance(it) }
+        val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
+        val nowMs = System.currentTimeMillis()
+        val balanceByWallet = computeAllWalletBalances(ignoreFuture, nowMs)
+        val balances = wallets.map { it to (balanceByWallet[it.name] ?: it.openingMinor) }
         val includedBalances = balances.filter { !it.first.excluded }
         val assetsMinor = includedBalances.filter { it.second >= 0L }.sumOf { it.second }
         val negativeWalletMinor = includedBalances.filter { it.second < 0L }.sumOf { -it.second }
@@ -2870,12 +2855,14 @@ class MainActivity : AppCompatActivity() {
         binding.accountsBalanceSubtitle.text = "${wallets.size} accounts connected"
 
         // Keep the AI Studio balance metrics in the sticky Wallet header.
-        val allIncomeMinor = recentTransactions.asSequence()
-            .filter { it.type == "Income" }
-            .sumOf { it.lkrAmountMinor }
-        val allExpenseMinor = recentTransactions.asSequence()
-            .filter { it.type == "Expense" }
-            .sumOf { it.lkrAmountMinor }
+        var allIncomeMinor = 0L
+        var allExpenseMinor = 0L
+        for (tx in recentTransactions) {
+            when (tx.type) {
+                "Income" -> allIncomeMinor += tx.lkrAmountMinor
+                "Expense" -> allExpenseMinor += tx.lkrAmountMinor
+            }
+        }
         binding.accountsIncomeText.text = displayLkrMinor(allIncomeMinor)
         binding.accountsExpenseText.text = displayLkrMinor(allExpenseMinor)
 
@@ -4205,6 +4192,18 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun computeAllWalletBalances(ignoreFuture: Boolean, nowMs: Long): Map<String, Long> {
+        val entries = ArrayList<WalletBalanceEntry>(recentTransactions.size)
+        for (tx in recentTransactions) {
+            if (ignoreFuture && tx.timestampMillis > nowMs) continue
+            entries.add(WalletBalanceEntry(tx.type, tx.totalMinor, tx.wallet, tx.walletSplitsJson))
+        }
+        return WalletSplitHelper.computeWalletBalances(
+            wallets = wallets.map { it.name to it.openingMinor },
+            entries = entries
+        )
+    }
+
     private fun walletBalance(wallet: Wallet): Long {
         val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
         val nowMs = System.currentTimeMillis()
@@ -4571,22 +4570,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun Transaction.toUiTransaction(): UiTransaction {
-        val parsedItems = runCatching {
-            val arr = JSONArray(itemsJson)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    add(
-                        TransactionItem(
-                            name = obj.optString("name"),
-                            quantity = obj.optLong("quantity", 1L),
-                            unitMinor = obj.optLong("unitMinor", 0L),
-                            totalMinor = obj.optLong("totalMinor", 0L)
+        val parsedItems = if (itemsJson.isBlank() || itemsJson == "[]") {
+            emptyList()
+        } else {
+            runCatching {
+                val arr = JSONArray(itemsJson)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        add(
+                            TransactionItem(
+                                name = obj.optString("name"),
+                                quantity = obj.optLong("quantity", 1L),
+                                unitMinor = obj.optLong("unitMinor", 0L),
+                                totalMinor = obj.optLong("totalMinor", 0L)
+                            )
                         )
-                    )
+                    }
                 }
-            }
-        }.getOrDefault(emptyList())
+            }.getOrDefault(emptyList())
+        }
 
         return UiTransaction(
             id = id,

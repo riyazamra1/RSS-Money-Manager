@@ -2,13 +2,17 @@ package com.riyaz.rssmoneymanager
 
 import android.content.Context
 import android.util.AttributeSet
-import android.view.ViewConfiguration
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.widget.ScrollView
 import androidx.recyclerview.widget.RecyclerView
+import kotlin.math.abs
 
 /**
- * Applies a modest fling boost to the transaction feed while respecting the
- * platform velocity ceiling and retaining RecyclerView's normal touch physics.
+ * Coordinates smooth vertical scrolling between the home [StickyBalanceScrollView]
+ * and the transaction history list (even with 10,000+ rows) so dragging inside
+ * the transaction feed pins and compacts the sticky header before internal list scrolling.
  */
 class FastScrollRecyclerView @JvmOverloads constructor(
     context: Context,
@@ -16,23 +20,29 @@ class FastScrollRecyclerView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : RecyclerView(context, attrs, defStyleAttr) {
 
-    /**
-     * Small transaction feeds (including the common 14-row case) expand fully inside
-     * the dashboard's parent ScrollView, so the parent can scroll through every row.
-     * Larger feeds keep RecyclerView's bounded viewport to avoid measuring hundreds
-     * or thousands of row views at once and retain efficient recycling.
-     */
+    private var lastTouchY = 0f
+    private var lastTouchX = 0f
+    private var horizontalSwipeLocked = false
+
+    private fun findParentScrollView(): ScrollView? {
+        var current = parent
+        while (current is View) {
+            if (current is ScrollView) return current
+            current = current.parent
+        }
+        return null
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val count = adapter?.itemCount ?: 0
         val expandedMeasure = count in 1..100
         val measuredHeightSpec = when {
             expandedMeasure -> MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             count > 100 -> {
-                // The RecyclerView is nested in the dashboard ScrollView. A wrap_content
-                // list with an unspecified height can measure thousands of transaction rows.
-                // Give large histories a bounded viewport so RecyclerView recycles off-screen rows.
-                val viewportHeight = (resources.displayMetrics.heightPixels * 0.58f).toInt()
-                    .coerceAtLeast((320f * resources.displayMetrics.density).toInt())
+                // Bounded viewport for 100+ items so RecyclerView recycles off-screen rows
+                // while filling the screen below the compact sticky balance header.
+                val viewportHeight = (resources.displayMetrics.heightPixels * 0.78f).toInt()
+                    .coerceAtLeast((360f * resources.displayMetrics.density).toInt())
                 MeasureSpec.makeMeasureSpec(viewportHeight, MeasureSpec.EXACTLY)
             }
             else -> heightMeasureSpec
@@ -40,24 +50,65 @@ class FastScrollRecyclerView @JvmOverloads constructor(
         super.onMeasure(widthMeasureSpec, measuredHeightSpec)
     }
 
-    // The history RecyclerView lives inside a legacy ScrollView. Claim the gesture
-    // when it starts on a transaction row so the parent cannot steal vertical swipes
-    // after the first few visible items; the RecyclerView then scrolls its own window.
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            parent?.requestDisallowInterceptTouchEvent(true)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                lastTouchY = event.rawY
+                lastTouchX = event.rawX
+                horizontalSwipeLocked = false
+                parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = abs(event.rawX - lastTouchX)
+                val dy = abs(event.rawY - lastTouchY)
+                if (dx > dy * 1.4f && dx > ViewConfiguration.get(context).scaledTouchSlop) {
+                    horizontalSwipeLocked = true
+                }
+            }
         }
         return super.onInterceptTouchEvent(event)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        val handled = super.onTouchEvent(event)
-        if (event.actionMasked == MotionEvent.ACTION_UP ||
-            event.actionMasked == MotionEvent.ACTION_CANCEL
-        ) {
+        val parentScroll = findParentScrollView()
+        if (parentScroll != null && !horizontalSwipeLocked) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    lastTouchY = event.rawY
+                    lastTouchX = event.rawX
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dy = (lastTouchY - event.rawY).toInt()
+                    lastTouchY = event.rawY
+                    // Dragging finger upward (dy > 0): scroll parent down first until sticky
+                    // header is pinned & compact (~maxScrollY reached), then scroll list.
+                    if (dy > 0 && parentScroll.canScrollVertically(1)) {
+                        val before = parentScroll.scrollY
+                        parentScroll.scrollBy(0, dy)
+                        val consumed = parentScroll.scrollY - before
+                        if (consumed > 0) {
+                            return true
+                        }
+                    }
+                    // Dragging finger downward (dy < 0) when list is already at top:
+                    // scroll parent back up to reveal full expanded balance & period header.
+                    if (dy < 0 && !canScrollVertically(-1) && parentScroll.canScrollVertically(-1)) {
+                        val before = parentScroll.scrollY
+                        parentScroll.scrollBy(0, dy)
+                        val consumed = parentScroll.scrollY - before
+                        if (consumed != 0) {
+                            return true
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                }
+            }
+        } else if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
             parent?.requestDisallowInterceptTouchEvent(false)
         }
-        return handled
+        return super.onTouchEvent(event)
     }
 
     override fun fling(velocityX: Int, velocityY: Int): Boolean {

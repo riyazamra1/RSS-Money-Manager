@@ -29,6 +29,23 @@ import kotlin.math.sqrt
 /** Full-screen HSV colour wheel used by wallet and category editors. */
 object ColorWheelPicker {
     fun show(activity: Activity, initialColor: Int, existingThemeId: String? = null, onApply: (Int) -> Unit) {
+        showWithOptions(
+            activity = activity,
+            initialColor = initialColor,
+            existingThemeId = existingThemeId,
+            showNameInput = false,
+            initialName = ""
+        ) { color, _ -> onApply(color) }
+    }
+
+    fun showWithOptions(
+        activity: Activity,
+        initialColor: Int,
+        existingThemeId: String? = null,
+        showNameInput: Boolean = false,
+        initialName: String = "",
+        onApply: (Int, String) -> Unit
+    ) {
         val root = activity.findViewById<ViewGroup>(android.R.id.content)
         val page = FrameLayout(activity).apply {
             tag = "rss_fullscreen_color_wheel"
@@ -86,6 +103,33 @@ object ColorWheelPicker {
             }
         }
         column.addView(preview)
+
+        var nameField: EditText? = null
+        if (showNameInput) {
+            column.addView(TextView(activity).apply {
+                text = "Custom theme name"
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                setPadding(0, 0, 0, dp(6))
+            })
+            nameField = EditText(activity).apply {
+                tag = "color_wheel_theme_name_input"
+                setSingleLine(true)
+                hint = "e.g. Emerald Dusk"
+                setText(initialName)
+                textSize = 15f
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(12).toFloat()
+                    setColor(ContextCompat.getColor(activity, R.color.rss_surface))
+                    setStroke(dp(1), ContextCompat.getColor(activity, R.color.rss_card_border))
+                }
+            }
+            column.addView(nameField)
+        }
 
         var wheel: ColorWheelView? = null
         var hexInput: EditText? = null
@@ -266,7 +310,8 @@ object ColorWheelPicker {
                 val finalColor = if (raw.length == 6 && raw.all { it.digitToIntOrNull(16) != null }) {
                     runCatching { Color.parseColor("#$raw") }.getOrDefault(selectedColor)
                 } else selectedColor
-                onApply(finalColor)
+                val enteredName = nameField?.text?.toString()?.trim().orEmpty()
+                onApply(finalColor, enteredName)
                 close()
             }
             background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(pickerTheme.accent) }

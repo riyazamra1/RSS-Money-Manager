@@ -24,7 +24,56 @@ class TransactionAdapter(
     private val onTransactionLongClick: (Transaction) -> Unit = onTransactionClick
 ) : ListAdapter<Transaction, TransactionAdapter.TransactionViewHolder>(TransactionDiffCallback) {
 
+    private var cachedWalletLogos: Map<String, SriLankanBank> = emptyMap()
+    private var lastWalletsRaw: String? = null
+    private var lastColorSchemeKey: String? = null
+    private var cachedIncomeColor: Int = Color.parseColor("#16A34A")
+    private var cachedExpenseColor: Int = Color.parseColor("#DC2626")
+    private var cachedTransferColor: Int = 0
+    private var cachedLkrCurrency: CurrencyInfo? = null
+
+    private fun ensureAdapterCaches(context: android.content.Context) {
+        if (cachedLkrCurrency == null) {
+            cachedLkrCurrency = CurrencyManager.findByCode("LKR")
+            cachedTransferColor = ContextCompat.getColor(context, R.color.rss_blue)
+        }
+        val prefs = context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE)
+        val walletsRaw = prefs.getString("wallets", prefs.getString("wallets_json", "[]")) ?: "[]"
+        if (walletsRaw != lastWalletsRaw) {
+            lastWalletsRaw = walletsRaw
+            val built = HashMap<String, SriLankanBank>()
+            runCatching {
+                val wallets = JSONArray(walletsRaw)
+                for (index in 0 until wallets.length()) {
+                    val wallet = wallets.optJSONObject(index) ?: continue
+                    val name = wallet.optString("name").trim()
+                    if (name.isEmpty()) continue
+                    val walletType = wallet.optString("type", "")
+                    if (!WalletPolicy.supportsBankLogo(walletType)) continue
+                    val bankId = wallet.optString("bankLogoId", "")
+                    val bank = SriLankanBankCatalog.find(bankId)
+                    if (bank != null && !bank.imageUrl.isNullOrBlank()) {
+                        built[name.lowercase(Locale.ROOT)] = bank
+                    }
+                }
+            }
+            cachedWalletLogos = built
+        }
+        val colorSchemeKey = prefs.getString("cfg_income_expense_colors", "Green/Red") ?: "Green/Red"
+        if (colorSchemeKey != lastColorSchemeKey) {
+            lastColorSchemeKey = colorSchemeKey
+            val (incHex, expHex) = when (colorSchemeKey) {
+                "Blue/Orange" -> "#2563EB" to "#EA580C"
+                "Emerald/Crimson" -> "#059669" to "#E11D48"
+                else -> "#16A34A" to "#DC2626"
+            }
+            cachedIncomeColor = Color.parseColor(incHex)
+            cachedExpenseColor = Color.parseColor(expHex)
+        }
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TransactionViewHolder {
+        ensureAdapterCaches(parent.context)
         val binding = ItemTransactionBinding.inflate(
             LayoutInflater.from(parent.context),
             parent,
@@ -38,6 +87,8 @@ class TransactionAdapter(
     }
 
     fun refreshFormatting() {
+        lastWalletsRaw = null
+        lastColorSchemeKey = null
         notifyDataSetChanged()
     }
 
@@ -49,9 +100,13 @@ class TransactionAdapter(
 
         private val dateFormat = SimpleDateFormat("dd MMM • hh:mm a", Locale.getDefault())
 
+        init {
+            applyLayoutMode()
+        }
+
         fun bind(transaction: Transaction) {
             val context = binding.root.context
-            applyLayoutMode()
+            ensureAdapterCaches(context)
             val badgeKey = if (transaction.type == "Transfer") "Transfer" else transaction.category
             val badge = CategoryIconHelper.badgeForCategory(badgeKey, context)
 
@@ -120,23 +175,14 @@ class TransactionAdapter(
             } else {
                 ""
             }
-            if (logoWalletName.isNotBlank()) {
-                runCatching {
-                    val prefs = context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE)
-                    val wallets = JSONArray(prefs.getString("wallets", prefs.getString("wallets_json", "[]")) ?: "[]")
-                    for (index in 0 until wallets.length()) {
-                        val wallet = wallets.optJSONObject(index) ?: continue
-                        if (!wallet.optString("name").equals(logoWalletName, ignoreCase = true)) continue
-                        val walletType = wallet.optString("type", "")
-                        val bankId = wallet.optString("bankLogoId", "")
-                        val bank = if (WalletPolicy.supportsBankLogo(walletType)) SriLankanBankCatalog.find(bankId) else null
-                        if (bank != null && !bank.imageUrl.isNullOrBlank()) {
-                            binding.transactionWalletLogo.visibility = View.VISIBLE
-                            BankLogoImageLoader.load(context, binding.transactionWalletLogo, bank.id, bank.imageUrl)
-                        }
-                        break
-                    }
-                }
+            val bank = if (logoWalletName.isNotBlank()) {
+                cachedWalletLogos[logoWalletName.lowercase(Locale.ROOT)]
+            } else {
+                null
+            }
+            if (bank != null && !bank.imageUrl.isNullOrBlank()) {
+                binding.transactionWalletLogo.visibility = View.VISIBLE
+                BankLogoImageLoader.load(context, binding.transactionWalletLogo, bank.id, bank.imageUrl)
             }
 
             val extraLine = buildExtraDetails(context, transaction, explicitSplits)
@@ -152,22 +198,14 @@ class TransactionAdapter(
                 "Expense" -> "-"
                 else -> ""
             }
-            val selectedColors = when (
-                context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE)
-                    .getString("cfg_income_expense_colors", "Green/Red")
-            ) {
-                "Blue/Orange" -> "#2563EB" to "#EA580C"
-                "Emerald/Crimson" -> "#059669" to "#E11D48"
-                else -> "#16A34A" to "#DC2626"
-            }
             val amountColor = when (transaction.type) {
-                "Income" -> Color.parseColor(selectedColors.first)
-                "Expense" -> Color.parseColor(selectedColors.second)
-                else -> ContextCompat.getColor(context, R.color.rss_blue)
+                "Income" -> cachedIncomeColor
+                "Expense" -> cachedExpenseColor
+                else -> cachedTransferColor
             }
             binding.transactionAmount.setTextColor(amountColor)
             // Keep individual transaction amounts visible even when balance visibility is hidden
-            val localCurrency = CurrencyManager.findByCode("LKR")!!
+            val localCurrency = cachedLkrCurrency ?: CurrencyManager.findByCode("LKR")!!
             val displayAmount = if (transaction.currencyCode.equals("LKR", true))
                 transaction.amount else transaction.lkrAmountMinor
             binding.transactionAmount.text = "$sign${CurrencyManager.formatMinor(displayAmount, localCurrency)}"
@@ -257,7 +295,9 @@ class TransactionAdapter(
                 )
             } else null
 
-            val itemsSummary = runCatching {
+            val itemsSummary = if (transaction.itemsJson.isBlank() || transaction.itemsJson == "[]") {
+                null
+            } else runCatching {
                 val arr = JSONArray(transaction.itemsJson)
                 if (arr.length() == 0) return@runCatching null
                 buildList {

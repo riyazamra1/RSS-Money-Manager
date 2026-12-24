@@ -1529,9 +1529,13 @@ object MainAnalyticsAndDetailHelper {
         heroCard.elevation = dp(context, 4).toFloat()
         heroCard.clipToOutline = true
         heroCard.layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-            setMargins(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 10))
+            setMargins(0, dp(context, 4), 0, dp(context, 6))
         }
         outer.addView(heroCard, 1)
+        GlobalStickyHeaderHelper.attachSiblingCollapsibleHeader(
+            scroll = scroll,
+            card = heroCard
+        )
 
         // Transaction Breakdown Summary Card: Initial, Income, Expense, Transfer
         val incTxs = matchedTxs.filter { it.type == "Income" }

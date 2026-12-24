@@ -46,6 +46,7 @@ object GoogleDriveSyncManager {
     private const val KEY_LAST_SYNC_MILLIS = "last_sync_millis"
     private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
     private const val KEY_CONNECTED_EMAIL = "connected_google_email"
+    private const val KEY_MANUALLY_SIGNED_OUT = "drive_manually_signed_out"
 
     const val SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive.file"
     private const val OAUTH_SCOPE_STRING = "oauth2:$SCOPE_DRIVE_FILE"
@@ -127,7 +128,13 @@ object GoogleDriveSyncManager {
             .joinToString(":") { byte -> "%02X".format(byte) }
     }.getOrDefault("Unavailable")
 
+    fun isManuallySignedOut(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_MANUALLY_SIGNED_OUT, false)
+
     fun getConnectedAccountEmail(context: Context): String {
+        if (isManuallySignedOut(context)) {
+            return ""
+        }
         val account = GoogleSignIn.getLastSignedInAccount(context)
         val hasDrivePermission = account != null &&
             GoogleSignIn.hasPermissions(account, Scope(SCOPE_DRIVE_FILE))
@@ -141,22 +148,34 @@ object GoogleDriveSyncManager {
 
     fun recordConnectedAccount(context: Context, account: GoogleSignInAccount?) {
         val email = account?.email.orEmpty()
-        prefs(context).edit().putString(KEY_CONNECTED_EMAIL, email).apply()
+        prefs(context).edit()
+            .putString(KEY_CONNECTED_EMAIL, email)
+            .putBoolean(KEY_MANUALLY_SIGNED_OUT, false)
+            .apply()
     }
 
     fun clearConnectedAccount(context: Context) {
-        prefs(context).edit().remove(KEY_CONNECTED_EMAIL).apply()
+        prefs(context).edit()
+            .remove(KEY_CONNECTED_EMAIL)
+            .putBoolean(KEY_MANUALLY_SIGNED_OUT, true)
+            .apply()
     }
 
     /**
      * Signs this app out of the selected Google account so the next LOGIN opens
-     * account selection again. This does not delete Drive files or local backups.
+     * account selection again. Does not delete Drive files, local backups, or Auto Sync settings.
      */
     fun signOut(context: Context, onComplete: (Boolean) -> Unit) {
         val appContext = context.applicationContext
-        buildGoogleSignInClient(appContext).signOut().addOnCompleteListener { task ->
-            if (task.isSuccessful) clearConnectedAccount(appContext)
-            onComplete(task.isSuccessful)
+        clearConnectedAccount(appContext)
+        runCatching {
+            buildGoogleSignInClient(appContext).signOut().addOnCompleteListener {
+                clearConnectedAccount(appContext)
+                onComplete(true)
+            }
+        }.onFailure {
+            clearConnectedAccount(appContext)
+            onComplete(true)
         }
     }
 
@@ -330,6 +349,9 @@ object GoogleDriveSyncManager {
             val localMirror = localMirrorFileForCurrentUser(context)
             localMirror.writeBytes(encryptedBytes)
 
+            if (isManuallySignedOut(context)) {
+                error("Google Drive is signed out. Tap LOGIN and authorize Google Drive. Your local encrypted backup was saved on this device.")
+            }
             val signedInAccount = GoogleSignIn.getLastSignedInAccount(context)
                 ?: error("Google Drive is not connected. Tap LOGIN and authorize Google Drive. A local encrypted backup was saved on this device, but it was not uploaded.")
             if (!GoogleSignIn.hasPermissions(signedInAccount, Scope(SCOPE_DRIVE_FILE))) {
@@ -373,6 +395,9 @@ object GoogleDriveSyncManager {
                 val activeUserEmail = BackupRestoreManager.resolveCurrentUserEmail(context)
                 require(activeUserEmail.isNotBlank()) {
                     "Sign in to your RSS Money Manager account before restoring a backup."
+                }
+                if (isManuallySignedOut(context)) {
+                    error("Google Drive is signed out. Tap LOGIN to authorize Google Drive. For a local restore, use Local Backup/Restore.")
                 }
                 val signedInAccount = GoogleSignIn.getLastSignedInAccount(context)
                     ?: error("Google Drive is not connected. Tap LOGIN to authorize Google Drive. For a local restore, use Local Backup/Restore.")

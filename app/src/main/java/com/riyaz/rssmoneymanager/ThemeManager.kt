@@ -130,23 +130,37 @@ object ThemeManager {
             }
         }.getOrDefault(emptyList())
 
-    fun saveCustomTheme(context: Context, color: Int, existingId: String? = null): AppColorTheme {
+    fun saveCustomTheme(
+        context: Context,
+        color: Int,
+        existingId: String? = null,
+        customName: String? = null
+    ): AppColorTheme {
         val hex = String.format("#%06X", 0xFFFFFF and color)
+        val existingCustomThemes = getSavedCustomThemes(context)
+        val previous = if (existingId != null) existingCustomThemes.firstOrNull { it.id == existingId } else null
+        val resolvedName = customName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: previous?.displayName?.takeIf { it.isNotBlank() && !it.startsWith("Custom #") }
+            ?: "Custom $hex"
+        val resolvedId = existingId ?: run {
+            val base = "custom_${Integer.toHexString(color).uppercase()}"
+            if (existingCustomThemes.none { it.id == base }) base else "${base}_${System.currentTimeMillis()}"
+        }
         val hsl = FloatArray(3)
         androidx.core.graphics.ColorUtils.colorToHSL(color, hsl)
         val dark = androidx.core.graphics.ColorUtils.blendARGB(color, Color.BLACK, 0.20f)
         val softLight = androidx.core.graphics.ColorUtils.blendARGB(color, Color.WHITE, 0.84f)
         val softDark = androidx.core.graphics.ColorUtils.blendARGB(color, Color.BLACK, 0.72f)
         val theme = AppColorTheme(
-            existingId ?: "custom_${Integer.toHexString(color).uppercase()}",
-            "Custom ${hex}", hex,
+            resolvedId,
+            resolvedName, hex,
             String.format("#%06X", 0xFFFFFF and dark),
             String.format("#%06X", 0xFFFFFF and softLight),
             String.format("#%06X", 0xFFFFFF and softDark),
             if (androidx.core.graphics.ColorUtils.calculateLuminance(color) < 0.42) "#FFFFFF" else "#171717"
         )
         val json = org.json.JSONArray()
-        getAllThemes(context).filter { it.id.startsWith("custom_") && it.id != theme.id }.forEach {
+        existingCustomThemes.filter { it.id != theme.id }.forEach {
             json.put(org.json.JSONObject().put("id", it.id).put("name", it.displayName)
                 .put("accent", it.accentHex).put("dark", it.accentDarkHex)
                 .put("softLight", it.accentSoftLightHex).put("softDark", it.accentSoftDarkHex)
@@ -158,6 +172,14 @@ object ThemeManager {
             .put("onAccent", theme.onAccentHex))
         prefs(context).edit().putString(KEY_CUSTOM_THEMES, json.toString()).apply()
         return theme
+    }
+
+    fun renameCustomTheme(context: Context, themeId: String, newName: String): AppColorTheme? {
+        if (!themeId.startsWith("custom_")) return null
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return null
+        val target = getSavedCustomThemes(context).firstOrNull { it.id == themeId } ?: return null
+        return saveCustomTheme(context, target.accent, existingId = themeId, customName = trimmed)
     }
 
     fun deleteCustomTheme(context: Context, themeId: String) {

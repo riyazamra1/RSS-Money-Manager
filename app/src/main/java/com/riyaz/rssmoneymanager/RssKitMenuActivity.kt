@@ -1086,31 +1086,81 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
     private fun openAutoSyncSettingsScreen() {
         showUtilityPage("Auto Sync") { body ->
-            val toggle = Switch(this).apply {
-                text = "Enable Auto Sync"; textSize = 16f
-                isChecked = RssCoreSyncManager.isAutoSyncEnabled(this@RssKitMenuActivity) || GoogleDriveSyncManager.isAutoSyncEnabled(this@RssKitMenuActivity)
+            lateinit var renderAutoSyncBody: () -> Unit
+            renderAutoSyncBody = {
+                body.removeAllViews()
+                val toggle = Switch(this).apply {
+                    text = "Enable Auto Sync"; textSize = 16f
+                    isChecked = RssCoreSyncManager.isAutoSyncEnabled(this@RssKitMenuActivity) || GoogleDriveSyncManager.isAutoSyncEnabled(this@RssKitMenuActivity)
+                }
+                body.addView(toggle, LinearLayout.LayoutParams(-1, dp(56)))
+                val connectedDriveEmail = GoogleDriveSyncManager.getConnectedAccountEmail(this)
+                val driveEmail = connectedDriveEmail.ifBlank { "Not connected" }
+                val stat = android.os.StatFs(filesDir.absolutePath)
+                val storage = android.text.format.Formatter.formatFileSize(this, stat.availableBytes) + " available / " + android.text.format.Formatter.formatFileSize(this, stat.totalBytes)
+                body.addView(TextView(this).apply {
+                    text = "SIGNED-IN USER\n" + AuthAccountStore(this@RssKitMenuActivity).currentEmail().ifBlank { "Not signed in" } +
+                        "\n\nGOOGLE DRIVE\n" + driveEmail + "\n\nLAST SYNC\n" + GoogleDriveSyncManager.getLastSyncSummary(this@RssKitMenuActivity) +
+                        "\n\nDEVICE STORAGE\n" + storage
+                    textSize = 13f; setTextColor(getColor(R.color.rss_muted)); setPadding(dp(14), dp(14), dp(14), dp(14))
+                    background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.WHITE); setStroke(dp(1), Color.parseColor("#E9EDF3")) }
+                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+                toggle.setOnCheckedChangeListener { _, enabled ->
+                    RssCoreSyncManager.setAutoSyncEnabled(this, enabled); GoogleDriveSyncManager.setAutoSyncEnabled(this, enabled); refreshAllSettingsValues()
+                    if (enabled) lifecycleScope.launch { RssCoreSyncManager.syncWithRssCore(applicationContext, preferRemoteOnEmpty = true); if (!isFinishing && !isDestroyed) refreshAllSettingsValues() }
+                }
+                utilityAction(body, "SYNC INTERVAL  •  " + GoogleDriveSyncManager.getSyncIntervalLabel(this), "#8B5CF6") { showSyncIntervalSettingsScreen() }
+                if (connectedDriveEmail.isBlank()) {
+                    utilityAction(body, "LOGIN WITH GOOGLE DRIVE", "#4285F4") {
+                        googleDriveSignInLauncher.launch(GoogleDriveSyncManager.getSignInIntent(this))
+                    }
+                } else {
+                    utilityAction(body, "BACKUP TO GOOGLE DRIVE", "#0D8BFF") {
+                        lifecycleScope.launch {
+                            val r = GoogleDriveSyncManager.uploadEncryptedBackupToDrive(this@RssKitMenuActivity)
+                            r.fold({
+                                renderAutoSyncBody()
+                                Snackbar.make(binding.root, "Google Drive backup completed.", Snackbar.LENGTH_LONG).show()
+                            }, {
+                                Snackbar.make(binding.root, it.localizedMessage ?: "Backup failed.", Snackbar.LENGTH_LONG).show()
+                            })
+                        }
+                    }
+                    utilityAction(body, "RESTORE FROM GOOGLE DRIVE", "#10B981") {
+                        lifecycleScope.launch {
+                            val r = GoogleDriveSyncManager.downloadAndRestoreFromDrive(this@RssKitMenuActivity)
+                            r.fold({
+                                refreshAllSettingsValues()
+                                renderAutoSyncBody()
+                                Snackbar.make(binding.root, "Google Drive restore completed.", Snackbar.LENGTH_LONG).show()
+                            }, {
+                                Snackbar.make(binding.root, it.localizedMessage ?: "Restore failed.", Snackbar.LENGTH_LONG).show()
+                            })
+                        }
+                    }
+                    utilityAction(body, "SIGN OUT OF GOOGLE DRIVE", "#EF4444") {
+                        MaterialAlertDialogBuilder(this)
+                            .setTitle("Sign out of Google Drive?")
+                            .setMessage("This disconnects $connectedDriveEmail from Google Drive Backup & Auto Sync. Your Google Drive files, local backups, and synced account data will not be deleted.")
+                            .setNegativeButton("CANCEL", null)
+                            .setPositiveButton("SIGN OUT") { _, _ ->
+                                GoogleDriveSyncManager.signOut(this@RssKitMenuActivity) {
+                                    body.post {
+                                        refreshAllSettingsValues()
+                                        renderAutoSyncBody()
+                                        Snackbar.make(
+                                            binding.root,
+                                            "Signed out of Google Drive. Tap LOGIN to connect another account.",
+                                            Snackbar.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            }
+                            .show()
+                    }
+                }
             }
-            body.addView(toggle, LinearLayout.LayoutParams(-1, dp(56)))
-            val driveEmail = GoogleDriveSyncManager.getConnectedAccountEmail(this).ifBlank { "Not connected" }
-            val stat = android.os.StatFs(filesDir.absolutePath)
-            val storage = android.text.format.Formatter.formatFileSize(this, stat.availableBytes) + " available / " + android.text.format.Formatter.formatFileSize(this, stat.totalBytes)
-            body.addView(TextView(this).apply {
-                text = "SIGNED-IN USER\n" + AuthAccountStore(this@RssKitMenuActivity).currentEmail().ifBlank { "Not signed in" } +
-                    "\n\nGOOGLE DRIVE\n" + driveEmail + "\n\nLAST SYNC\n" + GoogleDriveSyncManager.getLastSyncSummary(this@RssKitMenuActivity) +
-                    "\n\nDEVICE STORAGE\n" + storage
-                textSize = 13f; setTextColor(getColor(R.color.rss_muted)); setPadding(dp(14), dp(14), dp(14), dp(14))
-                background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.WHITE); setStroke(dp(1), Color.parseColor("#E9EDF3")) }
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-            toggle.setOnCheckedChangeListener { _, enabled ->
-                RssCoreSyncManager.setAutoSyncEnabled(this, enabled); GoogleDriveSyncManager.setAutoSyncEnabled(this, enabled); refreshAllSettingsValues()
-                if (enabled) lifecycleScope.launch { RssCoreSyncManager.syncWithRssCore(applicationContext, preferRemoteOnEmpty = true); if (!isFinishing && !isDestroyed) refreshAllSettingsValues() }
-            }
-            utilityAction(body, "SYNC INTERVAL  •  " + GoogleDriveSyncManager.getSyncIntervalLabel(this), "#8B5CF6") { showSyncIntervalSettingsScreen() }
-            if (driveEmail == "Not connected") utilityAction(body, "LOGIN WITH GOOGLE DRIVE", "#4285F4") { googleDriveSignInLauncher.launch(GoogleDriveSyncManager.getSignInIntent(this)) }
-            else {
-                utilityAction(body, "BACKUP TO GOOGLE DRIVE", "#0D8BFF") { lifecycleScope.launch { val r = GoogleDriveSyncManager.uploadEncryptedBackupToDrive(this@RssKitMenuActivity); r.fold({ Snackbar.make(binding.root, "Google Drive backup completed.", Snackbar.LENGTH_LONG).show() }, { Snackbar.make(binding.root, it.localizedMessage ?: "Backup failed.", Snackbar.LENGTH_LONG).show() }) } }
-                utilityAction(body, "RESTORE FROM GOOGLE DRIVE", "#10B981") { lifecycleScope.launch { val r = GoogleDriveSyncManager.downloadAndRestoreFromDrive(this@RssKitMenuActivity); r.fold({ refreshAllSettingsValues(); Snackbar.make(binding.root, "Google Drive restore completed.", Snackbar.LENGTH_LONG).show() }, { Snackbar.make(binding.root, it.localizedMessage ?: "Restore failed.", Snackbar.LENGTH_LONG).show() }) } }
-            }
+            renderAutoSyncBody()
         }
     }
     private fun showSyncIntervalSettingsScreen() {
@@ -1456,13 +1506,17 @@ class RssKitMenuActivity : AppCompatActivity() {
 
         val rssAutoSyncOn = RssCoreSyncManager.isAutoSyncEnabled(this)
         val driveAutoSyncOn = GoogleDriveSyncManager.isAutoSyncEnabled(this)
+        val driveConnectedEmail = GoogleDriveSyncManager.getConnectedAccountEmail(this)
+        val driveSuffix = if (driveConnectedEmail.isNotBlank()) " • Drive: $driveConnectedEmail" else ""
         val autoSyncOn = rssAutoSyncOn || driveAutoSyncOn
         binding.cfgAutoSyncSwitch.isChecked = autoSyncOn
         binding.cfgSyncIntervalValue.text = GoogleDriveSyncManager.getSyncIntervalLabel(this)
         binding.cfgAutoSyncSubtitle.text = if (rssAutoSyncOn) {
-            "ON • Instant RSS Core multi-device auto-sync • ${RssCoreSyncManager.getLastSyncSummary(this)}"
+            "ON • Instant RSS Core multi-device auto-sync$driveSuffix • ${RssCoreSyncManager.getLastSyncSummary(this)}"
         } else if (driveAutoSyncOn) {
-            "Active (${GoogleDriveSyncManager.getSyncIntervalLabel(this)}) • ${GoogleDriveSyncManager.getLastSyncSummary(this)}"
+            "Active (${GoogleDriveSyncManager.getSyncIntervalLabel(this)})$driveSuffix • ${GoogleDriveSyncManager.getLastSyncSummary(this)}"
+        } else if (driveConnectedEmail.isNotBlank()) {
+            "Off • Drive connected ($driveConnectedEmail). Turn on to automatically sync across devices."
         } else {
             "Off • Turn on to automatically sync all accounts & transactions across devices via RSS Core."
         }

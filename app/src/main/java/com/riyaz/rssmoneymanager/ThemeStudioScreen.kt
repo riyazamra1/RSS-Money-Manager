@@ -22,7 +22,8 @@ object ThemeStudioScreen {
         val appearance = ThemeManager.getAppearanceMode(activity)
         var previewPage = "Home"
         var renderPreview: () -> Unit = {}
-        var editCustom: TextView? = null
+        var editCustomButton: TextView? = null
+        var applyFooterButton: TextView? = null
         val root = FrameLayout(activity).apply {
             setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
             elevation = 100f
@@ -176,14 +177,47 @@ object ThemeStudioScreen {
                 }
                 tab.setTextColor(if (active) selected.accent else if (darkPreview) Color.LTGRAY else Color.DKGRAY)
             }
+            applyFooterButton?.let { applyBtn ->
+                applyBtn.background = GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(selected.accent)
+                }
+                applyBtn.setTextColor(selected.onAccent)
+            }
             previewTitle.text = "Live preview • $previewPage"
         }
         val grid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val savedCustomGrid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        var editCustomButton: TextView? = null
+
+        fun confirmAndDeleteCustomTheme(theme: AppColorTheme, onRefreshRows: () -> Unit) {
+            androidx.appcompat.app.AlertDialog.Builder(activity)
+                .setTitle("Delete saved colour?")
+                .setMessage("\"${theme.displayName}\" will be removed. Built-in themes will not be affected.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete") { _, _ ->
+                    ThemeManager.deleteCustomTheme(activity, theme.id)
+                    if (selected.id == theme.id) selected = ThemeManager.getColorTheme(activity)
+                    onRefreshRows()
+                    editCustomButton?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
+                    renderPreview()
+                }.show()
+        }
 
         fun renderThemeRows(target: LinearLayout, themes: List<AppColorTheme>, customThemes: Boolean) {
             target.removeAllViews()
+            if (customThemes && themes.isEmpty()) {
+                target.addView(TextView(activity).apply {
+                    text = "No custom themes saved yet."
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+                    setPadding(dp(2), dp(4), dp(2), dp(4))
+                })
+                return
+            }
+            val refreshAllRows = {
+                renderThemeRows(grid, ThemeManager.AVAILABLE_THEMES, customThemes = false)
+                renderThemeRows(savedCustomGrid, ThemeManager.getSavedCustomThemes(activity), customThemes = true)
+            }
             themes.chunked(2).forEach { pair ->
                 val row = LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -204,24 +238,12 @@ object ThemeStudioScreen {
                         layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(6) }
                         setOnClickListener {
                             selected = theme
-                            renderThemeRows(grid, ThemeManager.AVAILABLE_THEMES, customThemes = false)
-                            renderThemeRows(savedCustomGrid, ThemeManager.getSavedCustomThemes(activity), customThemes = true)
+                            refreshAllRows()
                             editCustomButton?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
                             renderPreview()
                         }
                         if (customThemes) setOnLongClickListener {
-                            androidx.appcompat.app.AlertDialog.Builder(activity)
-                                .setTitle("Delete saved colour?")
-                                .setMessage("This custom palette will be removed. Built-in themes will not be affected.")
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Delete") { _, _ ->
-                                    ThemeManager.deleteCustomTheme(activity, theme.id)
-                                    if (selected.id == theme.id) selected = ThemeManager.getColorTheme(activity)
-                                    renderThemeRows(grid, ThemeManager.AVAILABLE_THEMES, customThemes = false)
-                                    renderThemeRows(savedCustomGrid, ThemeManager.getSavedCustomThemes(activity), customThemes = true)
-                                    editCustom?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
-                                    renderPreview()
-                                }.show()
+                            confirmAndDeleteCustomTheme(theme, refreshAllRows)
                             true
                         }
                     }
@@ -238,7 +260,11 @@ object ThemeStudioScreen {
                         })
                     }
                     tile.addView(swatches, LinearLayout.LayoutParams(-1, dp(10)))
-                    tile.addView(TextView(activity).apply {
+                    val labelRow = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    labelRow.addView(TextView(activity).apply {
                         text = (if (selected.id == theme.id) "✓  " else "") + theme.displayName
                         textSize = 12.5f
                         maxLines = 1
@@ -246,7 +272,22 @@ object ThemeStudioScreen {
                         gravity = Gravity.CENTER
                         setTypeface(typeface, Typeface.BOLD)
                         setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
-                    }, LinearLayout.LayoutParams(-1, 0, 1f))
+                    }, LinearLayout.LayoutParams(0, -1, 1f))
+                    if (customThemes) {
+                        labelRow.addView(TextView(activity).apply {
+                            tag = "delete_custom_theme_${theme.id}"
+                            text = "✕"
+                            textSize = 12f
+                            gravity = Gravity.CENTER
+                            contentDescription = "Delete ${theme.displayName}"
+                            setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+                            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+                            setOnClickListener {
+                                confirmAndDeleteCustomTheme(theme, refreshAllRows)
+                            }
+                        })
+                    }
+                    tile.addView(labelRow, LinearLayout.LayoutParams(-1, 0, 1f))
                     row.addView(tile)
                 }
                 if (pair.size == 1) row.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
@@ -278,11 +319,16 @@ object ThemeStudioScreen {
                 setColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
             }
             setOnClickListener {
-                ColorWheelPicker.show(activity, selected.accent, null) { color ->
-                    selected = ThemeManager.saveCustomTheme(activity, color)
+                ColorWheelPicker.showWithOptions(
+                    activity = activity,
+                    initialColor = selected.accent,
+                    existingThemeId = null,
+                    showNameInput = true,
+                    initialName = ""
+                ) { color, customName ->
+                    selected = ThemeManager.saveCustomTheme(activity, color, customName = customName)
                     addThemeRows()
                     editCustomButton?.visibility = View.VISIBLE
-                    editCustom?.visibility = View.VISIBLE
                     renderPreview()
                 }
             }
@@ -302,15 +348,20 @@ object ThemeStudioScreen {
             visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
             setOnClickListener {
                 val editingId = selected.id
-                ColorWheelPicker.show(activity, selected.accent, editingId) { color ->
-                    selected = ThemeManager.saveCustomTheme(activity, color, editingId)
+                ColorWheelPicker.showWithOptions(
+                    activity = activity,
+                    initialColor = selected.accent,
+                    existingThemeId = editingId,
+                    showNameInput = true,
+                    initialName = selected.displayName
+                ) { color, customName ->
+                    selected = ThemeManager.saveCustomTheme(activity, color, existingId = editingId, customName = customName)
                     addThemeRows()
                     renderPreview()
-                    editCustom?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
+                    editCustomButton?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
                 }
             }
         }
-        editCustom = editCustomView
         editCustomButton = editCustomView
         paletteContainer.addView(editCustomView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
@@ -334,11 +385,13 @@ object ThemeStudioScreen {
             setOnClickListener { onClick() }
         }
         footer.addView(footerButton("Cancel", false) { onClose(root) })
-        footer.addView(footerButton("Apply", true) {
+        val applyBtn = footerButton("Apply", true) {
             ThemeManager.setColorTheme(activity, selected.id)
             onClose(root)
             activity.recreate()
-        })
+        }
+        applyFooterButton = applyBtn
+        footer.addView(applyBtn)
         column.addView(footer)
         root.addView(column, FrameLayout.LayoutParams(-1, -1))
         renderPreview()

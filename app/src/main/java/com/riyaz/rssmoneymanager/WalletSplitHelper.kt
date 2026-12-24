@@ -15,6 +15,13 @@ data class TransferCurrencyDetails(
     val targetExchangeRateToLkrScaled: Long
 )
 
+data class WalletBalanceEntry(
+    val type: String,
+    val totalMinor: Long,
+    val wallet: String,
+    val walletSplitsJson: String
+)
+
 /**
  * Helper for single-transaction multi-wallet (split account) payments.
  * Example: Expense "Leasing" total 75,000 split across Cash (40,000) + Bank (35,000).
@@ -140,8 +147,10 @@ object WalletSplitHelper {
     }
 
     fun parseTransferCurrencyDetails(walletSplitsJson: String): TransferCurrencyDetails? {
+        val trimmed = walletSplitsJson.trim()
+        if (trimmed.isEmpty() || !trimmed.startsWith("{")) return null
         return runCatching {
-            val obj = JSONObject(walletSplitsJson)
+            val obj = JSONObject(trimmed)
             if (obj.optString("kind") != "rss_transfer_currency_v1") {
                 null
             } else {
@@ -161,6 +170,52 @@ object WalletSplitHelper {
     fun displayableMemo(memo: String): String =
         if (isLinkedTransferFeeMemo(memo)) "" else memo.trim()
 
+    fun computeWalletBalances(
+        wallets: List<Pair<String, Long>>,
+        entries: Iterable<WalletBalanceEntry>
+    ): Map<String, Long> {
+        val deltasByLower = HashMap<String, Long>(wallets.size.coerceAtLeast(16))
+        for (entry in entries) {
+            when (entry.type) {
+                "Transfer" -> {
+                    val arrowIdx = entry.wallet.indexOf('→')
+                    if (arrowIdx >= 0 && entry.wallet.indexOf('→', arrowIdx + 1) < 0) {
+                        val fromLower = entry.wallet.substring(0, arrowIdx).trim().lowercase()
+                        val toLower = entry.wallet.substring(arrowIdx + 1).trim().lowercase()
+                        if (fromLower.isNotEmpty()) {
+                            deltasByLower[fromLower] = (deltasByLower[fromLower] ?: 0L) - entry.totalMinor
+                        }
+                        if (toLower.isNotEmpty() && toLower != fromLower) {
+                            val targetAmt = parseTransferCurrencyDetails(entry.walletSplitsJson)?.targetAmountMinor
+                                ?: entry.totalMinor
+                            deltasByLower[toLower] = (deltasByLower[toLower] ?: 0L) + targetAmt
+                        }
+                    }
+                }
+                "Income", "Expense" -> {
+                    val sign = if (entry.type == "Income") 1L else -1L
+                    val explicit = parseExplicitSplits(entry.walletSplitsJson)
+                    if (explicit.isNotEmpty()) {
+                        for (split in explicit) {
+                            val key = split.wallet.lowercase()
+                            deltasByLower[key] = (deltasByLower[key] ?: 0L) + sign * split.amountMinor
+                        }
+                    } else {
+                        val key = entry.wallet.trim().lowercase()
+                        if (key.isNotEmpty()) {
+                            deltasByLower[key] = (deltasByLower[key] ?: 0L) + sign * entry.totalMinor
+                        }
+                    }
+                }
+            }
+        }
+        val result = LinkedHashMap<String, Long>(wallets.size)
+        for ((name, openingMinor) in wallets) {
+            result[name] = openingMinor + (deltasByLower[name.trim().lowercase()] ?: 0L)
+        }
+        return result
+    }
+
     fun signedDeltaForWallet(
         type: String,
         targetWallet: String,
@@ -169,10 +224,12 @@ object WalletSplitHelper {
         walletSplitsJson: String
     ): Long {
         if (type == "Transfer") {
-            val parts = walletField.split("→").map { it.trim() }
-            if (parts.size == 2) {
-                if (parts[0].equals(targetWallet, ignoreCase = true)) return -totalMinor
-                if (parts[1].equals(targetWallet, ignoreCase = true)) {
+            val arrowIdx = walletField.indexOf('→')
+            if (arrowIdx >= 0 && walletField.indexOf('→', arrowIdx + 1) < 0) {
+                val from = walletField.substring(0, arrowIdx).trim()
+                val to = walletField.substring(arrowIdx + 1).trim()
+                if (from.equals(targetWallet, ignoreCase = true)) return -totalMinor
+                if (to.equals(targetWallet, ignoreCase = true)) {
                     return parseTransferCurrencyDetails(walletSplitsJson)?.targetAmountMinor ?: totalMinor
                 }
             }
@@ -202,10 +259,12 @@ object WalletSplitHelper {
         walletSplitsJson: String
     ): Long {
         if (type == "Transfer") {
-            val parts = walletField.split("→").map { it.trim() }
-            if (parts.size != 2) return 0L
-            if (parts[0].equals(targetWallet, ignoreCase = true)) return totalMinor
-            if (parts[1].equals(targetWallet, ignoreCase = true)) {
+            val arrowIdx = walletField.indexOf('→')
+            if (arrowIdx < 0 || walletField.indexOf('→', arrowIdx + 1) >= 0) return 0L
+            val from = walletField.substring(0, arrowIdx).trim()
+            val to = walletField.substring(arrowIdx + 1).trim()
+            if (from.equals(targetWallet, ignoreCase = true)) return totalMinor
+            if (to.equals(targetWallet, ignoreCase = true)) {
                 return parseTransferCurrencyDetails(walletSplitsJson)?.targetAmountMinor ?: totalMinor
             }
             return 0L
@@ -227,8 +286,13 @@ object WalletSplitHelper {
         walletSplitsJson: String
     ): Boolean {
         if (type == "Transfer") {
-            val parts = walletField.split("→").map { it.trim() }
-            return parts.any { it.equals(targetWallet, ignoreCase = true) }
+            val arrowIdx = walletField.indexOf('→')
+            if (arrowIdx >= 0 && walletField.indexOf('→', arrowIdx + 1) < 0) {
+                val from = walletField.substring(0, arrowIdx).trim()
+                val to = walletField.substring(arrowIdx + 1).trim()
+                return from.equals(targetWallet, ignoreCase = true) || to.equals(targetWallet, ignoreCase = true)
+            }
+            return false
         }
         val explicit = parseExplicitSplits(walletSplitsJson)
         return if (explicit.isNotEmpty()) {
