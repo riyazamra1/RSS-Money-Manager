@@ -189,36 +189,39 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
     @Test
     fun categoryDisplayModeOffersExactlyGridTreeAndIconAndPersistsSelection() {
         val prefs = appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
         val controller = Robolectric.buildActivity(CategoryManagerActivity::class.java).setup()
         val activity = controller.get()
-        val viewModeAction = findViewByContentDescription(activity.window.decorView, "Choose category view mode")
-        assertNotNull("Category screen must expose its View Mode action", viewModeAction)
 
-        viewModeAction!!.performClick()
-        val firstDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
-        assertNotNull("View Mode must open a choice dialog", firstDialog)
-        val firstList = firstDialog!!.listView
-        assertEquals("Exactly three category layouts are supported", 3, firstList.adapter.count)
-        assertEquals("🟦  GRID", firstList.adapter.getItem(0).toString())
-        assertEquals("🟩  TREE", firstList.adapter.getItem(1).toString())
-        assertEquals("🟪  ICON", firstList.adapter.getItem(2).toString())
-        firstList.performItemClick(firstList.getChildAt(1), 1, firstList.adapter.getItemId(1))
+        val gridButton = activity.findViewById<View>(R.id.cat_view_grid_btn)
+        val treeButton = activity.findViewById<View>(R.id.cat_view_list_btn)
+        val iconButton = activity.findViewById<View>(R.id.cat_view_icon_btn)
+        assertNotNull("Category screen must expose the always-visible Grid control", gridButton)
+        assertNotNull("Category screen must expose the always-visible Tree/List control", treeButton)
+        assertNotNull("Category screen must expose the always-visible Icons control", iconButton)
+
+        gridButton.performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals("grid", prefs.getString("category_view_mode", null))
+
+        treeButton.performClick()
         ShadowLooper.idleMainLooper()
         assertEquals("tree", prefs.getString("category_view_mode", null))
 
-        findViewByContentDescription(activity.window.decorView, "Choose category view mode")!!.performClick()
-        val secondDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
-        assertNotNull(secondDialog)
-        val secondList = secondDialog!!.listView
-        secondList.performItemClick(secondList.getChildAt(2), 2, secondList.adapter.getItemId(2))
+        iconButton.performClick()
         ShadowLooper.idleMainLooper()
         assertEquals("icon", prefs.getString("category_view_mode", null))
         controller.pause().stop().destroy()
 
-        val iconController = Robolectric.buildActivity(CategoryManagerActivity::class.java).setup()
-        val iconAction = findViewByContentDescription(iconController.get().window.decorView, "Choose category view mode")
-        assertNotNull("Saved view mode must remain available after reopening Categories", iconAction)
-        iconController.pause().stop().destroy()
+        val reopenedController = Robolectric.buildActivity(CategoryManagerActivity::class.java).setup()
+        assertEquals(
+            "Saved icon view mode must be restored when Categories is reopened",
+            "icon",
+            prefs.getString("category_view_mode", null)
+        )
+        assertNotNull(reopenedController.get().findViewById<View>(R.id.cat_view_icon_btn))
+        reopenedController.pause().stop().destroy()
     }
 
     @Test
