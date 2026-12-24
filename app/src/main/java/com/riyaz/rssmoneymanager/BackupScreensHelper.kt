@@ -715,8 +715,8 @@ object BackupScreensHelper {
                 val columns = header.split(',', ';', '|', 9.toChar()).map { it.trim() }.toSet()
                 return when {
                     "date" in columns && "type" in columns && ("amount" in columns || "total" in columns) -> "transactions"
-                    "category" in columns && "type" in columns && "total" in columns -> "categories"
-                    "wallet" in columns && "currency" in columns && "income" in columns && "expense" in columns -> "wallets"
+                    "category" in columns && "type" in columns -> "categories"
+                    "wallet" in columns && "currency" in columns -> "wallets"
                     else -> "unknown"
                 }
             }
@@ -789,8 +789,8 @@ object BackupScreensHelper {
                 val columns = header.split(',', ';', '\t', '|').map { it.trim() }.toSet()
                 return when {
                     "date" in columns && "type" in columns && ("amount" in columns || "total" in columns) -> "transactions"
-                    "category" in columns && "type" in columns && "total" in columns -> "categories"
-                    "wallet" in columns && "currency" in columns && "income" in columns && "expense" in columns -> "wallets"
+                    "category" in columns && "type" in columns -> "categories"
+                    "wallet" in columns && "currency" in columns -> "wallets"
                     else -> "unknown"
                 }
             }
