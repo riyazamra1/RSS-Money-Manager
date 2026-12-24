@@ -146,18 +146,24 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) writePendingReport(uri) else pendingReportPayload = null
     }
 
+    private val pendingRecoveryCsvUris = mutableListOf<Uri>()
+
     private val importRmmLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris: List<Uri> ->
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
         RssMoneyManagerApplication.externalDocumentPickerActive = false
-        if (uris.isNotEmpty()) {
-            BackupScreensHelper.handleImportedBackupUris(
+        if (uri != null) {
+            BackupScreensHelper.handleImportedBackupOneByOne(
                 activity = this,
-                uris = uris,
+                uri = uri,
+                collectedUris = pendingRecoveryCsvUris,
                 lifecycleScope = lifecycleScope,
-                onRestored = {
-                    refreshAfterRestore()
-                }
+                onPickNext = {
+                    RssMoneyManagerApplication.externalDocumentPickerActive = true
+                    runCatching { importRmmLauncher.launch(arrayOf("*/*")) }
+                        .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
+                },
+                onRestored = { refreshAfterRestore() }
             )
         }
     }
