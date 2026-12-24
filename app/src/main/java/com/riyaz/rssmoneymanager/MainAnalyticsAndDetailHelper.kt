@@ -95,6 +95,8 @@ object MainAnalyticsAndDetailHelper {
         formatMinor: (Long) -> String,
         onTransactionClick: (AnalyticsTxSnapshot) -> Unit
     ) {
+        val searchExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        var searchGeneration = 0
         val page = FrameLayout(context).apply {
             tag = "search_fullscreen"
             setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
@@ -103,6 +105,8 @@ object MainAnalyticsAndDetailHelper {
             isFocusable = true
         }
         val dismiss: () -> Unit = {
+            searchGeneration++
+            searchExecutor.shutdownNow()
             activeOverlays.remove(page)
             root.removeView(page)
         }
@@ -340,9 +344,7 @@ object MainAnalyticsAndDetailHelper {
         }
         resultsRecycler.adapter = resultAdapter
 
-        val searchExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-        var searchGeneration = 0
         val dismiss: () -> Unit = {
             searchGeneration++
             searchExecutor.shutdownNow()
