@@ -1,0 +1,306 @@
+name: RSS Money Manager Android Debug APK
+
+# Build only for deployments to main or an explicit manual request.
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      build_play_aab:
+        description: Build a signed Google Play App Bundle
+        type: boolean
+        required: false
+        default: false
+  # The auto-merge workflow uses GITHUB_TOKEN, whose merge does not emit a
+  # push event. Build from the updated default branch after that workflow finishes.
+  workflow_run:
+    workflows: ["RSS Pull Request Auto Ready and Merge"]
+    types: [completed]
+
+permissions:
+  contents: write
+
+# Give each build its own concurrency group. GitHub otherwise keeps only one
+# pending run per group and silently cancels/replaces older pending runs when
+# several commits are pushed close together, even with cancel-in-progress=false.
+# Unique run IDs prevent that queue-replacement cancellation.
+concurrency:
+  group: rss-money-manager-android-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Android debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Cache Robolectric Android 14 runtime
+        uses: actions/cache@v4
+        with:
+          path: ~/.robolectric/dependencies
+          key: robolectric-android-14-10818077-i7
+
+      - name: Prepare Robolectric Android 14 runtime
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.robolectric/dependencies"
+          artifact="android-all-instrumented-14-robolectric-10818077-i7.jar"
+          destination="$HOME/.robolectric/dependencies/$artifact"
+          if [ ! -s "$destination" ]; then
+            path="org/robolectric/android-all-instrumented/14-robolectric-10818077-i7/$artifact"
+            downloaded=false
+            for base in \
+              "https://maven-central.storage-download.googleapis.com/maven2" \
+              "https://repo.maven.apache.org/maven2"; do
+              if curl --fail --silent --show-error --location --retry 2 --retry-all-errors \
+                --connect-timeout 15 --max-time 120 "$base/$path" -o "$destination"; then
+                downloaded=true
+                break
+              fi
+              rm -f "$destination"
+            done
+            if [ "$downloaded" != "true" ]; then
+              echo "::error::Unable to download the Robolectric Android 14 runtime from the configured Maven mirrors."
+              exit 1
+            fi
+          fi
+          test -s "$destination"
+          echo "ROBOLECTRIC_DEPENDENCY_DIR=$HOME/.robolectric/dependencies" >> "$GITHUB_ENV"
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Configure stable Android signing
+        id: stable_signing
+        env:
+          RSS_ANDROID_KEYSTORE_BASE64: ${{ secrets.RSS_ANDROID_KEYSTORE_BASE64 }}
+          RSS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RSS_ANDROID_KEYSTORE_PASSWORD }}
+          RSS_ANDROID_KEY_ALIAS: ${{ secrets.RSS_ANDROID_KEY_ALIAS }}
+          RSS_ANDROID_KEY_PASSWORD: ${{ secrets.RSS_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          configured=0
+          for value in "$RSS_ANDROID_KEYSTORE_BASE64" "$RSS_ANDROID_KEYSTORE_PASSWORD" "$RSS_ANDROID_KEY_ALIAS" "$RSS_ANDROID_KEY_PASSWORD"; do
+            if [ -n "$value" ]; then configured=$((configured + 1)); fi
+          done
+          if [ "$configured" -eq 0 ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Validation build only: stable signing secrets are not configured, so this APK will not be published as an update." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$configured" -ne 4 ]; then
+            echo "::error::Configure all four RSS_ANDROID_KEYSTORE_* / RSS_ANDROID_KEY_* repository secrets, or leave all four empty."
+            exit 1
+          fi
+          printf '%s' "$RSS_ANDROID_KEYSTORE_BASE64" | base64 --decode > app/ci-signing.keystore
+          test -s app/ci-signing.keystore
+          printf 'storeFile=app/ci-signing.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$RSS_ANDROID_KEYSTORE_PASSWORD" "$RSS_ANDROID_KEY_ALIAS" "$RSS_ANDROID_KEY_PASSWORD" > release.properties
+          SHA1="$(keytool -list -v -keystore app/ci-signing.keystore -alias "$RSS_ANDROID_KEY_ALIAS" -storepass "$RSS_ANDROID_KEYSTORE_PASSWORD" -keypass "$RSS_ANDROID_KEY_PASSWORD" | awk '/SHA1:|SHA-1:/ {print $2; exit}')"
+          if [ -z "$SHA1" ]; then
+            echo "::error::Could not read the configured Android signing certificate SHA-1."
+            exit 1
+          fi
+          {
+            echo "Stable Android signing enabled."
+            echo "Application ID: com.riyaz.rssmoneymanager"
+            echo "OAuth Android SHA-1: $SHA1"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "RSS Money Manager Android OAuth SHA-1: $SHA1"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build debug APK (retry transient repository failures)
+        shell: bash
+        run: |
+          set +e
+          set -uo pipefail
+          LOG="$RUNNER_TEMP/gradle-build.log"
+          : > "$LOG"
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt/3"
+            if [ "$attempt" -eq 1 ]; then
+              ./gradlew --no-daemon --stacktrace assembleGithubDebug assemblePlayDebug 2>&1 | tee -a "$LOG"
+            else
+              ./gradlew --no-daemon --refresh-dependencies --info --stacktrace assembleGithubDebug assemblePlayDebug 2>&1 | tee -a "$LOG"
+            fi
+            result=${PIPESTATUS[0]}
+            if [ "$result" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle failed (exit $result); waiting 30 seconds before retry."
+              sleep 30
+            fi
+          done
+          echo "::error::Gradle build failed after 3 attempts. See full Gradle diagnostics above."
+          exit 1
+
+      - name: Run Android unit tests (blocking validation)
+        timeout-minutes: 45
+        shell: bash
+        run: |
+          set -euo pipefail
+          DUMP_DIR="$RUNNER_TEMP/rss-test-thread-dumps"
+          mkdir -p "$DUMP_DIR"
+          WATCHDOG_PID=""
+          stop_watchdog() {
+            if [ -n "$WATCHDOG_PID" ]; then
+              kill "$WATCHDOG_PID" 2>/dev/null || true
+              wait "$WATCHDOG_PID" 2>/dev/null || true
+            fi
+          }
+          trap stop_watchdog EXIT
+          (
+            while true; do
+              sleep 90
+              timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+              {
+                echo "=== Thread dump $timestamp ==="
+                echo "--- Java processes ---"
+                jcmd -l || true
+                echo "--- Gradle test executor dumps ---"
+              } >> "$DUMP_DIR/watchdog.log"
+              pids="$(pgrep -f 'Gradle Test Executor' || true)"
+              if [ -z "$pids" ]; then
+                pids="$(jcmd -l 2>/dev/null | awk '/GradleWorkerMain|GradleDaemon/ {print $1}' || true)"
+              fi
+              for pid in $pids; do
+                {
+                  echo "### PID $pid"
+                  jcmd "$pid" Thread.print
+                } >> "$DUMP_DIR/thread-$timestamp-$pid.txt" 2>&1 || true
+              done
+            done
+          ) &
+          WATCHDOG_PID=$!
+          ./gradlew --no-daemon --max-workers=1 --console=plain --stacktrace testGithubDebugUnitTest
+
+      - name: Prepare stable GitHub APK filename
+        if: success()
+        run: |
+          set -euo pipefail
+          SOURCE_APK="app/build/outputs/apk/github/debug/app-github-debug.apk"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$SOURCE_APK"
+          mkdir -p "$(dirname "$APK")"
+          cp "$SOURCE_APK" "$APK"
+          file "$APK"
+          sha256sum "$APK"
+          ls -lh "$APK"
+
+      - name: Upload debug APK to GitHub Actions
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RSS-Money-Manager-debug-APK-${{ github.sha }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build signed Google Play App Bundle
+        if: ${{ success() && steps.stable_signing.outputs.enabled == 'true' && github.event_name == 'workflow_dispatch' && inputs.build_play_aab }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace bundlePlayRelease
+          AAB="app/build/outputs/bundle/playRelease/app-play-release.aab"
+          test -s "$AAB"
+          file "$AAB"
+          sha256sum "$AAB"
+
+      - name: Upload Google Play App Bundle
+        if: ${{ success() && steps.stable_signing.outputs.enabled == 'true' && github.event_name == 'workflow_dispatch' && inputs.build_play_aab }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: RSS-Money-Manager-Google-Play-AAB-${{ github.sha }}
+          path: app/build/outputs/bundle/playRelease/app-play-release.aab
+          if-no-files-found: error
+          retention-days: 14
+      - name: "Publish APK as a GitHub repository release"
+        if: ${{ success() && steps.stable_signing.outputs.enabled == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'RSS Pull Request Auto Ready and Merge' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_sha != github.sha)) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          TAG="debug-${GITHUB_RUN_NUMBER}"
+          TITLE="RSS Money Manager Build ${GITHUB_RUN_NUMBER}"
+          VERSION_NAME="$(grep -Eo 'versionName = "[^"]+"' app/build.gradle.kts | head -n1 | cut -d '"' -f2)"
+          LAST_RELEASE_TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          if [ -n "$LAST_RELEASE_TAG" ] && ! git rev-parse -q --verify "refs/tags/$LAST_RELEASE_TAG" >/dev/null; then
+            git fetch --force origin "refs/tags/$LAST_RELEASE_TAG:refs/tags/$LAST_RELEASE_TAG"
+          fi
+          CHANGELOG="$(awk -v marker="## [$VERSION_NAME]" 'index($0, marker) == 1 {found=1; next} found && /^## / {exit} found {print}' CHANGELOG.md | sed '/^[[:space:]]*$/d')"
+          if [ -z "$CHANGELOG" ]; then
+            if [ -n "$LAST_RELEASE_TAG" ]; then
+              CHANGELOG="$(git log --no-merges --pretty=format:'- %s' "$LAST_RELEASE_TAG..HEAD" | head -n 20)"
+            fi
+          fi
+          if [ -z "$CHANGELOG" ]; then
+            CHANGELOG="- Maintenance build with the latest verified application source."
+          fi
+          NOTES="$(printf "Version: %s\nBuild: %s\n\n## What's New\n%s\n\nCommit: %s" "$VERSION_NAME" "$GITHUB_RUN_NUMBER" "$CHANGELOG" "$GITHUB_SHA")"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --draft=false --prerelease=false
+          else
+            gh release create "$TAG" "$APK" --title "$TITLE" --notes "$NOTES"
+          fi
+
+          # The Android updater uses the unauthenticated public Releases API and
+          # intentionally ignores drafts and prereleases. Explicitly ensure this
+          # APK release is public and eligible for in-app update discovery.
+          gh release edit "$TAG" --draft=false --prerelease=false
+          gh release view "$TAG" --json isDraft,isPrerelease --jq 'if .isDraft == false and .isPrerelease == false then "Published release is eligible for in-app updates." else error("Release is still draft/prerelease.") end'
+
+      - name: Upload Android unit test reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rss-money-manager-unit-test-reports
+          path: |
+            app/build/reports/tests/testGithubDebugUnitTest/
+            app/build/test-results/testGithubDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload stalled-test JVM thread dumps
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rss-money-manager-test-thread-dumps
+          path: ${{ runner.temp }}/rss-test-thread-dumps/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: "Upload Gradle diagnostics"
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rss-money-manager-build-diagnostics
+          path: ${{ runner.temp }}/gradle-build.log
+          if-no-files-found: ignore
+          retention-days: 3

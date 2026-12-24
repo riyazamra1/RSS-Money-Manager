@@ -1,0 +1,113 @@
+name: RSS Pull Request Auto Ready and Merge
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+    branches: [main]
+  workflow_run:
+    workflows: ["RSS Money Manager Android Debug APK"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: rss-pr-auto-merge-${{ github.event.pull_request.number || github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  mark-ready:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Automatically mark new pull requests ready for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event.pull_request.draft }}" = "true" ]; then
+            gh api --method PATCH "repos/$REPOSITORY/pulls/$PR_NUMBER" -f draft=false
+            echo "Pull request #$PR_NUMBER was automatically changed from Draft to Ready for review."
+          else
+            echo "Pull request #$PR_NUMBER is already ready for review."
+          fi
+
+  merge-after-android-ci:
+    if: github.event_name == 'workflow_run'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Merge only the exact PR commit whose Android build passed
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const run = context.payload.workflow_run;
+            if (run.name !== 'RSS Money Manager Android Debug APK' || run.conclusion !== 'success') {
+              core.info(`Workflow ${run.name} concluded ${run.conclusion}; no merge will be attempted.`);
+              return;
+            }
+            if (run.event !== 'pull_request') {
+              core.info(`Workflow event ${run.event} is not a pull_request; skipping auto-merge.`);
+              return;
+            }
+
+            // GitHub's workflow_run payload can omit pull_requests for PR builds.
+            // Resolve candidates by exact head SHA instead of silently skipping them.
+            const associated = run.pull_requests || [];
+            const candidates = associated.length
+              ? associated
+              : (await github.rest.pulls.list({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  state: 'open',
+                  per_page: 100
+                })).data
+                  .filter(pr => pr.base.ref === 'main' && pr.head.sha === run.head_sha)
+                  .map(pr => ({ number: pr.number }));
+
+            if (candidates.length === 0) {
+              core.info(`No open main-targeting PR matches successful commit ${run.head_sha}; nothing to merge.`);
+              return;
+            }
+
+            for (const item of candidates) {
+              const { data: pr } = await github.rest.pulls.get({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: item.number
+              });
+
+              if (pr.state !== 'open') {
+                core.info(`PR #${pr.number} is not open; skipping.`);
+                continue;
+              }
+              if (pr.base.ref !== 'main') {
+                core.info(`PR #${pr.number} does not target main; skipping.`);
+                continue;
+              }
+              if (pr.draft) {
+                core.info(`PR #${pr.number} is still a draft; skipping.`);
+                continue;
+              }
+              if (pr.head.sha !== run.head_sha) {
+                core.info(`PR #${pr.number} has a newer/different commit than the successful build; skipping.`);
+                continue;
+              }
+
+              try {
+                const result = await github.rest.pulls.merge({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  pull_number: pr.number,
+                  sha: run.head_sha,
+                  merge_method: 'squash'
+                });
+                core.info(`Merged PR #${pr.number} after successful Android CI. Merge SHA: ${result.data.sha}`);
+              } catch (error) {
+                core.warning(`PR #${pr.number} was not merged: ${error.message}`);
+                throw error;
+              }
+            }
