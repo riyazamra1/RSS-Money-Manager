@@ -3,6 +3,7 @@ package com.riyaz.rssmoneymanager
 import android.content.Context
 import android.util.AttributeSet
 import android.view.ViewConfiguration
+import android.view.MotionEvent
 import androidx.recyclerview.widget.RecyclerView
 
 /**
@@ -37,6 +38,26 @@ class FastScrollRecyclerView @JvmOverloads constructor(
             else -> heightMeasureSpec
         }
         super.onMeasure(widthMeasureSpec, measuredHeightSpec)
+    }
+
+    // The history RecyclerView lives inside a legacy ScrollView. Claim the gesture
+    // when it starts on a transaction row so the parent cannot steal vertical swipes
+    // after the first few visible items; the RecyclerView then scrolls its own window.
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
+        return super.onInterceptTouchEvent(event)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val handled = super.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP ||
+            event.actionMasked == MotionEvent.ACTION_CANCEL
+        ) {
+            parent?.requestDisallowInterceptTouchEvent(false)
+        }
+        return handled
     }
 
     override fun fling(velocityX: Int, velocityY: Int): Boolean {
