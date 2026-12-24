@@ -2867,6 +2867,18 @@ class MainActivity : AppCompatActivity() {
 
         binding.netAssetsText.text = displayMinor(netAssetsMinor)
         binding.netAssetsText.setTextColor(ContextCompat.getColor(this, if (netAssetsMinor < 0L) R.color.rss_expense else R.color.rss_text))
+        binding.accountsBalanceSubtitle.text = "${wallets.size} accounts connected"
+
+        // Keep the AI Studio balance metrics in the sticky Wallet header.
+        val allIncomeMinor = recentTransactions.asSequence()
+            .filter { it.type == "Income" }
+            .sumOf { it.lkrAmountMinor }
+        val allExpenseMinor = recentTransactions.asSequence()
+            .filter { it.type == "Expense" }
+            .sumOf { it.lkrAmountMinor }
+        binding.accountsIncomeText.text = displayLkrMinor(allIncomeMinor)
+        binding.accountsExpenseText.text = displayLkrMinor(allExpenseMinor)
+
         binding.assetsTotalText.text = displayMinor(assetsMinor)
         binding.debtsTotalText.text = if (totalDebtsMinor > 0L) "-${displayMinor(totalDebtsMinor)}" else displayMinor(0L)
 
