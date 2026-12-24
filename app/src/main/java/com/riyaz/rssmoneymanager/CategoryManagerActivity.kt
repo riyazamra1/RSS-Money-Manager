@@ -1518,7 +1518,8 @@ class CategoryManagerActivity : AppCompatActivity() {
     }
 
     private fun renderColorfulGrid(filtered: List<String>) {
-        filtered.chunked(if (densityMode == "compact") 4 else 3).forEachIndexed { rowIdx, rowItems ->
+        val columns = if (densityMode == "compact") 4 else 3
+        filtered.chunked(columns).forEachIndexed { rowIdx, rowItems ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
@@ -1643,7 +1644,7 @@ class CategoryManagerActivity : AppCompatActivity() {
 
                 row.addView(card)
             }
-            repeat(3 - rowItems.size) {
+            repeat(columns - rowItems.size) {
                 row.addView(View(this).apply {
                     layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply { setMargins(dp(4), 0, dp(4), 0) }
                 })
