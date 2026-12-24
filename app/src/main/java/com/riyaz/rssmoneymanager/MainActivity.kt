@@ -146,6 +146,7 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) writePendingReport(uri) else pendingReportPayload = null
     }
 
+    // Keep the three CSV recovery selections while the user picks files one at a time.
     private val pendingRecoveryCsvUris = mutableListOf<Uri>()
 
     private val importRmmLauncher = registerForActivityResult(
