@@ -4240,39 +4240,73 @@ class MainActivity : AppCompatActivity() {
     private fun recalculateFinancialState() {
         val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
         val nowMs = System.currentTimeMillis()
-        val eligible = recentTransactions.filter { !ignoreFuture || it.timestampMillis <= nowMs }
-        val includedWallets = wallets.filter { !it.excluded }
-        val openingLkr = includedWallets.sumOf { walletOpeningBalanceLkr(it) }
-        val movementLkr = eligible.sumOf { tx ->
-            includedWallets.sumOf { wallet ->
-                val delta = WalletSplitHelper.signedDeltaForWallet(
-                    type = tx.type,
-                    targetWallet = wallet.name,
-                    totalMinor = tx.totalMinor,
-                    walletField = tx.wallet,
-                    walletSplitsJson = tx.walletSplitsJson
-                )
-                if (delta == 0L) 0L else {
-                    val transferDetails = if (tx.type == "Transfer")
-                        WalletSplitHelper.parseTransferCurrencyDetails(tx.walletSplitsJson) else null
-                    val isDestinationWallet = tx.type == "Transfer" &&
-                        tx.wallet.substringAfter("→", "").trim().equals(wallet.name, true)
-                    val amountCurrency = if (isDestinationWallet && transferDetails != null)
-                        transferDetails.targetCurrencyCode else tx.currencyCode
-                    val amountRate = if (isDestinationWallet && transferDetails != null)
-                        transferDetails.targetExchangeRateToLkrScaled else tx.exchangeRateToLkrScaled
-                    val converted = runCatching {
-                        HistoricalCurrencyConversion.convertMinorToLkr(
-                            kotlin.math.abs(delta), amountCurrency, amountRate
-                        )
-                    }.getOrDefault(0L)
-                    if (delta < 0L) -converted else converted
+        val includedWalletNames = wallets.asSequence()
+            .filterNot { it.excluded }
+            .map { it.name.trim().lowercase(Locale.ROOT) }
+            .filter { it.isNotEmpty() }
+            .toHashSet()
+        val openingLkr = wallets.asSequence()
+            .filterNot { it.excluded }
+            .sumOf { walletOpeningBalanceLkr(it) }
+
+        var movementLkr = 0L
+        var incomeTotal = 0L
+        var expenseTotal = 0L
+        recentTransactions.forEach { tx ->
+            if (ignoreFuture && tx.timestampMillis > nowMs) return@forEach
+
+            when (tx.type) {
+                "Income", "Expense" -> {
+                    val sign = if (tx.type == "Income") 1L else -1L
+                    val explicit = WalletSplitHelper.parseExplicitSplits(tx.walletSplitsJson)
+                    val eligibleMinor = if (explicit.isNotEmpty()) {
+                        explicit.asSequence()
+                            .filter { it.wallet.trim().lowercase(Locale.ROOT) in includedWalletNames }
+                            .sumOf { it.amountMinor }
+                    } else if (tx.wallet.trim().lowercase(Locale.ROOT) in includedWalletNames) {
+                        tx.totalMinor
+                    } else 0L
+                    if (eligibleMinor > 0L) {
+                        val converted = runCatching {
+                            HistoricalCurrencyConversion.convertMinorToLkr(
+                                eligibleMinor, tx.currencyCode, tx.exchangeRateToLkrScaled
+                            )
+                        }.getOrDefault(0L)
+                        movementLkr = Math.addExact(movementLkr, if (sign < 0L) -converted else converted)
+                    }
+                    if (tx.type == "Income") incomeTotal = Math.addExact(incomeTotal, tx.lkrAmountMinor)
+                    else expenseTotal = Math.addExact(expenseTotal, tx.lkrAmountMinor)
+                }
+                "Transfer" -> {
+                    val parts = tx.wallet.split("→").map { it.trim() }
+                    if (parts.size == 2) {
+                        if (parts[0].lowercase(Locale.ROOT) in includedWalletNames) {
+                            val source = runCatching {
+                                HistoricalCurrencyConversion.convertMinorToLkr(
+                                    tx.totalMinor, tx.currencyCode, tx.exchangeRateToLkrScaled
+                                )
+                            }.getOrDefault(0L)
+                            movementLkr = Math.addExact(movementLkr, -source)
+                        }
+                        if (parts[1].lowercase(Locale.ROOT) in includedWalletNames) {
+                            val details = WalletSplitHelper.parseTransferCurrencyDetails(tx.walletSplitsJson)
+                            val targetAmount = details?.targetAmountMinor ?: tx.totalMinor
+                            val targetCurrency = details?.targetCurrencyCode ?: tx.currencyCode
+                            val targetRate = details?.targetExchangeRateToLkrScaled ?: tx.exchangeRateToLkrScaled
+                            val target = runCatching {
+                                HistoricalCurrencyConversion.convertMinorToLkr(
+                                    targetAmount, targetCurrency, targetRate
+                                )
+                            }.getOrDefault(0L)
+                            movementLkr = Math.addExact(movementLkr, target)
+                        }
+                    }
                 }
             }
         }
         balanceMinor = Math.addExact(openingLkr, movementLkr)
-        incomeMinor = eligible.filter { it.type == "Income" }.sumOf { it.lkrAmountMinor }
-        expenseMinor = eligible.filter { it.type == "Expense" }.sumOf { it.lkrAmountMinor }
+        incomeMinor = incomeTotal
+        expenseMinor = expenseTotal
     }
 
     private fun persistState(triggerSync: Boolean = true) {
