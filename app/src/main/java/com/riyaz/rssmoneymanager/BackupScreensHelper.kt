@@ -23,6 +23,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.LifecycleCoroutineScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -643,6 +644,57 @@ object BackupScreensHelper {
      * Handles multi-select restore. When several files are selected, they must be the
      * transaction, category and wallet CSV exports from the same legacy backup set.
      */
+
+    /**
+     * Folder-based recovery picker. This avoids Android providers' inconsistent
+     * multi-select gestures: users tap ordinary checkboxes inside the app instead.
+     */
+    fun showFolderBackupPicker(
+        activity: Activity,
+        treeUri: Uri,
+        lifecycleScope: LifecycleCoroutineScope,
+        onRestored: () -> Unit
+    ) {
+        lifecycleScope.launch {
+            val files = withContext(Dispatchers.IO) {
+                val folder = DocumentFile.fromTreeUri(activity, treeUri)
+                folder?.listFiles()
+                    ?.filter { file ->
+                        file.isFile && file.name?.substringAfterLast('.', "")?.lowercase(Locale.US)
+                            in setOf("csv", "cvs", "rmm", "db")
+                    }
+                    ?.sortedBy { it.name?.lowercase(Locale.US).orEmpty() }
+                    .orEmpty()
+            }
+            if (files.isEmpty()) {
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle("No Backup Files Found")
+                    .setMessage("Choose the folder containing your transaction, category and wallet CSV files.")
+                    .setPositiveButton("OK", null)
+                    .show()
+                return@launch
+            }
+            val selected = BooleanArray(files.size)
+            val labels = files.map { it.name ?: "Backup file" }.toTypedArray()
+            MaterialAlertDialogBuilder(activity)
+                .setTitle("Select Backup Files")
+                .setMessage("Tap the checkbox beside each file. Select the transaction, category and wallet CSV files together. No long-press is required.")
+                .setMultiChoiceItems(labels, selected) { _, which, checked ->
+                    selected[which] = checked
+                }
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Continue") { _, _ ->
+                    val chosen = files.indices.filter { selected[it] }.map { files[it].uri }
+                    if (chosen.isEmpty()) {
+                        Snackbar.make(activity.findViewById(android.R.id.content), "Select at least one backup file.", Snackbar.LENGTH_LONG).show()
+                    } else {
+                        handleImportedBackupUris(activity, chosen, lifecycleScope, onRestored)
+                    }
+                }
+                .show()
+        }
+    }
+
     fun handleImportedBackupOneByOne(
         activity: Activity, uri: Uri, collectedUris: MutableList<Uri>,
         lifecycleScope: LifecycleCoroutineScope, onPickNext: () -> Unit, onRestored: () -> Unit
