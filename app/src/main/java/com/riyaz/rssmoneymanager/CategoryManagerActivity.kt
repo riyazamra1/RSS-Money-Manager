@@ -47,7 +47,6 @@ class CategoryManagerActivity : AppCompatActivity() {
     private var selectedCategoryName: String = ""
     private var viewMode: String = "GRID" // GRID, TREE, ICON
     private var densityMode: String = "full" // full | compact
-    private lateinit var densityToggle: TextView
     private var activeTypeTab: String = "EXPENSE" // category list is scoped by transaction type
     private var searchQuery: String = ""
     private var isReorderMode: Boolean = false
@@ -55,7 +54,6 @@ class CategoryManagerActivity : AppCompatActivity() {
     private var isEditorLocked: Boolean = false
     private lateinit var searchAction: TextView
     private lateinit var manageAction: TextView
-    private lateinit var viewModeAction: TextView
 
     // Editor state
     private var editingOriginalName: String? = null
@@ -125,6 +123,8 @@ class CategoryManagerActivity : AppCompatActivity() {
         setupIconPickerActions()
         updateTypeTabStyles()
         updateViewToggleLabel()
+        updateCategoryViewModeButtons()
+        updateDensityToggle()
         renderCategories()
 
         if (openEditName != null) {
@@ -134,6 +134,15 @@ class CategoryManagerActivity : AppCompatActivity() {
             openEditor(existingCategoryName = openEditName)
         } else if (openCreateDirectly) {
             openEditor(existingCategoryName = null)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::binding.isInitialized && binding.categoryMainPage.visibility == View.VISIBLE) {
+            loadCategories()
+            updateTypeTabStyles()
+            renderCategories()
         }
     }
 
@@ -168,34 +177,48 @@ class CategoryManagerActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupDensityToggle() {
-        val toolbar = binding.catViewModeToggle.parent as? LinearLayout ?: return
-        densityToggle = TextView(this).apply {
-            text = if (densityMode == "compact") "Compact" else "Full"
-            textSize = 11f
-            gravity = Gravity.CENTER
-            setPadding(dp(8), 0, dp(8), 0)
-            minHeight = dp(36)
-            isClickable = true
-            isFocusable = true
-            contentDescription = "Change category display density"
-            setBackgroundResource(if (densityMode == "compact") R.drawable.yellow_pill else R.drawable.soft_pill)
-            setOnClickListener {
-                densityMode = if (densityMode == "full") "compact" else "full"
-                prefs.edit().putString("category_density_mode", densityMode).apply()
-                updateDensityToggle()
-                renderCategories()
+    private fun updateCategoryViewModeButtons() {
+        fun style(button: TextView, mode: String, accentColor: Int) {
+            val selected = viewMode == mode
+            button.setTextColor(if (selected) accentColor else ContextCompat.getColor(this, R.color.rss_muted))
+            button.background = GradientDrawable().apply {
+                cornerRadius = dp(11).toFloat()
+                setColor(if (selected) Color.argb(24, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+                    else ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_surface))
+                setStroke(dp(1), if (selected) accentColor else ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_card_border))
             }
+            button.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
         }
-        toolbar.addView(densityToggle, toolbar.indexOfChild(binding.catViewModeToggle) + 1)
-        updateDensityToggle()
+        style(binding.catViewGridBtn, "GRID", ContextCompat.getColor(this, R.color.rss_blue))
+        style(binding.catViewListBtn, "TREE", ContextCompat.getColor(this, R.color.rss_income))
+        style(binding.catViewIconBtn, "ICON", Color.parseColor("#7C3AED"))
     }
 
     private fun updateDensityToggle() {
-        if (!::densityToggle.isInitialized) return
-        densityToggle.text = if (densityMode == "compact") "Compact" else "Full"
-        densityToggle.setBackgroundResource(if (densityMode == "compact") R.drawable.yellow_pill else R.drawable.soft_pill)
-        densityToggle.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
+        binding.catDensityToggle.text = if (densityMode == "compact") "Compact" else "Full"
+        binding.catDensityToggle.contentDescription = "Category display density: $densityMode. Tap to change."
+        binding.catDensityToggle.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
+        binding.catDensityToggle.background = GradientDrawable().apply {
+            cornerRadius = dp(11).toFloat()
+            setColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_surface))
+            setStroke(dp(1), ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_card_border))
+        }
+    }
+
+    private fun setCategoryViewMode(mode: String) {
+        if (mode !in listOf("GRID", "TREE", "ICON")) return
+        viewMode = mode
+        prefs.edit().putString("category_view_mode", mode.lowercase()).apply()
+        updateViewToggleLabel()
+        updateCategoryViewModeButtons()
+        renderCategories()
+    }
+
+    private fun toggleCategoryDensity() {
+        densityMode = if (densityMode == "full") "compact" else "full"
+        prefs.edit().putString("category_density_mode", densityMode).apply()
+        updateDensityToggle()
+        renderCategories()
     }
 
     private fun updateTypeTabStyles() {
@@ -223,13 +246,17 @@ class CategoryManagerActivity : AppCompatActivity() {
                 marginStart = dp(2); marginEnd = dp(2)
             }
         }
-        searchAction = makeAction("🔎", "Search categories", ContextCompat.getColor(this, R.color.rss_blue))
-        manageAction = makeAction("⚙️", "Manage categories", ContextCompat.getColor(this, R.color.rss_text))
-        viewModeAction = makeAction("🪟", "Choose category view mode", ContextCompat.getColor(this, R.color.rss_blue))
+        searchAction = makeAction("⌕", "Search categories", ContextCompat.getColor(this, R.color.rss_blue))
+        manageAction = makeAction("", "Manage categories", ContextCompat.getColor(this, R.color.rss_text)).apply {
+            setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_settings_colorful, 0, 0, 0)
+        }
         toolbar.addView(searchAction, index)
         toolbar.addView(manageAction, index + 1)
-        toolbar.addView(viewModeAction, index + 2)
         searchAction.setOnClickListener {
+            if (isManageCategoriesMode) {
+                binding.catSearchInput.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
             binding.catSearchInput.visibility = if (binding.catSearchInput.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             if (binding.catSearchInput.visibility == View.VISIBLE) binding.catSearchInput.requestFocus()
             else binding.catSearchInput.text?.clear()
@@ -239,39 +266,26 @@ class CategoryManagerActivity : AppCompatActivity() {
             updateManageModeUi()
             renderCategories()
         }
-        viewModeAction.setOnClickListener { showCategoryViewModeMenu() }
         binding.catSearchInput.visibility = View.GONE
-    }
-
-    private fun showCategoryViewModeMenu() {
-        val options = arrayOf("🟦  GRID", "🟩  TREE", "🟪  ICON")
-        val checked = when (viewMode) { "TREE" -> 1; "ICON" -> 2; else -> 0 }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("Category View Mode")
-            .setSingleChoiceItems(options, checked) { dialog, which ->
-                viewMode = when (which) { 1 -> "TREE"; 2 -> "ICON"; else -> "GRID" }
-                prefs.edit().putString("category_view_mode", viewMode.lowercase()).apply()
-                updateViewToggleLabel()
-                renderCategories()
-                dialog.dismiss()
-            }.setNegativeButton("CLOSE", null).show()
     }
 
     private fun updateManageModeUi() {
         binding.catPageTitle.text = if (isManageCategoriesMode) "Manage Categories" else if (selectMode) "Select Category" else "Categories"
-        binding.catTabIncome.visibility = if (isManageCategoriesMode) View.GONE else View.VISIBLE
-        binding.catTabExpense.visibility = if (isManageCategoriesMode) View.GONE else View.VISIBLE
-        binding.catAddTopButton.visibility = if (isManageCategoriesMode || selectMode) View.GONE else View.VISIBLE
+        // Management keeps Income and Expense tabs available; the gear page manages both trees.
+        binding.catTabIncome.visibility = if (selectMode) View.GONE else View.VISIBLE
+        binding.catTabExpense.visibility = if (selectMode) View.GONE else View.VISIBLE
+        binding.catAddTopButton.visibility = if (selectMode) View.GONE else View.VISIBLE
         binding.catReorderToggle.visibility = if (isManageCategoriesMode || selectMode) View.GONE else View.VISIBLE
-        searchAction.visibility = if (isManageCategoriesMode) View.GONE else View.VISIBLE
-        viewModeAction.visibility = if (isManageCategoriesMode) View.GONE else View.VISIBLE
-        manageAction.text = if (isManageCategoriesMode) "←" else "⚙️"
+        binding.catViewModeControls.visibility = if (isManageCategoriesMode || selectMode) View.GONE else View.VISIBLE
+        searchAction.visibility = View.VISIBLE
+        manageAction.text = if (isManageCategoriesMode) "←" else ""
+        manageAction.setCompoundDrawablesWithIntrinsicBounds(if (isManageCategoriesMode) 0 else R.drawable.ic_settings_colorful, 0, 0, 0)
         manageAction.contentDescription = if (isManageCategoriesMode) "Back to categories" else "Manage categories"
         binding.catSearchInput.visibility = if (isManageCategoriesMode || searchQuery.isNotBlank()) View.VISIBLE else View.GONE
     }
 
     private fun switchCategoryType(nextType: String, animate: Boolean) {
-        if (nextType == activeTypeTab || isManageCategoriesMode) return
+        if (nextType == activeTypeTab) return
         val direction = if (nextType == "EXPENSE") -1f else 1f
         val content = binding.catItemsContainer
         if (!animate || content.width == 0) {
@@ -294,13 +308,16 @@ class CategoryManagerActivity : AppCompatActivity() {
         binding.catAddTopButton.setOnClickListener { openEditor(existingCategoryName = null) }
         if (selectMode) {
             binding.catViewModeToggle.visibility = View.GONE
+            binding.catViewModeControls.visibility = View.GONE
             binding.catAddTopButton.visibility = View.GONE
             searchAction.visibility = View.VISIBLE
-            manageAction.visibility = View.VISIBLE
-            viewModeAction.visibility = View.VISIBLE
+            manageAction.visibility = View.GONE
             binding.catSearchInput.visibility = View.GONE
         }
-        binding.catViewModeToggle.setOnClickListener { showCategoryViewModeMenu() }
+        binding.catViewGridBtn.setOnClickListener { setCategoryViewMode("GRID") }
+        binding.catViewListBtn.setOnClickListener { setCategoryViewMode("TREE") }
+        binding.catViewIconBtn.setOnClickListener { setCategoryViewMode("ICON") }
+        binding.catDensityToggle.setOnClickListener { toggleCategoryDensity() }
         binding.catReorderToggle.visibility = if (selectMode) View.GONE else View.VISIBLE
         binding.catReorderToggle.setOnClickListener {
             isReorderMode = !isReorderMode
@@ -971,7 +988,8 @@ class CategoryManagerActivity : AppCompatActivity() {
 
     /** Compact colorful icon-focused category layout, matching the Wallet icon view. */
     private fun renderIconOnlyGrid(filtered: List<String>) {
-        filtered.chunked(5).forEach { names ->
+        val columns = if (densityMode == "compact") 6 else 5
+        filtered.chunked(columns).forEach { names ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -993,13 +1011,13 @@ class CategoryManagerActivity : AppCompatActivity() {
                 }
                 item.addView(TextView(this).apply {
                     text = badge.emoji
-                    textSize = 23f
+                    textSize = if (densityMode == "compact") 19f else 23f
                     gravity = Gravity.CENTER
                     background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
-                }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                }, LinearLayout.LayoutParams(dp(if (densityMode == "compact") 40 else 48), dp(if (densityMode == "compact") 40 else 48)))
                 item.addView(TextView(this).apply {
                     text = name
-                    textSize = 9.5f
+                    textSize = if (densityMode == "compact") 8.5f else 9.5f
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER
@@ -1008,7 +1026,7 @@ class CategoryManagerActivity : AppCompatActivity() {
                 })
                 row.addView(item)
             }
-            repeat(5 - names.size) {
+            repeat(columns - names.size) {
                 row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
             }
             binding.catItemsContainer.addView(row)
@@ -1018,13 +1036,25 @@ class CategoryManagerActivity : AppCompatActivity() {
 
     private fun renderManageCategories(filtered: List<String>) {
         val type = activeCategoryType()
-        val parents = filtered.filter { CategoryIconHelper.getParentCategory(this, it, type).isBlank() }
+        // Keep a parent visible when search matches only one of its child categories.
+        val visibleNames = linkedSetOf<String>()
+        filtered.forEach { name ->
+            visibleNames.add(name)
+            val parent = CategoryIconHelper.getParentCategory(this, name, type)
+            if (parent.isNotBlank() && categories.any { it.equals(parent, true) }) visibleNames.add(parent)
+            if (parent.isBlank() && searchQuery.isNotBlank()) {
+                categories.filter { CategoryIconHelper.getParentCategory(this, it, type).equals(name, true) }
+                    .forEach { visibleNames.add(it) }
+            }
+        }
+        val visible = categories.filter { candidate -> visibleNames.any { it.equals(candidate, true) } }
+        val parents = visible.filter { CategoryIconHelper.getParentCategory(this, it, type).isBlank() }
         parents.forEach { parent ->
             addManageCategoryRow(parent, false)
-            filtered.filter { CategoryIconHelper.getParentCategory(this, it, type).equals(parent, true) }
+            visible.filter { CategoryIconHelper.getParentCategory(this, it, type).equals(parent, true) }
                 .forEach { addManageCategoryRow(it, true) }
         }
-        filtered.filter {
+        visible.filter {
             val parent = CategoryIconHelper.getParentCategory(this, it, type)
             parent.isNotBlank() && categories.none { item -> item.equals(parent, true) }
         }.forEach { addManageCategoryRow(it, true) }
@@ -1072,7 +1102,19 @@ class CategoryManagerActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(dp(40), dp(42))
             setOnClickListener { confirmDeleteCategory(name) }
         }
-        row.addView(handle); row.addView(icon); row.addView(label); row.addView(edit); row.addView(delete)
+        row.addView(handle); row.addView(icon); row.addView(label)
+        if (!child) {
+            row.addView(TextView(this).apply {
+                text = "＋"
+                textSize = 20f
+                gravity = Gravity.CENTER
+                contentDescription = "Manage child categories for $name"
+                setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_income))
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(42))
+                setOnClickListener { openChildCategoryManager(name) }
+            })
+        }
+        row.addView(edit); row.addView(delete)
         attachManageDragHandle(handle, row, name)
         binding.catItemsContainer.addView(row)
     }
@@ -1124,10 +1166,17 @@ class CategoryManagerActivity : AppCompatActivity() {
         val childrenByParent = linkedMapOf<String, MutableList<String>>()
         val topLevel = mutableListOf<String>()
 
+        val visibleNames = linkedSetOf<String>()
         filtered.forEach { cat ->
+            visibleNames.add(cat)
             val parent = CategoryIconHelper.getParentCategory(this, cat, activeCategoryType())
-            if (parent.isNotBlank() && filtered.any { it.equals(parent, true) }) {
-                val canonicalParent = filtered.first { it.equals(parent, true) }
+            if (parent.isNotBlank() && categories.any { it.equals(parent, true) }) visibleNames.add(parent)
+        }
+        val visible = categories.filter { candidate -> visibleNames.any { it.equals(candidate, true) } }
+        visible.forEach { cat ->
+            val parent = CategoryIconHelper.getParentCategory(this, cat, activeCategoryType())
+            if (parent.isNotBlank() && visible.any { it.equals(parent, true) }) {
+                val canonicalParent = visible.first { it.equals(parent, true) }
                 childrenByParent.getOrPut(canonicalParent) { mutableListOf() }.add(cat)
             } else {
                 topLevel.add(cat)
@@ -1158,8 +1207,8 @@ class CategoryManagerActivity : AppCompatActivity() {
             isClickable = true
             isFocusable = true
             // Tighter parent/child rhythm while keeping hierarchy readable.
-            setPadding(dp(if (isSubCategory) 4 else 3), dp(1), dp(5), dp(1))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(if (isSubCategory) 34 else 38))
+            setPadding(dp(if (isSubCategory) 4 else 3), dp(if (densityMode == "compact") 0 else 1), dp(5), dp(if (densityMode == "compact") 0 else 1))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(if (densityMode == "compact") { if (isSubCategory) 30 else 34 } else { if (isSubCategory) 34 else 38 }))
             setOnClickListener {
                 if (selectMode) returnSelectedCategory(catName)
                 else openEditor(existingCategoryName = catName)
@@ -1187,7 +1236,7 @@ class CategoryManagerActivity : AppCompatActivity() {
         }
         nameCol.addView(TextView(this).apply {
             text = catName
-            textSize = if (isSubCategory) 13f else 14.5f
+            textSize = if (densityMode == "compact") { if (isSubCategory) 11.5f else 13f } else { if (isSubCategory) 13f else 14.5f }
             setTypeface(null, if (isSubCategory) Typeface.NORMAL else Typeface.BOLD)
             setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
         })
@@ -1651,8 +1700,8 @@ class CategoryManagerActivity : AppCompatActivity() {
             return
         }
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("Delete parent category?")
-            .setMessage("Delete '$parentName'? Its child categories will become parent categories. Existing transactions will be preserved.")
+            .setTitle("Delete category?")
+            .setMessage("Delete '$parentName'? Any child categories will become top-level categories. Existing transactions will be preserved.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Delete") { _, _ ->
                 lifecycleScope.launch {

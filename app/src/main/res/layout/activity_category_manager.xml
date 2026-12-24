@@ -217,6 +217,66 @@
                 android:visibility="gone" />
         </LinearLayout>
 
+        <!-- Always-visible category view controls: Grid / List / Icons + Full / Compact -->
+        <LinearLayout
+            android:id="@+id/cat_view_mode_controls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/rss_surface"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="8dp">
+
+            <TextView
+                android:id="@+id/cat_view_grid_btn"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="Grid"
+                android:textColor="@color/rss_blue"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/cat_view_list_btn"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:gravity="center"
+                android:text="List"
+                android:textColor="@color/rss_income"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/cat_view_icon_btn"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:gravity="center"
+                android:text="Icons"
+                android:textColor="#7C3AED"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/cat_density_toggle"
+                android:layout_width="76dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="6dp"
+                android:gravity="center"
+                android:text="Full"
+                android:textColor="@color/rss_text"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
         <!-- Scrollable Categories Grid / List Container -->
         <ScrollView
             android:layout_width="match_parent"
