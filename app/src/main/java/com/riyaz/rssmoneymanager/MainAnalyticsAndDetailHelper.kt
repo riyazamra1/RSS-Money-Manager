@@ -200,149 +200,203 @@ object MainAnalyticsAndDetailHelper {
             setBackgroundColor(ContextCompat.getColor(context, R.color.rss_card_border))
         })
 
-        // Scrollable Results / Empty State Host
-        val scroll = ScrollView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
-            isFillViewport = true
-        }
-        val resultsHost = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
+        // Recycled results list: only visible rows are created/bound, even for 10k+ records.
+        val resultsRecycler = androidx.recyclerview.widget.RecyclerView(context).apply {
+            layoutManager = androidx.recyclerview.widget.LinearLayoutManager(context)
+            setHasFixedSize(false)
+            itemAnimator = null
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 24))
+            clipToPadding = false
         }
-        scroll.addView(resultsHost)
-        outer.addView(scroll)
-
-        fun renderResults() {
-            resultsHost.removeAllViews()
-            val q = searchInput.text.toString().trim().lowercase(Locale.US)
-            clearTextBtn.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
-
-            dateChip.text = if (periodFilter.mode == PeriodMode.ALL) "DATE ▾" else "${periodFilter.mode.title.uppercase(Locale.US)} ▾"
-            catChip.text = if (selectedCategory == null) "CATEGORY ▾" else "${selectedCategory!!.uppercase(Locale.US)} ▾"
-            walletChip.text = if (selectedWallet == null) "WALLET ▾" else "${selectedWallet!!.uppercase(Locale.US)} ▾"
-
-            val matched = transactions.filter { tx ->
-                val matchPeriod = periodFilter.matches(tx.timestampMillis)
-                val matchCatType = selectedTypeFilter == null ||
-                    tx.type.equals(selectedTypeFilter, ignoreCase = true)
-                val matchCat = selectedCategory == null ||
-                    tx.category.equals(selectedCategory, ignoreCase = true)
-                val matchWallet = selectedWallet == null ||
-                    WalletSplitHelper.matchesWallet(tx.type, selectedWallet!!, tx.wallet, tx.walletSplitsJson)
-                val matchQuery = q.isEmpty() ||
-                    tx.description.lowercase(Locale.US).contains(q) ||
-                    tx.category.lowercase(Locale.US).contains(q) ||
-                    CategoryIconHelper.getParentCategory(context, tx.category).lowercase(Locale.US).contains(q) ||
-                    tx.wallet.lowercase(Locale.US).contains(q) ||
-                    tx.walletSplitsJson.lowercase(Locale.US).contains(q) ||
-                    tx.memo.lowercase(Locale.US).contains(q)
-                matchPeriod && matchCatType && matchCat && matchWallet && matchQuery
-            }.sortedWith { left, right ->
-                val dateOrder = right.timestampMillis.compareTo(left.timestampMillis)
-                if (dateOrder != 0) dateOrder else {
-                    val leftIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(left.memo)
-                    val rightIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(right.memo)
-                    when {
-                        leftIsFee && !rightIsFee -> 1
-                        !leftIsFee && rightIsFee -> -1
-                        else -> left.id.compareTo(right.id)
-                    }
-                }
+        val emptyWrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(dp(context, 24), dp(context, 72), dp(context, 24), dp(context, 72))
+        }
+        emptyWrap.addView(EmptySearchIllustrationView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(context, 150), dp(context, 140)).apply {
+                bottomMargin = dp(context, 16)
             }
+        })
+        emptyWrap.addView(TextView(context).apply {
+            text = "No result found"
+            textSize = 18f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+        })
+        val resultsFrame = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            addView(resultsRecycler, FrameLayout.LayoutParams(-1, -1))
+            addView(emptyWrap, FrameLayout.LayoutParams(-1, -1))
+        }
+        outer.addView(resultsFrame)
 
-            if (matched.isEmpty()) {
-                val emptyWrap = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
-                    layoutParams = LinearLayout.LayoutParams(-1, -1)
-                    setPadding(dp(context, 24), dp(context, 72), dp(context, 24), dp(context, 72))
-                }
-                emptyWrap.addView(EmptySearchIllustrationView(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(context, 150), dp(context, 140)).apply {
-                        bottomMargin = dp(context, 16)
-                    }
-                })
-                emptyWrap.addView(TextView(context).apply {
-                    text = "No result found"
-                    textSize = 18f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(context, R.color.rss_text))
-                })
-                resultsHost.addView(emptyWrap)
-                return
-            }
+        class SearchResultHolder(
+            val row: LinearLayout,
+            val icon: TextView,
+            val description: TextView,
+            val rate: TextView,
+            val subtitle: TextView,
+            val amount: TextView
+        ) : androidx.recyclerview.widget.RecyclerView.ViewHolder(row)
 
-            val dateFmt = SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault())
-            matched.forEach { tx ->
-                val badge = if (tx.type == "Transfer") CategoryIconHelper.badgeForCategory("Transfer", context)
-                else CategoryIconHelper.badgeForCategory(tx.category, context)
+        val resultAdapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<SearchResultHolder>() {
+            var items: List<AnalyticsTxSnapshot> = emptyList()
 
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SearchResultHolder {
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setBackgroundResource(R.drawable.surface_card)
                     setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
-                    isClickable = true
-                    isFocusable = true
-                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 8) }
-                    setOnClickListener { onTransactionClick(tx) }
+                    layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, -2).apply {
+                        bottomMargin = dp(context, 8)
+                    }
                 }
-                row.addView(TextView(context).apply {
-                    text = badge.emoji
+                val icon = TextView(context).apply {
                     textSize = 19f
                     gravity = Gravity.CENTER
-                    background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
                     layoutParams = LinearLayout.LayoutParams(dp(context, 42), dp(context, 42)).apply {
                         marginEnd = dp(context, 12)
                     }
-                })
+                }
                 val body = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 }
-                body.addView(TextView(context).apply {
-                    text = tx.description.ifBlank { tx.category.ifBlank { tx.type } }
+                val description = TextView(context).apply {
                     textSize = 15f
+                    maxLines = 1
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(context, R.color.rss_text))
-                })
+                }
+                val rate = TextView(context).apply {
+                    textSize = 10f
+                    setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                }
+                val subtitle = TextView(context).apply {
+                    textSize = 12f
+                    maxLines = 2
+                    setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                }
+                body.addView(description)
+                body.addView(rate)
+                body.addView(subtitle)
+                val amount = TextView(context).apply {
+                    textSize = 15f
+                    maxLines = 1
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                        marginStart = dp(context, 10)
+                    }
+                }
+                row.addView(icon)
+                row.addView(body)
+                row.addView(amount)
+                return SearchResultHolder(row, icon, description, rate, subtitle, amount)
+            }
+
+            override fun getItemCount(): Int = items.size
+
+            override fun onBindViewHolder(holder: SearchResultHolder, position: Int) {
+                val tx = items[position]
+                val badge = if (tx.type == "Transfer") CategoryIconHelper.badgeForCategory("Transfer", context)
+                    else CategoryIconHelper.badgeForCategory(tx.category, context)
+                holder.icon.text = badge.emoji
+                holder.icon.background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+                holder.description.text = tx.description.ifBlank { tx.category.ifBlank { tx.type } }
                 val transferCurrency = if (tx.type == "Transfer")
                     WalletSplitHelper.parseTransferCurrencyDetails(tx.walletSplitsJson) else null
                 val showTargetRate = transferCurrency != null && !transferCurrency.targetCurrencyCode.equals("LKR", true)
                 val rateCode = if (showTargetRate) transferCurrency!!.targetCurrencyCode else tx.currencyCode
                 val rateScaled = if (showTargetRate) transferCurrency!!.targetExchangeRateToLkrScaled else tx.exchangeRateToLkrScaled
                 if (!rateCode.equals("LKR", true) && rateScaled > 0L) {
-                    body.addView(TextView(context).apply {
-                        val rateText = BigDecimal.valueOf(rateScaled, 8).stripTrailingZeros().toPlainString()
-                        text = "1 " + rateCode.uppercase(Locale.ROOT) + " = Rs. " + rateText
-                        textSize = 10f
-                        setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
-                    })
+                    val rateText = BigDecimal.valueOf(rateScaled, 8).stripTrailingZeros().toPlainString()
+                    holder.rate.text = "1 ${rateCode.uppercase(Locale.ROOT)} = Rs. $rateText"
+                    holder.rate.visibility = View.VISIBLE
+                } else {
+                    holder.rate.text = ""
+                    holder.rate.visibility = View.GONE
                 }
                 val catLabel = CategoryIconHelper.formatCategoryWithParent(context, tx.category)
                 val walletLabel = WalletSplitHelper.detailedWalletSummary(context, tx.walletSplitsJson, tx.wallet, maskAmounts = false)
-                body.addView(TextView(context).apply {
-                    text = "$catLabel • $walletLabel • ${dateFmt.format(Date(tx.timestampMillis))}"
-                    textSize = 12f
-                    setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
-                })
-                row.addView(body)
-                row.addView(TextView(context).apply {
-                    val sign = if (tx.type == "Income") "+" else if (tx.type == "Expense") "-" else "⇄ "
-                    // Keep individual transaction amounts visible even when balance visibility is hidden
-                    val lkrCurrency = CurrencyManager.findByCode("LKR")!!
-                    val amountInLkr = if (tx.currencyCode.equals("LKR", true)) tx.totalMinor else tx.lkrAmountMinor
-                    text = "$sign${CurrencyManager.formatMinor(amountInLkr, lkrCurrency)}"
-                    textSize = 15f
-                    setTypeface(null, Typeface.BOLD)
-                    val colRes = when (tx.type) {
-                        "Income" -> R.color.rss_income
-                        "Expense" -> R.color.rss_expense
-                        else -> R.color.rss_blue
+                val dateText = SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault()).format(Date(tx.timestampMillis))
+                holder.subtitle.text = "$catLabel • $walletLabel • $dateText"
+                val sign = if (tx.type == "Income") "+" else if (tx.type == "Expense") "-" else "⇄ "
+                val lkrCurrency = CurrencyManager.findByCode("LKR")!!
+                val amountInLkr = if (tx.currencyCode.equals("LKR", true)) tx.totalMinor else tx.lkrAmountMinor
+                holder.amount.text = "$sign${CurrencyManager.formatMinor(amountInLkr, lkrCurrency)}"
+                val color = when (tx.type) {
+                    "Income" -> R.color.rss_income
+                    "Expense" -> R.color.rss_expense
+                    else -> R.color.rss_blue
+                }
+                holder.amount.setTextColor(ContextCompat.getColor(context, color))
+                holder.row.setOnClickListener { onTransactionClick(tx) }
+            }
+        }
+        resultsRecycler.adapter = resultAdapter
+
+        val searchExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        var searchGeneration = 0
+        val dismiss: () -> Unit = {
+            searchGeneration++
+            searchExecutor.shutdownNow()
+            activeOverlays.remove(page)
+            root.removeView(page)
+        }
+
+        fun renderResults() {
+            val q = searchInput.text.toString().trim().lowercase(Locale.US)
+            clearTextBtn.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
+            dateChip.text = if (periodFilter.mode == PeriodMode.ALL) "DATE ▾" else "${periodFilter.mode.title.uppercase(Locale.US)} ▾"
+            catChip.text = if (selectedCategory == null) "CATEGORY ▾" else "${selectedCategory!!.uppercase(Locale.US)} ▾"
+            walletChip.text = if (selectedWallet == null) "WALLET ▾" else "${selectedWallet!!.uppercase(Locale.US)} ▾"
+
+            val generation = ++searchGeneration
+            val queryPeriod = periodFilter
+            val queryCategory = selectedCategory
+            val queryType = selectedTypeFilter
+            val queryWallet = selectedWallet
+            searchExecutor.execute {
+                val matched = transactions.asSequence().filter { tx ->
+                    val matchPeriod = queryPeriod.matches(tx.timestampMillis)
+                    val matchCatType = queryType == null || tx.type.equals(queryType, ignoreCase = true)
+                    val matchCat = queryCategory == null || tx.category.equals(queryCategory, ignoreCase = true)
+                    val matchWallet = queryWallet == null ||
+                        WalletSplitHelper.matchesWallet(tx.type, queryWallet, tx.wallet, tx.walletSplitsJson)
+                    val matchQuery = q.isEmpty() ||
+                        tx.description.contains(q, ignoreCase = true) ||
+                        tx.category.contains(q, ignoreCase = true) ||
+                        tx.wallet.contains(q, ignoreCase = true) ||
+                        tx.walletSplitsJson.contains(q, ignoreCase = true) ||
+                        tx.memo.contains(q, ignoreCase = true)
+                    matchPeriod && matchCatType && matchCat && matchWallet && matchQuery
+                }.sortedWith { left, right ->
+                    val dateOrder = right.timestampMillis.compareTo(left.timestampMillis)
+                    if (dateOrder != 0) dateOrder else {
+                        val leftIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(left.memo)
+                        val rightIsFee = WalletSplitHelper.isLinkedTransferFeeMemo(right.memo)
+                        when {
+                            leftIsFee && !rightIsFee -> 1
+                            !leftIsFee && rightIsFee -> -1
+                            else -> left.id.compareTo(right.id)
+                        }
                     }
-                    setTextColor(ContextCompat.getColor(context, colRes))
-                })
-                resultsHost.addView(row)
+                }.toList()
+                mainHandler.post {
+                    if (generation != searchGeneration || page.parent == null) return@post
+                    resultAdapter.items = matched
+                    resultAdapter.notifyDataSetChanged()
+                    val isEmpty = matched.isEmpty()
+                    emptyWrap.visibility = if (isEmpty) View.VISIBLE else View.GONE
+                    resultsRecycler.visibility = if (isEmpty) View.GONE else View.VISIBLE
+                    resultsRecycler.scrollToPosition(0)
+                }
             }
         }
 
