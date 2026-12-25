@@ -534,7 +534,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
     }
 
     @Test
-    fun balanceSummaryRemainsPinnedBelowNavigationAtDifferentScrollPositions(): Unit = runBlocking {
+    fun homeHeaderAndBalanceRemainFixedWhileTransactionContentScrolls(): Unit = runBlocking {
         val dao = AppDatabase.getInstance(appContext).transactionDao()
         dao.insertTransactions((0 until 40).map { index ->
             Transaction(
@@ -553,8 +553,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         val summary = activity.findViewById<View>(R.id.home_sticky_balance_group)
         val card = activity.findViewById<View>(R.id.home_hero_balance_card)
         val dailySummary = activity.findViewById<View>(R.id.home_daily_summary_row)
-        val dailyDate = activity.findViewById<TextView>(R.id.home_daily_date)
-        val navigation = activity.findViewById<View>(R.id.home_top_header)
+        val header = activity.findViewById<View>(R.id.home_top_header)
         val display = activity.resources.displayMetrics
         val width = display.widthPixels
         val height = display.heightPixels
@@ -567,29 +566,27 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         ShadowLooper.idleMainLooper()
 
         val content = scroll.getChildAt(0)
-        val stickyTop = navigation.bottom
-        val pinThreshold = (summary.top - stickyTop).coerceAtLeast(0)
         val maxScroll = (content.height - scroll.height).coerceAtLeast(0)
-        assertTrue("History must be long enough to scroll past the summary", maxScroll > pinThreshold + height / 3)
+        assertTrue("Transaction history must provide a scrollable content area", maxScroll > height / 4)
 
-        listOf(pinThreshold + height / 3, maxScroll).forEach { scrollPosition ->
-            scroll.scrollTo(0, scrollPosition)
-            ShadowLooper.idleMainLooper()
-            val visibleTop = summary.top + summary.translationY - scroll.scrollY
-            assertEquals(
-                "Summary should stay pinned at scrollY=${scroll.scrollY}, top=${summary.top}, " +
-                    "translationY=${summary.translationY}",
-                stickyTop,
-                visibleTop.roundToInt()
-            )
-            assertTrue("Pinned summary must draw above transaction history", summary.elevation > 0f)
-            if (scrollPosition == maxScroll) {
-                assertTrue("Balance card must compact when the sticky group is pinned", card.scaleY < 1f)
-                assertEquals("Daily summary must retain its full scale", 1f, dailySummary.scaleY, 0.001f)
-                assertTrue("Daily summary must move with the compacted card", dailySummary.translationY < 0f)
-                assertEquals("Daily date text must remain 14sp", 14f, dailyDate.textSize / display.scaledDensity, 0.1f)
-            }
-        }
+        val headerBefore = IntArray(2)
+        val summaryBefore = IntArray(2)
+        header.getLocationOnScreen(headerBefore)
+        summary.getLocationOnScreen(summaryBefore)
+
+        scroll.scrollTo(0, maxScroll)
+        ShadowLooper.idleMainLooper()
+
+        val headerAfter = IntArray(2)
+        val summaryAfter = IntArray(2)
+        header.getLocationOnScreen(headerAfter)
+        summary.getLocationOnScreen(summaryAfter)
+        assertTrue("Transaction content must scroll", scroll.scrollY > 0)
+        assertEquals("Top navigation must remain fixed", headerBefore[1], headerAfter[1])
+        assertEquals("Balance card group must remain fixed", summaryBefore[1], summaryAfter[1])
+        assertEquals("Fixed balance card must not collapse", 1f, card.scaleY, 0.001f)
+        assertEquals("Daily summary must not translate during scroll", 0f, dailySummary.translationY, 0.001f)
+        assertEquals("Daily summary must not scale during scroll", 1f, dailySummary.scaleY, 0.001f)
 
         controller.pause().stop().destroy()
     }
