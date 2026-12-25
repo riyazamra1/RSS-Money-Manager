@@ -47,7 +47,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = React.memo(({
 
   return (
     <header
-      className="relative z-10 bg-transparent transition-colors"
+      className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800/90 transition-colors"
       style={{ backgroundColor: 'var(--rss-header-bg, undefined)' }}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
