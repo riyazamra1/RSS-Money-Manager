@@ -375,7 +375,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           {groupedByDate.map((group) => (
             <div key={group.dateStr} className="space-y-1">
               {/* Pinned/Sticky Date Header with Day Summary (positioned cleanly below TopNavbar + compact StickyBalanceHeader) */}
-              <div className="flex items-center justify-between px-3.5 py-1.5 bg-slate-100/95 dark:bg-slate-800/95 rounded-xl border border-slate-200/80 dark:border-slate-700/80 text-xs">
+              <div className="sticky top-[90px] z-10 flex items-center justify-between px-3.5 py-1.5 bg-slate-100/95 dark:bg-slate-800/95 backdrop-blur-xs rounded-xl border border-slate-200/80 dark:border-slate-700/80 text-xs">
                 <span className="font-bold text-slate-800 dark:text-slate-200">
                   {group.dateStr}
                 </span>
