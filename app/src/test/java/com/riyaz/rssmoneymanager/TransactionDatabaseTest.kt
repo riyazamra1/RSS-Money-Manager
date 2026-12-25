@@ -201,7 +201,9 @@ class TransactionDatabaseTest {
         assertNotNull(activity.findViewById<android.view.View>(R.id.transaction_count))
         assertNotNull(activity.findViewById<android.view.View>(R.id.history_sort_filter))
         assertEquals(0, activity.resources.getIdentifier("history_view_toggle", "id", activity.packageName))
-        assertEquals(recyclerView.width, firstHolder.itemView.width)
+        // Each transaction is now an inset card, not a full-bleed RecyclerView row.
+        assertTrue(firstHolder.itemView.width > 0)
+        assertTrue(firstHolder.itemView.width < recyclerView.width)
         assertEquals(2, recyclerView.adapter?.itemCount)
 
         appDao.deleteAllTransactions()
