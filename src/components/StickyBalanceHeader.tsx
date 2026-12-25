@@ -54,7 +54,7 @@ export const StickyBalanceHeader: React.FC<StickyBalanceHeaderProps> = React.mem
   return (
     <div
       data-sticky-balance-header="true"
-      className={`sticky top-14 z-20 w-full backdrop-blur-md bg-white/95 dark:bg-slate-900/95 border-b border-slate-200/90 dark:border-slate-800/90 shadow-xs transition-all duration-200 ${className}`}
+      className={`sticky top-14 z-20 w-full backdrop-blur-xl bg-white/80 dark:bg-slate-900/80 border-b border-slate-200/60 dark:border-slate-800/60 shadow-xs transition-all duration-200 ${className}`}
       style={{
         backgroundColor: 'var(--rss-header-bg, undefined)',
       }}
