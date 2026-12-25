@@ -35,12 +35,7 @@ export const StickyBalanceHeader: React.FC<StickyBalanceHeaderProps> = React.mem
 
     const updateCompact = () => {
       const y = window.scrollY;
-      // Hysteresis prevents flickering around the threshold
-      setIsCompact((prev) => {
-        if (!prev && y > 40) return true;
-        if (prev && y < 16) return false;
-        return prev;
-      });
+      setIsCompact(y > 35);
       ticking = false;
     };
 
@@ -59,38 +54,42 @@ export const StickyBalanceHeader: React.FC<StickyBalanceHeaderProps> = React.mem
   return (
     <div
       data-sticky-balance-header="true"
-      className={`sticky top-14 z-20 w-full backdrop-blur-md bg-white/95 dark:bg-slate-900/95 border-b border-slate-200/90 dark:border-slate-800/90 shadow-xs transition-[background-color,border-color,box-shadow] duration-200 ${className}`}
+      className={`sticky top-14 z-20 w-full backdrop-blur-md bg-white/95 dark:bg-slate-900/95 border-b border-slate-200/90 dark:border-slate-800/90 shadow-xs transition-all duration-200 ${className}`}
       style={{
         backgroundColor: 'var(--rss-header-bg, undefined)',
       }}
     >
       <div
-        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 transition-[padding] duration-200 ease-out ${
-          isCompact ? 'py-1' : 'py-2.5'
+        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 transition-all duration-200 ${
+          isCompact ? 'py-1.5' : 'py-3'
         }`}
       >
-        <div
-          className={`flex items-center justify-between gap-x-3 transition-[min-height] duration-200 ease-out ${
-            isCompact ? 'min-h-[26px]' : 'min-h-[42px] flex-wrap gap-y-1'
-          }`}
-        >
+        <div className="flex items-center justify-between gap-x-3">
           {/* Left: Balance metric */}
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className={`rounded-lg bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 transition-all duration-200 ${
-                isCompact ? 'w-5 h-5' : 'w-7 h-7'
+              className={`rounded-xl bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 transition-all duration-200 ${
+                isCompact ? 'w-6 h-6 text-xs' : 'w-9 h-9'
               }`}
             >
-              <WalletIcon className={isCompact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+              <WalletIcon className={isCompact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
             </div>
 
-            {isCompact ? (
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="hidden sm:inline text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate max-w-[140px]">
-                  {title || 'Total Balance'}
-                </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                <span className="font-semibold truncate">{title || 'Total Balance'}</span>
+                {!isCompact && subtitle && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                    <span className="text-slate-400 dark:text-slate-500 text-[10px] truncate">{subtitle}</span>
+                  </>
+                )}
+              </div>
+              <div className="flex items-baseline gap-1.5 leading-tight">
                 <span
-                  className={`text-sm sm:text-base font-extrabold tracking-tight tabular-nums whitespace-nowrap ${
+                  className={`font-extrabold tracking-tight tabular-nums truncate ${
+                    isCompact ? 'text-base sm:text-lg' : 'text-xl sm:text-2xl'
+                  } ${
                     isNegative
                       ? 'text-rose-600 dark:text-rose-400'
                       : 'text-slate-900 dark:text-slate-100'
@@ -98,63 +97,25 @@ export const StickyBalanceHeader: React.FC<StickyBalanceHeaderProps> = React.mem
                 >
                   {formatMinor(totalBalanceMinor, currency)}
                 </span>
-                <span className="hidden xs:inline text-[9px] font-bold tracking-wider uppercase text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded">
+                <span className="text-[10px] font-bold tracking-wider uppercase text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded">
                   {currency.code}
                 </span>
               </div>
-            ) : (
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
-                  <span className="font-semibold truncate">{title || 'Total Balance'}</span>
-                  {subtitle && (
-                    <>
-                      <span className="text-slate-300 dark:text-slate-700">·</span>
-                      <span className="text-slate-400 dark:text-slate-500 text-[10px] truncate">{subtitle}</span>
-                    </>
-                  )}
-                </div>
-                <div className="flex items-baseline gap-1.5 leading-tight">
-                  <span
-                    className={`text-base sm:text-lg font-extrabold tracking-tight tabular-nums truncate ${
-                      isNegative
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : 'text-slate-900 dark:text-slate-100'
-                    }`}
-                  >
-                    {formatMinor(totalBalanceMinor, currency)}
-                  </span>
-                  <span className="text-[10px] font-bold tracking-wider uppercase text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
-                    {currency.code}
-                  </span>
-                </div>
-              </div>
-            )}
+            </div>
           </div>
 
           {/* Right: Income & Expense metrics */}
-          <div
-            className={`flex items-center text-xs shrink-0 transition-all duration-200 ${
-              isCompact ? 'gap-2.5 sm:gap-4' : 'gap-4 sm:gap-6'
-            }`}
-          >
+          <div className="flex items-center gap-3 sm:gap-6 text-xs shrink-0">
             {/* Income */}
-            <div className="flex items-center gap-1">
-              <div
-                className={`rounded-full bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center transition-all duration-200 ${
-                  isCompact ? 'w-4 h-4' : 'w-5 h-5'
-                }`}
-              >
-                <TrendingUp className={isCompact ? 'w-2.5 h-2.5' : 'w-3 h-3'} />
+            <div className="flex items-center gap-1.5">
+              <div className="w-5 h-5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <TrendingUp className="w-3 h-3" />
               </div>
-              <div className="leading-tight flex items-center gap-1">
-                {!isCompact && (
-                  <div className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
-                    Income
-                  </div>
-                )}
+              <div className="leading-tight">
+                <div className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">Income</div>
                 <div
                   className={`font-bold text-emerald-600 dark:text-emerald-400 tabular-nums whitespace-nowrap ${
-                    isCompact ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'
+                    isCompact ? 'text-xs' : 'text-xs sm:text-sm'
                   }`}
                 >
                   +{formatMinor(totalIncomeMinor, currency)}
@@ -163,30 +124,18 @@ export const StickyBalanceHeader: React.FC<StickyBalanceHeaderProps> = React.mem
             </div>
 
             {/* Divider */}
-            <div
-              className={`w-px bg-slate-200 dark:bg-slate-800 transition-all duration-200 ${
-                isCompact ? 'h-3.5' : 'h-6'
-              }`}
-            />
+            <div className="w-px h-6 bg-slate-200 dark:bg-slate-800" />
 
             {/* Expense */}
-            <div className="flex items-center gap-1">
-              <div
-                className={`rounded-full bg-rose-500/10 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center transition-all duration-200 ${
-                  isCompact ? 'w-4 h-4' : 'w-5 h-5'
-                }`}
-              >
-                <TrendingDown className={isCompact ? 'w-2.5 h-2.5' : 'w-3 h-3'} />
+            <div className="flex items-center gap-1.5">
+              <div className="w-5 h-5 rounded-full bg-rose-500/10 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                <TrendingDown className="w-3 h-3" />
               </div>
-              <div className="leading-tight flex items-center gap-1">
-                {!isCompact && (
-                  <div className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
-                    Expenses
-                  </div>
-                )}
+              <div className="leading-tight">
+                <div className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">Expenses</div>
                 <div
                   className={`font-semibold text-rose-600 dark:text-rose-400 tabular-nums whitespace-nowrap ${
-                    isCompact ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'
+                    isCompact ? 'text-xs' : 'text-xs sm:text-sm'
                   }`}
                 >
                   -{formatMinor(totalExpenseMinor, currency)}
