@@ -98,7 +98,7 @@ class TransactionAdapter(
         private val binding: ItemTransactionBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        private val dateFormat = SimpleDateFormat("dd MMM • hh:mm a", Locale.getDefault())
+        private val dateFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
 
         init {
             applyLayoutMode()
@@ -232,13 +232,12 @@ class TransactionAdapter(
 
             root.orientation = LinearLayout.HORIZONTAL
             root.gravity = Gravity.CENTER_VERTICAL
-            root.minimumHeight = dp(60)
+            root.minimumHeight = dp(72)
             root.layoutParams?.let { params ->
                 params.height = ViewGroup.LayoutParams.WRAP_CONTENT
                 root.layoutParams = params
             }
-            root.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            root.setPadding(dp(24), dp(6), dp(24), dp(6))
+            root.setPadding(dp(12), dp(8), dp(12), dp(8))
 
             (binding.transactionIconBadge.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
                 params.width = dp(40)
@@ -271,7 +270,7 @@ class TransactionAdapter(
             (amountContainer?.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
                 params.width = ViewGroup.LayoutParams.WRAP_CONTENT
                 params.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                params.marginStart = dp(10)
+                params.marginStart = dp(8)
                 params.topMargin = 0
                 params.gravity = Gravity.CENTER_VERTICAL
                 amountContainer.layoutParams = params

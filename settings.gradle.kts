@@ -27,8 +27,10 @@ dependencyResolutionManagement {
     maven {
       url = uri("https://maven-central.storage-download.googleapis.com/maven2")
     }
-    mavenCentral()
+    // BlurView is published through JitPack. Keep JitPack ahead of Maven
+    // Central so a transient Central 429 cannot block this dependency.
     maven { url = uri("https://jitpack.io") }
+    mavenCentral()
   }
 }
 
