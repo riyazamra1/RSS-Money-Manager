@@ -247,7 +247,6 @@ class MainActivity : AppCompatActivity() {
         setupBottomNavigation()
         setupSlideDrawer()
         setupHomeControls()
-        setupStickyHomeSummary()
         setupReportsControls()
         setupAccountsControls()
         setupMineControls()
@@ -590,34 +589,6 @@ class MainActivity : AppCompatActivity() {
 
         binding.slideFooterBrand.text = "Razeen Smart Solution"
         binding.slideFooterVersion.text = "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
-    }
-
-    /**
-     * Pins the balance summary flush to the top edge (full width, ~45% compact height)
-     * using GlobalStickyHeaderHelper with zero layout-pass jitter during scroll.
-     */
-    private fun setupStickyHomeSummary() {
-        val stickySurfaceColor = ContextCompat.getColor(this, R.color.rss_surface)
-        binding.homeStickyBlur.setupWith(binding.homeBlurTarget)
-            .setFrameClearDrawable(window.decorView.background)
-            .setBlurRadius(12f)
-            .setOverlayColor(
-                Color.argb(
-                    164,
-                    Color.red(stickySurfaceColor),
-                    Color.green(stickySurfaceColor),
-                    Color.blue(stickySurfaceColor)
-                )
-            )
-
-        GlobalStickyHeaderHelper.attachHomeStickyHeader(
-            scroll = binding.homeScreen,
-            stickyContainer = binding.homeUnifiedStickyHeader,
-            group = binding.homeStickyBalanceGroup,
-            card = binding.homeHeroBalanceCard,
-            dailySummary = binding.homeDailySummaryRow,
-            historyHeader = binding.transactionHistoryHeader
-        )
     }
 
     private fun setupTransactionsRecyclerView() {
