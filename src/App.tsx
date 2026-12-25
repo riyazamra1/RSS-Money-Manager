@@ -17,6 +17,8 @@ import { useSwipeNavigation } from './hooks/useSwipeNavigation';
 import { TopNavbar } from './components/TopNavbar';
 import { BottomNav } from './components/BottomNav';
 import { StickyBalanceHeader } from './components/StickyBalanceHeader';
+import { formatMinor } from './utils/money';
+import { TrendingUp, TrendingDown } from 'lucide-react';
 import { DashboardView } from './views/DashboardView';
 import { TransactionsView } from './views/TransactionsView';
 import { WalletsView } from './views/WalletsView';
@@ -427,6 +429,19 @@ export const App: React.FC = () => {
     totalExpenseMinor,
   ]);
 
+  // Today's activity summary is part of the unified sticky header.
+  const todaySummary = useMemo(() => {
+    const today = new Date().toDateString();
+    let income = 0;
+    let expense = 0;
+    for (const tx of transactions) {
+      if (new Date(tx.date).toDateString() !== today) continue;
+      if (tx.type === 'Income') income += tx.amount;
+      else if (tx.type === 'Expense') expense += tx.amount;
+    }
+    return { income, expense, date: new Date() };
+  }, [transactions]);
+
   // Used to keep recurring reference cleanly loaded for backups/extensions
   void recurring;
 
@@ -435,6 +450,8 @@ export const App: React.FC = () => {
       className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased"
       style={{ backgroundColor: 'var(--rss-surface-bg, undefined)' }}
     >
+      {/* One unified sticky surface: navigation, balances and daily summary move together. */}
+      <div className="rss-unified-sticky-header sticky top-0 z-30 w-full backdrop-blur-xl bg-white/80 dark:bg-slate-900/80 border-b border-slate-200/60 dark:border-slate-800/60 shadow-xs">
       {/* Top Navbar */}
       <TopNavbar
         activeTab={activeTab}
@@ -449,7 +466,7 @@ export const App: React.FC = () => {
         currency={currency}
       />
 
-      {/* Global Full-Width Compacting Sticky Balance Header (all screens) */}
+      {/* Balance section is non-sticky inside the single parent container. */}
       <StickyBalanceHeader
         totalBalanceMinor={totalBalanceMinor}
         totalIncomeMinor={headerMeta.income}
@@ -458,6 +475,16 @@ export const App: React.FC = () => {
         title={headerMeta.title}
         subtitle={headerMeta.subtitle}
       />
+      <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-1.5 flex items-center justify-between gap-3 text-[11px] leading-tight tabular-nums">
+        <span className="font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+          {todaySummary.date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+        </span>
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 whitespace-nowrap"><TrendingUp className="w-3 h-3" />{formatMinor(todaySummary.income, currency)}</span>
+          <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 whitespace-nowrap"><TrendingDown className="w-3 h-3" />{formatMinor(todaySummary.expense, currency)}</span>
+        </div>
+      </div>
+      </div>
 
       {/* Main Viewport Content (supports horizontal swipe to switch tabs) */}
       <main
