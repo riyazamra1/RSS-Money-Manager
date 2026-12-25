@@ -74,78 +74,59 @@ object GlobalStickyHeaderHelper {
      */
     fun attachHomeStickyHeader(
         scroll: StickyBalanceScrollView,
-        navigation: ViewGroup,
+        stickyContainer: ViewGroup,
         group: ViewGroup,
         card: ViewGroup,
         dailySummary: ViewGroup,
         historyHeader: ViewGroup
     ) {
-        val density = group.resources.displayMetrics.density
+        val density = stickyContainer.resources.displayMetrics.density
         fun dp(value: Float): Int = (value * density).roundToInt()
-
-        val surfaceColor = ContextCompat.getColor(group.context, R.color.rss_surface)
-        val navigationBackground = navigation.background
-        val cardBackground = card.background
-        val dailyBackground = dailySummary.background
-        // Use an opaque surface while pinned. A translucent surface without a real
-        // backdrop-blur layer lets moving transaction text bleed through the header.
-        val stickyNavigationBackground = (navigationBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 255 }
-        val stickyCardBackground = (cardBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 255 }
-        val stickyDailyBackground = (dailyBackground?.mutate() ?: ColorDrawable(surfaceColor)).apply { alpha = 255 }
-        val navigationPadding = intArrayOf(navigation.paddingLeft, navigation.paddingTop, navigation.paddingRight, navigation.paddingBottom)
+        val navigation = stickyContainer.findViewById<View>(R.id.home_top_header)
+            ?: error("Unified sticky header is missing navigation")
+        val blurSurface = stickyContainer.findViewById<View>(R.id.home_sticky_blur)
         val historyParams = historyHeader.layoutParams as? ViewGroup.MarginLayoutParams
         val normalHistoryTopMargin = dp(6f)
         val stickyHistoryTopMargin = dp(3f)
         val clipRect = Rect()
 
+        stickyContainer.clipChildren = true
+        stickyContainer.clipToPadding = true
         group.clipChildren = true
         group.clipToPadding = true
         card.pivotY = 0f
         dailySummary.pivotY = 0f
 
-        var expandedHeight = 0
+        var expandedGroupHeight = 0
         var lastVisualHeight = -1
-        var lastStickyState: Boolean? = null
-        var lastNavigationStickyState: Boolean? = null
+        var lastPinnedState: Boolean? = null
 
         fun update(scrollY: Int) {
-            navigation.translationY = scrollY.toFloat()
-            val navigationSticky = scrollY > 0
-            if (lastNavigationStickyState != navigationSticky) {
-                lastNavigationStickyState = navigationSticky
-                navigation.background = if (navigationSticky) stickyNavigationBackground else navigationBackground
-                navigation.setPadding(
-                    navigationPadding[0], navigationPadding[1],
-                    navigationPadding[2], navigationPadding[3]
-                )
-                navigation.elevation = if (navigationSticky) dp(1f).toFloat() else 0f
-            }
+            if (stickyContainer.height <= 0 || stickyContainer.width <= 0 ||
+                navigation.height <= 0 || group.height <= 0
+            ) return
+            if (expandedGroupHeight == 0) expandedGroupHeight = group.height
 
-            if (group.height <= 0 || group.width <= 0 || navigation.height <= 0) return
-            if (expandedHeight == 0) expandedHeight = group.height
-
-            val stickyTop = navigation.bottom.toFloat()
-            val groupTop = group.top.toFloat()
-            val pinThreshold = (groupTop - stickyTop).coerceAtLeast(0f)
-            val isPinned = scrollY.toFloat() >= pinThreshold
-            group.translationY = if (isPinned) scrollY - groupTop + stickyTop else 0f
+            val pinThreshold = stickyContainer.top.coerceAtLeast(0)
+            val isPinned = scrollY >= pinThreshold
+            stickyContainer.translationY = if (isPinned) {
+                (scrollY - stickyContainer.top).toFloat()
+            } else 0f
 
             val dailyHeight = dailySummary.height.coerceAtLeast(dp(22f))
-            val compactHeight = computeCompactHeight(expandedHeight, dailyHeight + dp(24f))
+            val compactGroupHeight = computeCompactHeight(expandedGroupHeight, dailyHeight + dp(24f))
             val compactCardHeight = computeHomeCollapsedCardHeight(
-                expandedGroupHeight = expandedHeight,
+                expandedGroupHeight = expandedGroupHeight,
                 dailySummaryHeight = dailyHeight,
                 minCardHeight = dp(24f)
             )
-            val collapseDistance = (expandedHeight - compactHeight).coerceAtLeast(dp(24f)).toFloat()
-            val linearProgress = ((scrollY - pinThreshold) / collapseDistance).coerceIn(0f, 1f)
-            val visualHeight = lerp(expandedHeight.toFloat(), compactHeight.toFloat(), linearProgress)
-                .roundToInt()
-                .coerceIn(1, expandedHeight)
-            val cardScale = lerp(1f, compactCardHeight.toFloat() / card.height.coerceAtLeast(1), linearProgress)
+            val collapseDistance = (expandedGroupHeight - compactGroupHeight)
+                .coerceAtLeast(dp(24f)).toFloat()
+            val progress = ((scrollY - pinThreshold) / collapseDistance).coerceIn(0f, 1f)
+            val visualHeight = lerp(expandedGroupHeight.toFloat(), compactGroupHeight.toFloat(), progress)
+                .roundToInt().coerceIn(1, expandedGroupHeight)
+            val cardScale = lerp(1f, compactCardHeight.toFloat() / card.height.coerceAtLeast(1), progress)
 
-            // Keep the 14sp daily summary legible: move it with the card bottom,
-            // but do not scale its height or text.
             card.pivotY = 0f
             card.scaleY = cardScale
             dailySummary.pivotY = 0f
@@ -154,22 +135,17 @@ object GlobalStickyHeaderHelper {
 
             if (lastVisualHeight != visualHeight) {
                 lastVisualHeight = visualHeight
-                if (visualHeight < expandedHeight) {
+                if (visualHeight < expandedGroupHeight) {
                     clipRect.set(0, 0, group.width, visualHeight)
                     group.clipBounds = clipRect
-                } else {
-                    group.clipBounds = null
-                }
+                } else group.clipBounds = null
             }
-
-            if (lastStickyState != isPinned) {
-                lastStickyState = isPinned
-                card.background = if (isPinned) stickyCardBackground else cardBackground
-                dailySummary.background = if (isPinned) stickyDailyBackground else dailyBackground
-                group.elevation = if (isPinned) dp(1f).toFloat() else 0f
+            if (lastPinnedState != isPinned) {
+                lastPinnedState = isPinned
+                stickyContainer.elevation = if (isPinned) dp(1f).toFloat() else 0f
+                blurSurface?.alpha = if (isPinned) 1f else 0.92f
                 card.elevation = 0f
             }
-
             historyParams?.let { params ->
                 val desired = if (isPinned) stickyHistoryTopMargin else normalHistoryTopMargin
                 if (params.topMargin != desired) {
@@ -180,27 +156,19 @@ object GlobalStickyHeaderHelper {
         }
 
         scroll.onScrollYChanged = ::update
-        val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
-            if (expandedHeight == 0 && group.height > 0) expandedHeight = group.height
+        val listener = ViewTreeObserver.OnGlobalLayoutListener {
+            if (expandedGroupHeight == 0 && group.height > 0) expandedGroupHeight = group.height
             update(scroll.scrollY)
         }
-        scroll.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
-        group.post {
-            if (group.isAttachedToWindow && group.height > 0) {
-                expandedHeight = group.height
+        scroll.viewTreeObserver.addOnGlobalLayoutListener(listener)
+        stickyContainer.post {
+            if (stickyContainer.isAttachedToWindow && group.height > 0) {
+                expandedGroupHeight = group.height
                 update(scroll.scrollY)
             }
         }
     }
 
-    /**
-     * Attaches the sticky, 40%-reduced full-width summary behavior to a card that
-     * lives *inside* a [StickyBalanceScrollView] (e.g. Home / Transactions screen).
-     *
-     * Visual height reduction is rendered via `clipBounds`, an animated [StickySurfaceDrawable],
-     * an updated [ViewOutlineProvider], and child `translationY` / `scale` transforms so the
-     * parent `LinearLayout` and downstream `RecyclerView` never run `requestLayout()` per scroll frame.
-     */
     fun attachInScrollStickyCard(
         scroll: StickyBalanceScrollView,
         summary: ViewGroup,
