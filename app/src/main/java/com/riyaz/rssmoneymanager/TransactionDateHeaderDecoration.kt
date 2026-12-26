@@ -186,47 +186,8 @@ class TransactionDateHeaderDecoration(
     }
 
     override fun onDrawOver(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
-        ensureSummaryCache()
-        val layout = parent.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager ?: return
-        val firstPosition = layout.findFirstVisibleItemPosition()
-        if (firstPosition == RecyclerView.NO_POSITION || firstPosition !in cachedDayKeys.indices) return
-        val transaction = adapter.getTransactionAt(firstPosition) ?: return
-        ensurePaints(parent.context)
-
-        val dp = parent.resources.displayMetrics.density
-        val height = headerHeightDp * dp
-        val left = parent.paddingLeft.toFloat()
-        val right = (parent.width - parent.paddingRight).toFloat()
-        var top = parent.paddingTop.toFloat()
-
-        // Push the pinned day header upward cleanly once the next day's header approaches.
-        for (index in 0 until parent.childCount) {
-            val child = parent.getChildAt(index)
-            val position = parent.getChildAdapterPosition(child)
-            if (position > firstPosition && isFirstTransactionOfDay(position)) {
-                val incomingHeaderTop = child.top - height
-                if (incomingHeaderTop < top + height) {
-                    top = incomingHeaderTop - height
-                }
-                break
-            }
-        }
-
-        reusableDate.time = transaction.date
-        val key = cachedDayKeys[firstPosition]
-        val totals = cachedDailyTotals[key]
-        val save = canvas.save()
-        canvas.clipRect(parent.paddingLeft, parent.paddingTop, parent.width - parent.paddingRight, parent.height - parent.paddingBottom)
-        reusableRect.set(left + 16f * dp, top, right - 16f * dp, top + height)
-        canvas.drawRoundRect(reusableRect, 10f * dp, 10f * dp, backgroundPaint)
-        val x = left + 30f * dp
-        canvas.drawText(dayNumberFormat.format(reusableDate), x, top + 35f * dp, pinnedTitlePaint)
-        val dateX = x + 38f * dp
-        canvas.drawText(weekdayFormat.format(reusableDate), dateX, top + 21f * dp, mutedPaint)
-        canvas.drawText(monthYearFormat.format(reusableDate), dateX, top + 38f * dp, pinnedMonthPaint)
-        val totalX = right - 30f * dp
-        canvas.drawText("Income: ${formatAmount(totals?.income ?: 0L)}", totalX, top + 21f * dp, incomePaint)
-        canvas.drawText("Expenses: ${formatAmount(totals?.expenses ?: 0L)}", totalX, top + 38f * dp, expensePaint)
-        canvas.restoreToCount(save)
+        // Active scrolled date totals are rendered directly inside the bottom row of
+        // the Home sticky header card (home_daily_summary_row) to avoid duplicate overlays.
+        return
     }
 }

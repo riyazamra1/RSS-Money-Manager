@@ -262,3 +262,19 @@ export function formatGroupDate(timestamp: number, currentYear: number): string 
     : groupDateCurrentYearFormatter.format(d);
 }
 
+/** Formats minor units with comma grouping and 2 decimals without currency symbol (e.g., 9,560.00). */
+export function formatMinorPlain(minor: number): string {
+  const abs = Math.abs(Math.round(minor));
+  const major = Math.floor(abs / 100);
+  const cents = abs % 100;
+  return `${major.toLocaleString('en-US')}.${cents.toString().padStart(2, '0')}`;
+}
+
+/** Formats a timestamp as uppercase DD MMM YYYY (e.g., 24 DEC 2026). */
+export function formatUpperDate(timestamp: number): string {
+  const d = new Date(timestamp);
+  const day = d.getDate().toString().padStart(2, '0');
+  const month = d.toLocaleString('en-US', { month: 'short' }).toUpperCase();
+  const year = d.getFullYear();
+  return `${day} ${month} ${year}`;
+}

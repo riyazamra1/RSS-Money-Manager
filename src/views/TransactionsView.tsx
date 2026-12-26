@@ -11,7 +11,9 @@ import {
   parseItemNamesLowerCached,
   formatShortDate,
   formatGroupDate,
+  formatUpperDate,
 } from '../utils/money';
+import { RssBarcodeMark, ActiveScrollDateSummary } from '../components/StickyBalanceHeader';
 import {
   Search,
   Filter,
@@ -19,10 +21,10 @@ import {
   LayoutList,
   LayoutGrid,
   Trash2,
-  Calendar,
   X,
-  Plus,
   ArrowUpDown,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 interface TransactionsViewProps {
@@ -37,6 +39,9 @@ interface TransactionsViewProps {
   onDeleteTransaction: (id: string) => void;
   onOpenAddModal: () => void;
   onSummaryChange?: (summary: { income: number; expense: number; count: number }) => void;
+  onActiveScrollDateChange?: (summary: ActiveScrollDateSummary | null) => void;
+  isMasked?: boolean;
+  onToggleMask?: () => void;
   initialSearchQuery?: string;
   focusSearchTrigger?: number;
 }
@@ -53,6 +58,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   onDeleteTransaction,
   onOpenAddModal,
   onSummaryChange,
+  onActiveScrollDateChange,
+  isMasked: externalMasked,
+  onToggleMask,
   initialSearchQuery,
   focusSearchTrigger,
 }) => {
@@ -62,8 +70,18 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [periodFilter, setPeriodFilter] = useState<'All' | 'Today' | 'Week' | 'Month' | 'Year'>('All');
   const [layoutMode, setLayoutMode] = useState<'list' | 'grid'>('list');
+  const [subTab, setSubTab] = useState<'transactions' | 'calendar'>('transactions');
+  const [localMasked, setLocalMasked] = useState<boolean>(false);
+  const [sortNewestFirst, setSortNewestFirst] = useState<boolean>(true);
+  const isMasked = externalMasked !== undefined ? externalMasked : localMasked;
+  const handleToggleMask = () => {
+    if (onToggleMask) onToggleMask();
+    else setLocalMasked((m) => !m);
+  };
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const listContainerRef = useRef<HTMLDivElement>(null);
+  const lastActiveDateKeyRef = useRef<string>('');
 
   useEffect(() => {
     if (initialSearchQuery !== undefined) {
@@ -193,19 +211,27 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
   // Group by local calendar day (YYYY-MM-DD) using cached formatter
   const groupedByDate = useMemo(() => {
-    const groups = new Map<string, { date: Date; dateStr: string; items: Transaction[]; dayIncome: number; dayExpense: number }>();
+    const groups = new Map<
+      string,
+      { key: string; date: Date; dateStr: string; upperDateLabel: string; items: Transaction[]; dayIncome: number; dayExpense: number }
+    >();
     const currentYear = new Date().getFullYear();
+    const sorted = sortNewestFirst
+      ? filteredTransactions
+      : [...filteredTransactions].reverse();
 
-    for (let i = 0; i < filteredTransactions.length; i++) {
-      const tx = filteredTransactions[i];
+    for (let i = 0; i < sorted.length; i++) {
+      const tx = sorted[i];
       const d = new Date(tx.date);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
       let g = groups.get(key);
       if (!g) {
         g = {
+          key,
           date: d,
           dateStr: formatGroupDate(tx.date, currentYear),
+          upperDateLabel: formatUpperDate(tx.date),
           items: [],
           dayIncome: 0,
           dayExpense: 0,
@@ -219,12 +245,203 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     }
 
     return Array.from(groups.values());
-  }, [filteredTransactions]);
+  }, [filteredTransactions, sortNewestFirst]);
+
+  // Seed & dynamically track which date group is currently scrolled under the sticky header
+  useEffect(() => {
+    if (!onActiveScrollDateChange) return;
+    if (groupedByDate.length === 0) {
+      lastActiveDateKeyRef.current = '';
+      onActiveScrollDateChange(null);
+      return;
+    }
+
+    const reportActiveGroup = () => {
+      const container = listContainerRef.current;
+      if (!container) {
+        const first = groupedByDate[0];
+        if (lastActiveDateKeyRef.current !== first.key) {
+          lastActiveDateKeyRef.current = first.key;
+          onActiveScrollDateChange({
+            dateLabel: first.upperDateLabel,
+            incomeMinor: first.dayIncome,
+            expenseMinor: first.dayExpense,
+          });
+        }
+        return;
+      }
+
+      const nodes = container.querySelectorAll<HTMLElement>('[data-date-group="true"]');
+      if (nodes.length === 0) return;
+
+      // Measure directly below the pinned TopNavbar (56px) + StickyBalanceHeader (~132px)
+      const stickyThresholdY = 188;
+      let chosen: HTMLElement = nodes[0];
+      for (let i = 0; i < nodes.length; i++) {
+        const rect = nodes[i].getBoundingClientRect();
+        if (rect.top <= stickyThresholdY) {
+          chosen = nodes[i];
+        } else {
+          break;
+        }
+      }
+
+      const key = chosen.dataset.dateKey || '';
+      if (key && key !== lastActiveDateKeyRef.current) {
+        lastActiveDateKeyRef.current = key;
+        onActiveScrollDateChange({
+          dateLabel: chosen.dataset.dateLabel || '',
+          incomeMinor: Number(chosen.dataset.dateIncome || 0),
+          expenseMinor: Number(chosen.dataset.dateExpense || 0),
+        });
+      }
+    };
+
+    let ticking = false;
+    const onScroll = () => {
+      if (!ticking) {
+        ticking = true;
+        window.requestAnimationFrame(() => {
+          reportActiveGroup();
+          ticking = false;
+        });
+      }
+    };
+
+    lastActiveDateKeyRef.current = '';
+    reportActiveGroup();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [groupedByDate, onActiveScrollDateChange]);
+
+  const isNegative = totalBalanceMinor < 0;
 
   return (
-    <div className="space-y-4 pb-20 animate-in fade-in duration-150">
+    <div className="space-y-3 pb-20 animate-in fade-in duration-150">
+      {/* Normal Header Section (exact match to IMG_20261226_164718_d608c258.png; scrolls away cleanly) */}
+      <div className="space-y-3">
+        {/* Transactions / Calendar Pill Switcher */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setSubTab('transactions')}
+            className={`py-2.5 text-center text-sm font-extrabold tracking-wide rounded-full transition-all ${
+              subTab === 'transactions'
+                ? 'bg-[#7C3AED] text-white shadow-sm'
+                : 'bg-[#DDD6DF] dark:bg-slate-800 text-slate-900 dark:text-slate-200'
+            }`}
+          >
+            TRANSACTIONS
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('calendar')}
+            className={`py-2.5 text-center text-sm font-extrabold tracking-wide rounded-full transition-all ${
+              subTab === 'calendar'
+                ? 'bg-[#7C3AED] text-white shadow-sm'
+                : 'bg-[#DDD6DF] dark:bg-slate-800 text-slate-900 dark:text-slate-200'
+            }`}
+          >
+            CALENDAR
+          </button>
+        </div>
+
+        {/* Normal Balance Card */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl px-4 pt-3.5 pb-2.5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+          {/* Top Section: Centered TOTAL BALANCE + big amount | right-side Eye toggle */}
+          <div className="relative flex items-center justify-center pb-2.5">
+            <div className="text-center px-10">
+              <div className="text-[11px] font-extrabold text-slate-900 dark:text-slate-100 tracking-wider">
+                TOTAL BALANCE
+              </div>
+              <div
+                className={`text-2xl sm:text-3xl font-extrabold tabular-nums tracking-tight mt-0.5 ${
+                  isNegative ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'
+                }`}
+              >
+                {isMasked ? '••••••••' : formatMinor(totalBalanceMinor, currency)}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleToggleMask}
+              className="absolute right-0 top-1/2 -translate-y-1/2 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 p-2 rounded-full transition-colors"
+              title={isMasked ? 'Show balance' : 'Hide balance'}
+            >
+              {isMasked ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+            </button>
+          </div>
+
+          {/* Middle Section: 2 Centered Columns INCOME | EXPENSES */}
+          <div className="grid grid-cols-2 gap-3 py-2.5 border-t border-slate-100 dark:border-slate-800 text-center tabular-nums">
+            <div>
+              <div className="text-[10px] font-extrabold text-slate-900 dark:text-slate-200 tracking-wider">
+                INCOME
+              </div>
+              <div className="text-sm sm:text-base font-extrabold text-emerald-500 dark:text-emerald-400 mt-0.5">
+                {isMasked ? '••••••' : formatMinor(totalIncomeMinor, currency)}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-extrabold text-slate-900 dark:text-slate-200 tracking-wider">
+                EXPENSES
+              </div>
+              <div className="text-sm sm:text-base font-extrabold text-[#6D4AFF] dark:text-violet-400 mt-0.5">
+                {isMasked ? '••••••' : formatMinor(totalExpenseMinor, currency)}
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Section: Right-aligned RSS Money Manager Barcode */}
+          <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
+            <RssBarcodeMark />
+          </div>
+        </div>
+
+        {/* Count & Quick Layout/Sort Icons Row */}
+        <div className="flex items-center justify-between px-1 pt-0.5">
+          <span className="text-xs font-extrabold tracking-wide text-slate-500 dark:text-slate-400 uppercase">
+            {filteredTransactions.length} TRANSACTIONS
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setLayoutMode('grid')}
+              title="Grid View"
+              className={`p-1.5 rounded-lg border transition-colors ${
+                layoutMode === 'grid'
+                  ? 'border-purple-400 bg-purple-50 dark:bg-purple-950/40 text-purple-600'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setLayoutMode('list')}
+              title="List View"
+              className={`p-1.5 rounded-lg border transition-colors ${
+                layoutMode === 'list'
+                  ? 'border-purple-400 bg-purple-50 dark:bg-purple-950/40 text-purple-600'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500'
+              }`}
+            >
+              <LayoutList className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setSortNewestFirst((v) => !v)}
+              title={sortNewestFirst ? 'Newest first' : 'Oldest first'}
+              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-purple-400 transition-colors"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Filter & Search Toolbar */}
-      <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+      <div className="bg-white dark:bg-slate-900 p-3 sm:p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-2.5">
         {/* Top row: Search input + View layout toggle */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
@@ -370,12 +587,20 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           </button>
         </div>
       ) : layoutMode === 'list' ? (
-        /* LIST VIEW WITH STICKY DAILY DATE HEADERS */
-        <div className="space-y-4">
+        /* LIST VIEW WITH INLINE DAILY DATE HEADERS (active date totals pin inside StickyBalanceHeader) */
+        <div ref={listContainerRef} className="space-y-4">
           {groupedByDate.map((group) => (
-            <div key={group.dateStr} className="space-y-1">
-              {/* Pinned/Sticky Date Header with Day Summary (positioned cleanly below TopNavbar + compact StickyBalanceHeader) */}
-              <div className="sticky top-[90px] z-10 flex items-center justify-between px-3.5 py-1.5 bg-slate-100/95 dark:bg-slate-800/95 backdrop-blur-xs rounded-xl border border-slate-200/80 dark:border-slate-700/80 text-xs">
+            <div
+              key={group.key}
+              data-date-group="true"
+              data-date-key={group.key}
+              data-date-label={group.upperDateLabel}
+              data-date-income={group.dayIncome}
+              data-date-expense={group.dayExpense}
+              className="space-y-1.5"
+            >
+              {/* Inline Date Header with Day Summary */}
+              <div className="flex items-center justify-between px-3.5 py-2 bg-slate-100/90 dark:bg-slate-800/80 rounded-xl border border-slate-200/80 dark:border-slate-700/80 text-xs">
                 <span className="font-bold text-slate-800 dark:text-slate-200">
                   {group.dateStr}
                 </span>
@@ -383,12 +608,12 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 <div className="flex items-center gap-3 font-semibold tabular-nums text-[11px]">
                   {group.dayIncome > 0 && (
                     <span className="text-emerald-600 dark:text-emerald-400">
-                      +{formatMinor(group.dayIncome, currency)}
+                      ↗ {formatMinor(group.dayIncome, currency)}
                     </span>
                   )}
                   {group.dayExpense > 0 && (
-                    <span className="text-rose-600 dark:text-rose-400">
-                      -{formatMinor(group.dayExpense, currency)}
+                    <span className="text-red-600 dark:text-red-400">
+                      ↙ {formatMinor(group.dayExpense, currency)}
                     </span>
                   )}
                 </div>

@@ -16,7 +16,8 @@ import { ThemeService } from './services/themeService';
 import { useSwipeNavigation } from './hooks/useSwipeNavigation';
 import { TopNavbar } from './components/TopNavbar';
 import { BottomNav } from './components/BottomNav';
-import { StickyBalanceHeader } from './components/StickyBalanceHeader';
+import { StickyBalanceHeader, ActiveScrollDateSummary } from './components/StickyBalanceHeader';
+import { formatUpperDate } from './utils/money';
 import { DashboardView } from './views/DashboardView';
 import { TransactionsView } from './views/TransactionsView';
 import { WalletsView } from './views/WalletsView';
@@ -105,6 +106,41 @@ export const App: React.FC = () => {
       });
     }
   }, [activeTab, totalIncomeMinor, totalExpenseMinor, transactions.length]);
+
+  // Synchronized privacy mask & live scrolled date summary for StickyBalanceHeader
+  const [isBalanceMasked, setIsBalanceMasked] = useState<boolean>(false);
+  const [activeScrollDate, setActiveScrollDate] = useState<ActiveScrollDateSummary | null>(null);
+
+  const fallbackDailySummary = useMemo<ActiveScrollDateSummary | null>(() => {
+    if (transactions.length === 0) return null;
+    let latestTs = transactions[0].date;
+    for (let i = 1; i < transactions.length; i++) {
+      if (transactions[i].date > latestTs) latestTs = transactions[i].date;
+    }
+    const target = new Date(latestTs);
+    const y = target.getFullYear();
+    const m = target.getMonth();
+    const d = target.getDate();
+    let inc = 0;
+    let exp = 0;
+    for (let i = 0; i < transactions.length; i++) {
+      const tx = transactions[i];
+      const td = new Date(tx.date);
+      if (td.getFullYear() === y && td.getMonth() === m && td.getDate() === d) {
+        if (tx.type === 'Income') inc += tx.amount;
+        else if (tx.type === 'Expense') exp += tx.amount;
+      }
+    }
+    return {
+      dateLabel: formatUpperDate(latestTs),
+      incomeMinor: inc,
+      expenseMinor: exp,
+    };
+  }, [transactions]);
+
+  const handleToggleBalanceMask = useCallback(() => {
+    setIsBalanceMasked((prev) => !prev);
+  }, []);
 
   // Navigate with browser history support for Android back navigation
   const handleSelectTab = useCallback((tab: string) => {
@@ -449,14 +485,14 @@ export const App: React.FC = () => {
         currency={currency}
       />
 
-      {/* Global Full-Width Compacting Sticky Balance Header (all screens) */}
+      {/* Dedicated Compact Sticky Header Card (only visible when scrolled; shows live scrolled date totals) */}
       <StickyBalanceHeader
         totalBalanceMinor={totalBalanceMinor}
         totalIncomeMinor={headerMeta.income}
         totalExpenseMinor={headerMeta.expense}
         currency={currency}
-        title={headerMeta.title}
-        subtitle={headerMeta.subtitle}
+        activeScrollDate={activeTab === 'transactions' ? (activeScrollDate || fallbackDailySummary) : fallbackDailySummary}
+        isMasked={isBalanceMasked}
       />
 
       {/* Main Viewport Content (supports horizontal swipe to switch tabs) */}
@@ -495,6 +531,9 @@ export const App: React.FC = () => {
               onDeleteTransaction={handleDeleteTransaction}
               onOpenAddModal={handleOpenAddModal}
               onSummaryChange={setTxFilteredTotals}
+              onActiveScrollDateChange={setActiveScrollDate}
+              isMasked={isBalanceMasked}
+              onToggleMask={handleToggleBalanceMask}
               initialSearchQuery={searchQueryForTransactions}
               focusSearchTrigger={focusSearchTrigger}
             />

@@ -1321,17 +1321,26 @@ class MainActivity : AppCompatActivity() {
         if (index == 3) updateMineBadge()
     }
 
+    private var scrolledDailyTotalsCacheKey: List<Transaction>? = null
+    private var scrolledDailyTotalsMap: HashMap<Int, Pair<Long, Long>> = HashMap()
+    private var lastDisplayedStickyDayKey: Int = Int.MIN_VALUE
+    private val stickyDateCal: Calendar = Calendar.getInstance()
+    private val stickyDateFormat: SimpleDateFormat by lazy {
+        SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+    }
+
     /**
-     * One overlay header for Home: navigation, view switcher, balance card and daily summary.
-     * The history scrolls underneath it; the balance card collapses by 40% while its text stays sharp.
+     * Distinct Normal Header (tabs + centered balance card) vs Sticky Header (tabs hidden +
+     * compact balance/income/expenses card + live scrolled date totals row).
+     * Never chops/clips the normal card height during scroll.
      */
     private fun setupHomeStickyHeader() {
         val scroll = binding.homeScreen
         val header = binding.homeUnifiedStickyHeader
         val blurTarget = binding.homeScrollBlurTarget
-        val card = binding.homeHeroBalanceCard
-        val dailySummary = binding.homeDailySummaryRow
-        val viewSwitcher = binding.homeViewListPill.parent as? View
+        val viewSwitcher = binding.homeViewSwitcherRow
+        val normalCard = binding.homeHeroBalanceCard
+        val stickyCard = binding.homeStickyCompactCard
         val blurSurfaceColor = ContextCompat.getColor(this, R.color.rss_surface)
 
         header.setupWith(blurTarget)
@@ -1340,72 +1349,96 @@ class MainActivity : AppCompatActivity() {
         header.setBlurEnabled(false)
         header.clipChildren = false
         header.clipToPadding = false
-        card.clipChildren = true
-        card.clipToPadding = true
+        normalCard.clipChildren = true
+        normalCard.clipToPadding = true
+        stickyCard.clipChildren = true
+        stickyCard.clipToPadding = true
 
-        var expandedCardHeight = 0
-        var lastCardHeight = -1
+        var lastIsSticky = false
         var lastBlurEnabled = false
         var lastOverlayAlpha = -1
-        val topBalanceSegment = card.getChildAt(0)
-        val divider = card.getChildAt(1)
-        val incomeExpenseSegment = binding.homeBalanceIncomeExpenseRow
-        val brandSegment = card.getChildAt(3)
+        val stickyThresholdPx = dp(24)
+
+        fun updateScrolledDateSummary(scrollY: Int) {
+            val rv = binding.transactionsRecyclerView
+            val list = transactionAdapter.currentList
+            if (list.isEmpty() || rv.visibility != View.VISIBLE || rv.childCount == 0) {
+                if (scrollY <= stickyThresholdPx) updateHomeDailySummary()
+                return
+            }
+
+            // Rebuild O(1) day-key -> (income, expense) map only when list reference changes
+            if (list !== scrolledDailyTotalsCacheKey) {
+                val map = HashMap<Int, Pair<Long, Long>>(minOf(list.size, 512))
+                for (i in list.indices) {
+                    val tx = list[i]
+                    stickyDateCal.timeInMillis = tx.date
+                    val dayKey = stickyDateCal.get(Calendar.YEAR) * 1000 + stickyDateCal.get(Calendar.DAY_OF_YEAR)
+                    val cur = map[dayKey]
+                    val inc = (cur?.first ?: 0L) + if (tx.type == "Income") tx.amount else 0L
+                    val exp = (cur?.second ?: 0L) + if (tx.type == "Expense") tx.amount else 0L
+                    map[dayKey] = inc to exp
+                }
+                scrolledDailyTotalsCacheKey = list
+                scrolledDailyTotalsMap = map
+                lastDisplayedStickyDayKey = Int.MIN_VALUE
+            }
+
+            // Find the topmost visible transaction row right below the pinned sticky header
+            val headerBottomY = scrollY + header.height
+            val rvTopInScroll = (rv.parent as? View)?.let { it.top + rv.top } ?: rv.top
+            var matchedTx: Transaction? = null
+            for (i in 0 until rv.childCount) {
+                val child = rv.getChildAt(i) ?: continue
+                val childBottomInScroll = rvTopInScroll + child.bottom
+                if (childBottomInScroll > headerBottomY) {
+                    val pos = rv.getChildAdapterPosition(child)
+                    if (pos != RecyclerView.NO_POSITION && pos in list.indices) {
+                        matchedTx = list[pos]
+                        break
+                    }
+                }
+            }
+            if (matchedTx == null) {
+                matchedTx = list.firstOrNull()
+            }
+            val tx = matchedTx ?: return
+            stickyDateCal.timeInMillis = tx.date
+            val dayKey = stickyDateCal.get(Calendar.YEAR) * 1000 + stickyDateCal.get(Calendar.DAY_OF_YEAR)
+            if (dayKey == lastDisplayedStickyDayKey) return
+            lastDisplayedStickyDayKey = dayKey
+
+            val (dayIncome, dayExpense) = scrolledDailyTotalsMap[dayKey] ?: (0L to 0L)
+            binding.homeDailyDate.text = stickyDateFormat.format(Date(tx.date)).uppercase(Locale.getDefault())
+            binding.homeDailyIncome.text = "↗ ${formatStickyCompactAmount(dayIncome)}"
+            binding.homeDailyExpense.text = "↙ ${formatStickyCompactAmount(dayExpense)}"
+        }
 
         fun applyScrollState(scrollY: Int) {
-            if (expandedCardHeight <= 0) {
-                expandedCardHeight = card.height.takeIf { it > 0 } ?: dp(96)
+            val isSticky = scrollY > stickyThresholdPx && !isCalendarMode
+            if (isSticky != lastIsSticky) {
+                lastIsSticky = isSticky
+                viewSwitcher.visibility = if (isSticky) View.GONE else View.VISIBLE
+                normalCard.visibility = if (isSticky) View.GONE else View.VISIBLE
+                stickyCard.visibility = if (isSticky) View.VISIBLE else View.GONE
             }
-            val compactCardHeight = (expandedCardHeight * 0.60f).toInt()
-            val collapseDistance = (expandedCardHeight - compactCardHeight).coerceAtLeast(1)
-            val progress = (scrollY.toFloat() / collapseDistance).coerceIn(0f, 1f)
-            val visualHeight = (expandedCardHeight - collapseDistance * progress).toInt()
-                .coerceIn(compactCardHeight, expandedCardHeight)
-
-            if (visualHeight != lastCardHeight) {
-                lastCardHeight = visualHeight
-                card.layoutParams = card.layoutParams.apply { height = visualHeight }
-            }
-
-            // Preserve the authored typography and artwork at full scale. Only the
-            // card's viewport height changes; its children are laid out at natural size
-            // and clipped by the rounded card container as it collapses.
-            topBalanceSegment?.apply {
-                pivotY = 0f
-                scaleY = 1f
-                translationY = 0f
-            }
-            divider?.translationY = 0f
-            incomeExpenseSegment.apply {
-                pivotY = 0f
-                translationY = 0f
-                scaleY = 1f
-            }
-            brandSegment?.apply {
-                pivotY = 0f
-                translationY = 0f
-                scaleY = 1f
-            }
-
-            val backgroundAlpha = (255 - (progress * 52f)).toInt().coerceIn(203, 255)
-            card.background?.alpha = backgroundAlpha
-            // Keep the daily summary attached to the balance card while its viewport
-            // remains full-height; never scale or independently collapse this row.
-            dailySummary.background?.alpha = backgroundAlpha
-            viewSwitcher?.background?.alpha = backgroundAlpha
 
             val blurEnabled = scrollY > 0
             if (blurEnabled != lastBlurEnabled) {
                 lastBlurEnabled = blurEnabled
                 header.setBlurEnabled(blurEnabled)
-                header.elevation = if (blurEnabled) dp(1).toFloat() else 0f
+                header.elevation = if (blurEnabled) dp(2).toFloat() else 0f
             }
-            val overlayAlpha = if (blurEnabled) 132 else 0
+            val overlayAlpha = if (blurEnabled) 185 else 0
             if (overlayAlpha != lastOverlayAlpha) {
                 lastOverlayAlpha = overlayAlpha
                 header.setOverlayColor(
                     androidx.core.graphics.ColorUtils.setAlphaComponent(blurSurfaceColor, overlayAlpha)
                 )
+            }
+
+            if (isSticky) {
+                updateScrolledDateSummary(scrollY)
             }
         }
 
@@ -1417,7 +1450,6 @@ class MainActivity : AppCompatActivity() {
                 scrollContent.paddingRight,
                 scrollContent.paddingBottom
             )
-            expandedCardHeight = card.height.takeIf { it > 0 } ?: dp(96)
             applyScrollState(scroll.scrollY)
         }
         scroll.onScrollYChanged = ::applyScrollState
@@ -2514,18 +2546,41 @@ class MainActivity : AppCompatActivity() {
             else -> periodIncome - periodExpense
         }
 
-        binding.balanceText.text = displayLkrMinor(netBalance)
-        binding.balanceText.setTextColor(ContextCompat.getColor(this, if (netBalance < 0L) R.color.rss_expense else R.color.rss_navy))
-        binding.incomeText.text = formatLkrMinor(periodIncome)
-        binding.expenseText.text = formatLkrMinor(periodExpense)
+        val balDisplay = displayLkrMinor(netBalance)
+        val balColor = ContextCompat.getColor(this, if (netBalance < 0L) R.color.rss_expense else R.color.rss_navy)
+        val incDisplay = formatLkrMinor(periodIncome)
+        val expDisplay = formatLkrMinor(periodExpense)
         val incomeExpensePalette = when (prefs.getString("cfg_income_expense_colors", "Green/Red")) {
             "Blue/Orange" -> "#2563EB" to "#EA580C"
             "Emerald/Crimson" -> "#059669" to "#E11D48"
             else -> "#16A34A" to "#DC2626"
         }
-        binding.incomeText.setTextColor(Color.parseColor(incomeExpensePalette.first))
-        binding.expenseText.setTextColor(Color.parseColor(incomeExpensePalette.second))
+        val incColor = Color.parseColor(incomeExpensePalette.first)
+        val expColor = Color.parseColor(incomeExpensePalette.second)
+
+        binding.balanceText.text = balDisplay
+        binding.balanceText.setTextColor(balColor)
+        binding.incomeText.text = incDisplay
+        binding.expenseText.text = expDisplay
+        binding.incomeText.setTextColor(incColor)
+        binding.expenseText.setTextColor(expColor)
+
+        // Keep dedicated Sticky Header Card synchronized
+        binding.stickyBalanceText.text = balDisplay
+        binding.stickyBalanceText.setTextColor(balColor)
+        binding.stickyIncomeText.text = incDisplay
+        binding.stickyExpenseText.text = expDisplay
+        binding.stickyIncomeText.setTextColor(incColor)
+        binding.stickyExpenseText.setTextColor(expColor)
+
+        lastDisplayedStickyDayKey = Int.MIN_VALUE
         updateHomeDailySummary()
+    }
+
+    private fun formatStickyCompactAmount(minor: Long): String {
+        if (hideAmounts) return "••••••"
+        val value = minor / 100.0
+        return String.format(Locale.US, "%,.2f", kotlin.math.abs(value))
     }
 
     private fun updateHomeDailySummary() {
@@ -2534,6 +2589,12 @@ class MainActivity : AppCompatActivity() {
                 set(Calendar.YEAR, calendarYear)
                 set(Calendar.MONTH, calendarMonth)
                 set(Calendar.DAY_OF_MONTH, selectedCalendarDayOfMonth!!)
+            } else if (::transactionAdapter.isInitialized) {
+                // Default to most recent visible transaction date if present
+                val firstTx = transactionAdapter.currentList.firstOrNull()
+                if (firstTx != null) {
+                    timeInMillis = firstTx.date
+                }
             }
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
@@ -2554,9 +2615,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        binding.homeDailyDate.text = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(startMillis))
-        binding.homeDailyIncome.text = "↑ ${displayLkrMinor(dailyIncome)}"
-        binding.homeDailyExpense.text = "↓ ${displayLkrMinor(dailyExpense)}"
+        binding.homeDailyDate.text = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(startMillis)).uppercase(Locale.getDefault())
+        binding.homeDailyIncome.text = "↗ ${formatStickyCompactAmount(dailyIncome)}"
+        binding.homeDailyExpense.text = "↙ ${formatStickyCompactAmount(dailyExpense)}"
     }
 
     private fun computeActiveRenderDateRange(): Pair<Long, Long>? {
@@ -2613,11 +2674,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyRenderedTransactionsList(sorted: List<Transaction>) {
-        binding.transactionCount.text = "${sorted.size} transaction${if (sorted.size == 1) "" else "s"}"
+        binding.transactionCount.text = "${sorted.size} TRANSACTION${if (sorted.size == 1) "" else "S"}"
         binding.transactionsEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
         binding.transactionsRecyclerView.visibility = if (sorted.isEmpty()) View.GONE else View.VISIBLE
         updateHistorySortControl()
+        lastDisplayedStickyDayKey = Int.MIN_VALUE
         transactionAdapter.submitList(ArrayList(sorted)) {
+            updateHomeDailySummary()
             if (sorted.size <= 30) {
                 binding.transactionsRecyclerView.requestLayout()
                 (binding.transactionsRecyclerView.parent as? View)?.requestLayout()
