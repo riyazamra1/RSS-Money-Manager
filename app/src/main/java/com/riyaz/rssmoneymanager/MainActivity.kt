@@ -635,6 +635,30 @@ class MainActivity : AppCompatActivity() {
         binding.slideFooterVersion.text = "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
     }
 
+    /**
+     * Restores the transaction-list position captured before the deep fast-scroll
+     * gesture, then restores the outer home scroll offset. Both operations are
+     * posted so the nested ScrollView and RecyclerView have completed layout.
+     */
+    private fun restoreDeepScrollCheckpoint() {
+        if (!hasSavedScrollCheckpoint) return
+
+        val position = savedDeepScrollPos
+        val offset = savedDeepScrollOffset
+        val outerY = savedOuterScrollY
+        hasSavedScrollCheckpoint = false
+
+        binding.transactionsRecyclerView.post {
+            val manager = binding.transactionsRecyclerView.layoutManager as? LinearLayoutManager
+            if (position >= 0 && manager != null) {
+                manager.scrollToPositionWithOffset(position, offset)
+            }
+            binding.homeScreen.post {
+                binding.homeScreen.scrollTo(0, outerY.coerceAtLeast(0))
+            }
+        }
+    }
+
     private fun setupTransactionsRecyclerView() {
         transactionAdapter = TransactionAdapter(
             formatAmount = ::formatMinor,
