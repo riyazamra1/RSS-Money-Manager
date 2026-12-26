@@ -127,7 +127,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setUpdateStatus('Checking for updates...');
     setTimeout(() => {
       setIsCheckingUpdate(false);
-      setUpdateStatus('RSS Money Manager v1.34 (Build 434) is up to date.');
+      setUpdateStatus('RSS Money Manager v1.35 (Build 435) is up to date.');
     }, 800);
   };
 
@@ -452,7 +452,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="space-y-3 text-xs">
           <div className="flex items-center justify-between py-2">
             <div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200">Installed Version: v1.34 (Build 434)</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200">Installed Version: v1.35 (Build 435)</div>
               <div className="text-slate-400 text-[11px]">{updateStatus || 'Latest production build installed.'}</div>
             </div>
             <button
@@ -463,6 +463,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
               <span>Check for Updates</span>
             </button>
+          </div>
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+            <div className="font-bold text-slate-800 dark:text-slate-200 text-[11px] uppercase tracking-wider">
+              What&apos;s New in v1.35
+            </div>
+            <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300 list-disc pl-4">
+              <li>Separate normal Balance Card and compact Scroll Sticky Header with live scrolled date, income, and expense totals.</li>
+              <li>Smooth animated cross-fade and slide transition between normal and sticky balance cards.</li>
+              <li>Fixed transaction history bottom clipping and smoother scrolling/flinging across small and large lists.</li>
+              <li>Added the 5th home-screen widget (RSS Budget Summary).</li>
+              <li>Background APK downloads with &ldquo;Update Download Completed&rdquo; notification and RSS app logo.</li>
+              <li>Enhanced Search two-row summary, Theme Studio polish, and faster returning-user startup.</li>
+            </ul>
           </div>
         </div>
       </div>
@@ -553,7 +566,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Product of Razeen Smart Solutions (Pvt) Ltd.
               </div>
               <div className="text-slate-400 text-[11px] mt-0.5">
-                Version 1.34 · Build 434 · com.riyaz.rssmoneymanager
+                Version 1.35 · Build 435 · com.riyaz.rssmoneymanager
               </div>
             </div>
           </div>

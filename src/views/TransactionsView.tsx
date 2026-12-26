@@ -79,6 +79,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     else setLocalMasked((m) => !m);
   };
 
+  const [normalHeaderHidden, setNormalHeaderHidden] = useState<boolean>(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listContainerRef = useRef<HTMLDivElement>(null);
   const lastActiveDateKeyRef = useRef<string>('');
@@ -274,14 +275,21 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       const nodes = container.querySelectorAll<HTMLElement>('[data-date-group="true"]');
       if (nodes.length === 0) return;
 
-      // Measure directly below the pinned TopNavbar (56px) + StickyBalanceHeader (~132px)
-      const stickyThresholdY = 188;
-      let chosen: HTMLElement = nodes[0];
+      // Measure directly below the actual pinned StickyBalanceHeader height
+      const stickyEl = document.querySelector<HTMLElement>('[data-sticky-balance-header="true"]');
+      const measuredBottom = stickyEl ? Math.round(stickyEl.getBoundingClientRect().bottom) : 0;
+      const stickyThresholdY = measuredBottom > 80 ? measuredBottom + 4 : 196;
+
+      // Track smooth fade-out state for the normal header card
+      const y = window.scrollY;
+      setNormalHeaderHidden((prev) => (prev ? y > 112 : y > 148));
+
+      // Pick the first date group whose bottom still extends below the sticky header
+      let chosen: HTMLElement = nodes[nodes.length - 1];
       for (let i = 0; i < nodes.length; i++) {
         const rect = nodes[i].getBoundingClientRect();
-        if (rect.top <= stickyThresholdY) {
+        if (rect.bottom > stickyThresholdY) {
           chosen = nodes[i];
-        } else {
           break;
         }
       }
@@ -311,15 +319,23 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     lastActiveDateKeyRef.current = '';
     reportActiveGroup();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
   }, [groupedByDate, onActiveScrollDateChange]);
 
   const isNegative = totalBalanceMinor < 0;
 
   return (
-    <div className="space-y-3 pb-20 animate-in fade-in duration-150">
-      {/* Normal Header Section (exact match to IMG_20261226_164718_d608c258.png; scrolls away cleanly) */}
-      <div className="space-y-3">
+    <div className="space-y-3 pb-28 animate-in fade-in duration-150">
+      {/* Normal Header Section (smoothly fades/slides away as StickyBalanceHeader arrives) */}
+      <div
+        className={`space-y-3 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
+          normalHeaderHidden ? 'opacity-0 -translate-y-2' : 'opacity-100 translate-y-0'
+        }`}
+      >
         {/* Transactions / Calendar Pill Switcher */}
         <div className="grid grid-cols-2 gap-2">
           <button

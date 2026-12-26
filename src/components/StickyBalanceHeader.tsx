@@ -61,7 +61,7 @@ export const StickyBalanceHeader: React.FC<StickyBalanceHeaderProps> = React.mem
 
     const updateSticky = () => {
       const y = window.scrollY;
-      setIsSticky(y > 140);
+      setIsSticky((prev) => (prev ? y > 112 : y > 148));
       ticking = false;
     };
 
@@ -77,8 +77,6 @@ export const StickyBalanceHeader: React.FC<StickyBalanceHeaderProps> = React.mem
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  if (!isSticky) return null;
-
   const dateLabel = activeScrollDate?.dateLabel || formatUpperDate(Date.now());
   const dayIncome = activeScrollDate?.incomeMinor ?? 0;
   const dayExpense = activeScrollDate?.expenseMinor ?? 0;
@@ -86,7 +84,13 @@ export const StickyBalanceHeader: React.FC<StickyBalanceHeaderProps> = React.mem
   return (
     <div
       data-sticky-balance-header="true"
-      className={`fixed top-14 left-0 right-0 z-20 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-md border-b border-slate-200/90 dark:border-slate-800 rounded-b-2xl transition-all duration-150 ${className}`}
+      data-sticky-visible={isSticky ? 'true' : 'false'}
+      aria-hidden={!isSticky}
+      className={`fixed top-14 left-0 right-0 z-20 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-md border-b border-slate-200/90 dark:border-slate-800 rounded-b-2xl transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
+        isSticky
+          ? 'opacity-100 translate-y-0 pointer-events-auto'
+          : 'opacity-0 -translate-y-4 pointer-events-none'
+      } ${className}`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 space-y-1.5">
         {/* Row 1: Left Total Balance | Right stacked Income & Expenses */}

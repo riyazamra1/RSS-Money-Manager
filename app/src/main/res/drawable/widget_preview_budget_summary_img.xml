@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="250dp" android:height="110dp">
+        <shape android:shape="rectangle">
+            <gradient android:angle="135" android:startColor="#1C160C" android:endColor="#2E2414" />
+            <corners android:radius="18dp" />
+            <stroke android:width="1.5dp" android:color="#D4A937" />
+        </shape>
+    </item>
+    <!-- Header icon + title + month -->
+    <item android:width="18dp" android:height="18dp" android:left="14dp" android:top="13dp">
+        <shape android:shape="oval"><solid android:color="#D4A937" /></shape>
+    </item>
+    <item android:width="104dp" android:height="9dp" android:left="40dp" android:top="17dp">
+        <shape android:shape="rectangle"><solid android:color="#E8C96D" /><corners android:radius="4dp" /></shape>
+    </item>
+    <item android:width="44dp" android:height="7dp" android:left="192dp" android:top="18dp">
+        <shape android:shape="rectangle"><solid android:color="#99FFFFFF" /><corners android:radius="3dp" /></shape>
+    </item>
+    <!-- Spent / Remaining metrics -->
+    <item android:width="92dp" android:height="14dp" android:left="14dp" android:top="52dp">
+        <shape android:shape="rectangle"><solid android:color="#FF8A80" /><corners android:radius="4dp" /></shape>
+    </item>
+    <item android:width="92dp" android:height="14dp" android:left="144dp" android:top="52dp">
+        <shape android:shape="rectangle"><solid android:color="#5CE08A" /><corners android:radius="4dp" /></shape>
+    </item>
+    <!-- Progress track & fill -->
+    <item android:width="222dp" android:height="7dp" android:left="14dp" android:top="86dp">
+        <shape android:shape="rectangle"><solid android:color="#40FFFFFF" /><corners android:radius="4dp" /></shape>
+    </item>
+    <item android:width="88dp" android:height="7dp" android:left="14dp" android:top="86dp">
+        <shape android:shape="rectangle"><solid android:color="#5CE08A" /><corners android:radius="4dp" /></shape>
+    </item>
+</layer-list>

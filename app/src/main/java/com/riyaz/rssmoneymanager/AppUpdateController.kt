@@ -142,8 +142,7 @@ class AppUpdateController(context: Context) {
                         }
                         release.buildNumber == BuildConfig.VERSION_CODE -> {
                             onStatusChanged?.invoke("RSS Money Manager is up to date (Build ${BuildConfig.VERSION_CODE}).")
-                            if (shouldShowWhatsNew(release)) showWhatsNewDialog(activity, release)
-                            else if (manualCheck) showInfo(activity, "You're Up to Date", versionComparisonText(release))
+                            if (shouldShowWhatsNew(release) || manualCheck) showWhatsNewDialog(activity, release)
                         }
                         else -> {
                             onStatusChanged?.invoke("Installed build is newer than the latest GitHub release.")

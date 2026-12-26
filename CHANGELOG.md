@@ -1,13 +1,19 @@
 # RSS Money Manager — Changelog
 
 ## [Unreleased]
-- Add a fixed modern two-row summary to the full-screen Search page. Show Total, Income/Expense/Transfer counts on the first row and total transaction count plus full-format category amounts on the second row; values update with the active search and filters.
-- Make the numeric keypad Done action move focus to Description and open the Android text keyboard.
-- Add a Search Clear control beside Wallet to reset the query and all active filters together.
-- Shorten returning-user splash transitions to 40 ms while retaining a 650 ms first-install introduction.
-- Reduce refresh work by updating only the currently visible main tab; hidden tabs refresh when opened.
 
 # Changelog
+
+## [1.35] - 2026-12-26
+- Add a separate normal Balance Card (with Transactions/Calendar tabs, centered balance, eye toggle, Income/Expenses, and RSS barcode) and a compact Scroll Sticky Header Card with live scrolled date, income, and expense totals.
+- Add smooth animated cross-fade and slide transitions between the normal and sticky balance cards with zero sudden jumping.
+- Fix live sticky date, income, and expense tracking when scrolling both small (<=100) and large (>100) transaction histories using accurate base-currency totals.
+- Fix transaction history bottom clipping and restore silky-smooth native scrolling and fling momentum across all list sizes.
+- Add the new RSS Budget Summary home-screen widget (5 home-screen widgets total).
+- Run APK update downloads in the background even when the app is closed, showing the "Update Download Completed" notification with the RSS app logo when ready.
+- Add a fixed modern two-row summary to the full-screen Search page with live counts and category totals.
+- Make the numeric keypad Done action move focus to Description and open the Android text keyboard, and add a Search Clear control beside Wallet.
+- Polish Theme Studio controls and shorten returning-user splash transitions while reducing hidden-tab refresh work.
 
 ## [1.34] - 2026-12-16
 - Replace the main Wallet full-screen picker with an inline selector matching Category Grid/Tree layout, sizing, selected-state styling, and expand/collapse behavior.

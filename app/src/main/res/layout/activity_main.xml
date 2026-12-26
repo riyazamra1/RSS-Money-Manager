@@ -50,7 +50,7 @@
                     android:paddingStart="16dp"
                     android:paddingTop="0dp"
                     android:paddingEnd="16dp"
-                    android:paddingBottom="120dp">
+                    android:paddingBottom="140dp">
 
                     <!-- Top Header Bar with Slide Menu Trigger, Account & Balance Dropdown, Theme/Visibility & Logo -->
                                         <!-- One sticky parent contains navigation, balance card and daily summary. -->
@@ -453,11 +453,11 @@
                         android:layout_marginStart="-16dp"
                         android:layout_marginTop="4dp"
                         android:layout_marginEnd="-16dp"
-                        android:paddingBottom="24dp"
+                        android:paddingBottom="48dp"
                         android:clipChildren="false"
                         android:clipToPadding="false"
                         android:nestedScrollingEnabled="false"
-                        android:overScrollMode="never" />
+                        android:overScrollMode="ifContentScrolls" />
                 </LinearLayout>
             </com.riyaz.rssmoneymanager.StickyBalanceScrollView>
                 </eightbitlab.com.blurview.BlurTarget>
@@ -731,6 +731,13 @@
                         android:orientation="vertical"
                         android:clipChildren="false"
                         android:clipToPadding="false">
+
+                        <FrameLayout
+                            android:id="@+id/home_balance_card_stage"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipChildren="false"
+                            android:clipToPadding="false">
 
                         <!-- NORMAL BALANCE CARD (visible at top; NOT clipped or chopped) -->
                         <LinearLayout
@@ -1108,6 +1115,7 @@
                                     android:textStyle="bold" />
                             </LinearLayout>
                         </LinearLayout>
+                        </FrameLayout>
                     </LinearLayout>
 
                     

@@ -1,5 +1,8 @@
 package com.riyaz.rssmoneymanager
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.ClipData
@@ -39,6 +42,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.GravityCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -611,7 +615,19 @@ class MainActivity : AppCompatActivity() {
             // should clip a row while the outer header and inner history hand off scrolling.
             clipChildren = false
             clipToPadding = false
-            setPadding(paddingLeft, paddingTop, paddingRight, dp(24))
+            setPadding(paddingLeft, paddingTop, paddingRight, dp(48))
+            availableViewportHeightProvider = {
+                val scrollH = binding.homeScreen.height
+                val stickyHeaderH = binding.homeStickyCompactCard.height.takeIf { it > 0 }?.let {
+                    binding.homeTopHeader.height + dp(10) + it
+                } ?: binding.homeUnifiedStickyHeader.height
+                val historyHeaderH = binding.transactionHistoryHeader.height.takeIf { it > 0 } ?: dp(40)
+                if (scrollH > 0 && stickyHeaderH > 0) {
+                    (scrollH - stickyHeaderH - historyHeaderH + dp(8)).coerceAtLeast(dp(300))
+                } else {
+                    0
+                }
+            }
             layoutManager = LinearLayoutManager(this@MainActivity).apply {
                 isItemPrefetchEnabled = true
                 initialPrefetchItemCount = 12
@@ -1324,6 +1340,11 @@ class MainActivity : AppCompatActivity() {
     private var scrolledDailyTotalsCacheKey: List<Transaction>? = null
     private var scrolledDailyTotalsMap: HashMap<Int, Pair<Long, Long>> = HashMap()
     private var lastDisplayedStickyDayKey: Int = Int.MIN_VALUE
+    private var stickyHeaderAnimator: ValueAnimator? = null
+    private var stickyTransitionProgress: Float = 0f
+    private var refreshStickyDateCallback: (() -> Unit)? = null
+    private val stickyHeaderLoc = IntArray(2)
+    private val stickyChildLoc = IntArray(2)
     private val stickyDateCal: Calendar = Calendar.getInstance()
     private val stickyDateFormat: SimpleDateFormat by lazy {
         SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
@@ -1331,15 +1352,18 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * Distinct Normal Header (tabs + centered balance card) vs Sticky Header (tabs hidden +
-     * compact balance/income/expenses card + live scrolled date totals row).
-     * Never chops/clips the normal card height during scroll.
+     * compact balance/income/expenses card + live scrolled date totals row) with a smooth
+     * 260ms animated cross-fade/slide transition and accurate screen-coordinate tracking for
+     * both outer ScrollView (<=100 rows) and inner RecyclerView (>100 rows) scrolling.
      */
     private fun setupHomeStickyHeader() {
         val scroll = binding.homeScreen
         val header = binding.homeUnifiedStickyHeader
         val blurTarget = binding.homeScrollBlurTarget
+        val viewSwitcher = binding.homeViewSwitcherRow
         val normalCard = binding.homeHeroBalanceCard
         val stickyCard = binding.homeStickyCompactCard
+        val cardStage = binding.homeBalanceCardStage
         val blurSurfaceColor = ContextCompat.getColor(this, R.color.rss_surface)
 
         header.setupWith(blurTarget)
@@ -1353,58 +1377,98 @@ class MainActivity : AppCompatActivity() {
         stickyCard.clipChildren = true
         stickyCard.clipToPadding = true
 
+        // Ensure initial un-scrolled state
+        normalCard.visibility = View.VISIBLE
+        normalCard.alpha = 1f
+        normalCard.translationY = 0f
+        stickyCard.visibility = View.GONE
+        stickyCard.alpha = 0f
+        stickyCard.translationY = dp(14).toFloat()
+        stickyTransitionProgress = 0f
+
+        val normalSwitcherHeight = dp(40)
+        val normalSwitcherTopMargin = dp(8)
+        var measuredNormalCardHeight = 0
+        var measuredStickyCardHeight = 0
         var lastIsSticky = false
         var lastBlurEnabled = false
         var lastOverlayAlpha = -1
-        val stickyThresholdPx = dp(24)
+        val enterStickyThresholdPx = dp(36)
+        val exitStickyThresholdPx = dp(14)
+        val slideDistancePx = dp(14).toFloat()
+        val switcherSlidePx = dp(16).toFloat()
+        val interpolator = FastOutSlowInInterpolator()
 
-        fun updateScrolledDateSummary(scrollY: Int) {
+        fun ensureCardHeights() {
+            if (normalCard.height > 0) measuredNormalCardHeight = normalCard.height
+            if (stickyCard.height > 0) measuredStickyCardHeight = stickyCard.height
+        }
+
+        fun rebuildDailyTotalsIfNeeded(list: List<Transaction>) {
+            if (list === scrolledDailyTotalsCacheKey) return
+            val map = HashMap<Int, Pair<Long, Long>>(minOf(list.size, 512))
+            for (i in list.indices) {
+                val tx = list[i]
+                stickyDateCal.timeInMillis = tx.date
+                val dayKey = stickyDateCal.get(Calendar.YEAR) * 1000 + stickyDateCal.get(Calendar.DAY_OF_YEAR)
+                val cur = map[dayKey]
+                val amt = tx.lkrAmountMinor
+                val inc = (cur?.first ?: 0L) + if (tx.type == "Income") amt else 0L
+                val exp = (cur?.second ?: 0L) + if (tx.type == "Expense") amt else 0L
+                map[dayKey] = inc to exp
+            }
+            scrolledDailyTotalsCacheKey = list
+            scrolledDailyTotalsMap = map
+            lastDisplayedStickyDayKey = Int.MIN_VALUE
+        }
+
+        fun updateScrolledDateSummary(force: Boolean = false) {
+            if (!::transactionAdapter.isInitialized) return
             val rv = binding.transactionsRecyclerView
             val list = transactionAdapter.currentList
-            if (list.isEmpty() || rv.visibility != View.VISIBLE || rv.childCount == 0) {
-                if (scrollY <= stickyThresholdPx) updateHomeDailySummary()
+            if (list.isEmpty()) {
+                updateHomeDailySummary()
+                return
+            }
+            rebuildDailyTotalsIfNeeded(list)
+
+            if (rv.visibility != View.VISIBLE || rv.childCount == 0) {
+                if (force) updateHomeDailySummary()
                 return
             }
 
-            // Rebuild O(1) day-key -> (income, expense) map only when list reference changes
-            if (list !== scrolledDailyTotalsCacheKey) {
-                val map = HashMap<Int, Pair<Long, Long>>(minOf(list.size, 512))
-                for (i in list.indices) {
-                    val tx = list[i]
-                    stickyDateCal.timeInMillis = tx.date
-                    val dayKey = stickyDateCal.get(Calendar.YEAR) * 1000 + stickyDateCal.get(Calendar.DAY_OF_YEAR)
-                    val cur = map[dayKey]
-                    val inc = (cur?.first ?: 0L) + if (tx.type == "Income") tx.amount else 0L
-                    val exp = (cur?.second ?: 0L) + if (tx.type == "Expense") tx.amount else 0L
-                    map[dayKey] = inc to exp
-                }
-                scrolledDailyTotalsCacheKey = list
-                scrolledDailyTotalsMap = map
-                lastDisplayedStickyDayKey = Int.MIN_VALUE
+            // Use screen coordinates so detection is 100% accurate whether scrolling the
+            // outer ScrollView (<=100 rows) or the inner RecyclerView (>100 rows).
+            header.getLocationOnScreen(stickyHeaderLoc)
+            val effectiveHeaderH = if (lastIsSticky && stickyCard.height > 0) {
+                binding.homeTopHeader.height + dp(10) + stickyCard.height
+            } else {
+                header.height
             }
+            val headerBottomScreenY = stickyHeaderLoc[1] + effectiveHeaderH + dp(2)
 
-            // Find the topmost visible transaction row right below the pinned sticky header
-            val headerBottomY = scrollY + header.height
-            val rvTopInScroll = (rv.parent as? View)?.let { it.top + rv.top } ?: rv.top
             var matchedTx: Transaction? = null
+            var lastVisibleTx: Transaction? = null
             for (i in 0 until rv.childCount) {
                 val child = rv.getChildAt(i) ?: continue
-                val childBottomInScroll = rvTopInScroll + child.bottom
-                if (childBottomInScroll > headerBottomY) {
-                    val pos = rv.getChildAdapterPosition(child)
-                    if (pos != RecyclerView.NO_POSITION && pos in list.indices) {
-                        matchedTx = list[pos]
-                        break
-                    }
+                val pos = rv.getChildAdapterPosition(child)
+                if (pos == RecyclerView.NO_POSITION || pos !in list.indices) continue
+                val txCandidate = list[pos]
+                lastVisibleTx = txCandidate
+                child.getLocationOnScreen(stickyChildLoc)
+                val childBottomScreenY = stickyChildLoc[1] + child.height
+                if (childBottomScreenY > headerBottomScreenY) {
+                    matchedTx = txCandidate
+                    break
                 }
             }
             if (matchedTx == null) {
-                matchedTx = list.firstOrNull()
+                matchedTx = lastVisibleTx ?: list.firstOrNull()
             }
             val tx = matchedTx ?: return
             stickyDateCal.timeInMillis = tx.date
             val dayKey = stickyDateCal.get(Calendar.YEAR) * 1000 + stickyDateCal.get(Calendar.DAY_OF_YEAR)
-            if (dayKey == lastDisplayedStickyDayKey) return
+            if (!force && dayKey == lastDisplayedStickyDayKey) return
             lastDisplayedStickyDayKey = dayKey
 
             val (dayIncome, dayExpense) = scrolledDailyTotalsMap[dayKey] ?: (0L to 0L)
@@ -1413,12 +1477,118 @@ class MainActivity : AppCompatActivity() {
             binding.homeDailyExpense.text = "↙ ${formatStickyCompactAmount(dayExpense)}"
         }
 
+        fun applyTransitionProgress(p: Float) {
+            val clamped = p.coerceIn(0f, 1f)
+            stickyTransitionProgress = clamped
+
+            // View switcher row smoothly fades, slides up, and collapses height
+            val swAlpha = (1f - clamped * 1.6f).coerceIn(0f, 1f)
+            viewSwitcher.alpha = swAlpha
+            viewSwitcher.translationY = -switcherSlidePx * clamped
+            val swLp = viewSwitcher.layoutParams as? LinearLayout.LayoutParams
+            if (swLp != null) {
+                val targetH = (normalSwitcherHeight * (1f - clamped)).toInt()
+                val targetTop = (normalSwitcherTopMargin * (1f - clamped)).toInt()
+                if (swLp.height != targetH || swLp.topMargin != targetTop) {
+                    swLp.height = targetH
+                    swLp.topMargin = targetTop
+                    viewSwitcher.layoutParams = swLp
+                }
+            }
+
+            // Smooth cross-fade & slide between normal and sticky cards in the same FrameLayout
+            normalCard.alpha = (1f - clamped).coerceIn(0f, 1f)
+            normalCard.translationY = -slideDistancePx * clamped
+            stickyCard.alpha = clamped
+            stickyCard.translationY = slideDistancePx * (1f - clamped)
+
+            // Smoothly interpolate card stage height when both measurements are known
+            if (measuredNormalCardHeight > 0 && measuredStickyCardHeight > 0) {
+                val stageLp = cardStage.layoutParams
+                val targetStageH = (measuredNormalCardHeight + (measuredStickyCardHeight - measuredNormalCardHeight) * clamped).toInt()
+                if (stageLp.height != targetStageH) {
+                    stageLp.height = targetStageH
+                    cardStage.layoutParams = stageLp
+                }
+            }
+        }
+
+        fun animateStickyState(toSticky: Boolean) {
+            ensureCardHeights()
+            stickyHeaderAnimator?.cancel()
+
+            // Make both cards visible during the cross-fade transition
+            viewSwitcher.visibility = View.VISIBLE
+            normalCard.visibility = View.VISIBLE
+            stickyCard.visibility = View.VISIBLE
+
+            // If stickyCard hasn't been laid out yet, measure it once before interpolating height
+            if (measuredStickyCardHeight == 0 && cardStage.width > 0) {
+                val wSpec = View.MeasureSpec.makeMeasureSpec(cardStage.width, View.MeasureSpec.EXACTLY)
+                val hSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                stickyCard.measure(wSpec, hSpec)
+                measuredStickyCardHeight = stickyCard.measuredHeight
+            }
+
+            val startP = stickyTransitionProgress
+            val endP = if (toSticky) 1f else 0f
+            if (toSticky) updateScrolledDateSummary(force = true)
+
+            val animator = ValueAnimator.ofFloat(startP, endP).apply {
+                duration = 240L
+                this.interpolator = interpolator
+                addUpdateListener { anim ->
+                    applyTransitionProgress(anim.animatedValue as Float)
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    private var cancelled = false
+                    override fun onAnimationCancel(animation: Animator) {
+                        cancelled = true
+                    }
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (cancelled) return
+                        if (toSticky) {
+                            viewSwitcher.visibility = View.GONE
+                            normalCard.visibility = View.GONE
+                            stickyCard.visibility = View.VISIBLE
+                            stickyCard.alpha = 1f
+                            stickyCard.translationY = 0f
+                            updateScrolledDateSummary(force = true)
+                        } else {
+                            viewSwitcher.visibility = View.VISIBLE
+                            viewSwitcher.alpha = 1f
+                            viewSwitcher.translationY = 0f
+                            (viewSwitcher.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                                lp.height = normalSwitcherHeight
+                                lp.topMargin = normalSwitcherTopMargin
+                                viewSwitcher.layoutParams = lp
+                            }
+                            normalCard.visibility = View.VISIBLE
+                            normalCard.alpha = 1f
+                            normalCard.translationY = 0f
+                            stickyCard.visibility = View.GONE
+                        }
+                        val stageLp = cardStage.layoutParams
+                        if (stageLp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                            stageLp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                            cardStage.layoutParams = stageLp
+                        }
+                    }
+                })
+            }
+            stickyHeaderAnimator = animator
+            animator.start()
+        }
+
         fun applyScrollState(scrollY: Int) {
-            val isSticky = scrollY > stickyThresholdPx && !isCalendarMode
+            val isSticky = when {
+                isCalendarMode -> false
+                lastIsSticky -> scrollY > exitStickyThresholdPx
+                else -> scrollY > enterStickyThresholdPx
+            }
             if (isSticky != lastIsSticky) {
                 lastIsSticky = isSticky
-                normalCard.visibility = if (isSticky) View.GONE else View.VISIBLE
-                stickyCard.visibility = if (isSticky) View.VISIBLE else View.GONE
+                animateStickyState(isSticky)
             }
 
             val blurEnabled = scrollY > 0
@@ -1427,7 +1597,7 @@ class MainActivity : AppCompatActivity() {
                 header.setBlurEnabled(blurEnabled)
                 header.elevation = if (blurEnabled) dp(2).toFloat() else 0f
             }
-            val overlayAlpha = if (blurEnabled) 185 else 0
+            val overlayAlpha = if (blurEnabled) 195 else 0
             if (overlayAlpha != lastOverlayAlpha) {
                 lastOverlayAlpha = overlayAlpha
                 header.setOverlayColor(
@@ -1436,11 +1606,29 @@ class MainActivity : AppCompatActivity() {
             }
 
             if (isSticky) {
-                updateScrolledDateSummary(scrollY)
+                updateScrolledDateSummary(force = false)
             }
         }
 
+        refreshStickyDateCallback = {
+            if (lastIsSticky) {
+                updateScrolledDateSummary(force = true)
+            } else {
+                updateHomeDailySummary()
+            }
+        }
+
+        // Track inner RecyclerView scrolling too (critical for >100 transaction lists!)
+        binding.transactionsRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (lastIsSticky || dy != 0) {
+                    updateScrolledDateSummary(force = false)
+                }
+            }
+        })
+
         header.post {
+            ensureCardHeights()
             val scrollContent = scroll.getChildAt(0) as? View
             scrollContent?.setPadding(
                 scrollContent.paddingLeft,
@@ -2570,9 +2758,11 @@ class MainActivity : AppCompatActivity() {
         binding.stickyExpenseText.text = expDisplay
         binding.stickyIncomeText.setTextColor(incColor)
         binding.stickyExpenseText.setTextColor(expColor)
+        binding.homeDailyIncome.setTextColor(incColor)
+        binding.homeDailyExpense.setTextColor(expColor)
 
         lastDisplayedStickyDayKey = Int.MIN_VALUE
-        updateHomeDailySummary()
+        refreshStickyDateCallback?.invoke() ?: updateHomeDailySummary()
     }
 
     private fun formatStickyCompactAmount(minor: Long): String {
@@ -2677,11 +2867,13 @@ class MainActivity : AppCompatActivity() {
         binding.transactionsRecyclerView.visibility = if (sorted.isEmpty()) View.GONE else View.VISIBLE
         updateHistorySortControl()
         lastDisplayedStickyDayKey = Int.MIN_VALUE
+        scrolledDailyTotalsCacheKey = null
         transactionAdapter.submitList(ArrayList(sorted)) {
-            updateHomeDailySummary()
-            if (sorted.size <= 30) {
-                binding.transactionsRecyclerView.requestLayout()
-                (binding.transactionsRecyclerView.parent as? View)?.requestLayout()
+            binding.transactionsRecyclerView.invalidateItemDecorations()
+            binding.transactionsRecyclerView.requestLayout()
+            (binding.transactionsRecyclerView.parent as? View)?.requestLayout()
+            binding.transactionsRecyclerView.post {
+                refreshStickyDateCallback?.invoke() ?: updateHomeDailySummary()
             }
         }
     }
@@ -4752,6 +4944,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        stickyHeaderAnimator?.cancel()
+        stickyHeaderAnimator = null
+        refreshStickyDateCallback = null
         if (::appUpdateController.isInitialized) {
             appUpdateController.stopListening()
         }

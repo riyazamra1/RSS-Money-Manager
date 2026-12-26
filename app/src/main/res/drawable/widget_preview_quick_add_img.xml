@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="250dp" android:height="56dp">
+        <shape android:shape="rectangle">
+            <gradient android:angle="135" android:startColor="#1C160C" android:endColor="#2E2414" />
+            <corners android:radius="16dp" />
+            <stroke android:width="1.5dp" android:color="#D4A937" />
+        </shape>
+    </item>
+    <!-- Balance label & amount -->
+    <item android:width="44dp" android:height="6dp" android:left="12dp" android:top="13dp">
+        <shape android:shape="rectangle"><solid android:color="#99FFFFFF" /><corners android:radius="3dp" /></shape>
+    </item>
+    <item android:width="82dp" android:height="14dp" android:left="12dp" android:top="25dp">
+        <shape android:shape="rectangle"><solid android:color="#FFFFFF" /><corners android:radius="4dp" /></shape>
+    </item>
+    <!-- -Exp pill -->
+    <item android:width="46dp" android:height="30dp" android:left="108dp" android:top="13dp">
+        <shape android:shape="rectangle"><solid android:color="#2563EB" /><corners android:radius="12dp" /></shape>
+    </item>
+    <!-- +Inc pill -->
+    <item android:width="46dp" android:height="30dp" android:left="160dp" android:top="13dp">
+        <shape android:shape="rectangle"><solid android:color="#F4C430" /><corners android:radius="12dp" /></shape>
+    </item>
+    <!-- Transfer circle -->
+    <item android:width="30dp" android:height="30dp" android:left="211dp" android:top="13dp">
+        <shape android:shape="oval"><solid android:color="#FFFFFF" /></shape>
+    </item>
+</layer-list>

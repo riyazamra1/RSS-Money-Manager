@@ -438,7 +438,7 @@ export class AppStorage {
   // BACKUP & RESTORE JSON WITH SHA-256 CHECKSUM
   public static async createBackupJsonString(): Promise<string> {
     const backupData = {
-      version: '1.34',
+      version: '1.35',
       app: 'com.riyaz.rssmoneymanager',
       exportTimestamp: Date.now(),
       transactions: this.getTransactions(),
