@@ -1386,8 +1386,6 @@ class MainActivity : AppCompatActivity() {
         stickyCard.translationY = dp(14).toFloat()
         stickyTransitionProgress = 0f
 
-        val normalSwitcherHeight = dp(40)
-        val normalSwitcherTopMargin = dp(8)
         var measuredNormalCardHeight = 0
         var measuredStickyCardHeight = 0
         var lastIsSticky = false
@@ -1396,7 +1394,6 @@ class MainActivity : AppCompatActivity() {
         val enterStickyThresholdPx = dp(36)
         val exitStickyThresholdPx = dp(14)
         val slideDistancePx = dp(14).toFloat()
-        val switcherSlidePx = dp(16).toFloat()
         val interpolator = FastOutSlowInInterpolator()
 
         fun ensureCardHeights() {
@@ -1480,21 +1477,6 @@ class MainActivity : AppCompatActivity() {
         fun applyTransitionProgress(p: Float) {
             val clamped = p.coerceIn(0f, 1f)
             stickyTransitionProgress = clamped
-
-            // View switcher row smoothly fades, slides up, and collapses height
-            val swAlpha = (1f - clamped * 1.6f).coerceIn(0f, 1f)
-            viewSwitcher.alpha = swAlpha
-            viewSwitcher.translationY = -switcherSlidePx * clamped
-            val swLp = viewSwitcher.layoutParams as? LinearLayout.LayoutParams
-            if (swLp != null) {
-                val targetH = (normalSwitcherHeight * (1f - clamped)).toInt()
-                val targetTop = (normalSwitcherTopMargin * (1f - clamped)).toInt()
-                if (swLp.height != targetH || swLp.topMargin != targetTop) {
-                    swLp.height = targetH
-                    swLp.topMargin = targetTop
-                    viewSwitcher.layoutParams = swLp
-                }
-            }
 
             // Smooth cross-fade & slide between normal and sticky cards in the same FrameLayout
             normalCard.alpha = (1f - clamped).coerceIn(0f, 1f)
