@@ -605,6 +605,12 @@ class MainActivity : AppCompatActivity() {
         )
         transactionDateHeaderDecoration = TransactionDateHeaderDecoration(transactionAdapter, ::formatMinor)
         binding.transactionsRecyclerView.apply {
+            // Keep complete transaction cards drawable at the viewport edges. The list is
+            // hosted inside StickyBalanceScrollView, so neither parent nor RecyclerView
+            // should clip a row while the outer header and inner history hand off scrolling.
+            clipChildren = false
+            clipToPadding = false
+            setPadding(paddingLeft, paddingTop, paddingRight, dp(24))
             layoutManager = LinearLayoutManager(this@MainActivity).apply {
                 isItemPrefetchEnabled = true
                 initialPrefetchItemCount = 12

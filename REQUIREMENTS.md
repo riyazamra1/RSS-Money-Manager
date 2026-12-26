@@ -607,3 +607,11 @@ The app must remain responsive after restoring large financial histories (includ
 - Collapse only the balance card enough that the combined balance-card + daily-summary group reaches 60% of its expanded height (40% total group reduction).
 - Sticky navigation, balance-card and daily-summary surfaces must be opaque until a genuine backdrop-blur implementation is available; never allow transaction text to ghost through the pinned header.
 - Verify the expanded 96dp card, one-line daily summary, compact pinned group, 3dp pinned / 6dp normal history gap, and scroll transitions on a physical device. A passing CI build alone does not satisfy visual acceptance.
+
+
+## 2026-12-26 — Home transaction row viewport clipping
+
+- Prevent the Home transaction RecyclerView and its parent drawing bounds from clipping transaction cards during the outer-header / inner-history scroll handoff.
+- Keep clipping disabled at the RecyclerView boundary and reserve a 24dp internal bottom inset so the final transaction card can scroll fully clear of the viewport edge.
+- Preserve the existing transaction row design, adapter data, swipe/click behavior, transaction ordering, and sync/update scheduling.
+- Verify on a physical device by scrolling through a long history (10,000+ rows), confirming the full top and bottom edges of every card remain visible and the final row clears the fixed bottom navigation.
