@@ -624,3 +624,11 @@ The app must remain responsive after restoring large financial histories (includ
 - Collapse only the balance card by 40% (to 60% height) as scrolling begins; retain the daily summary and all financial values. Keep text/icons/barcode sharp and enable translucent blur only while scrolling.
 - Keep the bottom navigation independently fixed. Do not split the header into nested or independently scrolling sticky elements.
 - Preserve transaction/calendar behavior, existing data, filters, and all startup sync/update operations.
+
+
+## 2026-12-26 — Sticky balance card preserves full-size content
+
+- Correct the collapse animation so only the balance card viewport height changes from its expanded height to 60% (40% reduction).
+- Do not scale, translate, shrink, or reposition the card's text, amounts, icons, divider, or barcode. Keep their authored sizes and positions; let the card's rounded clipping viewport reveal the upper portion as it collapses.
+- Keep the daily date/income/expense summary at its original size and attached directly below the balance card throughout the collapse.
+- Preserve the 40% collapse threshold, unified sticky header order, scrolling history, transaction/calendar behavior, and sync/update operations.

@@ -1367,24 +1367,30 @@ class MainActivity : AppCompatActivity() {
                 card.layoutParams = card.layoutParams.apply { height = visualHeight }
             }
 
+            // Preserve the authored typography and artwork at full scale. Only the
+            // card's viewport height changes; its children are laid out at natural size
+            // and clipped by the rounded card container as it collapses.
             topBalanceSegment?.apply {
                 pivotY = 0f
-                scaleY = 1f - (0.40f * progress)
+                scaleY = 1f
+                translationY = 0f
             }
-            divider?.translationY = -dp(20) * progress
+            divider?.translationY = 0f
             incomeExpenseSegment.apply {
                 pivotY = 0f
-                translationY = -dp(20) * progress
-                scaleY = 1f - (0.22f * progress)
+                translationY = 0f
+                scaleY = 1f
             }
             brandSegment?.apply {
                 pivotY = 0f
-                translationY = -dp(32) * progress
-                scaleY = 1f - (0.30f * progress)
+                translationY = 0f
+                scaleY = 1f
             }
 
             val backgroundAlpha = (255 - (progress * 52f)).toInt().coerceIn(203, 255)
             card.background?.alpha = backgroundAlpha
+            // Keep the daily summary attached to the balance card while its viewport
+            // remains full-height; never scale or independently collapse this row.
             dailySummary.background?.alpha = backgroundAlpha
             viewSwitcher?.background?.alpha = backgroundAlpha
 
