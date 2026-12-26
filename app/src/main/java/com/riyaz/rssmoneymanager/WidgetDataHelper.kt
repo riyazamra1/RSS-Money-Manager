@@ -173,6 +173,7 @@ object WidgetDataHelper {
                 QuickAddWidgetProvider.updateWithSnapshot(appContext, snapshot)
                 MonthlySummaryWidgetProvider.updateWithSnapshot(appContext, snapshot)
                 WalletsWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                BudgetSummaryWidgetProvider.updateWithSnapshot(appContext, snapshot)
             }
         }
     }

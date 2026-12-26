@@ -5,4 +5,5 @@
     <string name="widget_quick_add_label">RSS Quick Add Bar</string>
     <string name="widget_monthly_label">RSS Today &amp; Monthly Pulse</string>
     <string name="widget_wallets_label">RSS Wallets Overview</string>
+    <string name="widget_budget_label">RSS Budget Summary</string>
 </resources>
