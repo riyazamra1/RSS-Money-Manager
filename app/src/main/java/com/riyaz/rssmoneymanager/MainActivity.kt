@@ -1338,7 +1338,6 @@ class MainActivity : AppCompatActivity() {
         val scroll = binding.homeScreen
         val header = binding.homeUnifiedStickyHeader
         val blurTarget = binding.homeScrollBlurTarget
-        val viewSwitcher = binding.homeViewSwitcherRow
         val normalCard = binding.homeHeroBalanceCard
         val stickyCard = binding.homeStickyCompactCard
         val blurSurfaceColor = ContextCompat.getColor(this, R.color.rss_surface)
@@ -1418,7 +1417,6 @@ class MainActivity : AppCompatActivity() {
             val isSticky = scrollY > stickyThresholdPx && !isCalendarMode
             if (isSticky != lastIsSticky) {
                 lastIsSticky = isSticky
-                viewSwitcher.visibility = if (isSticky) View.GONE else View.VISIBLE
                 normalCard.visibility = if (isSticky) View.GONE else View.VISIBLE
                 stickyCard.visibility = if (isSticky) View.VISIBLE else View.GONE
             }
