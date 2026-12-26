@@ -576,108 +576,7 @@
                             </LinearLayout>
                         </LinearLayout>
 
-                        <TextView
-                            android:id="@+id/home_search_button"
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            android:clickable="true"
-                            android:contentDescription="Search transactions"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:text="🔍"
-                            android:textSize="16sp" />
-
-                        <TextView
-                            android:id="@+id/home_appearance_toggle"
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            android:layout_marginStart="2dp"
-                            android:background="@drawable/soft_pill"
-                            android:clickable="true"
-                            android:contentDescription="Toggle light and dark appearance"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:text="☾"
-                            android:textColor="@color/rss_text"
-                            android:textSize="19sp"
-                            android:textStyle="bold" />
-
-                        <FrameLayout
-                            android:id="@+id/home_download_progress_container"
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            android:layout_marginStart="2dp"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:clickable="true"
-                            android:contentDescription="Open update download progress"
-                            android:focusable="true"
-                            android:visibility="gone">
-
-                            <com.google.android.material.progressindicator.CircularProgressIndicator
-                                android:id="@+id/home_download_progress"
-                                android:layout_width="28dp"
-                                android:layout_height="28dp"
-                                android:layout_gravity="center"
-                                android:indeterminate="false"
-                                android:max="100"
-                                android:progress="0"
-                                app:indicatorSize="28dp"
-                                app:trackThickness="3dp" />
-
-                            <TextView
-                                android:id="@+id/home_download_progress_text"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_gravity="center"
-                                android:text="0"
-                                android:textColor="@color/rss_text"
-                                android:textSize="8sp"
-                                android:textStyle="bold" />
-                        </FrameLayout>
-
-
-
-                        <LinearLayout
-                            android:id="@+id/nav_more"
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            android:clickable="true"
-                            android:contentDescription="Mine and tools"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:orientation="vertical">
-
-                            <ImageView
-                                android:id="@+id/nav_more_icon"
-                                android:layout_width="22dp"
-                                android:layout_height="22dp"
-                                android:contentDescription="Mine"
-                                android:src="@drawable/ic_nav_mine" />
-
-                            <TextView
-                                android:id="@+id/nav_more_label"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Mine"
-                                android:textColor="@color/rss_muted"
-                                android:textSize="9sp"
-                                android:visibility="gone" />
-                        </LinearLayout>
-
-                        <ImageView
-                            android:id="@+id/menu_button"
-                            android:layout_width="40dp"
-                            android:layout_height="40dp"
-                            android:layout_marginStart="2dp"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:clickable="true"
-                            android:contentDescription="Open settings"
-                            android:focusable="true"
-                            android:padding="6dp"
-                            android:src="@drawable/ic_settings_colorful"
-                            android:visibility="gone" />
-                    </LinearLayout>
-                    <!-- View Switcher: Transaction List vs Monthly Calendar (Normal header only; hidden when scrolled sticky) -->
+                        <!-- View Switcher: Transaction List vs Monthly Calendar (Normal header only; hidden when scrolled sticky) -->
                     <LinearLayout
                         android:id="@+id/home_view_switcher_row"
                         android:layout_width="match_parent"
@@ -720,8 +619,7 @@
                             android:textStyle="bold" />
                     </LinearLayout>
 
-                    <LinearLayout
-                        android:id="@+id/home_sticky_balance_group"
+                    android:id="@+id/home_sticky_balance_group"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
@@ -904,6 +802,113 @@
                                 </LinearLayout>
                             </LinearLayout>
                         </LinearLayout>
+
+
+                        <TextView
+                            android:id="@+id/home_search_button"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:clickable="true"
+                            android:contentDescription="Search transactions"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="🔍"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:id="@+id/home_appearance_toggle"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="2dp"
+                            android:background="@drawable/soft_pill"
+                            android:clickable="true"
+                            android:contentDescription="Toggle light and dark appearance"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="☾"
+                            android:textColor="@color/rss_text"
+                            android:textSize="19sp"
+                            android:textStyle="bold" />
+
+                        <FrameLayout
+                            android:id="@+id/home_download_progress_container"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="2dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:clickable="true"
+                            android:contentDescription="Open update download progress"
+                            android:focusable="true"
+                            android:visibility="gone">
+
+                            <com.google.android.material.progressindicator.CircularProgressIndicator
+                                android:id="@+id/home_download_progress"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:layout_gravity="center"
+                                android:indeterminate="false"
+                                android:max="100"
+                                android:progress="0"
+                                app:indicatorSize="28dp"
+                                app:trackThickness="3dp" />
+
+                            <TextView
+                                android:id="@+id/home_download_progress_text"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:text="0"
+                                android:textColor="@color/rss_text"
+                                android:textSize="8sp"
+                                android:textStyle="bold" />
+                        </FrameLayout>
+
+
+
+                        <LinearLayout
+                            android:id="@+id/nav_more"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:clickable="true"
+                            android:contentDescription="Mine and tools"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:orientation="vertical">
+
+                            <ImageView
+                                android:id="@+id/nav_more_icon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:contentDescription="Mine"
+                                android:src="@drawable/ic_nav_mine" />
+
+                            <TextView
+                                android:id="@+id/nav_more_label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Mine"
+                                android:textColor="@color/rss_muted"
+                                android:textSize="9sp"
+                                android:visibility="gone" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:id="@+id/menu_button"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="2dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:clickable="true"
+                            android:contentDescription="Open settings"
+                            android:focusable="true"
+                            android:padding="6dp"
+                            android:src="@drawable/ic_settings_colorful"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                    
+
+                    <LinearLayout
+                        
 
                         <!-- DEDICATED STICKY HEADER CARD (visible when scrolling down; matches reference exactly) -->
                         <LinearLayout
