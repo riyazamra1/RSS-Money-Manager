@@ -299,7 +299,7 @@ class AddTransactionActivity : AppCompatActivity() {
         } else {
             val badge = CategoryIconHelper.badgeForCategory(selectedCategory, this, selectedType)
             binding.entryCategorySelectedText.text =
-                "${badge.emoji}  ${CategoryIconHelper.formatCategoryWithParent(this, selectedCategory)}"
+                "${badge.emoji}  ${CategoryIconHelper.formatCategoryWithParent(this, selectedCategory, selectedType)}"
             binding.entryCategorySelectedText.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
         }
         binding.entryWalletCaret.text = if (isWalletDropdownExpanded && !isSplitWalletMode) "▴" else "▾"
