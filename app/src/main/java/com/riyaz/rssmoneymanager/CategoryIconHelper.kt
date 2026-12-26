@@ -748,10 +748,10 @@ object CategoryIconHelper {
         edit.apply()
     }
 
-    fun formatCategoryWithParent(context: Context, categoryName: String): String {
+    fun formatCategoryWithParent(context: Context, categoryName: String, type: String? = null): String {
         val clean = categoryName.trim()
         if (clean.isEmpty()) return ""
-        val parent = getParentCategory(context, clean)
+        val parent = getParentCategory(context, clean, type)
         return if (parent.isNotBlank()) "$parent › $clean" else clean
     }
 
