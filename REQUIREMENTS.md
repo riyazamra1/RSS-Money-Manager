@@ -615,3 +615,12 @@ The app must remain responsive after restoring large financial histories (includ
 - Keep clipping disabled at the RecyclerView boundary and reserve a 24dp internal bottom inset so the final transaction card can scroll fully clear of the viewport edge.
 - Preserve the existing transaction row design, adapter data, swipe/click behavior, transaction ordering, and sync/update scheduling.
 - Verify on a physical device by scrolling through a long history (10,000+ rows), confirming the full top and bottom edges of every card remain visible and the final row clears the fixed bottom navigation.
+
+
+## 2026-12-26 — Home sticky header rebuilt to match reference
+
+- Use one overlay sticky header containing the top navigation, Transactions/Calendar switcher, combined balance card, and attached daily date/income/expense summary, in that order.
+- Keep the complete header pinned while the transaction history scrolls underneath it; use a BlurTarget for the scrolling history and BlurView for the overlay header.
+- Collapse only the balance card by 40% (to 60% height) as scrolling begins; retain the daily summary and all financial values. Keep text/icons/barcode sharp and enable translucent blur only while scrolling.
+- Keep the bottom navigation independently fixed. Do not split the header into nested or independently scrolling sticky elements.
+- Preserve transaction/calendar behavior, existing data, filters, and all startup sync/update operations.

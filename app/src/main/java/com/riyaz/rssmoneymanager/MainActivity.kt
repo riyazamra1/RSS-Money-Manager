@@ -247,6 +247,7 @@ class MainActivity : AppCompatActivity() {
         setupBottomNavigation()
         setupSlideDrawer()
         setupHomeControls()
+        setupHomeStickyHeader()
         setupReportsControls()
         setupAccountsControls()
         setupMineControls()
@@ -1318,6 +1319,102 @@ class MainActivity : AppCompatActivity() {
         if (index == 1) renderReports()
         if (index == 2) renderAccounts()
         if (index == 3) updateMineBadge()
+    }
+
+    /**
+     * One overlay header for Home: navigation, view switcher, balance card and daily summary.
+     * The history scrolls underneath it; the balance card collapses by 40% while its text stays sharp.
+     */
+    private fun setupHomeStickyHeader() {
+        val scroll = binding.homeScreen
+        val header = binding.homeUnifiedStickyHeader
+        val blurTarget = binding.homeScrollBlurTarget
+        val card = binding.homeHeroBalanceCard
+        val dailySummary = binding.homeDailySummaryRow
+        val viewSwitcher = binding.homeViewListPill.parent as? View
+        val blurSurfaceColor = ContextCompat.getColor(this, R.color.rss_surface)
+
+        header.setupWith(blurTarget)
+            .setBlurRadius(18f)
+            .setOverlayColor(androidx.core.graphics.ColorUtils.setAlphaComponent(blurSurfaceColor, 0))
+        header.setBlurEnabled(false)
+        header.clipChildren = false
+        header.clipToPadding = false
+        card.clipChildren = true
+        card.clipToPadding = true
+
+        var expandedCardHeight = 0
+        var lastCardHeight = -1
+        var lastBlurEnabled = false
+        var lastOverlayAlpha = -1
+        val topBalanceSegment = card.getChildAt(0)
+        val divider = card.getChildAt(1)
+        val incomeExpenseSegment = binding.homeBalanceIncomeExpenseRow
+        val brandSegment = card.getChildAt(3)
+
+        fun applyScrollState(scrollY: Int) {
+            if (expandedCardHeight <= 0) {
+                expandedCardHeight = card.height.takeIf { it > 0 } ?: dp(96)
+            }
+            val compactCardHeight = (expandedCardHeight * 0.60f).toInt()
+            val collapseDistance = (expandedCardHeight - compactCardHeight).coerceAtLeast(1)
+            val progress = (scrollY.toFloat() / collapseDistance).coerceIn(0f, 1f)
+            val visualHeight = (expandedCardHeight - collapseDistance * progress).toInt()
+                .coerceIn(compactCardHeight, expandedCardHeight)
+
+            if (visualHeight != lastCardHeight) {
+                lastCardHeight = visualHeight
+                card.layoutParams = card.layoutParams.apply { height = visualHeight }
+            }
+
+            topBalanceSegment?.apply {
+                pivotY = 0f
+                scaleY = 1f - (0.40f * progress)
+            }
+            divider?.translationY = -dp(20) * progress
+            incomeExpenseSegment.apply {
+                pivotY = 0f
+                translationY = -dp(20) * progress
+                scaleY = 1f - (0.22f * progress)
+            }
+            brandSegment?.apply {
+                pivotY = 0f
+                translationY = -dp(32) * progress
+                scaleY = 1f - (0.30f * progress)
+            }
+
+            val backgroundAlpha = (255 - (progress * 52f)).toInt().coerceIn(203, 255)
+            card.background?.alpha = backgroundAlpha
+            dailySummary.background?.alpha = backgroundAlpha
+            viewSwitcher?.background?.alpha = backgroundAlpha
+
+            val blurEnabled = scrollY > 0
+            if (blurEnabled != lastBlurEnabled) {
+                lastBlurEnabled = blurEnabled
+                header.setBlurEnabled(blurEnabled)
+                header.elevation = if (blurEnabled) dp(1).toFloat() else 0f
+            }
+            val overlayAlpha = if (blurEnabled) 132 else 0
+            if (overlayAlpha != lastOverlayAlpha) {
+                lastOverlayAlpha = overlayAlpha
+                header.setOverlayColor(
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(blurSurfaceColor, overlayAlpha)
+                )
+            }
+        }
+
+        header.post {
+            val scrollContent = scroll.getChildAt(0) as? View
+            scrollContent?.setPadding(
+                scrollContent.paddingLeft,
+                header.height,
+                scrollContent.paddingRight,
+                scrollContent.paddingBottom
+            )
+            expandedCardHeight = card.height.takeIf { it > 0 } ?: dp(96)
+            applyScrollState(scroll.scrollY)
+        }
+        scroll.onScrollYChanged = ::applyScrollState
     }
 
     private fun setupHomeControls() {
