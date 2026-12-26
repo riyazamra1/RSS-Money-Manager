@@ -962,6 +962,8 @@ class AddTransactionActivity : AppCompatActivity() {
                 CategoryIconHelper.setParentCategory(this, resolvedCat, canonicalParent, selectedType)
             }
             selectedCategory = resolvedCat
+            updateDropdownLabels()
+            renderCategoryGrid()
         }
         if (entry.lastCount > 0L && (entry.transactionType.isNotBlank() || entry.lastCount > 1L)) {
             binding.entryCountInput.setText(entry.lastCount.toString())
