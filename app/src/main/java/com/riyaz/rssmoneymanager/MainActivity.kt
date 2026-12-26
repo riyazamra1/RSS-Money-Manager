@@ -1544,7 +1544,8 @@ class MainActivity : AppCompatActivity() {
             val inv = 1f - clamped
             viewSwitcher.alpha = inv
             viewSwitcher.translationY = -switcherFadeShiftPx * clamped
-            stickyGroup.translationY = -cachedSwitcherShiftPx * clamped
+            // Keep the balance group anchored; only fade the tab row and morph the card.
+            stickyGroup.translationY = 0f
 
             normalCard.alpha = inv
             normalCard.translationY = -slideDistancePx * clamped
@@ -1605,7 +1606,9 @@ class MainActivity : AppCompatActivity() {
                         if (toSticky) {
                             // Hide switcher and reset translationY to 0 simultaneously -> zero jump,
                             // reclaiming 48dp so more transaction history is immediately visible.
-                            viewSwitcher.visibility = View.GONE
+                            // INVISIBLE preserves the tab row's layout slot so the balance card
+                            // does not jump upward when the sticky state settles.
+                            viewSwitcher.visibility = View.INVISIBLE
                             viewSwitcher.alpha = 0f
                             viewSwitcher.translationY = -switcherFadeShiftPx
                             stickyGroup.translationY = 0f
