@@ -30,6 +30,25 @@ const KEYS = {
   CURRENCY: 'rss_mm_currency_code_v1',
 };
 
+export interface AutoSyncIntervalOption {
+  minutes: number;
+  label: string;
+  shortLabel: string;
+}
+
+export const AUTO_SYNC_INTERVAL_OPTIONS: AutoSyncIntervalOption[] = [
+  { minutes: 0, label: 'Instant (Every transaction)', shortLabel: 'Instant' },
+  { minutes: 5, label: 'Every 5 minutes', shortLabel: '5 min' },
+  { minutes: 10, label: 'Every 10 minutes', shortLabel: '10 min' },
+  { minutes: 15, label: 'Every 15 minutes', shortLabel: '15 min' },
+  { minutes: 30, label: 'Every 30 minutes', shortLabel: '30 min' },
+  { minutes: 60, label: 'Every 1 hour', shortLabel: '1 hour' },
+  { minutes: 180, label: 'Every 3 hours', shortLabel: '3 hours' },
+  { minutes: 360, label: 'Every 6 hours', shortLabel: '6 hours' },
+  { minutes: 720, label: 'Every 12 hours', shortLabel: '12 hours' },
+  { minutes: 1440, label: 'Daily (24 hours)', shortLabel: 'Daily' },
+];
+
 const DEFAULT_SETTINGS: SettingsState = {
   theme: 'light',
   firstDayOfWeek: 'Monday',
@@ -37,6 +56,7 @@ const DEFAULT_SETTINGS: SettingsState = {
   startupScreen: 'Dashboard',
   carryOverEnabled: true,
   autoSyncEnabled: false,
+  autoSyncIntervalMinutes: 0,
   pinLockEnabled: false,
   pinHash: null,
   pinLength: 4,
@@ -435,7 +455,7 @@ export class AppStorage {
     };
   }
 
-  // BACKUP & RESTORE JSON WITH SHA-256 CHECKSUM
+  // BACKUP & RESTORE JSON/GZIP WITH SHA-256 CHECKSUM
   public static async createBackupJsonString(): Promise<string> {
     const backupData = {
       version: '1.35',
@@ -464,14 +484,67 @@ export class AppStorage {
       header: 'RSS_MONEY_MANAGER_BACKUP_V1',
       checksum,
       data: backupData,
-    }, null, 2);
+    });
+  }
+
+  public static async createBackupFileBytes(): Promise<Uint8Array> {
+    const jsonStr = await this.createBackupJsonString();
+    const rawBytes = new TextEncoder().encode(jsonStr);
+    if (typeof CompressionStream === 'undefined') {
+      return rawBytes;
+    }
+    try {
+      const stream = new Blob([rawBytes]).stream().pipeThrough(new CompressionStream('gzip'));
+      const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+      return compressed.byteLength < rawBytes.byteLength ? compressed : rawBytes;
+    } catch {
+      return rawBytes;
+    }
+  }
+
+  public static async restoreBackupFile(
+    file: File
+  ): Promise<{ success: boolean; message: string; count?: number }> {
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let rawText: string;
+      if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+        if (typeof DecompressionStream === 'undefined') {
+          return {
+            success: false,
+            message: 'This browser cannot decompress gzipped .rmm backups.',
+          };
+        }
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+        rawText = await new Response(stream).text();
+      } else {
+        rawText = new TextDecoder().decode(bytes);
+      }
+      if (rawText.trimStart().startsWith('RMMENC1:')) {
+        return {
+          success: false,
+          message:
+            'This is an encrypted Android .rmm backup (AES-256-GCM). Restore it in the RSS Money Manager Android app or export CSV/Web backup.',
+        };
+      }
+      return this.restoreBackupJsonString(rawText);
+    } catch (e: any) {
+      return { success: false, message: e?.message || 'Failed to read .rmm backup file.' };
+    }
   }
 
   public static async restoreBackupJsonString(
     rawJson: string
   ): Promise<{ success: boolean; message: string; count?: number }> {
     try {
-      const parsed = JSON.parse(rawJson);
+      const cleaned = rawJson.replace(/^\uFEFF/, '').trim();
+      if (!cleaned.startsWith('{') && !cleaned.startsWith('[')) {
+        return {
+          success: false,
+          message: 'This file is not a JSON/.rmm backup. For CSV files, use the CSV restore picker.',
+        };
+      }
+      const parsed = JSON.parse(cleaned);
       if (!parsed || !parsed.data) {
         return { success: false, message: 'Invalid backup file structure.' };
       }

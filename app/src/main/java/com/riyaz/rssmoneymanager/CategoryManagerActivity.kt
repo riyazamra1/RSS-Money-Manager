@@ -70,17 +70,16 @@ class CategoryManagerActivity : AppCompatActivity() {
     private var pickerQuery: String = ""
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        val handled = super.dispatchTouchEvent(event)
-        SwipeTabNavigator.onTouchEvent(
+        return SwipeTabNavigator.dispatchActivityTouchEvent(
             activity = this,
             event = event,
             selectedIndex = if (activeTypeTab == "INCOME") 0 else 1,
             tabCount = 2,
-            enabled = ::binding.isInitialized && binding.categoryMainPage.visibility == View.VISIBLE && !isManageCategoriesMode
+            enabled = ::binding.isInitialized && binding.categoryMainPage.visibility == View.VISIBLE && !isManageCategoriesMode,
+            superDispatch = { super.dispatchTouchEvent(it) }
         ) { nextIndex ->
             switchCategoryType(if (nextIndex == 0) "INCOME" else "EXPENSE", animate = true)
         }
-        return handled
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,6 +123,16 @@ class CategoryManagerActivity : AppCompatActivity() {
         updateTypeTabStyles()
         updateViewToggleLabel()
         updateCategoryViewModeButtons()
+        (binding.catViewGridBtn.parent as? android.view.ViewGroup)?.let { viewSwitcherBar ->
+            val modes = listOf("GRID", "TREE", "ICON")
+            SwipeTabNavigator.attachOptionBar(
+                bar = viewSwitcherBar,
+                selectedIndexProvider = { modes.indexOf(viewMode).coerceAtLeast(0) },
+                tabCount = modes.size
+            ) { idx ->
+                setCategoryViewMode(modes[idx])
+            }
+        }
         updateDensityToggle()
         renderCategories()
 

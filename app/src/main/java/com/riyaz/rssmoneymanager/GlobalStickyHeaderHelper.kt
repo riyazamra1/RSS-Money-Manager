@@ -536,7 +536,7 @@ object GlobalStickyHeaderHelper {
                 visualHeight,
                 topCorner,
                 bottomCorner,
-                fillAlpha = if (linear > 0.01f) 232 else 255
+                fillAlpha = 255
             )
 
             if (lastVisualHeight != visualHeight) {

@@ -85,21 +85,67 @@ class RssKitMenuActivity : AppCompatActivity() {
             }
         }
 
+    private val pendingCsvRecoveryUris = mutableListOf<Uri>()
+
     private val importRmmLauncher =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             RssMoneyManagerApplication.externalDocumentPickerActive = false
-            if (uri != null) {
-                BackupScreensHelper.handleImportedBackupUri(
-                    activity = this,
-                    uri = uri,
-                    lifecycleScope = lifecycleScope,
-                    onRestored = {
-                        refreshAllSettingsValues()
-                        binding.settingsStatus.text = "Backup restored successfully."
-                    }
+            if (uris.isNullOrEmpty()) return@registerForActivityResult
+            uris.forEach { uri ->
+                runCatching {
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
+            BackupScreensHelper.handleImportedBackupUris(
+                activity = this,
+                uris = uris,
+                lifecycleScope = lifecycleScope,
+                collectedUris = pendingCsvRecoveryUris,
+                onPickNext = { launchImportBackupPicker() },
+                onRestored = {
+                    pendingCsvRecoveryUris.clear()
+                    refreshAllSettingsValues()
+                    binding.settingsStatus.text = "Backup restored successfully."
+                }
+            )
+        }
+
+    private val importFolderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+            RssMoneyManagerApplication.externalDocumentPickerActive = false
+            if (treeUri == null) return@registerForActivityResult
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
+            pendingCsvRecoveryUris.clear()
+            BackupScreensHelper.showFolderBackupPicker(
+                activity = this,
+                treeUri = treeUri,
+                lifecycleScope = lifecycleScope,
+                onRestored = {
+                    refreshAllSettingsValues()
+                    binding.settingsStatus.text = "Backup restored successfully."
+                }
+            )
         }
+
+    private fun launchImportBackupPicker() {
+        RssMoneyManagerApplication.externalDocumentPickerActive = true
+        runCatching { importRmmLauncher.launch(arrayOf("*/*")) }
+            .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
+    }
+
+    private fun launchImportFolderPicker() {
+        RssMoneyManagerApplication.externalDocumentPickerActive = true
+        runCatching { importFolderLauncher.launch(null) }
+            .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
+    }
 
     private val googleDriveSignInLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -1126,13 +1172,20 @@ class RssKitMenuActivity : AppCompatActivity() {
                     isChecked = RssCoreSyncManager.isAutoSyncEnabled(this@RssKitMenuActivity) || GoogleDriveSyncManager.isAutoSyncEnabled(this@RssKitMenuActivity)
                 }
                 body.addView(toggle, LinearLayout.LayoutParams(-1, dp(56)))
+                body.addView(TextView(this).apply {
+                    text = "Every single transaction (add, edit, delete) syncs automatically on your chosen schedule."
+                    textSize = 12.5f
+                    setTextColor(getColor(R.color.rss_muted))
+                    setPadding(dp(2), 0, dp(2), dp(12))
+                })
                 val connectedDriveEmail = GoogleDriveSyncManager.getConnectedAccountEmail(this)
                 val driveEmail = connectedDriveEmail.ifBlank { "Not connected" }
                 val stat = android.os.StatFs(filesDir.absolutePath)
                 val storage = android.text.format.Formatter.formatFileSize(this, stat.availableBytes) + " available / " + android.text.format.Formatter.formatFileSize(this, stat.totalBytes)
                 body.addView(TextView(this).apply {
                     text = "SIGNED-IN USER\n" + AuthAccountStore(this@RssKitMenuActivity).currentEmail().ifBlank { "Not signed in" } +
-                        "\n\nGOOGLE DRIVE\n" + driveEmail + "\n\nLAST SYNC\n" + GoogleDriveSyncManager.getLastSyncSummary(this@RssKitMenuActivity) +
+                        "\n\nRSS CORE CLOUD\n" + RssCoreSyncManager.getLastSyncSummary(this@RssKitMenuActivity) +
+                        "\n\nGOOGLE DRIVE\n" + driveEmail + "\n\nLAST DRIVE SYNC\n" + GoogleDriveSyncManager.getLastSyncSummary(this@RssKitMenuActivity) +
                         "\n\nDEVICE STORAGE\n" + storage
                     textSize = 13f; setTextColor(getColor(R.color.rss_muted)); setPadding(dp(14), dp(14), dp(14), dp(14))
                     background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(getColor(R.color.rss_surface)); setStroke(dp(1), getColor(R.color.rss_card_border)) }
@@ -1197,21 +1250,48 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
     private fun showSyncIntervalSettingsScreen() {
         showUtilityPage("Auto Sync Interval") { body ->
-            GoogleDriveSyncManager.INTERVAL_OPTIONS.forEach { option ->
-                val active = option.minutes == GoogleDriveSyncManager.getSyncIntervalMinutes(this)
+            lateinit var renderIntervals: () -> Unit
+            renderIntervals = {
+                body.removeAllViews()
                 body.addView(TextView(this).apply {
-                    text = (if (active) "✓  " else "    ") + option.label; textSize = 15f
-                    setTextColor(if (active) getColor(R.color.rss_blue) else getColor(R.color.rss_text)); setPadding(dp(16), dp(16), dp(16), dp(16))
-                    background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(getColor(R.color.rss_surface)); setStroke(dp(1), if (active) getColor(R.color.rss_blue) else getColor(R.color.rss_card_border)) }
-                    setOnClickListener { GoogleDriveSyncManager.setSyncIntervalMinutes(this@RssKitMenuActivity, option.minutes); refreshAllSettingsValues(); showSyncIntervalSettingsScreen() }
-                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                    text = "Choose how often transactions and ledger updates sync automatically (Instant syncs every transaction right away)."
+                    textSize = 13f
+                    setTextColor(getColor(R.color.rss_muted))
+                    setPadding(dp(4), 0, dp(4), dp(12))
+                })
+                GoogleDriveSyncManager.INTERVAL_OPTIONS.forEach { option ->
+                    val active = option.minutes == GoogleDriveSyncManager.getSyncIntervalMinutes(this)
+                    body.addView(TextView(this).apply {
+                        text = (if (active) "✓  " else "    ") + option.label; textSize = 15f
+                        setTextColor(if (active) getColor(R.color.rss_blue) else getColor(R.color.rss_text)); setPadding(dp(16), dp(16), dp(16), dp(16))
+                        background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(getColor(R.color.rss_surface)); setStroke(dp(1), if (active) getColor(R.color.rss_blue) else getColor(R.color.rss_card_border)) }
+                        setOnClickListener {
+                            GoogleDriveSyncManager.setSyncIntervalMinutes(this@RssKitMenuActivity, option.minutes)
+                            RssCoreSyncManager.setSyncIntervalMinutes(this@RssKitMenuActivity, option.minutes)
+                            refreshAllSettingsValues()
+                            renderIntervals()
+                        }
+                    }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                }
             }
+            renderIntervals()
         }
     }
     private fun openImportSettingsScreen() {
         showUtilityPage("Import") { body ->
-            body.addView(TextView(this).apply { text = "Restore an existing .rmm, .db or supported backup file. Existing validation and restore checks remain enabled."; textSize = 14f; setTextColor(getColor(R.color.rss_muted)); setPadding(dp(4), dp(4), dp(4), dp(16)) })
-            utilityAction(body, "CHOOSE BACKUP FILE", "#8B5CF6") { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } }
+            body.addView(TextView(this).apply {
+                text = "Restore a .rmm, .db, or your 3 CSV exports (transactions, categories, and wallets). You can multi-select files, select them from a folder with checkboxes, or pick them one by one."
+                textSize = 14f
+                setTextColor(getColor(R.color.rss_muted))
+                setPadding(dp(4), dp(4), dp(4), dp(16))
+            })
+            utilityAction(body, "CHOOSE BACKUP FILES (MULTI-SELECT)", "#8B5CF6") {
+                pendingCsvRecoveryUris.clear()
+                launchImportBackupPicker()
+            }
+            utilityAction(body, "SELECT 3 CSVs FROM FOLDER (CHECKBOXES)", "#0D8BFF") {
+                launchImportFolderPicker()
+            }
             utilityAction(body, "BROWSE LOCAL / SD CARD BACKUPS", "#10B981") { openSdCardScreen() }
         }
     }
@@ -1428,6 +1508,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             .setSingleChoiceItems(labels, idx) { dialog, which ->
                 val chosen = options[which]
                 GoogleDriveSyncManager.setSyncIntervalMinutes(this, chosen.minutes)
+                RssCoreSyncManager.setSyncIntervalMinutes(this, chosen.minutes)
                 refreshAllSettingsValues()
                 binding.settingsStatus.text = "Auto sync interval set to ${chosen.label}"
                 dialog.dismiss()
@@ -1457,7 +1538,10 @@ class RssKitMenuActivity : AppCompatActivity() {
             root = root,
             activeOverlays = activeOverlays,
             lifecycleScope = lifecycleScope,
-            onPickExternalBackupFile = { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } },
+            onPickExternalBackupFile = {
+                pendingCsvRecoveryUris.clear()
+                launchImportBackupPicker()
+            },
             onExportRmmExternal = {
                 if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
                     MaterialAlertDialogBuilder(this)
@@ -1469,7 +1553,8 @@ class RssKitMenuActivity : AppCompatActivity() {
                     RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
                 }
             },
-            onRestored = { refreshAllSettingsValues() }
+            onRestored = { refreshAllSettingsValues() },
+            onPickBackupFolder = { launchImportFolderPicker() }
         )
     }
 
@@ -1540,17 +1625,18 @@ class RssKitMenuActivity : AppCompatActivity() {
         val driveAutoSyncOn = GoogleDriveSyncManager.isAutoSyncEnabled(this)
         val driveConnectedEmail = GoogleDriveSyncManager.getConnectedAccountEmail(this)
         val driveSuffix = if (driveConnectedEmail.isNotBlank()) " • Drive: $driveConnectedEmail" else ""
+        val intervalLabel = GoogleDriveSyncManager.getSyncIntervalLabel(this)
         val autoSyncOn = rssAutoSyncOn || driveAutoSyncOn
         binding.cfgAutoSyncSwitch.isChecked = autoSyncOn
-        binding.cfgSyncIntervalValue.text = GoogleDriveSyncManager.getSyncIntervalLabel(this)
+        binding.cfgSyncIntervalValue.text = intervalLabel
         binding.cfgAutoSyncSubtitle.text = if (rssAutoSyncOn) {
-            "ON • Instant RSS Core multi-device auto-sync$driveSuffix • ${RssCoreSyncManager.getLastSyncSummary(this)}"
+            "ON • $intervalLabel auto-sync$driveSuffix • ${RssCoreSyncManager.getLastSyncSummary(this)}"
         } else if (driveAutoSyncOn) {
-            "Active (${GoogleDriveSyncManager.getSyncIntervalLabel(this)})$driveSuffix • ${GoogleDriveSyncManager.getLastSyncSummary(this)}"
+            "Active ($intervalLabel)$driveSuffix • ${GoogleDriveSyncManager.getLastSyncSummary(this)}"
         } else if (driveConnectedEmail.isNotBlank()) {
-            "Off • Drive connected ($driveConnectedEmail). Turn on to automatically sync across devices."
+            "Off • Drive connected ($driveConnectedEmail). Turn on to automatically sync every transaction across devices."
         } else {
-            "Off • Turn on to automatically sync all accounts & transactions across devices via RSS Core."
+            "Off • Turn on to automatically sync every transaction & account across devices."
         }
 
         val autoUpdateOn = appUpdateController.isAutoUpdateEnabled()

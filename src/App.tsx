@@ -13,6 +13,7 @@ import {
 import { AppStorage } from './services/storage';
 import { SecurityService } from './services/security';
 import { ThemeService } from './services/themeService';
+import { DriveSessionService } from './services/driveSession';
 import { useSwipeNavigation } from './hooks/useSwipeNavigation';
 import { TopNavbar } from './components/TopNavbar';
 import { BottomNav } from './components/BottomNav';
@@ -230,6 +231,47 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  const instantSyncTimerRef = useRef<number | null>(null);
+
+  const triggerLedgerAutoSync = useCallback(() => {
+    DriveSessionService.markLocalChange();
+    if (!settings.autoSyncEnabled) return;
+    if ((settings.autoSyncIntervalMinutes ?? 0) === 0) {
+      if (instantSyncTimerRef.current !== null) {
+        window.clearTimeout(instantSyncTimerRef.current);
+      }
+      instantSyncTimerRef.current = window.setTimeout(() => {
+        instantSyncTimerRef.current = null;
+        void DriveSessionService.syncEncryptedBackupNow();
+      }, 600);
+    }
+  }, [settings.autoSyncEnabled, settings.autoSyncIntervalMinutes]);
+
+  useEffect(() => {
+    return () => {
+      if (instantSyncTimerRef.current !== null) {
+        window.clearTimeout(instantSyncTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!settings.autoSyncEnabled) return;
+    const intervalMin = settings.autoSyncIntervalMinutes ?? 0;
+    if (intervalMin === 0) {
+      if (DriveSessionService.hasPendingChanges()) {
+        void DriveSessionService.syncEncryptedBackupNow();
+      }
+      return;
+    }
+    const timer = window.setInterval(() => {
+      if (DriveSessionService.hasPendingChanges()) {
+        void DriveSessionService.syncEncryptedBackupNow();
+      }
+    }, intervalMin * 60_000);
+    return () => window.clearInterval(timer);
+  }, [settings.autoSyncEnabled, settings.autoSyncIntervalMinutes]);
+
   // Reload all data after restore or clear
   const reloadAllData = useCallback(() => {
     setTransactions(AppStorage.getTransactions());
@@ -240,7 +282,8 @@ export const App: React.FC = () => {
     setRecurring(AppStorage.getRecurring());
     setSettings(AppStorage.getSettings());
     setCurrency(AppStorage.getCurrency());
-  }, []);
+    triggerLedgerAutoSync();
+  }, [triggerLedgerAutoSync]);
 
   // Transaction Handlers
   const handleSaveTransaction = useCallback((tx: Transaction) => {
@@ -257,7 +300,8 @@ export const App: React.FC = () => {
       return updated;
     });
     setEditingTransaction(null);
-  }, []);
+    triggerLedgerAutoSync();
+  }, [triggerLedgerAutoSync]);
 
   const handleDeleteTransaction = useCallback((id: string) => {
     setTransactions((prev) => {
@@ -265,7 +309,8 @@ export const App: React.FC = () => {
       AppStorage.saveTransactions(updated);
       return updated;
     });
-  }, []);
+    triggerLedgerAutoSync();
+  }, [triggerLedgerAutoSync]);
 
   const handleEditTransaction = useCallback((tx: Transaction) => {
     setEditingTransaction(tx);
@@ -291,7 +336,8 @@ export const App: React.FC = () => {
       AppStorage.saveWallets(updated);
       return updated;
     });
-  }, []);
+    triggerLedgerAutoSync();
+  }, [triggerLedgerAutoSync]);
 
   const handleDeleteWallet = useCallback((walletName: string) => {
     setWallets((prev) => {
@@ -299,7 +345,8 @@ export const App: React.FC = () => {
       AppStorage.saveWallets(updated);
       return updated;
     });
-  }, []);
+    triggerLedgerAutoSync();
+  }, [triggerLedgerAutoSync]);
 
   // Budget Handlers
   const handleSaveBudget = useCallback((budget: BudgetRecord) => {
@@ -315,7 +362,8 @@ export const App: React.FC = () => {
       AppStorage.saveBudgets(updated);
       return updated;
     });
-  }, []);
+    triggerLedgerAutoSync();
+  }, [triggerLedgerAutoSync]);
 
   const handleDeleteBudget = useCallback((id: string) => {
     setBudgets((prev) => {
@@ -323,7 +371,8 @@ export const App: React.FC = () => {
       AppStorage.saveBudgets(updated);
       return updated;
     });
-  }, []);
+    triggerLedgerAutoSync();
+  }, [triggerLedgerAutoSync]);
 
   // Debt Handlers
   const handleSaveDebt = useCallback((debt: Debt) => {
@@ -339,7 +388,8 @@ export const App: React.FC = () => {
       AppStorage.saveDebts(updated);
       return updated;
     });
-  }, []);
+    triggerLedgerAutoSync();
+  }, [triggerLedgerAutoSync]);
 
   const handleDeleteDebt = useCallback((id: string) => {
     setDebts((prev) => {
@@ -347,7 +397,8 @@ export const App: React.FC = () => {
       AppStorage.saveDebts(updated);
       return updated;
     });
-  }, []);
+    triggerLedgerAutoSync();
+  }, [triggerLedgerAutoSync]);
 
   // Settings Handlers
   const handleUpdateSettings = useCallback((newSettings: SettingsState) => {
@@ -586,6 +637,7 @@ export const App: React.FC = () => {
               categories={categories}
               wallets={wallets}
               currency={currency}
+              onEditTransaction={handleEditTransaction}
             />
           )}
 

@@ -65,6 +65,7 @@ object RssCoreSyncManager {
     private const val PAYLOAD_FORMAT = "rmm_encrypted_v2"
 
     private const val KEY_AUTO_SYNC_ENABLED = "auto_sync_enabled"
+    private const val KEY_SYNC_INTERVAL_MINUTES = "rss_sync_interval_minutes"
     private const val KEY_LAST_SYNC_AT = "last_sync_at_millis"
     private const val KEY_LAST_LOCAL_CHANGE = "last_local_change_millis"
     private const val KEY_LAST_SYNCED_REVISION = "last_synced_revision"
@@ -83,6 +84,7 @@ object RssCoreSyncManager {
 
     private const val PERIODIC_WORK_NAME = "rss_core_periodic_auto_sync"
     private const val IMMEDIATE_WORK_NAME = "rss_core_immediate_auto_sync"
+    private const val DELAYED_WORK_NAME = "rss_core_delayed_auto_sync"
 
     @Volatile
     var baseUrlOverrideForTests: String? = null
@@ -157,6 +159,31 @@ object RssCoreSyncManager {
         } else {
             pendingAutoPushJob?.cancel()
             runCatching { WorkManager.getInstance(appCtx).cancelUniqueWork(IMMEDIATE_WORK_NAME) }
+            runCatching { WorkManager.getInstance(appCtx).cancelUniqueWork(DELAYED_WORK_NAME) }
+        }
+    }
+
+    fun getSyncIntervalMinutes(context: Context): Long =
+        prefs(context).getLong(KEY_SYNC_INTERVAL_MINUTES, 0L).coerceAtLeast(0L)
+
+    fun setSyncIntervalMinutes(context: Context, minutes: Long) {
+        val appCtx = context.applicationContext
+        val valid = minutes.coerceAtLeast(0L)
+        prefs(appCtx).edit().putLong(KEY_SYNC_INTERVAL_MINUTES, valid).apply()
+        pendingAutoPushJob?.cancel()
+        runCatching { WorkManager.getInstance(appCtx).cancelUniqueWork(DELAYED_WORK_NAME) }
+        scheduleOrCancelPeriodicAutoSync(appCtx)
+        if (isAutoSyncEnabled(appCtx) && hasPendingLocalChanges(appCtx)) {
+            triggerAutoPushAsync(appCtx)
+        }
+    }
+
+    fun getForegroundPollIntervalMs(context: Context): Long {
+        val min = getSyncIntervalMinutes(context)
+        return when {
+            min == 0L -> FOREGROUND_POLL_INTERVAL_MS
+            min <= 15L -> min * 60_000L
+            else -> 15L * 60_000L
         }
     }
 
@@ -196,17 +223,43 @@ object RssCoreSyncManager {
                 workManager.cancelUniqueWork(PERIODIC_WORK_NAME)
                 return
             }
+            val periodMinutes = getSyncIntervalMinutes(appCtx).coerceAtLeast(15L)
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
-            val periodic = PeriodicWorkRequestBuilder<RssCoreAutoSyncWorker>(15L, TimeUnit.MINUTES)
+            val periodic = PeriodicWorkRequestBuilder<RssCoreAutoSyncWorker>(periodMinutes, TimeUnit.MINUTES)
                 .setConstraints(constraints)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30L, TimeUnit.SECONDS)
                 .build()
             workManager.enqueueUniquePeriodicWork(
                 PERIODIC_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 periodic
+            )
+        }
+    }
+
+    /**
+     * Enqueues a delayed WorkManager sync task for user-selected intervals (e.g., 5m, 10m, 15m, 1h).
+     */
+    fun enqueueDelayedSyncWork(context: Context, delayMinutes: Long) {
+        if (isOfflineRobolectricTest()) return
+        val appCtx = context.applicationContext
+        if (!isAutoSyncEnabled(appCtx)) return
+        if (BackupRestoreManager.resolveCurrentUserEmail(appCtx).isBlank()) return
+        runCatching {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val work = OneTimeWorkRequestBuilder<RssCoreAutoSyncWorker>()
+                .setInitialDelay(delayMinutes.coerceAtLeast(1L), TimeUnit.MINUTES)
+                .setConstraints(constraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30L, TimeUnit.SECONDS)
+                .build()
+            WorkManager.getInstance(appCtx).enqueueUniqueWork(
+                DELAYED_WORK_NAME,
+                ExistingWorkPolicy.KEEP,
+                work
             )
         }
     }
@@ -323,21 +376,38 @@ object RssCoreSyncManager {
      */
     fun triggerAutoPushAsync(context: Context) {
         val appCtx = context.applicationContext
+        GoogleDriveSyncManager.triggerAutoBackupForChangeAsync(appCtx)
         if (!isAutoSyncEnabled(appCtx)) return
         val email = BackupRestoreManager.resolveCurrentUserEmail(appCtx)
         if (email.isBlank()) return
         if (isOfflineRobolectricTest()) return
 
-        pendingAutoPushJob?.cancel()
-        pendingAutoPushJob = backgroundScope.launch {
-            val waitMs = autoPushDebounceMsForTests.coerceAtLeast(0L)
-            if (waitMs > 0L) delay(waitMs)
-            val result = runCatching {
-                syncWithRssCore(appCtx, preferRemoteOnEmpty = true)
-            }.getOrNull()
-            if (result == null || !result.ok) {
-                // Offline or transient server failure -> guarantee retry via WorkManager once network returns
-                enqueueImmediateSyncWork(appCtx)
+        val intervalMinutes = getSyncIntervalMinutes(appCtx)
+        if (intervalMinutes == 0L) {
+            pendingAutoPushJob?.cancel()
+            pendingAutoPushJob = backgroundScope.launch {
+                val waitMs = autoPushDebounceMsForTests.coerceAtLeast(0L)
+                if (waitMs > 0L) delay(waitMs)
+                val result = runCatching {
+                    syncWithRssCore(appCtx, preferRemoteOnEmpty = true)
+                }.getOrNull()
+                if (result == null || !result.ok) {
+                    enqueueImmediateSyncWork(appCtx)
+                }
+            }
+        } else {
+            enqueueDelayedSyncWork(appCtx, intervalMinutes)
+            if (pendingAutoPushJob?.isActive != true) {
+                pendingAutoPushJob = backgroundScope.launch {
+                    delay(intervalMinutes * 60_000L)
+                    if (!isAutoSyncEnabled(appCtx) || !hasPendingLocalChanges(appCtx)) return@launch
+                    val result = runCatching {
+                        syncWithRssCore(appCtx, preferRemoteOnEmpty = true)
+                    }.getOrNull()
+                    if (result == null || !result.ok) {
+                        enqueueImmediateSyncWork(appCtx)
+                    }
+                }
             }
         }
     }

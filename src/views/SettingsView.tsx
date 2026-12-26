@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   SettingsState,
   SettingsSectionKey,
@@ -7,6 +7,7 @@ import {
   DriveAccountSession,
 } from '../types';
 import { SUPPORTED_CURRENCIES } from '../data/initialData';
+import { AUTO_SYNC_INTERVAL_OPTIONS } from '../services/storage';
 import { SecurityService } from '../services/security';
 import { DriveSessionService } from '../services/driveSession';
 import { ThemeStudioPanel } from '../components/ThemeStudioPanel';
@@ -59,13 +60,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isCheckingUpdate, setIsCheckingUpdate] = useState<boolean>(false);
   const [showThemeStudio, setShowThemeStudio] = useState<boolean>(false);
 
-  // Google Drive session state
+  // Google Drive session & sync status state
   const [driveSession, setDriveSession] = useState<DriveAccountSession>(() =>
     DriveSessionService.getSession()
   );
   const [confirmDriveSignOut, setConfirmDriveSignOut] = useState<boolean>(false);
   const [driveBusy, setDriveBusy] = useState<boolean>(false);
-  const [driveStatusMsg, setDriveStatusMsg] = useState<string>('');
+  const [driveStatusMsg, setDriveStatusMsg] = useState<string>(() =>
+    DriveSessionService.getSyncStatusInfo().message
+  );
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(() =>
+    DriveSessionService.getSyncStatusInfo().lastSyncedAt
+  );
+
+  useEffect(() => {
+    const onAutoSyncUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ timestamp?: number; message?: string }>).detail;
+      if (detail?.timestamp) setLastSyncedAt(detail.timestamp);
+      if (detail?.message) setDriveStatusMsg(detail.message);
+      setDriveSession(DriveSessionService.getSession());
+    };
+    window.addEventListener('rss-autosync-updated', onAutoSyncUpdated);
+    return () => window.removeEventListener('rss-autosync-updated', onAutoSyncUpdated);
+  }, []);
+
+  const handleManualSyncNow = async () => {
+    setDriveBusy(true);
+    const res = await DriveSessionService.syncEncryptedBackupNow();
+    setLastSyncedAt(res.timestamp);
+    setDriveStatusMsg(res.message);
+    setDriveSession(DriveSessionService.getSession());
+    setDriveBusy(false);
+  };
 
   const handleDriveSignOut = async () => {
     setDriveBusy(true);
@@ -333,22 +359,79 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* 4. AUTO SYNC */}
       <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
         {renderSectionHeader('4. Auto Sync', 'autosync', <Cloud className="w-4 h-4" />)}
-        <div className="space-y-3 text-xs">
-          <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="space-y-3.5 text-xs">
+          <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100 dark:border-slate-800">
             <div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200">Google Drive & Cloud Sync</div>
-              <div className="text-slate-400 text-[11px]">Synchronize financial ledger encrypted snapshots</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200">Per-Transaction Auto Sync</div>
+              <div className="text-slate-400 text-[11px]">
+                Automatically sync every single transaction & ledger edit on your schedule
+              </div>
             </div>
-            <button
-              onClick={() => onUpdateSettings({ ...settings, autoSyncEnabled: !settings.autoSyncEnabled })}
-              className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-colors ${
-                settings.autoSyncEnabled
-                  ? 'bg-emerald-500 text-white'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              {settings.autoSyncEnabled ? 'Enabled' : 'Disabled'}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={driveBusy}
+                onClick={handleManualSyncNow}
+                className="px-2.5 py-1.5 rounded-lg font-bold text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors disabled:opacity-50"
+              >
+                Sync Now
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ ...settings, autoSyncEnabled: !settings.autoSyncEnabled })}
+                className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-colors ${
+                  settings.autoSyncEnabled
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {settings.autoSyncEnabled ? 'Enabled' : 'Disabled'}
+              </button>
+            </div>
+          </div>
+
+          {/* Sync Frequency Selector */}
+          <div className="space-y-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-slate-800 dark:text-slate-200">Sync Interval</span>
+              <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                {
+                  AUTO_SYNC_INTERVAL_OPTIONS.find(
+                    (o) => o.minutes === (settings.autoSyncIntervalMinutes ?? 0)
+                  )?.label || 'Instant (Every transaction)'
+                }
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+              {AUTO_SYNC_INTERVAL_OPTIONS.map((option) => {
+                const selected = (settings.autoSyncIntervalMinutes ?? 0) === option.minutes;
+                return (
+                  <button
+                    key={option.minutes}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        autoSyncEnabled: true,
+                        autoSyncIntervalMinutes: option.minutes,
+                      })
+                    }
+                    className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-colors text-center ${
+                      selected
+                        ? 'bg-amber-400/15 border-amber-500 text-amber-700 dark:text-amber-300'
+                        : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                    }`}
+                  >
+                    {option.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+            {lastSyncedAt && (
+              <div className="text-[11px] text-slate-400">
+                Last auto-sync: {new Date(lastSyncedAt).toLocaleString()}
+              </div>
+            )}
           </div>
 
           {/* Connected Google Account & Sign Out Control */}

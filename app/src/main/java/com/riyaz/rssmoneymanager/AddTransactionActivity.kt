@@ -325,18 +325,18 @@ class AddTransactionActivity : AppCompatActivity() {
             val bounds = android.graphics.Rect()
             if (binding.entryKeypadContainer.getGlobalVisibleRect(bounds) && !bounds.contains(event.rawX.toInt(), event.rawY.toInt())) hideNumberKeypad()
         }
-        val handled = super.dispatchTouchEvent(event)
         val types = listOf("Income", "Expense", "Transfer")
-        SwipeTabNavigator.onTouchEvent(
+        return SwipeTabNavigator.dispatchActivityTouchEvent(
             activity = this,
             event = event,
             selectedIndex = types.indexOf(selectedType).coerceAtLeast(0),
             tabCount = types.size,
-            enabled = activeOverlays.isEmpty()
+            enabled = activeOverlays.isEmpty(),
+            topOverlay = activeOverlays.lastOrNull(),
+            superDispatch = { super.dispatchTouchEvent(it) }
         ) { nextIndex ->
             selectTransactionType(types[nextIndex], animate = true)
         }
-        return handled
     }
 
     private fun setupHeaderAndTabs() {
@@ -863,44 +863,40 @@ class AddTransactionActivity : AppCompatActivity() {
                         binding.entryDescriptionInput.setText(rememberedDescription)
                         binding.entryDescriptionInput.setSelection(rememberedDescription.length)
                         isApplyingSmartDescription = false
-                        return
                     }
 
-                    val suggestedCategory = match?.category
-                    val rememberedAmount = match?.lastUnitAmountMinor ?: 0L
-                    val hasFullProfile = match != null && (
-                        match.transactionType.isNotBlank() || match.wallet.isNotBlank() ||
-                            match.memo.isNotBlank() || match.itemsJson != "[]" ||
-                            match.walletSplitsJson.isNotBlank() || match.recurring
-                        )
-                    val profileDiffers = match != null && (
-                        (suggestedCategory != null && !suggestedCategory.equals(selectedCategory, true)) ||
-                            (match.transactionType.isNotBlank() && match.transactionType != selectedType) ||
-                            (match.wallet.isNotBlank() && !match.wallet.equals(selectedWallet, true)) ||
-                            (match.memo.isNotBlank() && match.memo != binding.entryMemoInput.text.toString()) ||
-                            (match.lastCount > 1L && match.lastCount.toString() != binding.entryCountInput.text.toString())
-                        )
-                    if (profileDiffers || hasFullProfile) {
+                    if (match != null) {
+                        val effectiveType = match.transactionType.ifBlank { selectedType }
+                        val resolvedParent = match.parentCategory.ifBlank {
+                            CategoryIconHelper.getParentCategory(this@AddTransactionActivity, match.category, effectiveType)
+                        }
+                        val catDisplay = when {
+                            resolvedParent.isNotBlank() && match.category.isNotBlank() -> "$resolvedParent/${match.category}"
+                            match.category.isNotBlank() -> match.category
+                            else -> ""
+                        }
+                        val rememberedAmount = match.lastUnitAmountMinor.takeIf { it > 0L } ?: match.lastTotalAmountMinor
                         val amountHint = if (rememberedAmount > 0L) {
                             " • ${CurrencyManager.formatMinor(this@AddTransactionActivity, rememberedAmount)}"
                         } else ""
+                        val descHint = match.sampleDescription.ifBlank { query }
                         val detailHint = listOfNotNull(
-                            match?.transactionType?.takeIf { it.isNotBlank() },
-                            match?.wallet?.takeIf { it.isNotBlank() },
-                            match?.memo?.takeIf { it.isNotBlank() }?.let { "memo" },
-                            match?.itemsJson?.takeIf { it != "[]" }?.let { "items" },
-                            match?.walletSplitsJson?.takeIf { it.isNotBlank() }?.let { "split" }
+                            catDisplay.takeIf { it.isNotBlank() },
+                            match.wallet.takeIf { it.isNotBlank() },
+                            match.memo.takeIf { it.isNotBlank() }?.let { "memo" },
+                            match.itemsJson.takeIf { it != "[]" }?.let { "items" },
+                            match.walletSplitsJson.takeIf { it.isNotBlank() }?.let { "split" }
                         ).distinct().joinToString(" · ")
-                        binding.entrySmartMemoryChip.text = "💡 Use saved details: $suggestedCategory$amountHint" +
+                        binding.entrySmartMemoryChip.text = "💡 Saved memory: $descHint$amountHint" +
                             if (detailHint.isNotBlank()) " · $detailHint" else ""
                         ThemeManager.applyAccentPill(binding.entrySmartMemoryChip)
                         binding.entrySmartMemoryChip.visibility = View.VISIBLE
                         binding.entrySmartMemoryChip.setOnClickListener {
-                            match?.let { applySmartMemoryProfile(it) }
+                            applySmartMemoryProfile(match)
                             binding.entrySmartMemoryChip.visibility = View.GONE
                         }
-                    } else if (didAutoFillAmount && rememberedAmount > 0L) {
-                        binding.entrySmartMemoryChip.text = "💡 Auto-filled ${CurrencyManager.formatMinor(this@AddTransactionActivity, rememberedAmount)} from Smart Memory (editable)"
+                    } else if (didAutoFillAmount && amountMatch != null && amountMatch.lastUnitAmountMinor > 0L) {
+                        binding.entrySmartMemoryChip.text = "💡 Auto-filled ${CurrencyManager.formatMinor(this@AddTransactionActivity, amountMatch.lastUnitAmountMinor)} from Smart Memory (editable)"
                         ThemeManager.applyAccentPill(binding.entrySmartMemoryChip)
                         binding.entrySmartMemoryChip.visibility = View.VISIBLE
                         binding.entrySmartMemoryChip.setOnClickListener {
@@ -924,16 +920,57 @@ class AddTransactionActivity : AppCompatActivity() {
         ) {
             selectTransactionType(entry.transactionType, animate = false)
         }
-        if (entry.category.isNotBlank() &&
-            loadCategories().any { it.equals(entry.category, true) }
-        ) {
-            selectedCategory = entry.category
+        if (entry.sampleDescription.isNotBlank()) {
+            isApplyingSmartDescription = true
+            binding.entryDescriptionInput.setText(entry.sampleDescription)
+            binding.entryDescriptionInput.setSelection(entry.sampleDescription.length)
+            isApplyingSmartDescription = false
         }
-        if (entry.transactionType.isNotBlank() && entry.lastCount > 0L) {
+        if (entry.category.isNotBlank()) {
+            val rawCat = entry.category.trim()
+            val slashIdx = rawCat.indexOf('/')
+            val angleIdx = rawCat.indexOf('›')
+            val sepIdx = when {
+                slashIdx > 0 -> slashIdx
+                angleIdx > 0 -> angleIdx
+                else -> -1
+            }
+            val parsedParent = if (sepIdx > 0 && sepIdx < rawCat.lastIndex) {
+                rawCat.substring(0, sepIdx).trim()
+            } else {
+                entry.parentCategory.trim()
+            }
+            val parsedChild = if (sepIdx > 0 && sepIdx < rawCat.lastIndex) {
+                rawCat.substring(sepIdx + 1).trim()
+            } else {
+                rawCat
+            }
+
+            val categories = loadCategories().toMutableList()
+            val matchingChild = categories.firstOrNull { it.equals(parsedChild, true) }
+            val resolvedCat = matchingChild ?: parsedChild
+            if (matchingChild == null && resolvedCat.isNotBlank()) {
+                if (parsedParent.isNotBlank() && categories.none { it.equals(parsedParent, true) }) {
+                    categories.add(parsedParent)
+                }
+                categories.add(resolvedCat)
+                CategoryIconHelper.saveOrderedCategories(this, categories, selectedType)
+                CategoryIconHelper.setCategoryType(this, resolvedCat, selectedType, selectedType)
+            }
+            if (parsedParent.isNotBlank() && !parsedParent.equals(resolvedCat, true)) {
+                val canonicalParent = categories.firstOrNull { it.equals(parsedParent, true) } ?: parsedParent
+                CategoryIconHelper.setParentCategory(this, resolvedCat, canonicalParent, selectedType)
+            }
+            selectedCategory = resolvedCat
+        }
+        if (entry.lastCount > 0L && (entry.transactionType.isNotBlank() || entry.lastCount > 1L)) {
             binding.entryCountInput.setText(entry.lastCount.toString())
         }
-        if (entry.lastUnitAmountMinor > 0L && selectedType != "Transfer") {
-            applyAutoFilledAmount(entry.lastUnitAmountMinor)
+        val fillMinor = entry.lastUnitAmountMinor.takeIf { it > 0L } ?: entry.lastTotalAmountMinor
+        if (fillMinor > 0L && selectedType != "Transfer") {
+            isAmountManuallyEdited = false
+            lastAutoFilledAmountText = null
+            applyAutoFilledAmount(fillMinor)
         }
         if (entry.transactionType.isNotBlank()) {
             binding.entryMemoInput.setText(entry.memo)
@@ -2622,10 +2659,20 @@ class AddTransactionActivity : AppCompatActivity() {
         if (isRecurring && recurringSpec.frequency == "None") {
             recurringSpec = recurringSpec.copy(frequency = activeFreq)
         }
-        binding.entryRecurringChip.text = if (isRecurring) "🔁\n${recurringSpec.frequency} ✓" else "🔁\nRecurring"
-        binding.entryRecurringChip.setTextColor(
-            ContextCompat.getColor(this, if (isRecurring) R.color.rss_income else R.color.rss_text)
-        )
+        binding.entryRecurringChip.text = if (isRecurring) "🔁 ✓" else "🔁"
+        val iconColor = ContextCompat.getColor(this, if (isRecurring) R.color.rss_income else R.color.rss_muted)
+        binding.entryRecurringChip.setTextColor(iconColor)
+        binding.entryRecurringChip.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(12).toFloat()
+            setColor(
+                if (isRecurring) Color.argb(28, 16, 185, 129)
+                else ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_surface_soft)
+            )
+            if (isRecurring) {
+                setStroke(dp(1), iconColor)
+            }
+        }
         binding.entryRecurringChip.setTypeface(null, if (isRecurring) Typeface.BOLD else Typeface.NORMAL)
         binding.entryRecurringOptionsBox.visibility = if (isRecurring && selectedType != "Transfer") View.VISIBLE else View.GONE
         if (isRecurring) {
@@ -2885,9 +2932,10 @@ class AddTransactionActivity : AppCompatActivity() {
                 lkrAmountMinor = HistoricalCurrencyConversion.convertMinorToLkr(totalMinor, transactionCurrencyCode, rateScaled),
                 exchangeRateToLkrScaled = if (transactionCurrencyCode.equals("LKR", true)) HistoricalCurrencyConversion.RATE_SCALE else rateScaled
             )
-            smartMemory.learn(description, category, if (isDivideMode) totalMinor else unitMinor)
+            val parentCategory = CategoryIconHelper.getParentCategory(this, category, selectedType)
+            smartMemory.learn(description, category, if (isDivideMode) totalMinor else unitMinor, parentCategory)
             lineItems.forEach { item ->
-                smartMemory.learn(item.name, category, item.unitMinor)
+                smartMemory.learn(item.name, category, item.unitMinor, parentCategory)
             }
         }
 

@@ -231,20 +231,19 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingStart="16dp"
-                    android:paddingEnd="14dp">
+                    android:paddingEnd="12dp">
 
                     <TextView
                         android:id="@+id/entry_date_picker_button"
-                        android:layout_width="0dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
                         android:clickable="true"
                         android:contentDescription="Choose transaction date; time picker follows"
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:text="12/07/2026"
                         android:textColor="@color/rss_text"
-                        android:textSize="16sp" />
+                        android:textSize="15.5sp" />
 
                     <TextView
                         android:id="@+id/entry_time_picker_button"
@@ -255,25 +254,31 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:paddingStart="12dp"
+                        android:paddingEnd="8dp"
                         android:text="11:43 PM"
                         android:textColor="@color/rss_blue"
                         android:textSize="15sp"
                         android:textStyle="bold" />
 
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
                     <TextView
                         android:id="@+id/entry_recurring_chip"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        android:layout_height="38dp"
+                        android:minWidth="38dp"
                         android:clickable="true"
+                        android:contentDescription="Toggle recurring schedule"
                         android:focusable="true"
                         android:gravity="center"
                         android:paddingStart="10dp"
-                        android:paddingTop="4dp"
-                        android:paddingEnd="6dp"
-                        android:paddingBottom="4dp"
-                        android:text="🔁\nRecurring"
+                        android:paddingEnd="10dp"
+                        android:text="🔁"
                         android:textColor="@color/rss_text"
-                        android:textSize="11sp" />
+                        android:textSize="17sp" />
                 </LinearLayout>
 
                 <!-- Optional Recurring Summary & Future Recurring Transaction Switch (015016, hidden when None) -->

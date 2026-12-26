@@ -3,7 +3,10 @@ package com.riyaz.rssmoneymanager
 import android.content.Context
 import android.graphics.Color
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
+import java.util.Calendar
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.HorizontalScrollView
@@ -202,6 +205,21 @@ class StickyHeaderPerformanceThemeDriveTest {
         assertEquals("", GoogleDriveSyncManager.getConnectedAccountEmail(context))
         assertTrue("Auto Sync preference must remain enabled", GoogleDriveSyncManager.isAutoSyncEnabled(context))
         assertEquals(30L, GoogleDriveSyncManager.getSyncIntervalMinutes(context))
+
+        val availableMinutes = GoogleDriveSyncManager.INTERVAL_OPTIONS.map { it.minutes }
+        assertTrue(availableMinutes.containsAll(listOf(0L, 5L, 10L, 15L, 30L, 60L, 180L, 360L, 720L, 1440L)))
+
+        listOf(0L, 5L, 10L, 15L, 60L).forEach { mins ->
+            GoogleDriveSyncManager.setSyncIntervalMinutes(context, mins)
+            RssCoreSyncManager.setSyncIntervalMinutes(context, mins)
+            assertEquals(mins, GoogleDriveSyncManager.getSyncIntervalMinutes(context))
+            assertEquals(mins, RssCoreSyncManager.getSyncIntervalMinutes(context))
+        }
+        assertEquals(15L * 60_000L, RssCoreSyncManager.getForegroundPollIntervalMs(context))
+        RssCoreSyncManager.setSyncIntervalMinutes(context, 5L)
+        assertEquals(5L * 60_000L, RssCoreSyncManager.getForegroundPollIntervalMs(context))
+        RssCoreSyncManager.setSyncIntervalMinutes(context, 0L)
+        assertEquals(RssCoreSyncManager.FOREGROUND_POLL_INTERVAL_MS, RssCoreSyncManager.getForegroundPollIntervalMs(context))
     }
 
     @Test
@@ -234,5 +252,165 @@ class StickyHeaderPerformanceThemeDriveTest {
             )
         }
         controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun swipeTabNavigatorRestrictsTransactionListToScreenEdges() {
+        assertTrue(SwipeTabNavigator.isEdgeSwipeCoordinate(x = 12f, containerWidth = 1080, density = 3f))
+        assertTrue(SwipeTabNavigator.isEdgeSwipeCoordinate(x = 1068f, containerWidth = 1080, density = 3f))
+        assertFalse(SwipeTabNavigator.isEdgeSwipeCoordinate(x = 540f, containerWidth = 1080, density = 3f))
+        assertFalse(SwipeTabNavigator.isEdgeSwipeCoordinate(x = 200f, containerWidth = 1080, density = 3f))
+
+        val fastScrollRv = FastScrollRecyclerView(context)
+        assertTrue(SwipeTabNavigator.isViewEdgeSwipeOnly(fastScrollRv))
+        assertTrue(
+            SwipeTabNavigator.isViewEdgeSwipeOnly(
+                TextView(context).apply { tag = "edge_swipe_only_container" }
+            )
+        )
+        assertFalse(SwipeTabNavigator.isViewEdgeSwipeOnly(TextView(context)))
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val display = activity.resources.displayMetrics
+        val rv = activity.findViewById<FastScrollRecyclerView>(R.id.transactions_recycler_view)
+        val decor = activity.window.decorView
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(display.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(display.heightPixels, View.MeasureSpec.EXACTLY)
+        )
+        decor.layout(0, 0, display.widthPixels, display.heightPixels)
+
+        // Dispatch a touch down inside the middle of the transaction list: SwipeTabNavigator must ignore it
+        val rvLoc = IntArray(2)
+        rv.getLocationInWindow(rvLoc)
+        if (rv.width > 0 && rv.height > 0) {
+            val midX = rvLoc[0] + rv.width / 2f
+            val midY = rvLoc[1] + minOf(40f, rv.height / 2f)
+            assertTrue(
+                "Touches inside the center of transaction history must not switch tabs",
+                SwipeTabNavigator.isGestureExcluded(activity, midX, midY, startedFromEdge = false)
+            )
+            assertFalse(
+                "Touches starting from outer screen edges may still navigate tabs",
+                SwipeTabNavigator.isGestureExcluded(activity, (display.widthPixels - 8).toFloat(), midY, startedFromEdge = true)
+            )
+        }
+    }
+
+    @Test
+    fun statisticsTabHidesHomeRootAndUsesOpaqueBackground() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.findViewById<View>(R.id.nav_reports).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val homeRoot = activity.findViewById<View>(R.id.home_redesigned_root)
+        val reportsScreen = activity.findViewById<View>(R.id.reports_screen)
+        assertEquals(View.GONE, homeRoot.visibility)
+        assertEquals(View.VISIBLE, reportsScreen.visibility)
+        assertNotNull("Statistics screen must have an opaque background", reportsScreen.background)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun statisticsCategoryDetailFiltersByTypeAndSelectedDate() {
+        val thisMonthCal = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 10)
+            set(Calendar.HOUR_OF_DAY, 12)
+        }
+        val prevMonthCal = (thisMonthCal.clone() as Calendar).apply {
+            add(Calendar.MONTH, -1)
+        }
+
+        val txs = listOf(
+            AnalyticsTxSnapshot(1L, "Expense", 1200L, "Lunch", "Dining", "Cash", "", false, thisMonthCal.timeInMillis),
+            AnalyticsTxSnapshot(2L, "Income", 4500L, "Cashback", "Dining", "Bank", "", false, thisMonthCal.timeInMillis),
+            AnalyticsTxSnapshot(3L, "Expense", 2400L, "Old Dinner", "Dining", "Cash", "", false, prevMonthCal.timeInMillis),
+            AnalyticsTxSnapshot(4L, "Expense", 800L, "Bus", "Transport", "Cash", "", false, thisMonthCal.timeInMillis)
+        )
+
+        val currentMonthFilter = PeriodFilterState(mode = PeriodMode.MONTHLY, offset = 0)
+        val expenseThisMonth = MainAnalyticsAndDetailHelper.filterCategoryDetailTransactions(
+            transactions = txs,
+            categoryOrWalletName = "Dining",
+            isWalletMode = false,
+            transactionType = "Expense",
+            periodState = currentMonthFilter
+        )
+        assertEquals(listOf(1L), expenseThisMonth.map { it.id })
+
+        val incomeThisMonth = MainAnalyticsAndDetailHelper.filterCategoryDetailTransactions(
+            transactions = txs,
+            categoryOrWalletName = "Dining",
+            isWalletMode = false,
+            transactionType = "Income",
+            periodState = currentMonthFilter
+        )
+        assertEquals(listOf(2L), incomeThisMonth.map { it.id })
+
+        val prevMonthFilter = PeriodFilterState(mode = PeriodMode.MONTHLY, offset = -1)
+        val expensePrevMonth = MainAnalyticsAndDetailHelper.filterCategoryDetailTransactions(
+            transactions = txs,
+            categoryOrWalletName = "Dining",
+            isWalletMode = false,
+            transactionType = "Expense",
+            periodState = prevMonthFilter
+        )
+        assertEquals(listOf(3L), expensePrevMonth.map { it.id })
+    }
+
+    @Test
+    fun swipeTabNavigatorSwitchesTopOverlaySubTabsCleanly() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val overlay = View(activity)
+        var overlayTab = 0
+        var activityTabChanged = false
+
+        SwipeTabNavigator.registerOverlaySwipe(
+            overlayRoot = overlay,
+            tabCount = 2,
+            selectedIndexProvider = { overlayTab },
+            onTabSelected = { overlayTab = it }
+        )
+
+        val t = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 600f, 300f, 0)
+        val move = MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_MOVE, 240f, 302f, 0)
+        val up = MotionEvent.obtain(t, t + 80, MotionEvent.ACTION_UP, 180f, 304f, 0)
+
+        SwipeTabNavigator.dispatchActivityTouchEvent(
+            activity = activity,
+            event = down,
+            selectedIndex = 0,
+            tabCount = 4,
+            enabled = true,
+            topOverlay = overlay,
+            superDispatch = { true }
+        ) { activityTabChanged = true }
+        SwipeTabNavigator.dispatchActivityTouchEvent(
+            activity = activity,
+            event = move,
+            selectedIndex = 0,
+            tabCount = 4,
+            enabled = true,
+            topOverlay = overlay,
+            superDispatch = { true }
+        ) { activityTabChanged = true }
+        SwipeTabNavigator.dispatchActivityTouchEvent(
+            activity = activity,
+            event = up,
+            selectedIndex = 0,
+            tabCount = 4,
+            enabled = true,
+            topOverlay = overlay,
+            superDispatch = { true }
+        ) { activityTabChanged = true }
+
+        down.recycle()
+        move.recycle()
+        up.recycle()
+
+        assertEquals(1, overlayTab)
+        assertFalse("Top overlay swipe must not switch underlying MainActivity tab", activityTabChanged)
     }
 }

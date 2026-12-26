@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CustomTheme, CustomThemeColors } from '../types';
 import {
   ThemeService,
@@ -6,6 +6,7 @@ import {
   DEFAULT_DARK_COLORS,
 } from '../services/themeService';
 import { ColorWheelPicker } from './ColorWheelPicker';
+import { useSwipeNavigation } from '../hooks/useSwipeNavigation';
 import {
   Eye,
   Save,
@@ -168,6 +169,16 @@ export const ThemeStudioPanel: React.FC<ThemeStudioPanelProps> = ({
   const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'ok' | 'err' } | null>(null);
   const [isLivePreview, setIsLivePreview] = useState<boolean>(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const previewShellRef = useRef<HTMLDivElement>(null);
+
+  useSwipeNavigation(previewShellRef, {
+    tabs: ['home', 'wallets', 'ledger'] as const,
+    activeTab: previewTab,
+    onSelectTab: (tab) => setPreviewTab(tab as 'home' | 'wallets' | 'ledger'),
+    minSwipeDistance: 36,
+    allowButtons: true,
+    allowInsideDialog: true,
+  });
 
   const restoreAppliedTheme = () => {
     const previous = activeCustomThemeId
@@ -479,6 +490,8 @@ export const ThemeStudioPanel: React.FC<ThemeStudioPanelProps> = ({
 
             {/* Realistic Mini App Shell */}
             <div
+              ref={previewShellRef}
+              data-no-swipe="true"
               className="rounded-2xl overflow-hidden border transition-colors"
               style={{
                 backgroundColor: draftColors.surfaceBg,

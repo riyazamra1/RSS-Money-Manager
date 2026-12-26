@@ -1,12 +1,15 @@
 package com.riyaz.rssmoneymanager
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import kotlinx.coroutines.runBlocking
 import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -17,6 +20,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.zip.Deflater
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
@@ -135,9 +141,19 @@ object BackupRestoreManager {
         data.put("categoryTypes", runCatching { JSONObject(catStylePrefs.getString("category_types_json", "{}") ?: "{}") }.getOrDefault(JSONObject()))
 
         val allAccountsBundle = AccountBookManager.exportAllAccountsBundleJson(context)
-        data.put("activeAccountId", allAccountsBundle.optString("activeAccountId", AccountBookManager.DEFAULT_ACCOUNT_ID))
+        val activeAccountId = allAccountsBundle.optString("activeAccountId", AccountBookManager.DEFAULT_ACCOUNT_ID)
+        val snapshotsObj = allAccountsBundle.optJSONObject("accountSnapshots") ?: JSONObject()
+        // Active account data is already stored at root `data`; store a lightweight marker
+        // instead of duplicating thousands of transactions twice inside the same .rmm payload.
+        if (activeAccountId.isNotBlank() && snapshotsObj.has(activeAccountId)) {
+            snapshotsObj.put(
+                activeAccountId,
+                JSONObject().put(AccountBookManager.INHERITS_ROOT_WORKSPACE_KEY, true)
+            )
+        }
+        data.put("activeAccountId", activeAccountId)
         data.put("accountBooks", allAccountsBundle.optJSONArray("accountBooks") ?: JSONArray())
-        data.put("accountSnapshots", allAccountsBundle.optJSONObject("accountSnapshots") ?: JSONObject())
+        data.put("accountSnapshots", snapshotsObj)
 
         val dataString = data.toString()
         val checksum = computeSha256(dataString)
@@ -152,7 +168,7 @@ object BackupRestoreManager {
         root.put("checksum", checksum)
         root.put("data", data)
 
-        return root.toString(2)
+        return root.toString()
     }
 
     /**
@@ -200,12 +216,13 @@ object BackupRestoreManager {
         data.put("transactions", selectedRows)
         root.put("timestamp", System.currentTimeMillis())
         root.put("checksum", computeSha256(data.toString()))
-        return encryptToRmmBytes(root.toString(2))
+        return encryptToRmmBytes(root.toString())
     }
 
     /**
-     * Creates an encrypted `.rmm` payload (AES-256-GCM authenticated encryption with `RMMENC1:` header).
-     * External text editors or apps cannot inspect or tamper with `.rmm` files; only RSS Money Manager can decrypt them.
+     * Creates an encrypted `.rmm` payload (GZIP-compressed UTF-8 JSON inside AES-256-GCM authenticated encryption
+     * with `RMMENC1:` header). External text editors or apps cannot inspect or tamper with `.rmm` files;
+     * only RSS Money Manager can decrypt them.
      */
     fun createEncryptedRmmBytes(context: Context): ByteArray {
         val plainJson = createBackupJson(context)
@@ -217,12 +234,16 @@ object BackupRestoreManager {
     }
 
     fun encryptToRmmBytes(plainJson: String): ByteArray {
+        val rawUtf8 = plainJson.toByteArray(StandardCharsets.UTF_8)
+        val compressed = gzipBestCompression(rawUtf8)
+        val payloadBytes = if (compressed.size < rawUtf8.size) compressed else rawUtf8
+
         val iv = ByteArray(GCM_IV_BYTES)
         SecureRandom().nextBytes(iv)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, deriveRmmSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
         cipher.updateAAD(APP_IDENTIFIER.toByteArray(StandardCharsets.UTF_8))
-        val cipherBytes = cipher.doFinal(plainJson.toByteArray(StandardCharsets.UTF_8))
+        val cipherBytes = cipher.doFinal(payloadBytes)
 
         val combined = ByteBuffer.allocate(iv.size + cipherBytes.size)
             .put(iv)
@@ -249,8 +270,28 @@ object BackupRestoreManager {
         cipher.init(Cipher.DECRYPT_MODE, deriveRmmSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
         cipher.updateAAD(APP_IDENTIFIER.toByteArray(StandardCharsets.UTF_8))
         val plainBytes = cipher.doFinal(cipherBytes)
-        String(plainBytes, StandardCharsets.UTF_8)
+        val uncompressedBytes = if (isGzipStream(plainBytes)) {
+            GZIPInputStream(ByteArrayInputStream(plainBytes)).use { it.readBytes() }
+        } else {
+            plainBytes
+        }
+        String(uncompressedBytes, StandardCharsets.UTF_8)
     }
+
+    private fun gzipBestCompression(input: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream(minOf(input.size, 64 * 1024))
+        object : GZIPOutputStream(out) {
+            init {
+                def.setLevel(Deflater.BEST_COMPRESSION)
+            }
+        }.use { gzip ->
+            gzip.write(input)
+        }
+        return out.toByteArray()
+    }
+
+    private fun isGzipStream(bytes: ByteArray): Boolean =
+        bytes.size >= 2 && bytes[0] == 0x1F.toByte() && bytes[1] == 0x8B.toByte()
 
     /**
      * Validates an encrypted `.rmm` file and verifies that the backup owner matches the current user.
@@ -542,8 +583,9 @@ object BackupRestoreManager {
                 val cat = escapeCsv(t.optString("category"))
                 val wallet = escapeCsv(t.optString("wallet"))
                 val count = t.optLong("count", 1L)
-                val unit = formatAmount(t.optLong("unitMinor", 0L), currency.symbol)
-                val total = formatAmount(t.optLong("totalMinor", 0L), currency.symbol)
+                val totalMinor = t.optLong("totalMinor", t.optLong("amount", 0L))
+                val unit = formatAmount(t.optLong("unitMinor", totalMinor), currency.symbol)
+                val total = formatAmount(totalMinor, currency.symbol)
                 val recurring = if (t.optBoolean("recurring", false)) "Yes" else "No"
                 val memo = escapeCsv(t.optString("memo"))
                 val itemsArray = t.optJSONArray("items")
@@ -561,7 +603,7 @@ object BackupRestoreManager {
         return sb.toString()
     }
 
-    private fun exportRoomTransactionsJson(context: Context): JSONArray = runCatching {
+    internal fun exportRoomTransactionsJson(context: Context): JSONArray = runCatching {
         val dao = AppDatabase.getInstance(context.applicationContext).transactionDao()
         val list = runBlocking { dao.getAllTransactionsSnapshot() }
         val arr = JSONArray()
@@ -569,19 +611,22 @@ object BackupRestoreManager {
             arr.put(JSONObject().apply {
                 put("id", tx.id)
                 put("type", tx.type)
-                put("count", tx.count)
-                put("unitMinor", tx.unitMinor)
+                if (tx.count != 1L) put("count", tx.count)
+                if (tx.unitMinor != tx.amount || tx.count != 1L) put("unitMinor", tx.unitMinor)
                 put("totalMinor", tx.amount)
                 put("description", tx.description)
                 put("category", tx.category)
                 put("wallet", tx.wallet)
-                put("memo", tx.memo)
-                put("recurring", tx.recurring)
+                if (tx.memo.isNotBlank()) put("memo", tx.memo)
+                if (tx.recurring) put("recurring", true)
                 put("timestampMillis", tx.date)
-                put("items", runCatching { JSONArray(tx.itemsJson) }.getOrDefault(JSONArray()))
+                val itemsArr = runCatching { JSONArray(tx.itemsJson) }.getOrDefault(JSONArray())
+                if (itemsArr.length() > 0) {
+                    put("items", itemsArr)
+                }
                 val receiptFile = tx.photoPath.takeIf { it.isNotBlank() }?.let(::File)
                 if (receiptFile != null && receiptFile.isFile && receiptFile.length() in 1..(5L * 1024L * 1024L)) {
-                    put("photoDataBase64", Base64.encodeToString(receiptFile.readBytes(), Base64.NO_WRAP))
+                    put("photoDataBase64", encodeReceiptPhotoForBackup(receiptFile))
                 }
                 if (tx.walletSplitsJson.isNotBlank()) {
                     put("walletSplitsJson", tx.walletSplitsJson)
@@ -590,6 +635,42 @@ object BackupRestoreManager {
         }
         arr
     }.getOrDefault(JSONArray())
+
+    private fun encodeReceiptPhotoForBackup(receiptFile: File): String {
+        val rawBytes = receiptFile.readBytes()
+        if (rawBytes.size <= 160 * 1024) {
+            return Base64.encodeToString(rawBytes, Base64.NO_WRAP)
+        }
+        val compressedBytes = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            if (maxDim <= 0) return@runCatching rawBytes
+            var sampleSize = 1
+            while (maxDim / sampleSize > 1280 * 2) {
+                sampleSize *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+                ?: return@runCatching rawBytes
+            val scaled = if (maxOf(decoded.width, decoded.height) > 1280) {
+                val ratio = 1280f / maxOf(decoded.width, decoded.height).toFloat()
+                val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
+                val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
+                    if (it != decoded) decoded.recycle()
+                }
+            } else {
+                decoded
+            }
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 75, out)
+            scaled.recycle()
+            val jpegBytes = out.toByteArray()
+            if (jpegBytes.isNotEmpty() && jpegBytes.size < rawBytes.size) jpegBytes else rawBytes
+        }.getOrDefault(rawBytes)
+        return Base64.encodeToString(compressedBytes, Base64.NO_WRAP)
+    }
 
     /**
      * Replaces Room history atomically. Errors are surfaced to the restore caller rather than

@@ -36,6 +36,7 @@ class TransactionDateHeaderDecoration(
     private var paintsInitialized = false
     private var lastSurfaceColor = 0
     private var lastPaletteName: String? = null
+    private var lastPaletteCheckMs = 0L
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -62,8 +63,14 @@ class TransactionDateHeaderDecoration(
 
     private fun ensurePaints(context: Context) {
         val surfaceColor = ContextCompat.getColor(context, R.color.rss_surface)
-        val paletteName = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-            .getString("cfg_income_expense_colors", "Green/Red") ?: "Green/Red"
+        val nowMs = android.os.SystemClock.uptimeMillis()
+        val paletteName = if (!paintsInitialized || nowMs - lastPaletteCheckMs > 1000L) {
+            lastPaletteCheckMs = nowMs
+            context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+                .getString("cfg_income_expense_colors", "Green/Red") ?: "Green/Red"
+        } else {
+            lastPaletteName ?: "Green/Red"
+        }
         if (paintsInitialized && lastSurfaceColor == surfaceColor && lastPaletteName == paletteName) {
             return
         }

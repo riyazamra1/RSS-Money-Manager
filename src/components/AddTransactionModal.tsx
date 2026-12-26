@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Transaction,
   Wallet,
@@ -8,6 +8,7 @@ import {
   SmartMemoryEntry,
 } from '../types';
 import { formatMinor, parseMinor, minorToDecimalString } from '../utils/money';
+import { useSwipeNavigation } from '../hooks/useSwipeNavigation';
 import {
   X,
   Calendar,
@@ -93,6 +94,17 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [showKeypad, setShowKeypad] = useState<boolean>(false);
   const [keypadTarget, setKeypadTarget] = useState<'amount' | 'count'>('amount');
   const [keypadExpr, setKeypadExpr] = useState<string>('');
+  const modalCardRef = useRef<HTMLDivElement>(null);
+
+  useSwipeNavigation(modalCardRef, {
+    tabs: ['Expense', 'Income', 'Transfer'] as const,
+    activeTab: type,
+    onSelectTab: (tab) => setType(tab as 'Expense' | 'Income' | 'Transfer'),
+    disabled: !isOpen,
+    minSwipeDistance: 56,
+    allowInsideDialog: true,
+    allowButtons: true,
+  });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -155,7 +167,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     }
   }, [type, filteredCategories, category]);
 
-  // Smart Memory lookup for description
+  // Smart Memory lookup for description (prioritize exact, then prefix, then substring)
+  const [dismissedMemoryKey, setDismissedMemoryKey] = useState<string>('');
   const smartSuggestion = useMemo(() => {
     if (editingTransaction || type === 'Transfer') return null;
     const norm = normalizeSmartKey(description);
@@ -163,10 +176,56 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     const entries = loadSmartMemory();
     return (
       entries.find((e) => e.normalizedKey === norm) ||
+      entries.find((e) => e.normalizedKey.startsWith(norm)) ||
       entries.find((e) => e.normalizedKey.includes(norm) || norm.includes(e.normalizedKey)) ||
       null
     );
   }, [description, editingTransaction, type]);
+
+  const applySmartSuggestion = (entry: SmartMemoryEntry) => {
+    if (entry.transactionType === 'Income' || entry.transactionType === 'Expense') {
+      setType(entry.transactionType);
+    }
+    if (entry.sampleDescription) {
+      setDescription(entry.sampleDescription);
+    }
+    const targetAmt =
+      entry.lastUnitAmountMinor > 0 ? entry.lastUnitAmountMinor : entry.lastTotalAmountMinor;
+    if (targetAmt > 0) {
+      setAmountInput(minorToDecimalString(targetAmt));
+    }
+    if (entry.lastCount > 0) {
+      setCountInput(String(Math.max(1, entry.lastCount)));
+    }
+
+    const rawCat = (entry.category || '').trim();
+    const sepIdx = rawCat.includes('/') ? rawCat.indexOf('/') : rawCat.indexOf('›');
+    const parsedParent =
+      sepIdx > 0 ? rawCat.slice(0, sepIdx).trim() : (entry.parentCategory || '').trim();
+    const parsedChild = sepIdx > 0 ? rawCat.slice(sepIdx + 1).trim() : rawCat;
+    const matchedCat =
+      categories.find(
+        (c) =>
+          c.name.toLowerCase() === parsedChild.toLowerCase() &&
+          (!parsedParent || (c.parentName || '').toLowerCase() === parsedParent.toLowerCase())
+      ) || categories.find((c) => c.name.toLowerCase() === parsedChild.toLowerCase());
+    if (matchedCat) {
+      setCategory(matchedCat.name);
+    } else if (parsedChild) {
+      setCategory(parsedChild);
+    }
+
+    if (entry.wallet) setWallet(entry.wallet);
+    if (entry.memo) setMemo(entry.memo);
+    setRecurring(Boolean(entry.recurring));
+    if (entry.itemsJson) {
+      try {
+        const parsedItems = JSON.parse(entry.itemsJson);
+        if (Array.isArray(parsedItems)) setItems(parsedItems);
+      } catch {}
+    }
+    setDismissedMemoryKey(entry.normalizedKey);
+  };
 
   const countNum = Math.max(1, parseInt(countInput, 10) || 1);
   const unitMinor = parseMinor(amountInput);
@@ -331,6 +390,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     if (type !== 'Transfer' && description.trim()) {
       const normKey = normalizeSmartKey(description);
       if (normKey) {
+        const catObj = categories.find(
+          (c) => c.name.toLowerCase() === txCategory.toLowerCase() && c.type === type
+        );
         const entries = loadSmartMemory();
         const existingIdx = entries.findIndex((entry) => entry.normalizedKey === normKey);
         const nextEntry: SmartMemoryEntry = {
@@ -350,6 +412,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           walletSplitsJson: '',
           currencyCode: currency.code,
           exchangeRateToLkrScaled: 10000,
+          parentCategory: catObj?.parentName || '',
         };
         if (existingIdx >= 0) entries[existingIdx] = nextEntry;
         else entries.unshift(nextEntry);
@@ -365,7 +428,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in">
-      <div className="bg-white dark:bg-slate-900 w-full max-w-lg max-h-[92vh] rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden">
+      <div
+        ref={modalCardRef}
+        className="bg-white dark:bg-slate-900 w-full max-w-lg max-h-[92vh] rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
+      >
         {/* Modal Header */}
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50 shrink-0">
           <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100">
@@ -409,30 +475,31 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             ))}
           </div>
 
-          {/* 1. Date / Time / Recurring with icon */}
-          <div className="flex items-center gap-2">
-            <div className="flex-1 flex items-center gap-2 bg-slate-50 dark:bg-slate-800 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700">
+          {/* 1. Date & Time on left, Recurring icon on right */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 min-w-0">
               <Calendar className="w-4 h-4 text-amber-500 shrink-0" />
               <input
                 type="datetime-local"
                 value={dateTimeStr}
                 onChange={(e) => setDateTimeStr(e.target.value)}
-                className="w-full bg-transparent text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-hidden"
+                aria-label="Transaction date and time"
+                className="bg-transparent text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-hidden"
               />
             </div>
 
             <button
               type="button"
               onClick={() => setRecurring((r) => !r)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors shrink-0 ${
+              aria-label="Toggle recurring schedule"
+              title={recurring ? 'Recurring enabled (tap to disable)' : 'Toggle recurring schedule'}
+              className={`ml-auto flex items-center justify-center w-10 h-10 rounded-xl border transition-colors shrink-0 ${
                 recurring
-                  ? 'border-amber-400 bg-amber-400/15 text-amber-700 dark:text-amber-300'
-                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500'
+                  ? 'border-amber-400 bg-amber-400/20 text-amber-600 dark:text-amber-300'
+                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
-              title="Toggle recurring schedule"
             >
               <Repeat className="w-4 h-4" />
-              <span>Recurring</span>
             </button>
           </div>
 
@@ -612,25 +679,40 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               type="text"
               placeholder="e.g. Eggs 🥚 or Coffee"
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                setDismissedMemoryKey('');
+              }}
               className="w-full bg-slate-50 dark:bg-slate-800 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-semibold focus:outline-hidden"
             />
 
-            {smartSuggestion && smartSuggestion.category !== category && (
-              <button
-                type="button"
-                onClick={() => {
-                  setCategory(smartSuggestion.category);
-                  if (smartSuggestion.wallet) setWallet(smartSuggestion.wallet);
-                }}
-                className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
-              >
-                <Sparkles className="w-3 h-3" />
-                <span>
-                  Smart Memory: Use category <b>{smartSuggestion.category}</b>
-                </span>
-              </button>
-            )}
+            {smartSuggestion && dismissedMemoryKey !== smartSuggestion.normalizedKey && (() => {
+              const matchedCat = categories.find(
+                (c) => c.name.toLowerCase() === smartSuggestion.category.toLowerCase()
+              );
+              const parentLabel = smartSuggestion.parentCategory || matchedCat?.parentName || '';
+              const categoryDisplay = parentLabel
+                ? `${parentLabel}/${smartSuggestion.category}`
+                : smartSuggestion.category;
+              const amtMinor =
+                smartSuggestion.lastUnitAmountMinor > 0
+                  ? smartSuggestion.lastUnitAmountMinor
+                  : smartSuggestion.lastTotalAmountMinor;
+              return (
+                <button
+                  type="button"
+                  onClick={() => applySmartSuggestion(smartSuggestion)}
+                  className="mt-1 inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Saved memory: <b>{smartSuggestion.sampleDescription}</b>
+                    {amtMinor > 0 ? ` · ${formatMinor(amtMinor, currency)}` : ''}
+                    {categoryDisplay ? ` · ${categoryDisplay}` : ''}
+                  </span>
+                </button>
+              );
+            })()}
           </div>
 
           {/* 6. Items — optional and hidden when empty */}
@@ -713,7 +795,16 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     >
                       <span className="flex items-center gap-2">
                         <span>{c.emoji}</span>
-                        <span>{c.name}</span>
+                        <span>
+                          {c.parentName ? (
+                            <>
+                              <span className="text-slate-400 font-normal">{c.parentName} / </span>
+                              <span>{c.name}</span>
+                            </>
+                          ) : (
+                            c.name
+                          )}
+                        </span>
                       </span>
                       {selected && <Check className="w-3.5 h-3.5 text-amber-500" />}
                     </button>

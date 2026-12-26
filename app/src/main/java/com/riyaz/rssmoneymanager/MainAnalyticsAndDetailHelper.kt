@@ -691,6 +691,19 @@ object MainAnalyticsAndDetailHelper {
                 override fun afterTextChanged(s: Editable?) = Unit
             })
 
+            fun selectCategoryTypeTab(type: String) {
+                selectedCategoryType = type
+                selectedTypeFilter = type
+                if (selectedCategory != null &&
+                    CategoryIconHelper.getCategoryType(context, selectedCategory!!) != type
+                ) selectedCategory = null
+                incomeTab.alpha = if (type == "Income") 1f else 0.55f
+                expenseTab.alpha = if (type == "Expense") 1f else 0.55f
+                renderCategoryChoices()
+            }
+            incomeTab.setOnClickListener { selectCategoryTypeTab("Income") }
+            expenseTab.setOnClickListener { selectCategoryTypeTab("Expense") }
+
             categoryDialog = Dialog(context).apply {
                 setContentView(categoryPage)
             }
@@ -701,6 +714,15 @@ object MainAnalyticsAndDetailHelper {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
+            categoryDialog?.let { dlg ->
+                SwipeTabNavigator.installDialogSwipe(
+                    dialog = dlg,
+                    tabCount = 2,
+                    selectedIndexProvider = { if (selectedCategoryType == "Income") 0 else 1 }
+                ) { nextIndex ->
+                    selectCategoryTypeTab(if (nextIndex == 0) "Income" else "Expense")
+                }
+            }
         }
         walletChip.setOnClickListener {
             val walletContent = LinearLayout(context).apply {
@@ -775,7 +797,8 @@ object MainAnalyticsAndDetailHelper {
         endingTotalMinor: Long,
         hideAmounts: Boolean,
         formatMinor: (Long) -> String,
-        onOpenStructure: () -> Unit
+        onOpenStructure: () -> Unit,
+        onCategoryClick: ((String) -> Unit)? = null
     ) {
         container.removeAllViews()
         val textColor = ContextCompat.getColor(context, R.color.rss_text)
@@ -951,6 +974,11 @@ object MainAnalyticsAndDetailHelper {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(context, 4), 0, dp(context, 4))
+                    if (cat != "Others" && onCategoryClick != null) {
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { onCategoryClick(cat) }
+                    }
                 }
                 lRow.addView(View(context).apply {
                     layoutParams = LinearLayout.LayoutParams(dp(context, 10), dp(context, 10)).apply {
@@ -994,7 +1022,9 @@ object MainAnalyticsAndDetailHelper {
         initialPeriod: PeriodFilterState,
         initialWalletFilter: String? = null,
         hideAmounts: Boolean,
-        formatMinor: (Long) -> String
+        formatMinor: (Long) -> String,
+        ignoreFuture: Boolean = false,
+        onTransactionClick: (AnalyticsTxSnapshot) -> Unit = {}
     ) {
         val page = FrameLayout(context).apply {
             tag = "structure_fullscreen"
@@ -1215,6 +1245,25 @@ object MainAnalyticsAndDetailHelper {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         setPadding(0, dp(context, 10), 0, dp(context, 10))
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener {
+                            showCategoryDetailOverlay(
+                                context = context,
+                                root = root,
+                                activeOverlays = activeOverlays,
+                                categoryOrWalletName = cat,
+                                isWalletMode = false,
+                                transactionType = activeType,
+                                initialPeriod = periodState,
+                                walletFilter = selectedWallet,
+                                transactions = transactions,
+                                ignoreFuture = ignoreFuture,
+                                hideAmounts = hideAmounts,
+                                formatMinor = formatMinor,
+                                onTransactionClick = onTransactionClick
+                            )
+                        }
                     }
                     row.addView(TextView(context).apply {
                         text = badge.emoji
@@ -1259,6 +1308,15 @@ object MainAnalyticsAndDetailHelper {
             }
         }
 
+        SwipeTabNavigator.registerOverlaySwipe(
+            overlayRoot = page,
+            tabCount = 2,
+            selectedIndexProvider = { if (activeType == "Income") 0 else 1 },
+            onTabSelected = { nextIndex ->
+                activeType = if (nextIndex == 0) "Income" else "Expense"
+                renderStructure()
+            }
+        )
         incomeTab.setOnClickListener { activeType = "Income"; renderStructure() }
         expenseTab.setOnClickListener { activeType = "Expense"; renderStructure() }
         prevBtn.setOnClickListener {
@@ -1796,6 +1854,373 @@ object MainAnalyticsAndDetailHelper {
         }
         page.addView(fab)
 
+        root.addView(page, ViewGroup.LayoutParams(-1, -1))
+        activeOverlays.add(page)
+    }
+
+    internal fun filterCategoryDetailTransactions(
+        transactions: List<AnalyticsTxSnapshot>,
+        categoryOrWalletName: String,
+        isWalletMode: Boolean,
+        transactionType: String,
+        periodState: PeriodFilterState,
+        walletFilter: String? = null,
+        ignoreFuture: Boolean = false,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<AnalyticsTxSnapshot> {
+        return transactions.filter { tx ->
+            if (ignoreFuture && tx.timestampMillis > nowMs) return@filter false
+            if (!tx.type.equals(transactionType, ignoreCase = true)) return@filter false
+            if (!periodState.matches(tx.timestampMillis)) return@filter false
+            if (walletFilter != null &&
+                !WalletSplitHelper.matchesWallet(tx.type, walletFilter, tx.wallet, tx.walletSplitsJson)
+            ) return@filter false
+            if (isWalletMode) {
+                WalletSplitHelper.matchesWallet(tx.type, categoryOrWalletName, tx.wallet, tx.walletSplitsJson)
+            } else {
+                tx.category.ifBlank { "Other" }.equals(categoryOrWalletName, ignoreCase = true)
+            }
+        }.sortedByDescending { it.timestampMillis }
+    }
+
+    fun showCategoryDetailOverlay(
+        context: Context,
+        root: ViewGroup,
+        activeOverlays: MutableList<View>,
+        categoryOrWalletName: String,
+        isWalletMode: Boolean,
+        transactionType: String,
+        initialPeriod: PeriodFilterState,
+        walletFilter: String? = null,
+        transactions: List<AnalyticsTxSnapshot>,
+        ignoreFuture: Boolean = false,
+        hideAmounts: Boolean = false,
+        formatMinor: (Long) -> String,
+        onTransactionClick: (AnalyticsTxSnapshot) -> Unit
+    ) {
+        val page = FrameLayout(context).apply {
+            tag = "statistics_category_detail_fullscreen"
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface_soft))
+            elevation = 34f
+            isClickable = true
+            isFocusable = true
+        }
+        val dismiss: () -> Unit = {
+            activeOverlays.remove(page)
+            root.removeView(page)
+        }
+
+        var activeType = if (transactionType.equals("Income", true)) "Income" else "Expense"
+        var activePeriod = initialPeriod
+
+        val textColor = ContextCompat.getColor(context, R.color.rss_text)
+        val mutedColor = ContextCompat.getColor(context, R.color.rss_muted)
+        val surfaceColor = ContextCompat.getColor(context, R.color.rss_surface)
+        val badge = if (isWalletMode) {
+            CategoryIconHelper.badgeForWallet(categoryOrWalletName)
+        } else {
+            CategoryIconHelper.badgeForCategory(categoryOrWalletName, context, activeType)
+        }
+
+        val outer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
+        }
+
+        // Top Toolbar
+        val toolbar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(surfaceColor)
+            setPadding(dp(context, 8), dp(context, 10), dp(context, 14), dp(context, 10))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(context, 56))
+        }
+        toolbar.addView(TextView(context).apply {
+            text = "←"
+            textSize = 24f
+            setTextColor(textColor)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Back"
+            layoutParams = LinearLayout.LayoutParams(dp(context, 48), dp(context, 48))
+            setOnClickListener { dismiss() }
+        })
+        toolbar.addView(TextView(context).apply {
+            text = badge.emoji
+            textSize = 18f
+            gravity = Gravity.CENTER
+            background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+            layoutParams = LinearLayout.LayoutParams(dp(context, 36), dp(context, 36)).apply {
+                marginEnd = dp(context, 10)
+            }
+        })
+        val titleCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        titleCol.addView(TextView(context).apply {
+            text = categoryOrWalletName
+            textSize = 17f
+            maxLines = 1
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(textColor)
+        })
+        val subtitleLabel = TextView(context).apply {
+            textSize = 11.5f
+            setTextColor(mutedColor)
+        }
+        titleCol.addView(subtitleLabel)
+        toolbar.addView(titleCol)
+
+        val optionPill = TextView(context).apply {
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 6))
+        }
+        toolbar.addView(optionPill)
+        outer.addView(toolbar)
+
+        // Period Navigation Row synced with Statistics selected date
+        val periodBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(surfaceColor)
+            setPadding(dp(context, 12), dp(context, 4), dp(context, 12), dp(context, 8))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(context, 42))
+        }
+        val prevBtn = TextView(context).apply {
+            text = "‹"; textSize = 23f; setTextColor(textColor); gravity = Gravity.CENTER
+            isClickable = true; isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(dp(context, 40), -1)
+        }
+        val periodLabel = TextView(context).apply {
+            textSize = 14.5f; setTypeface(null, Typeface.BOLD); setTextColor(textColor)
+            gravity = Gravity.CENTER; isClickable = true; isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        val nextBtn = TextView(context).apply {
+            text = "›"; textSize = 23f; setTextColor(textColor); gravity = Gravity.CENTER
+            isClickable = true; isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(dp(context, 40), -1)
+        }
+        periodBar.addView(prevBtn)
+        periodBar.addView(periodLabel)
+        periodBar.addView(nextBtn)
+        outer.addView(periodBar)
+
+        outer.addView(View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(context, 1))
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_card_border))
+        })
+
+        // Scrollable Summary + List
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            isFillViewport = true
+        }
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 28))
+        }
+        scroll.addView(content)
+        outer.addView(scroll)
+
+        fun renderCategoryDetails() {
+            val canStep = activePeriod.mode != PeriodMode.ALL && activePeriod.mode != PeriodMode.CUSTOM
+            prevBtn.alpha = if (canStep) 1f else 0.35f
+            nextBtn.alpha = if (canStep) 1f else 0.35f
+            periodLabel.text = "${activePeriod.displayTitle()} ▾"
+            subtitleLabel.text = buildString {
+                append(activeType)
+                append(" • ")
+                append(activePeriod.displayTitle())
+                if (!walletFilter.isNullOrBlank()) {
+                    append(" • ")
+                    append(walletFilter)
+                }
+            }
+            val typeColor = ContextCompat.getColor(
+                context,
+                if (activeType == "Income") R.color.rss_income else R.color.rss_expense
+            )
+            optionPill.text = if (activeType == "Expense") "Expenses ⇄" else "Income ⇄"
+            optionPill.setTextColor(typeColor)
+            optionPill.background = GradientDrawable().apply {
+                cornerRadius = dp(context, 14).toFloat()
+                setColor(Color.argb(28, Color.red(typeColor), Color.green(typeColor), Color.blue(typeColor)))
+            }
+
+            val nowMs = System.currentTimeMillis()
+            val matches = filterCategoryDetailTransactions(
+                transactions = transactions,
+                categoryOrWalletName = categoryOrWalletName,
+                isWalletMode = isWalletMode,
+                transactionType = activeType,
+                periodState = activePeriod,
+                walletFilter = walletFilter,
+                ignoreFuture = ignoreFuture,
+                nowMs = nowMs
+            )
+            val allTypePeriodTotal = transactions.asSequence().filter { tx ->
+                (!ignoreFuture || tx.timestampMillis <= nowMs) &&
+                    tx.type.equals(activeType, true) &&
+                    activePeriod.matches(tx.timestampMillis) &&
+                    (walletFilter == null || WalletSplitHelper.matchesWallet(tx.type, walletFilter, tx.wallet, tx.walletSplitsJson))
+            }.sumOf { if (it.currencyCode.equals("LKR", true)) it.totalMinor else it.lkrAmountMinor }
+
+            val amountOf: (AnalyticsTxSnapshot) -> Long = { tx ->
+                if (isWalletMode) {
+                    WalletSplitHelper.amountShareForWallet(tx.type, categoryOrWalletName, tx.totalMinor, tx.wallet, tx.walletSplitsJson)
+                } else {
+                    if (tx.currencyCode.equals("LKR", true)) tx.totalMinor else tx.lkrAmountMinor
+                }
+            }
+            val categoryTotal = matches.sumOf(amountOf)
+            val sharePct = if (allTypePeriodTotal > 0L) (categoryTotal * 100.0) / allTypePeriodTotal else 0.0
+            val avgMinor = if (matches.isNotEmpty()) categoryTotal / matches.size else 0L
+            val sign = if (activeType == "Income") "+" else "-"
+
+            content.removeAllViews()
+
+            // Summary Card
+            val summaryCard = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.surface_card)
+                setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 12) }
+            }
+            summaryCard.addView(TextView(context).apply {
+                text = "${activeType.uppercase(Locale.US)} TOTAL • ${activePeriod.displayTitle()}"
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(mutedColor)
+            })
+            summaryCard.addView(TextView(context).apply {
+                text = if (hideAmounts) "••••••" else "$sign${formatMinor(categoryTotal)}"
+                textSize = 24f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(typeColor)
+                setPadding(0, dp(context, 4), 0, dp(context, 10))
+            })
+
+            val metricsRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            fun metricCol(label: String, value: String): LinearLayout = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                addView(TextView(context).apply { text = label; textSize = 11f; setTextColor(mutedColor) })
+                addView(TextView(context).apply { text = value; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(textColor) })
+            }
+            metricsRow.addView(metricCol("Transactions", matches.size.toString()))
+            metricsRow.addView(metricCol("Share", String.format(Locale.US, "%.1f%%", sharePct)))
+            metricsRow.addView(metricCol("Average", if (hideAmounts) "••••" else formatMinor(avgMinor)))
+            summaryCard.addView(metricsRow)
+            content.addView(summaryCard)
+
+            if (matches.isEmpty()) {
+                content.addView(TextView(context).apply {
+                    text = "No ${activeType.lowercase(Locale.US)} transactions for \"$categoryOrWalletName\" in ${activePeriod.displayTitle()}."
+                    textSize = 13.5f
+                    gravity = Gravity.CENTER
+                    setTextColor(mutedColor)
+                    setBackgroundResource(R.drawable.surface_card)
+                    setPadding(dp(context, 18), dp(context, 28), dp(context, 18), dp(context, 28))
+                })
+            } else {
+                val dateFmt = SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault())
+                matches.forEach { tx ->
+                    val txBadge = if (tx.type == "Transfer") CategoryIconHelper.badgeForCategory("Transfer", context)
+                    else CategoryIconHelper.badgeForCategory(tx.category, context, tx.type)
+                    val row = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setBackgroundResource(R.drawable.surface_card)
+                        setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 8) }
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { onTransactionClick(tx) }
+                    }
+                    row.addView(TextView(context).apply {
+                        text = txBadge.emoji
+                        textSize = 19f
+                        gravity = Gravity.CENTER
+                        background = CategoryIconHelper.colorfulBadgeDrawable(txBadge, solidVibrant = true)
+                        layoutParams = LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)).apply {
+                            marginEnd = dp(context, 12)
+                        }
+                    })
+                    val meta = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    }
+                    meta.addView(TextView(context).apply {
+                        text = tx.description.ifBlank { tx.category.ifBlank { tx.type } }
+                        textSize = 14.5f
+                        maxLines = 1
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(textColor)
+                    })
+                    val catText = CategoryIconHelper.formatCategoryWithParent(context, tx.category)
+                    val walletText = WalletSplitHelper.detailedWalletSummary(context, tx.walletSplitsJson, tx.wallet, hideAmounts)
+                    meta.addView(TextView(context).apply {
+                        text = "$catText • $walletText • ${dateFmt.format(Date(tx.timestampMillis))}"
+                        textSize = 11.5f
+                        maxLines = 2
+                        setTextColor(mutedColor)
+                    })
+                    row.addView(meta)
+                    row.addView(TextView(context).apply {
+                        text = if (hideAmounts) "••••" else "$sign${formatMinor(amountOf(tx))}"
+                        textSize = 14.5f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(typeColor)
+                        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(context, 10) }
+                    })
+                    content.addView(row)
+                }
+            }
+        }
+
+        optionPill.setOnClickListener {
+            activeType = if (activeType == "Expense") "Income" else "Expense"
+            renderCategoryDetails()
+        }
+        prevBtn.setOnClickListener {
+            if (activePeriod.mode != PeriodMode.ALL && activePeriod.mode != PeriodMode.CUSTOM) {
+                activePeriod = activePeriod.copy(offset = activePeriod.offset - 1)
+                renderCategoryDetails()
+            }
+        }
+        nextBtn.setOnClickListener {
+            if (activePeriod.mode != PeriodMode.ALL && activePeriod.mode != PeriodMode.CUSTOM) {
+                activePeriod = activePeriod.copy(offset = activePeriod.offset + 1)
+                renderCategoryDetails()
+            }
+        }
+        periodLabel.setOnClickListener {
+            PeriodPickerBottomSheet.show(context, activePeriod) { next ->
+                activePeriod = next
+                renderCategoryDetails()
+            }
+        }
+        SwipeTabNavigator.registerOverlaySwipe(
+            overlayRoot = page,
+            tabCount = 2,
+            selectedIndexProvider = { if (activeType == "Expense") 0 else 1 },
+            onTabSelected = { nextIndex ->
+                activeType = if (nextIndex == 0) "Expense" else "Income"
+                renderCategoryDetails()
+            }
+        )
+
+        renderCategoryDetails()
+        page.addView(outer, FrameLayout.LayoutParams(-1, -1))
         root.addView(page, ViewGroup.LayoutParams(-1, -1))
         activeOverlays.add(page)
     }

@@ -1,8 +1,12 @@
 package com.riyaz.rssmoneymanager
 
+import android.view.View
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -186,6 +190,74 @@ class SmartMemoryTest {
         amountInput.setText("180")
         descInput.setText("cigarette pack")
         assertEquals("180", amountInput.text.toString())
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun testParentChildCategorySavedAndSurvivesReload() {
+        smartMemory.learn("Cigarette 🚬", "Riyaz/Cigarette", 10500L)
+        val saved = smartMemory.suggest("cig")!!
+        assertEquals("Cigarette 🚬", saved.sampleDescription)
+        assertEquals("Cigarette", saved.category)
+        assertEquals("Riyaz", saved.parentCategory)
+        assertEquals(10500L, saved.lastUnitAmountMinor)
+
+        smartMemory.reloadFromPrefs()
+        val reloaded = smartMemory.suggest("cig")!!
+        assertEquals("Cigarette 🚬", reloaded.sampleDescription)
+        assertEquals("Cigarette", reloaded.category)
+        assertEquals("Riyaz", reloaded.parentCategory)
+        assertEquals(10500L, reloaded.lastUnitAmountMinor)
+    }
+
+    @Test
+    fun testSmartMemoryChipShowsOnPrefixAndFillsFullProfileIncludingParentChildCategory() {
+        smartMemory.learn("Cigarette 🚬", "Riyaz/Cigarette", 10500L)
+
+        val controller = Robolectric.buildActivity(AddTransactionActivity::class.java).setup()
+        val activity = controller.get()
+        val descInput = activity.findViewById<EditText>(R.id.entry_description_input)
+        val amountInput = activity.findViewById<EditText>(R.id.entry_amount_input)
+        val memoryChip = activity.findViewById<TextView>(R.id.entry_smart_memory_chip)
+        val categoryLabel = activity.findViewById<TextView>(R.id.entry_category_selected_text)
+
+        descInput.setText("cig")
+
+        assertEquals("Cigarette 🚬", descInput.text.toString())
+        assertEquals("105", amountInput.text.toString())
+        assertEquals(View.VISIBLE, memoryChip.visibility)
+        assertTrue(memoryChip.text.toString().contains("Cigarette 🚬"))
+        assertTrue(memoryChip.text.toString().contains("Riyaz/Cigarette"))
+
+        memoryChip.performClick()
+
+        assertEquals(View.GONE, memoryChip.visibility)
+        assertEquals("Cigarette 🚬", descInput.text.toString())
+        assertEquals("105", amountInput.text.toString())
+        assertEquals("Riyaz", CategoryIconHelper.getParentCategory(activity, "Cigarette", "Expense"))
+        assertTrue(categoryLabel.text.toString().contains("Riyaz"))
+        assertTrue(categoryLabel.text.toString().contains("Cigarette"))
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun testAddTransactionHeaderHasDateAndTimeLeftAndRecurringIconRight() {
+        val controller = Robolectric.buildActivity(AddTransactionActivity::class.java).setup()
+        val activity = controller.get()
+        val dateBtn = activity.findViewById<TextView>(R.id.entry_date_picker_button)
+        val timeBtn = activity.findViewById<TextView>(R.id.entry_time_picker_button)
+        val recurringBtn = activity.findViewById<TextView>(R.id.entry_recurring_chip)
+        val row = dateBtn.parent as LinearLayout
+
+        assertEquals(0, row.indexOfChild(dateBtn))
+        assertEquals(1, row.indexOfChild(timeBtn))
+        val spacer = row.getChildAt(2)
+        val spacerParams = spacer.layoutParams as LinearLayout.LayoutParams
+        assertEquals(1f, spacerParams.weight)
+        assertEquals(3, row.indexOfChild(recurringBtn))
+        assertEquals("🔁", recurringBtn.text.toString())
 
         controller.pause().stop().destroy()
     }

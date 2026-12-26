@@ -131,6 +131,14 @@ object ThemeStudioScreen {
         }
         modeSwitch.addView(lightModeBtn)
         modeSwitch.addView(darkModeBtn)
+        SwipeTabNavigator.attachOptionBar(
+            bar = modeSwitch,
+            selectedIndexProvider = { if (darkPreview) 1 else 0 },
+            tabCount = 2
+        ) { nextIdx ->
+            darkPreview = nextIdx == 1
+            renderPreview()
+        }
         previewSectionHeader.addView(previewHeading)
         previewSectionHeader.addView(modeSwitch)
         scrollContent.addView(previewSectionHeader)
@@ -231,7 +239,8 @@ object ThemeStudioScreen {
             setPadding(dp(4), dp(4), dp(4), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
         }
-        listOf("Home", "Wallets", "Transactions").forEach { page ->
+        val previewPages = listOf("Home", "Wallets", "Transactions")
+        previewPages.forEach { page ->
             val tab = textLabel(page, 11.5f, true).apply {
                 gravity = Gravity.CENTER
                 isClickable = true
@@ -245,6 +254,23 @@ object ThemeStudioScreen {
             }
             pageTabs.addView(tab)
         }
+        SwipeTabNavigator.attachOptionBar(
+            bar = pageTabs,
+            selectedIndexProvider = { previewPages.indexOf(previewPage).coerceAtLeast(0) },
+            tabCount = previewPages.size
+        ) { nextIdx ->
+            previewPage = previewPages[nextIdx]
+            renderPreview()
+        }
+        SwipeTabNavigator.registerOverlaySwipe(
+            overlayRoot = root,
+            tabCount = previewPages.size,
+            selectedIndexProvider = { previewPages.indexOf(previewPage).coerceAtLeast(0) },
+            onTabSelected = { nextIdx ->
+                previewPage = previewPages[nextIdx]
+                renderPreview()
+            }
+        )
         previewCard.addView(pageTabs)
         scrollContent.addView(previewCard, LinearLayout.LayoutParams(-1, -2))
 

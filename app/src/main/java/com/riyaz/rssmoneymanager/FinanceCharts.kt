@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 import androidx.core.content.ContextCompat
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -153,6 +154,10 @@ class CategoryPieChartView(context: Context) : View(context) {
     data class Slice(val label: String, val value: Double, val color: Int)
 
     private var slices: List<Slice> = emptyList()
+    var onSliceClick: ((String) -> Unit)? = null
+    private var downX = 0f
+    private var downY = 0f
+    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
     private val slicePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#4B5563")
@@ -167,8 +172,51 @@ class CategoryPieChartView(context: Context) : View(context) {
 
     fun setSlices(data: List<Slice>) {
         slices = data.filter { it.value > 0.0 }
+        isClickable = onSliceClick != null && slices.isNotEmpty()
         invalidate()
     }
+
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        val listener = onSliceClick ?: return super.onTouchEvent(event)
+        if (slices.isEmpty()) return super.onTouchEvent(event)
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                return true
+            }
+            android.view.MotionEvent.ACTION_UP -> {
+                val dx = abs(event.x - downX)
+                val dy = abs(event.y - downY)
+                if (dx <= touchSlop && dy <= touchSlop) {
+                    val cx = width / 2f
+                    val cy = height / 2f
+                    val radius = (min(width, height) / 2f) - dp(28f)
+                    val dist = kotlin.math.hypot((event.x - cx).toDouble(), (event.y - cy).toDouble())
+                    if (radius > 0f && dist <= radius) {
+                        var deg = Math.toDegrees(kotlin.math.atan2((event.y - cy).toDouble(), (event.x - cx).toDouble()))
+                        if (deg < 0) deg += 360.0
+                        val total = slices.sumOf { it.value }
+                        if (total > 0.0) {
+                            var acc = 0.0
+                            for (slice in slices) {
+                                val sweep = (slice.value / total) * 360.0
+                                if (deg >= acc && deg <= acc + sweep) {
+                                    listener(slice.label)
+                                    performClick()
+                                    return true
+                                }
+                                acc += sweep
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    override fun performClick(): Boolean = super.performClick()
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)

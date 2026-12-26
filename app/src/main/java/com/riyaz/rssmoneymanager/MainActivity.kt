@@ -157,21 +157,23 @@ class MainActivity : AppCompatActivity() {
     // launches. This does not depend on Android's unsupported/inconsistent multi-select UI.
     private val pendingCsvRecoveryUris = mutableListOf<Uri>()
     private val importBackupFileLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
         RssMoneyManagerApplication.externalDocumentPickerActive = false
-        if (uri == null) return@registerForActivityResult
-        runCatching {
-            contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
+        if (uris.isEmpty()) return@registerForActivityResult
+        uris.forEach { uri ->
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
         }
-        BackupScreensHelper.handleImportedBackupOneByOne(
+        BackupScreensHelper.handleImportedBackupUris(
             activity = this,
-            uri = uri,
-            collectedUris = pendingCsvRecoveryUris,
+            uris = uris,
             lifecycleScope = lifecycleScope,
+            collectedUris = pendingCsvRecoveryUris,
             onPickNext = { launchImportBackupFilePicker() },
             onRestored = {
                 pendingCsvRecoveryUris.clear()
@@ -180,9 +182,35 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private val importBackupFolderLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri: Uri? ->
+        RssMoneyManagerApplication.externalDocumentPickerActive = false
+        if (treeUri == null) return@registerForActivityResult
+        runCatching {
+            contentResolver.takePersistableUriPermission(
+                treeUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        pendingCsvRecoveryUris.clear()
+        BackupScreensHelper.showFolderBackupPicker(
+            activity = this,
+            treeUri = treeUri,
+            lifecycleScope = lifecycleScope,
+            onRestored = { refreshAfterRestore() }
+        )
+    }
+
     private fun launchImportBackupFilePicker() {
         RssMoneyManagerApplication.externalDocumentPickerActive = true
         runCatching { importBackupFileLauncher.launch(arrayOf("*/*")) }
+            .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
+    }
+
+    private fun launchImportBackupFolderPicker() {
+        RssMoneyManagerApplication.externalDocumentPickerActive = true
+        runCatching { importBackupFolderLauncher.launch(null) }
             .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
     }
 
@@ -448,7 +476,7 @@ class MainActivity : AppCompatActivity() {
                 RssCoreSyncManager.syncWithRssCore(applicationContext, preferRemoteOnEmpty = true)
             }
             while (true) {
-                kotlinx.coroutines.delay(RssCoreSyncManager.FOREGROUND_POLL_INTERVAL_MS)
+                kotlinx.coroutines.delay(RssCoreSyncManager.getForegroundPollIntervalMs(this@MainActivity))
                 if (!RssCoreSyncManager.isAutoSyncEnabled(this@MainActivity)) break
                 RssCoreSyncManager.syncWithRssCore(applicationContext, preferRemoteOnEmpty = true)
             }
@@ -615,15 +643,23 @@ class MainActivity : AppCompatActivity() {
             // should clip a row while the outer header and inner history hand off scrolling.
             clipChildren = false
             clipToPadding = false
-            setPadding(paddingLeft, paddingTop, paddingRight, dp(48))
+            setPadding(paddingLeft, paddingTop, paddingRight, dp(12))
             availableViewportHeightProvider = {
                 val scrollH = binding.homeScreen.height
-                val stickyHeaderH = binding.homeStickyCompactCard.height.takeIf { it > 0 }?.let {
-                    binding.homeTopHeader.height + dp(10) + it
-                } ?: binding.homeUnifiedStickyHeader.height
-                val historyHeaderH = binding.transactionHistoryHeader.height.takeIf { it > 0 } ?: dp(40)
+                val stickyCardH = binding.homeStickyCompactCard.height.takeIf { it > 0 }
+                    ?: binding.homeHeroBalanceCard.height
+                val switcherH = if (binding.homeViewSwitcherRow.visibility == View.VISIBLE && binding.homeViewSwitcherRow.height > 0) {
+                    binding.homeViewSwitcherRow.height + dp(8)
+                } else {
+                    0
+                }
+                val stickyHeaderH = if (stickyCardH > 0) {
+                    binding.homeTopHeader.height + switcherH + dp(10) + stickyCardH
+                } else {
+                    binding.homeUnifiedStickyHeader.height
+                }
                 if (scrollH > 0 && stickyHeaderH > 0) {
-                    (scrollH - stickyHeaderH - historyHeaderH + dp(8)).coerceAtLeast(dp(300))
+                    (scrollH - stickyHeaderH).coerceAtLeast(dp(300))
                 } else {
                     0
                 }
@@ -1251,13 +1287,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        val handled = super.dispatchTouchEvent(event)
-        SwipeTabNavigator.onTouchEvent(
+        return SwipeTabNavigator.dispatchActivityTouchEvent(
             activity = this,
             event = event,
             selectedIndex = currentTab,
             tabCount = 4,
-            enabled = activeOverlays.isEmpty() && !binding.mainDrawerLayout.isDrawerOpen(GravityCompat.START)
+            enabled = !binding.mainDrawerLayout.isDrawerOpen(GravityCompat.START),
+            topOverlay = activeOverlays.lastOrNull(),
+            superDispatch = { super.dispatchTouchEvent(it) }
         ) { nextTab ->
             if (nextTab != 0) {
                 isCalendarMode = false
@@ -1267,7 +1304,6 @@ class MainActivity : AppCompatActivity() {
             selectTab(nextTab)
             if (nextTab == 0) renderTransactions()
         }
-        return handled
     }
 
     private fun setupBottomNavigation() {
@@ -1326,8 +1362,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun selectTab(index: Int) {
         currentTab = index
-        val screens = listOf(binding.homeScreen, binding.reportsScreen, binding.accountsScreen, binding.moreScreen)
-        val target = screens.getOrElse(index) { binding.homeScreen }
+        val screens = listOf(binding.homeRedesignedRoot, binding.reportsScreen, binding.accountsScreen, binding.moreScreen)
+        val target = screens.getOrElse(index) { binding.homeRedesignedRoot }
+        if (index == 0) {
+            binding.homeScreen.visibility = View.VISIBLE
+        }
         MagicNavigation.showDestination(target, screens)
 
         updateBottomNavAccent(ThemeManager.getColorTheme(this))
@@ -1361,13 +1400,14 @@ class MainActivity : AppCompatActivity() {
         val header = binding.homeUnifiedStickyHeader
         val blurTarget = binding.homeScrollBlurTarget
         val viewSwitcher = binding.homeViewSwitcherRow
+        val stickyGroup = binding.homeStickyBalanceGroup
         val normalCard = binding.homeHeroBalanceCard
         val stickyCard = binding.homeStickyCompactCard
         val cardStage = binding.homeBalanceCardStage
         val blurSurfaceColor = ContextCompat.getColor(this, R.color.rss_surface)
 
         header.setupWith(blurTarget)
-            .setBlurRadius(18f)
+            .setBlurRadius(10f)
             .setOverlayColor(androidx.core.graphics.ColorUtils.setAlphaComponent(blurSurfaceColor, 0))
         header.setBlurEnabled(false)
         header.clipChildren = false
@@ -1376,30 +1416,37 @@ class MainActivity : AppCompatActivity() {
         normalCard.clipToPadding = true
         stickyCard.clipChildren = true
         stickyCard.clipToPadding = true
+        normalCard.pivotY = 0f
+        stickyCard.pivotY = 0f
 
         // Ensure initial un-scrolled state
+        viewSwitcher.visibility = View.VISIBLE
+        viewSwitcher.alpha = 1f
+        viewSwitcher.translationY = 0f
+        stickyGroup.translationY = 0f
         normalCard.visibility = View.VISIBLE
         normalCard.alpha = 1f
         normalCard.translationY = 0f
+        normalCard.scaleX = 1f
+        normalCard.scaleY = 1f
         stickyCard.visibility = View.GONE
         stickyCard.alpha = 0f
-        stickyCard.translationY = dp(14).toFloat()
+        stickyCard.translationY = dp(10).toFloat()
+        stickyCard.scaleX = 0.98f
+        stickyCard.scaleY = 0.96f
         stickyTransitionProgress = 0f
 
-        var measuredNormalCardHeight = 0
-        var measuredStickyCardHeight = 0
         var lastIsSticky = false
         var lastBlurEnabled = false
         var lastOverlayAlpha = -1
-        val enterStickyThresholdPx = dp(36)
-        val exitStickyThresholdPx = dp(14)
-        val slideDistancePx = dp(14).toFloat()
+        var lastHeaderMeasuredHeight = 0
+        var cachedSwitcherShiftPx = dp(48).toFloat()
+        val switcherFadeShiftPx = dp(14).toFloat()
+        val enterStickyThresholdPx = dp(28)
+        val exitStickyThresholdPx = dp(10)
+        val slideDistancePx = dp(12).toFloat()
+        val dateShiftPx = dp(4).toFloat()
         val interpolator = FastOutSlowInInterpolator()
-
-        fun ensureCardHeights() {
-            if (normalCard.height > 0) measuredNormalCardHeight = normalCard.height
-            if (stickyCard.height > 0) measuredStickyCardHeight = stickyCard.height
-        }
 
         fun rebuildDailyTotalsIfNeeded(list: List<Transaction>) {
             if (list === scrolledDailyTotalsCacheKey) return
@@ -1434,15 +1481,15 @@ class MainActivity : AppCompatActivity() {
                 return
             }
 
-            // Use screen coordinates so detection is 100% accurate whether scrolling the
-            // outer ScrollView (<=100 rows) or the inner RecyclerView (>100 rows).
-            header.getLocationOnScreen(stickyHeaderLoc)
-            val effectiveHeaderH = if (lastIsSticky && stickyCard.height > 0) {
-                binding.homeTopHeader.height + dp(10) + stickyCard.height
+            // Use the live bottom edge of whichever balance card is currently visible so date
+            // detection stays 100% accurate in both normal and sticky states across all list sizes.
+            val anchorView: View = if (stickyCard.visibility == View.VISIBLE && stickyCard.alpha > 0.35f) {
+                stickyCard
             } else {
-                header.height
+                header
             }
-            val headerBottomScreenY = stickyHeaderLoc[1] + effectiveHeaderH + dp(2)
+            anchorView.getLocationOnScreen(stickyHeaderLoc)
+            val headerBottomScreenY = stickyHeaderLoc[1] + anchorView.height + dp(2)
 
             var matchedTx: Transaction? = null
             var lastVisibleTx: Transaction? = null
@@ -1466,58 +1513,82 @@ class MainActivity : AppCompatActivity() {
             stickyDateCal.timeInMillis = tx.date
             val dayKey = stickyDateCal.get(Calendar.YEAR) * 1000 + stickyDateCal.get(Calendar.DAY_OF_YEAR)
             if (!force && dayKey == lastDisplayedStickyDayKey) return
+            val shouldAnimateChange = lastDisplayedStickyDayKey != Int.MIN_VALUE && dayKey != lastDisplayedStickyDayKey
             lastDisplayedStickyDayKey = dayKey
 
             val (dayIncome, dayExpense) = scrolledDailyTotalsMap[dayKey] ?: (0L to 0L)
             binding.homeDailyDate.text = stickyDateFormat.format(Date(tx.date)).uppercase(Locale.getDefault())
             binding.homeDailyIncome.text = "↗ ${formatStickyCompactAmount(dayIncome)}"
             binding.homeDailyExpense.text = "↙ ${formatStickyCompactAmount(dayExpense)}"
+
+            if (shouldAnimateChange && lastIsSticky) {
+                val row = binding.homeDailySummaryRow
+                row.animate().cancel()
+                row.alpha = 0.55f
+                row.translationY = dateShiftPx
+                row.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(150L)
+                    .setInterpolator(interpolator)
+                    .start()
+            }
         }
 
         fun applyTransitionProgress(p: Float) {
             val clamped = p.coerceIn(0f, 1f)
             stickyTransitionProgress = clamped
 
-            // Smooth cross-fade & slide between normal and sticky cards in the same FrameLayout
-            normalCard.alpha = (1f - clamped).coerceIn(0f, 1f)
-            normalCard.translationY = -slideDistancePx * clamped
-            stickyCard.alpha = clamped
-            stickyCard.translationY = slideDistancePx * (1f - clamped)
+            // 100% GPU-accelerated collapse of TRANSACTIONS | CALENDAR tabs, upward slide of
+            // sticky balance card right under top header, and smooth cross-fade/scale morph.
+            val inv = 1f - clamped
+            viewSwitcher.alpha = inv
+            viewSwitcher.translationY = -switcherFadeShiftPx * clamped
+            stickyGroup.translationY = -cachedSwitcherShiftPx * clamped
 
-            // Smoothly interpolate card stage height when both measurements are known
-            if (measuredNormalCardHeight > 0 && measuredStickyCardHeight > 0) {
-                val stageLp = cardStage.layoutParams
-                val targetStageH = (measuredNormalCardHeight + (measuredStickyCardHeight - measuredNormalCardHeight) * clamped).toInt()
-                if (stageLp.height != targetStageH) {
-                    stageLp.height = targetStageH
-                    cardStage.layoutParams = stageLp
-                }
-            }
+            normalCard.alpha = inv
+            normalCard.translationY = -slideDistancePx * clamped
+            normalCard.scaleX = 1f - 0.025f * clamped
+            normalCard.scaleY = 1f - 0.045f * clamped
+
+            stickyCard.alpha = clamped
+            stickyCard.translationY = slideDistancePx * inv
+            stickyCard.scaleX = 0.975f + 0.025f * clamped
+            stickyCard.scaleY = 0.955f + 0.045f * clamped
+        }
+
+        fun setTransitionLayers(layerType: Int) {
+            viewSwitcher.setLayerType(layerType, null)
+            stickyGroup.setLayerType(layerType, null)
+            normalCard.setLayerType(layerType, null)
+            stickyCard.setLayerType(layerType, null)
         }
 
         fun animateStickyState(toSticky: Boolean) {
-            ensureCardHeights()
             stickyHeaderAnimator?.cancel()
+            if (viewSwitcher.height > 0) {
+                cachedSwitcherShiftPx = (viewSwitcher.height + dp(8)).toFloat()
+            }
 
-            // Make both cards visible during the cross-fade transition
             viewSwitcher.visibility = View.VISIBLE
             normalCard.visibility = View.VISIBLE
             stickyCard.visibility = View.VISIBLE
+            normalCard.pivotX = (normalCard.width * 0.5f).coerceAtLeast(0f)
+            normalCard.pivotY = 0f
+            stickyCard.pivotX = (stickyCard.width * 0.5f).coerceAtLeast(0f)
+            stickyCard.pivotY = 0f
 
-            // If stickyCard hasn't been laid out yet, measure it once before interpolating height
-            if (measuredStickyCardHeight == 0 && cardStage.width > 0) {
-                val wSpec = View.MeasureSpec.makeMeasureSpec(cardStage.width, View.MeasureSpec.EXACTLY)
-                val hSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-                stickyCard.measure(wSpec, hSpec)
-                measuredStickyCardHeight = stickyCard.measuredHeight
-            }
-
+            // Immediately sync visual position so turning viewSwitcher back VISIBLE never jumps.
             val startP = stickyTransitionProgress
             val endP = if (toSticky) 1f else 0f
+            applyTransitionProgress(startP)
+
+            // Promote animated header views to hardware layers during transition for 60/120fps.
+            setTransitionLayers(View.LAYER_TYPE_HARDWARE)
             if (toSticky) updateScrolledDateSummary(force = true)
 
             val animator = ValueAnimator.ofFloat(startP, endP).apply {
-                duration = 240L
+                duration = 260L
                 this.interpolator = interpolator
                 addUpdateListener { anim ->
                     applyTransitionProgress(anim.animatedValue as Float)
@@ -1526,27 +1597,45 @@ class MainActivity : AppCompatActivity() {
                     private var cancelled = false
                     override fun onAnimationCancel(animation: Animator) {
                         cancelled = true
+                        setTransitionLayers(View.LAYER_TYPE_NONE)
                     }
                     override fun onAnimationEnd(animation: Animator) {
+                        setTransitionLayers(View.LAYER_TYPE_NONE)
                         if (cancelled) return
-                        // Tabs remain fixed and full-height in both header states.
-                        viewSwitcher.visibility = View.VISIBLE
-                        viewSwitcher.alpha = 1f
-                        viewSwitcher.translationY = 0f
                         if (toSticky) {
+                            // Hide switcher and reset translationY to 0 simultaneously -> zero jump,
+                            // reclaiming 48dp so more transaction history is immediately visible.
+                            viewSwitcher.visibility = View.GONE
+                            viewSwitcher.alpha = 0f
+                            viewSwitcher.translationY = -switcherFadeShiftPx
+                            stickyGroup.translationY = 0f
                             normalCard.visibility = View.GONE
+                            normalCard.scaleX = 1f
+                            normalCard.scaleY = 1f
                             stickyCard.visibility = View.VISIBLE
                             stickyCard.alpha = 1f
                             stickyCard.translationY = 0f
+                            stickyCard.scaleX = 1f
+                            stickyCard.scaleY = 1f
                             updateScrolledDateSummary(force = true)
+                            binding.transactionsRecyclerView.requestLayout()
                         } else {
+                            viewSwitcher.visibility = View.VISIBLE
+                            viewSwitcher.alpha = 1f
+                            viewSwitcher.translationY = 0f
+                            stickyGroup.translationY = 0f
                             normalCard.visibility = View.VISIBLE
                             normalCard.alpha = 1f
                             normalCard.translationY = 0f
+                            normalCard.scaleX = 1f
+                            normalCard.scaleY = 1f
                             stickyCard.visibility = View.GONE
+                            stickyCard.scaleX = 1f
+                            stickyCard.scaleY = 1f
+                            binding.transactionsRecyclerView.requestLayout()
                         }
-                        val stageLp = cardStage.layoutParams
-                        if (stageLp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                        if (cardStage.layoutParams.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                            val stageLp = cardStage.layoutParams
                             stageLp.height = ViewGroup.LayoutParams.WRAP_CONTENT
                             cardStage.layoutParams = stageLp
                         }
@@ -1568,13 +1657,18 @@ class MainActivity : AppCompatActivity() {
                 animateStickyState(isSticky)
             }
 
-            val blurEnabled = scrollY > 0
+            val blurEnabled = scrollY > 4
             if (blurEnabled != lastBlurEnabled) {
                 lastBlurEnabled = blurEnabled
                 header.setBlurEnabled(blurEnabled)
-                header.elevation = if (blurEnabled) dp(2).toFloat() else 0f
+                header.animate().cancel()
+                header.animate()
+                    .translationZ(if (blurEnabled) dp(2).toFloat() else 0f)
+                    .setDuration(180L)
+                    .setInterpolator(interpolator)
+                    .start()
             }
-            val overlayAlpha = if (blurEnabled) 195 else 0
+            val overlayAlpha = if (blurEnabled) 220 else 0
             if (overlayAlpha != lastOverlayAlpha) {
                 lastOverlayAlpha = overlayAlpha
                 header.setOverlayColor(
@@ -1604,15 +1698,29 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        // Keep top padding and bounded RecyclerView viewport synced once header lays out.
+        fun syncScrollPaddingWithHeader() {
+            val h = header.height
+            if (h <= 0 || h == lastHeaderMeasuredHeight) return
+            // Only adjust initial scroll padding when un-scrolled so scrolling never jumps.
+            if (!lastIsSticky && scroll.scrollY <= exitStickyThresholdPx) {
+                lastHeaderMeasuredHeight = h
+                val scrollContent = scroll.getChildAt(0) as? View
+                scrollContent?.setPadding(
+                    scrollContent.paddingLeft,
+                    h,
+                    scrollContent.paddingRight,
+                    scrollContent.paddingBottom
+                )
+                binding.transactionsRecyclerView.requestLayout()
+            }
+        }
+
+        header.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            syncScrollPaddingWithHeader()
+        }
         header.post {
-            ensureCardHeights()
-            val scrollContent = scroll.getChildAt(0) as? View
-            scrollContent?.setPadding(
-                scrollContent.paddingLeft,
-                header.height,
-                scrollContent.paddingRight,
-                scrollContent.paddingBottom
-            )
+            syncScrollPaddingWithHeader()
             applyScrollState(scroll.scrollY)
         }
         scroll.onScrollYChanged = ::applyScrollState
@@ -1669,6 +1777,25 @@ class MainActivity : AppCompatActivity() {
             updateBottomNavAccent(ThemeManager.getColorTheme(this))
             renderMonthlyCalendar()
             renderTransactions()
+        }
+        SwipeTabNavigator.attachOptionBar(
+            bar = binding.homeViewSwitcherRow,
+            selectedIndexProvider = { if (isCalendarMode) 1 else 0 },
+            tabCount = 2
+        ) { nextIdx ->
+            if (nextIdx == 0) {
+                isCalendarMode = false
+                selectedCalendarDayOfMonth = null
+                updateHomeViewModeUi()
+                updateBottomNavAccent(ThemeManager.getColorTheme(this))
+                renderTransactions()
+            } else {
+                isCalendarMode = true
+                updateHomeViewModeUi()
+                updateBottomNavAccent(ThemeManager.getColorTheme(this))
+                renderMonthlyCalendar()
+                renderTransactions()
+            }
         }
         binding.calendarPrevMonth.setOnClickListener {
             val cal = Calendar.getInstance().apply {
@@ -1734,6 +1861,10 @@ class MainActivity : AppCompatActivity() {
             binding.homeViewListPill.setTextColor(mutedColor)
             binding.homeViewListPill.setTypeface(null, Typeface.NORMAL)
             binding.homeCalendarCard.visibility = View.VISIBLE
+            binding.homeViewSwitcherRow.visibility = View.VISIBLE
+            binding.homeViewSwitcherRow.alpha = 1f
+            binding.homeViewSwitcherRow.translationY = 0f
+            binding.homeStickyBalanceGroup.translationY = 0f
             renderMonthlyCalendar()
         }
     }
@@ -1970,6 +2101,16 @@ class MainActivity : AppCompatActivity() {
         binding.walletsViewIconBtn.setOnClickListener { setWalletViewMode("icon") }
         walletDensityMode = prefs.getString("wallet_density_mode", "full") ?: "full"
         val switcher = binding.walletsViewGridBtn.parent as? ViewGroup
+        if (switcher != null) {
+            val walletModes = listOf("grid", "tree", "icon")
+            SwipeTabNavigator.attachOptionBar(
+                bar = switcher,
+                selectedIndexProvider = { walletModes.indexOf(walletViewMode).coerceAtLeast(0) },
+                tabCount = walletModes.size
+            ) { nextIdx ->
+                setWalletViewMode(walletModes[nextIdx])
+            }
+        }
         val header = switcher?.parent as? ViewGroup
         walletsDensityToggle = TextView(this).apply {
             textSize = 11f
@@ -2953,7 +3094,14 @@ class MainActivity : AppCompatActivity() {
             endingTotalMinor = endingPeriodMinor,
             hideAmounts = hideAmounts,
             formatMinor = ::formatMinor,
-            onOpenStructure = { openStructureScreen(initialWallet = null) }
+            onOpenStructure = { openStructureScreen(initialWallet = null) },
+            onCategoryClick = { catName ->
+                openReportCategoryDetails(
+                    categoryOrWalletName = catName,
+                    isWallet = false,
+                    txType = "Expense"
+                )
+            }
         )
 
         // 1. Trend Line Chart Card
@@ -3033,6 +3181,13 @@ class MainActivity : AppCompatActivity() {
                 color = badge.accentColor
             )
         }
+        pieChartView.onSliceClick = { clickedLabel ->
+            openReportCategoryDetails(
+                categoryOrWalletName = clickedLabel,
+                isWallet = reportRankingByWallet,
+                txType = reportRankingType
+            )
+        }
         pieChartView.setSlices(slices)
 
         binding.reportsRankingContainer.removeAllViews()
@@ -3056,6 +3211,15 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, dp(10), 0, dp(10))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    openReportCategoryDetails(
+                        categoryOrWalletName = label,
+                        isWallet = reportRankingByWallet,
+                        txType = reportRankingType
+                    )
+                }
             }
             val iconCircle = TextView(this).apply {
                 text = badge.emoji
@@ -3128,8 +3292,54 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun openAnalyticsTxActionSheet(snap: AnalyticsTxSnapshot) {
+        val match = recentTransactions.firstOrNull {
+            (snap.id > 0L && it.id == snap.id) ||
+                (it.timestampMillis == snap.timestampMillis && it.totalMinor == snap.totalMinor && it.description == snap.description)
+        }?.toEntity() ?: Transaction(
+            id = snap.id,
+            amount = snap.totalMinor,
+            description = snap.description,
+            category = snap.category,
+            date = snap.timestampMillis,
+            type = snap.type,
+            count = 1L,
+            unitMinor = snap.totalMinor,
+            wallet = snap.wallet,
+            memo = snap.memo,
+            recurring = snap.recurring,
+            walletSplitsJson = snap.walletSplitsJson
+        )
+        showTransactionActionSheet(match, showActions = true)
+    }
+
+    private fun openReportCategoryDetails(
+        categoryOrWalletName: String,
+        isWallet: Boolean,
+        txType: String
+    ) {
+        val root = binding.root as? ViewGroup ?: return
+        val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
+        MainAnalyticsAndDetailHelper.showCategoryDetailOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            categoryOrWalletName = categoryOrWalletName,
+            isWalletMode = isWallet,
+            transactionType = txType,
+            initialPeriod = periodFilterState,
+            walletFilter = null,
+            transactions = recentTransactions.map { it.toAnalyticsSnapshot() },
+            ignoreFuture = ignoreFuture,
+            hideAmounts = hideAmounts,
+            formatMinor = ::formatMinor,
+            onTransactionClick = ::openAnalyticsTxActionSheet
+        )
+    }
+
     private fun openStructureScreen(initialWallet: String?) {
         val root = binding.root as? ViewGroup ?: return
+        val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
         MainAnalyticsAndDetailHelper.showStructureFullScreen(
             context = this,
             root = root,
@@ -3139,7 +3349,9 @@ class MainActivity : AppCompatActivity() {
             initialPeriod = periodFilterState,
             initialWalletFilter = initialWallet,
             hideAmounts = hideAmounts,
-            formatMinor = ::formatMinor
+            formatMinor = ::formatMinor,
+            ignoreFuture = ignoreFuture,
+            onTransactionClick = ::openAnalyticsTxActionSheet
         )
     }
 
@@ -4186,6 +4398,7 @@ class MainActivity : AppCompatActivity() {
                             activeOverlays = activeOverlays,
                             lifecycleScope = lifecycleScope,
                             onPickExternalBackupFile = {
+                                pendingCsvRecoveryUris.clear()
                                 launchImportBackupFilePicker()
                             },
                             onExportRmmExternal = {
@@ -4200,6 +4413,9 @@ class MainActivity : AppCompatActivity() {
                             onRestored = {
                                 loadPersistedState(forceReloadTransactionsFromPrefs = true)
                                 refreshAllScreens()
+                            },
+                            onPickBackupFolder = {
+                                launchImportBackupFolderPicker()
                             }
                         )
                         2 -> {

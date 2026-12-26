@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { Debt, CurrencyInfo, Wallet, DebtRepayment } from '../types';
 import { formatMinor, parseMinor, minorToDecimalString, formatShortDate } from '../utils/money';
+import { useSwipeNavigation } from '../hooks/useSwipeNavigation';
 import {
   Handshake,
   Plus,
@@ -29,6 +30,14 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
   onDeleteDebt,
 }) => {
   const [filterType, setFilterType] = useState<'All' | 'Lent' | 'Borrowed' | 'Settled'>('All');
+  const filterTabsRef = useRef<HTMLDivElement>(null);
+  useSwipeNavigation(filterTabsRef, {
+    tabs: ['All', 'Lent', 'Borrowed', 'Settled'] as const,
+    activeTab: filterType,
+    onSelectTab: (tab) => setFilterType(tab as 'All' | 'Lent' | 'Borrowed' | 'Settled'),
+    minSwipeDistance: 32,
+    allowButtons: true,
+  });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingDebt, setEditingDebt] = useState<Debt | null>(null);
   const [repayingDebt, setRepayingDebt] = useState<Debt | null>(null);
@@ -216,7 +225,11 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit text-xs font-semibold">
+      <div
+        ref={filterTabsRef}
+        data-no-swipe="true"
+        className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit text-xs font-semibold"
+      >
         {(['All', 'Lent', 'Borrowed', 'Settled'] as const).map((tab) => (
           <button
             key={tab}

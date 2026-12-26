@@ -91,6 +91,7 @@ export interface SmartMemoryEntry {
   walletSplitsJson: string;
   currencyCode: string;
   exchangeRateToLkrScaled: number;
+  parentCategory?: string;
 }
 
 export interface BudgetRecord {
@@ -219,6 +220,7 @@ export interface SettingsState {
   startupScreen: string;
   carryOverEnabled: boolean;
   autoSyncEnabled: boolean;
+  autoSyncIntervalMinutes: number;
   pinLockEnabled: boolean;
   pinHash: string | null;
   pinLength: number;

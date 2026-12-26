@@ -14,6 +14,7 @@ import {
   formatUpperDate,
 } from '../utils/money';
 import { RssBarcodeMark, ActiveScrollDateSummary } from '../components/StickyBalanceHeader';
+import { useSwipeNavigation } from '../hooks/useSwipeNavigation';
 import {
   Search,
   Filter,
@@ -21,11 +22,156 @@ import {
   LayoutList,
   LayoutGrid,
   Trash2,
+  Pencil,
   X,
   ArrowUpDown,
   Eye,
   EyeOff,
 } from 'lucide-react';
+
+const EDGE_SWIPE_ZONE_PX = 40;
+const ROW_SWIPE_THRESHOLD_PX = 68;
+
+interface SwipeableTransactionRowProps {
+  tx: Transaction;
+  onEdit: (tx: Transaction) => void;
+  onRequestDelete: (tx: Transaction) => void;
+  children: React.ReactNode;
+}
+
+const SwipeableTransactionRow: React.FC<SwipeableTransactionRowProps> = ({
+  tx,
+  onEdit,
+  onRequestDelete,
+  children,
+}) => {
+  const [offsetX, setOffsetX] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const startXRef = useRef(0);
+  const startYRef = useRef(0);
+  const trackingRef = useRef(false);
+  const lockedHorizontalRef = useRef(false);
+  const didSwipeRef = useRef(false);
+  const latestOffsetRef = useRef(0);
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) {
+      trackingRef.current = false;
+      return;
+    }
+    const touch = e.touches[0];
+    const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
+    if (
+      viewportWidth > 0 &&
+      (touch.clientX <= EDGE_SWIPE_ZONE_PX || touch.clientX >= viewportWidth - EDGE_SWIPE_ZONE_PX)
+    ) {
+      // Reserve outer screen edge touches for horizontal tab navigation.
+      trackingRef.current = false;
+      return;
+    }
+    startXRef.current = touch.clientX;
+    startYRef.current = touch.clientY;
+    trackingRef.current = true;
+    lockedHorizontalRef.current = false;
+    didSwipeRef.current = false;
+    latestOffsetRef.current = 0;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!trackingRef.current || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - startXRef.current;
+    const dy = touch.clientY - startYRef.current;
+
+    if (!lockedHorizontalRef.current) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.15) {
+        trackingRef.current = false;
+        latestOffsetRef.current = 0;
+        setOffsetX(0);
+        setIsDragging(false);
+        return;
+      }
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        lockedHorizontalRef.current = true;
+        didSwipeRef.current = true;
+        setIsDragging(true);
+      } else {
+        return;
+      }
+    }
+
+    const clamped = Math.max(-124, Math.min(124, dx));
+    latestOffsetRef.current = clamped;
+    setOffsetX(clamped);
+  };
+
+  const finishSwipe = () => {
+    const finalOffset = latestOffsetRef.current;
+    const wasHorizontal = lockedHorizontalRef.current;
+    trackingRef.current = false;
+    lockedHorizontalRef.current = false;
+    latestOffsetRef.current = 0;
+    setIsDragging(false);
+    setOffsetX(0);
+
+    if (!wasHorizontal) return;
+    if (finalOffset <= -ROW_SWIPE_THRESHOLD_PX) {
+      onEdit(tx);
+    } else if (finalOffset >= ROW_SWIPE_THRESHOLD_PX) {
+      onRequestDelete(tx);
+    }
+  };
+
+  const showEditAction = offsetX < -8;
+  const showDeleteAction = offsetX > 8;
+
+  return (
+    <div className="relative overflow-hidden select-none">
+      {(showEditAction || showDeleteAction) && (
+        <div
+          className={`absolute inset-0 flex items-center px-4 text-xs font-bold text-white transition-colors ${
+            showEditAction
+              ? 'justify-end bg-emerald-600'
+              : 'justify-start bg-rose-600'
+          }`}
+        >
+          {showEditAction ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Edit</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5">
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
+            </span>
+          )}
+        </div>
+      )}
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={finishSwipe}
+        onTouchCancel={finishSwipe}
+        onClick={() => {
+          if (didSwipeRef.current) {
+            didSwipeRef.current = false;
+            return;
+          }
+          onEdit(tx);
+        }}
+        style={{
+          transform: offsetX !== 0 ? `translateX(${offsetX}px)` : undefined,
+        }}
+        className={`relative bg-white dark:bg-slate-900 ${
+          isDragging ? '' : 'transition-transform duration-150 ease-out'
+        }`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+};
 
 interface TransactionsViewProps {
   transactions: Transaction[];
@@ -81,9 +227,19 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
   const [isCompactHeader, setIsCompactHeader] = useState<boolean>(false);
   const [activeScrollDate, setActiveScrollDate] = useState<ActiveScrollDateSummary | null>(null);
+  const [pendingDeleteTx, setPendingDeleteTx] = useState<Transaction | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listContainerRef = useRef<HTMLDivElement>(null);
+  const subSwitcherRef = useRef<HTMLDivElement>(null);
   const lastActiveDateKeyRef = useRef<string>('');
+
+  useSwipeNavigation(subSwitcherRef, {
+    tabs: ['transactions', 'calendar'] as const,
+    activeTab: subTab,
+    onSelectTab: (tab) => setSubTab(tab as 'transactions' | 'calendar'),
+    minSwipeDistance: 32,
+    allowButtons: true,
+  });
 
   useEffect(() => {
     if (initialSearchQuery !== undefined) {
@@ -333,8 +489,16 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     <div className={`h-full min-h-0 flex flex-col overflow-hidden animate-in fade-in duration-150 ${isCompactHeader ? 'gap-[3px]' : 'gap-1.5'}`}>
       {/* Normal Header Section (smoothly fades/slides away as StickyBalanceHeader arrives) */}
       <div className={`shrink-0 ${isCompactHeader ? 'space-y-[3px]' : 'space-y-1.5'}`}>
-        {/* Transactions / Calendar Pill Switcher */}
-        <div className="grid grid-cols-2 gap-2">
+        {/* Transactions / Calendar Pill Switcher (smoothly collapses on scroll so balance moves up) */}
+        <div
+          ref={subSwitcherRef}
+          data-no-swipe="true"
+          className={`grid grid-cols-2 gap-2 overflow-hidden transition-[max-height,opacity,transform,margin] duration-200 ease-out ${
+            isCompactHeader && subTab === 'transactions'
+              ? 'max-h-0 opacity-0 -translate-y-2 pointer-events-none !mt-0 !mb-0'
+              : 'max-h-14 opacity-100 translate-y-0'
+          }`}
+        >
           <button
             type="button"
             onClick={() => setSubTab('transactions')}
@@ -614,7 +778,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         </div>
       ) : layoutMode === 'list' ? (
         /* LIST VIEW WITH INLINE DAILY DATE HEADERS (active date totals pin inside StickyBalanceHeader) */
-        <div ref={listContainerRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pb-24">
+        <div
+          ref={listContainerRef}
+          data-edge-swipe-only="true"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pb-3 scroll-smooth"
+        >
           {groupedByDate.map((group) => (
             <div
               key={group.key}
@@ -654,85 +822,86 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                   const itemsCount = tx.itemsJson ? parseItemsCountCached(tx.itemsJson) : 0;
 
                   return (
-                    <div
+                    <SwipeableTransactionRow
                       key={tx.id}
-                      onClick={() => onEditTransaction(tx)}
-                      className="p-3.5 flex items-center justify-between hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group"
+                      tx={tx}
+                      onEdit={onEditTransaction}
+                      onRequestDelete={setPendingDeleteTx}
                     >
-                      <div className="flex items-center gap-3 min-w-0 pr-3">
-                        <div
-                          className="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 shadow-xs"
-                          style={{
-                            backgroundColor: cat?.softBgColor || (isTransfer ? '#EFF6FF' : '#F1F5F9'),
-                          }}
-                        >
-                          {cat?.emoji || (isTransfer ? '⇄' : '🏷️')}
-                        </div>
-
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-                              {tx.description}
-                            </span>
-                            {itemsCount > 0 && (
-                              <span className="text-[10px] font-semibold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 px-1.5 py-0.5 rounded-md flex items-center gap-1 shrink-0">
-                                <Layers className="w-3 h-3" />
-                                <span>{itemsCount} items</span>
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
-                            <span>{tx.category}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{tx.wallet}</span>
-                            {tx.memo && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="truncate italic text-slate-400">"{tx.memo}"</span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3 shrink-0">
-                        <div className="text-right">
+                      <div className="p-3.5 flex items-center justify-between hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group">
+                        <div className="flex items-center gap-3 min-w-0 pr-3">
                           <div
-                            className={`font-extrabold text-sm sm:text-base tabular-nums ${
-                              isIncome
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : isTransfer
-                                ? 'text-blue-600 dark:text-blue-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
+                            className="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 shadow-xs"
+                            style={{
+                              backgroundColor: cat?.softBgColor || (isTransfer ? '#EFF6FF' : '#F1F5F9'),
+                            }}
                           >
-                            {isIncome ? '+' : isTransfer ? '' : '-'}
-                            {formatMinor(tx.amount, currency)}
+                            {cat?.emoji || (isTransfer ? '⇄' : '🏷️')}
                           </div>
-                          {tx.count > 1 && (
-                            <div className="text-[11px] text-slate-400">
-                              {tx.count} × {formatMinor(tx.unitMinor, currency)}
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                                {tx.description}
+                              </span>
+                              {itemsCount > 0 && (
+                                <span className="text-[10px] font-semibold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 px-1.5 py-0.5 rounded-md flex items-center gap-1 shrink-0">
+                                  <Layers className="w-3 h-3" />
+                                  <span>{itemsCount} items</span>
+                                </span>
+                              )}
                             </div>
-                          )}
+
+                            <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
+                              <span>{tx.category}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{tx.wallet}</span>
+                              {tx.memo && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="truncate italic text-slate-400">"{tx.memo}"</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
                         </div>
 
-                        {/* Quick Delete */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (confirm(`Delete transaction "${tx.description}"?`)) {
-                              onDeleteTransaction(tx.id);
-                            }
-                          }}
-                          className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all"
-                          title="Delete transaction"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <div className="text-right">
+                            <div
+                              className={`font-extrabold text-sm sm:text-base tabular-nums ${
+                                isIncome
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : isTransfer
+                                  ? 'text-blue-600 dark:text-blue-400'
+                                  : 'text-rose-600 dark:text-rose-400'
+                              }`}
+                            >
+                              {isIncome ? '+' : isTransfer ? '' : '-'}
+                              {formatMinor(tx.amount, currency)}
+                            </div>
+                            {tx.count > 1 && (
+                              <div className="text-[11px] text-slate-400">
+                                {tx.count} × {formatMinor(tx.unitMinor, currency)}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Quick Delete */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPendingDeleteTx(tx);
+                            }}
+                            className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all"
+                            title="Delete transaction"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
-                    </div>
+                    </SwipeableTransactionRow>
                   );
                 })}
               </div>
@@ -741,7 +910,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         </div>
       ) : (
         /* GRID VIEW */
-        <div ref={listContainerRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pb-24">
+        <div
+          ref={listContainerRef}
+          data-edge-swipe-only="true"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pb-3 scroll-smooth"
+        >
           {filteredTransactions.map((tx) => {
             const cat = categoryMap.get(tx.category.toLowerCase());
             const isIncome = tx.type === 'Income';
@@ -793,6 +966,50 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {pendingDeleteTx && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4"
+          onClick={() => setPendingDeleteTx(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                Delete Transaction?
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Delete "{pendingDeleteTx.description || pendingDeleteTx.category}" (
+                {formatMinor(pendingDeleteTx.amount, currency)})?
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteTx(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = pendingDeleteTx.id;
+                  setPendingDeleteTx(null);
+                  onDeleteTransaction(id);
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition-colors"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

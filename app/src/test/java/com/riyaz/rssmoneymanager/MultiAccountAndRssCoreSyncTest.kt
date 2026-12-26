@@ -420,6 +420,23 @@ class MultiAccountAndRssCoreSyncTest {
         assertNotNull("Data should automatically push to RSS Core without tapping Sync Now", pushed)
         assertTrue(pushed!!.optString("encrypted_payload").startsWith("RMMENC1:"))
         assertFalse("Pending local changes should be cleared once auto-sync completes", RssCoreSyncManager.hasPendingLocalChanges(context))
+
+        // Add a second transaction -> Instant mode must sync every single transaction automatically
+        assertEquals(0L, RssCoreSyncManager.getSyncIntervalMinutes(context))
+        insertRoomTx(description = "Second Instant Synced Dinner", amountMinor = 2_450L, dateMillis = 1_735_001_000_000L)
+        RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true)
+        val deadline2 = System.currentTimeMillis() + 3_000L
+        while (RssCoreSyncManager.hasPendingLocalChanges(context) && System.currentTimeMillis() < deadline2) {
+            Thread.sleep(50L)
+        }
+        val secondPayload = cloudStore[email]!!.optString("encrypted_payload")
+        val secondValidation = BackupRestoreManager.validateRmmOrJson(
+            secondPayload.toByteArray(StandardCharsets.UTF_8),
+            context,
+            email
+        )
+        assertTrue(secondValidation.isValid)
+        assertEquals(2, secondValidation.transactionCount)
     }
     @Test
     fun intentionalInAppClearWaitsForNewLocalDataThenReplacesCloudWithoutRestoringOldSnapshot() = runBlocking {

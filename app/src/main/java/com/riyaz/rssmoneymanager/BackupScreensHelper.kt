@@ -394,7 +394,8 @@ object BackupScreensHelper {
         lifecycleScope: LifecycleCoroutineScope,
         onPickExternalBackupFile: () -> Unit,
         onExportRmmExternal: () -> Unit,
-        onRestored: () -> Unit
+        onRestored: () -> Unit,
+        onPickBackupFolder: (() -> Unit)? = null
     ) {
         val page = FrameLayout(activity).apply {
             tag = "sd_card_backup_fullscreen"
@@ -557,6 +558,32 @@ object BackupScreensHelper {
                 setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
             })
             listContainer.addView(exportRow)
+
+            if (onPickBackupFolder != null) {
+                val folderRow = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundResource(R.drawable.surface_card)
+                    setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12))
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 12) }
+                    setOnClickListener { onPickBackupFolder() }
+                }
+                folderRow.addView(TextView(activity).apply {
+                    text = "📂  Select 3 CSVs from Folder (Checkboxes)"
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#10B981"))
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                })
+                folderRow.addView(TextView(activity).apply {
+                    text = "›"
+                    textSize = 20f
+                    setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
+                })
+                listContainer.addView(folderRow)
+            }
 
             if (files.isEmpty()) {
                 listContainer.addView(TextView(activity).apply {
@@ -743,8 +770,12 @@ object BackupScreensHelper {
     }
 
     fun handleImportedBackupOneByOne(
-        activity: Activity, uri: Uri, collectedUris: MutableList<Uri>,
-        lifecycleScope: LifecycleCoroutineScope, onPickNext: () -> Unit, onRestored: () -> Unit
+        activity: Activity,
+        uri: Uri,
+        collectedUris: MutableList<Uri>,
+        lifecycleScope: LifecycleCoroutineScope,
+        onPickNext: () -> Unit,
+        onRestored: () -> Unit
     ) {
         lifecycleScope.launch {
             val bytes = withContext(Dispatchers.IO) { BackupRestoreManager.readBytesFromUri(activity, uri).getOrNull() }
@@ -754,17 +785,7 @@ object BackupScreensHelper {
                     .setPositiveButton("OK", null).show()
                 return@launch
             }
-            fun kindOf(csv: String): String {
-                val header = csv.removePrefix("\uFEFF").lineSequence().firstOrNull().orEmpty().replace("\"", "").lowercase(Locale.US)
-                val columns = header.split(',', ';', '|', 9.toChar()).map { it.trim() }.toSet()
-                return when {
-                    "date" in columns && "type" in columns && ("amount" in columns || "total" in columns) -> "transactions"
-                    "category" in columns && "type" in columns -> "categories"
-                    "wallet" in columns && "currency" in columns -> "wallets"
-                    else -> "unknown"
-                }
-            }
-            val kind = kindOf(String(bytes, Charsets.UTF_8))
+            val kind = ExternalCsvImporter.classifyCsvKind(String(bytes, Charsets.UTF_8))
             if (kind == "unknown") {
                 collectedUris.clear()
                 handleImportedBackupUri(activity, uri, lifecycleScope, onRestored)
@@ -773,17 +794,18 @@ object BackupScreensHelper {
             val existingKinds = mutableSetOf<String>()
             for (selectedUri in collectedUris) {
                 val selectedBytes = withContext(Dispatchers.IO) { BackupRestoreManager.readBytesFromUri(activity, selectedUri).getOrNull() }
-                if (selectedBytes != null) existingKinds.add(kindOf(String(selectedBytes, Charsets.UTF_8)))
+                if (selectedBytes != null) existingKinds.add(ExternalCsvImporter.classifyCsvKind(String(selectedBytes, Charsets.UTF_8)))
             }
             if (kind in existingKinds) {
+                val missing = (listOf("transactions", "categories", "wallets") - existingKinds).joinToString(" and ")
                 MaterialAlertDialogBuilder(activity).setTitle("CSV Already Selected")
-                    .setMessage("You already selected the $kind CSV. Choose the missing CSV file.")
+                    .setMessage("You already selected the $kind CSV. Choose the missing $missing CSV file.")
                     .setPositiveButton("Select Again") { _, _ -> onPickNext() }
                     .setNegativeButton("Cancel Recovery") { _, _ -> collectedUris.clear() }.show()
                 return@launch
             }
             collectedUris.add(uri)
-            if (collectedUris.size == 3) {
+            if (collectedUris.size >= 3) {
                 val completeSet = collectedUris.toList()
                 collectedUris.clear()
                 handleImportedBackupUris(activity, completeSet, lifecycleScope, onRestored)
@@ -791,22 +813,36 @@ object BackupScreensHelper {
             }
             val selectedKinds = existingKinds + kind
             val missing = (listOf("transactions", "categories", "wallets") - selectedKinds).joinToString(" and ")
-            MaterialAlertDialogBuilder(activity).setTitle("CSV ${collectedUris.size} of 3 Selected")
-                .setMessage("Selected: $kind CSV.\nNext, select the $missing CSV file.\n\nYour existing data has not been changed.")
+            val builder = MaterialAlertDialogBuilder(activity).setTitle("CSV ${collectedUris.size} of 3 Selected")
+                .setMessage("Selected: ${selectedKinds.joinToString(", ")} CSV.\nNext, select the $missing CSV file.\n\nYou can also select the remaining files together if your file manager supports multi-select.\n\nYour existing data has not been changed.")
                 .setNegativeButton("Cancel Recovery") { _, _ -> collectedUris.clear() }
                 .setPositiveButton("Select Next CSV") { _, _ -> onPickNext() }
-                .setCancelable(false).show()
+                .setCancelable(false)
+            if (collectedUris.size == 1 && kind == "transactions") {
+                builder.setNeutralButton("Transactions Only") { _, _ ->
+                    collectedUris.clear()
+                    handleImportedBackupUri(activity, uri, lifecycleScope, onRestored)
+                }
+            }
+            builder.show()
         }
     }
+
     fun handleImportedBackupUris(
         activity: Activity,
         uris: List<Uri>,
         lifecycleScope: LifecycleCoroutineScope,
-        onRestored: () -> Unit
+        onRestored: () -> Unit,
+        collectedUris: MutableList<Uri>? = null,
+        onPickNext: (() -> Unit)? = null
     ) {
         if (uris.isEmpty()) return
         if (uris.size == 1) {
-            handleImportedBackupUri(activity, uris.first(), lifecycleScope, onRestored)
+            if (collectedUris != null && onPickNext != null) {
+                handleImportedBackupOneByOne(activity, uris.first(), collectedUris, lifecycleScope, onPickNext, onRestored)
+            } else {
+                handleImportedBackupUri(activity, uris.first(), lifecycleScope, onRestored)
+            }
             return
         }
         lifecycleScope.launch {
@@ -815,7 +851,7 @@ object BackupScreensHelper {
                     val bytes = BackupRestoreManager.readBytesFromUri(activity, uri).getOrNull()
                         ?: return@mapNotNull null
                     val name = resolveFileName(activity, uri)
-                    name to String(bytes, Charsets.UTF_8)
+                    Triple(uri, name, String(bytes, Charsets.UTF_8))
                 }
             }
             if (loaded.size != uris.size) {
@@ -827,23 +863,39 @@ object BackupScreensHelper {
                 return@launch
             }
 
-            fun kindOf(text: String): String {
-                val header = text.removePrefix("\uFEFF").lineSequence().firstOrNull().orEmpty()
-                    .replace("\"", "").lowercase(Locale.US)
-                val columns = header.split(',', ';', '\t', '|').map { it.trim() }.toSet()
-                return when {
-                    "date" in columns && "type" in columns && ("amount" in columns || "total" in columns) -> "transactions"
-                    "category" in columns && "type" in columns -> "categories"
-                    "wallet" in columns && "currency" in columns -> "wallets"
-                    else -> "unknown"
-                }
+            val classified = loaded.map { (uri, name, text) ->
+                Triple(name, ExternalCsvImporter.classifyCsvKind(text), Pair(uri, text))
             }
-
-            val classified = loaded.map { (name, text) -> Triple(name, kindOf(text), text) }
             val transactionFiles = classified.filter { it.second == "transactions" }
             val categoryFiles = classified.filter { it.second == "categories" }
             val walletFiles = classified.filter { it.second == "wallets" }
             val unknownFiles = classified.filter { it.second == "unknown" }
+
+            // If user picked 2 distinct valid CSVs (e.g., transactions + categories), keep them
+            // and let them pick the 3rd missing file instead of failing and losing progress.
+            if (
+                collectedUris != null &&
+                onPickNext != null &&
+                unknownFiles.isEmpty() &&
+                transactionFiles.size <= 1 &&
+                categoryFiles.size <= 1 &&
+                walletFiles.size <= 1 &&
+                classified.size == 2
+            ) {
+                collectedUris.clear()
+                classified.forEach { collectedUris.add(it.third.first) }
+                val selectedKinds = classified.map { it.second }.toSet()
+                val missing = (listOf("transactions", "categories", "wallets") - selectedKinds).joinToString(" and ")
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle("CSV 2 of 3 Selected")
+                    .setMessage("Selected: ${selectedKinds.joinToString(", ")} CSV.\nNext, select the missing $missing CSV file.\n\nYour existing data has not been changed.")
+                    .setNegativeButton("Cancel Recovery") { _, _ -> collectedUris.clear() }
+                    .setPositiveButton("Select Missing CSV") { _, _ -> onPickNext() }
+                    .setCancelable(false)
+                    .show()
+                return@launch
+            }
+
             if (transactionFiles.size != 1 || categoryFiles.size != 1 || walletFiles.size != 1 || unknownFiles.isNotEmpty()) {
                 val details = classified.joinToString("\n") { "${it.first}: ${it.second}" }
                 MaterialAlertDialogBuilder(activity)
@@ -854,11 +906,12 @@ object BackupScreensHelper {
                 return@launch
             }
 
+            collectedUris?.clear()
             val preview = withContext(Dispatchers.IO) {
                 ExternalCsvImporter.combineRecoveryCsvFiles(
-                    transactionFiles.single().third,
-                    categoryFiles.single().third,
-                    walletFiles.single().third
+                    transactionFiles.single().third.second,
+                    categoryFiles.single().third.second,
+                    walletFiles.single().third.second
                 )
             }
             if (!preview.isValid) {
@@ -969,9 +1022,19 @@ object BackupScreensHelper {
             if (ExternalCsvImporter.isSupportedCsvExtension(fileName) || text.contains(",") || text.contains(";")) {
                 val preview = withContext(Dispatchers.IO) { ExternalCsvImporter.parseCsvContent(text) }
                 if (!preview.isValid) {
+                    val detectedKind = ExternalCsvImporter.classifyCsvKind(text)
+                    val title = when (detectedKind) {
+                        "categories" -> "Categories CSV Detected"
+                        "wallets" -> "Wallets CSV Detected"
+                        else -> "Unsupported Backup File"
+                    }
+                    val body = when (detectedKind) {
+                        "categories", "wallets" -> "\"$fileName\" is a valid $detectedKind export.\n\n${preview.message}"
+                        else -> "Could not restore \"$fileName\". Supported formats: .db (SQLite), .rmm, and .csv/.cvs.\n\nDetails: ${preview.message}"
+                    }
                     MaterialAlertDialogBuilder(activity)
-                        .setTitle("Unsupported Backup File")
-                        .setMessage("Could not restore \"$fileName\". Supported formats: .db (SQLite), .rmm, and .csv/.cvs.\n\nDetails: ${preview.message}")
+                        .setTitle(title)
+                        .setMessage(body)
                         .setPositiveButton("OK", null)
                         .show()
                 } else {

@@ -338,4 +338,61 @@ class BackupIntegrityTest {
         }
     }
 
+    @Test
+    fun encryptedRmmBackupUsesCompressionAndDeduplicationWithoutBreakingRestore() {
+        val context = RuntimeEnvironment.getApplication()
+        val authStore = AuthAccountStore(context)
+        authStore.registerPendingAccount("Riyaz Compact", "compact@rssapps.net", "secret123")
+        authStore.markAccountVerifiedAndSignIn("compact@rssapps.net")
+
+        val rows = JSONArray()
+        val baseDate = 1_720_000_000_000L
+        repeat(400) { index ->
+            rows.put(JSONObject().apply {
+                put("type", if (index % 3 == 0) "Income" else "Expense")
+                put("totalMinor", 25_000L + index * 100L)
+                put("unitMinor", 25_000L + index * 100L)
+                put("description", "Groceries and household item batch $index")
+                put("category", if (index % 3 == 0) "Salary" else "Groceries")
+                put("wallet", "Cash")
+                put("timestampMillis", baseDate + index * 3_600_000L)
+            })
+        }
+        BackupRestoreManager.restoreTransactionsToRoom(context, rows)
+
+        val plainJson = BackupRestoreManager.createBackupJson(context)
+        val rmmBytes = BackupRestoreManager.createEncryptedRmmBytes(context)
+
+        // Active account transactions must not be duplicated inside accountSnapshots[activeAccountId]
+        val parsedRoot = JSONObject(plainJson)
+        val parsedData = parsedRoot.getJSONObject("data")
+        val activeId = parsedData.optString("activeAccountId", AccountBookManager.DEFAULT_ACCOUNT_ID)
+        val activeSnapshotMarker = parsedData.getJSONObject("accountSnapshots").optJSONObject(activeId)
+        assertNotNull(activeSnapshotMarker)
+        assertTrue(activeSnapshotMarker!!.optBoolean(AccountBookManager.INHERITS_ROOT_WORKSPACE_KEY, false))
+        assertFalse(activeSnapshotMarker.has("transactions"))
+
+        // GZIP + Base64 AES-GCM .rmm output must be much smaller than raw UTF-8 JSON
+        val rawUtf8Size = plainJson.toByteArray(Charsets.UTF_8).size
+        assertTrue(
+            "Expected compressed .rmm (${rmmBytes.size} B) to be less than half of raw JSON ($rawUtf8Size B)",
+            rmmBytes.size * 2 < rawUtf8Size
+        )
+
+        // Verify decrypt, validate, and full wipe-and-restore recover all 400 transactions
+        val validation = BackupRestoreManager.validateRmmOrJson(rmmBytes, context, "compact@rssapps.net")
+        assertTrue("Validation failed: ${validation.message}", validation.isValid)
+        assertEquals(400, validation.transactionCount)
+
+        kotlinx.coroutines.runBlocking {
+            AppDatabase.getInstance(context).transactionDao().deleteAllTransactions()
+        }
+        BackupRestoreManager.restoreBackup(context, validation.parsedJson!!)
+        val restored = kotlinx.coroutines.runBlocking {
+            AppDatabase.getInstance(context).transactionDao().getAllTransactionsSnapshot()
+        }
+        assertEquals(400, restored.size)
+        authStore.signOut()
+    }
+
 }

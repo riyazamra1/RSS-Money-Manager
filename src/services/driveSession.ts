@@ -1,6 +1,12 @@
 import { DriveAccountSession } from '../types';
+import { AppStorage } from './storage';
 
 const DRIVE_SESSION_KEY = 'rss_mm_drive_session_v1';
+const LAST_LOCAL_CHANGE_KEY = 'rss_mm_last_local_change_v1';
+const LAST_AUTO_SYNC_AT_KEY = 'rss_mm_last_auto_sync_at_v1';
+const LAST_AUTO_SYNC_MSG_KEY = 'rss_mm_last_auto_sync_msg_v1';
+const DRIVE_FOLDER_NAME = 'RSS Money Manager';
+const WEB_BACKUP_FILENAME = 'rss_money_manager_web_backup.rmm';
 const DRIVE_TOKEN_KEYS = [
   'rss_mm_drive_token_v1',
   'rss_mm_drive_access_token',
@@ -190,5 +196,148 @@ export class DriveSessionService {
         resolve({ success: false, error: err?.message || 'Google OAuth initialization failed.' });
       }
     });
+  }
+
+  public static markLocalChange(): void {
+    try {
+      localStorage.setItem(LAST_LOCAL_CHANGE_KEY, String(Date.now()));
+    } catch {}
+  }
+
+  public static hasPendingChanges(): boolean {
+    try {
+      const changedAt = Number(localStorage.getItem(LAST_LOCAL_CHANGE_KEY) || '0');
+      const syncedAt = Number(localStorage.getItem(LAST_AUTO_SYNC_AT_KEY) || '0');
+      return changedAt > syncedAt;
+    } catch {
+      return false;
+    }
+  }
+
+  public static getSyncStatusInfo(): { lastSyncedAt: number | null; message: string } {
+    try {
+      const rawAt = Number(localStorage.getItem(LAST_AUTO_SYNC_AT_KEY) || '0');
+      const msg = localStorage.getItem(LAST_AUTO_SYNC_MSG_KEY) || '';
+      return {
+        lastSyncedAt: rawAt > 0 ? rawAt : null,
+        message: msg,
+      };
+    } catch {
+      return { lastSyncedAt: null, message: '' };
+    }
+  }
+
+  private static saveSyncStatus(timestamp: number, message: string): void {
+    try {
+      localStorage.setItem(LAST_AUTO_SYNC_AT_KEY, String(timestamp));
+      localStorage.setItem(LAST_AUTO_SYNC_MSG_KEY, message);
+      window.dispatchEvent(new CustomEvent('rss-autosync-updated', { detail: { timestamp, message } }));
+    } catch {}
+  }
+
+  private static async getOrCreateDriveFolderId(token: string): Promise<string> {
+    const q = encodeURIComponent(
+      `name = '${DRIVE_FOLDER_NAME}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+    );
+    const listRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!listRes.ok) {
+      throw new Error(`Google Drive folder lookup failed (${listRes.status})`);
+    }
+    const listData = await listRes.json();
+    if (Array.isArray(listData.files) && listData.files.length > 0) {
+      return listData.files[0].id;
+    }
+    const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: DRIVE_FOLDER_NAME,
+        mimeType: 'application/vnd.google-apps.folder',
+      }),
+    });
+    if (!createRes.ok) {
+      throw new Error(`Could not create Drive folder (${createRes.status})`);
+    }
+    const created = await createRes.json();
+    return created.id;
+  }
+
+  private static async uploadToDriveFolder(token: string, folderId: string, bytes: Uint8Array): Promise<void> {
+    const q = encodeURIComponent(
+      `name = '${WEB_BACKUP_FILENAME}' and '${folderId}' in parents and trashed = false`
+    );
+    const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const searchData = searchRes.ok ? await searchRes.json() : { files: [] };
+    const existingId = Array.isArray(searchData.files) && searchData.files.length > 0 ? searchData.files[0].id : null;
+
+    if (existingId) {
+      const updateRes = await fetch(
+        `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=media`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/octet-stream',
+          },
+          body: new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }),
+        }
+      );
+      if (!updateRes.ok) throw new Error(`Drive upload failed (${updateRes.status})`);
+      return;
+    }
+
+    const form = new FormData();
+    form.append(
+      'metadata',
+      new Blob(
+        [JSON.stringify({ name: WEB_BACKUP_FILENAME, parents: [folderId], mimeType: 'application/octet-stream' })],
+        { type: 'application/json' }
+      )
+    );
+    form.append('file', new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }));
+    const createRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    });
+    if (!createRes.ok) throw new Error(`Drive create failed (${createRes.status})`);
+  }
+
+  public static async syncEncryptedBackupNow(): Promise<{
+    ok: boolean;
+    uploadedToDrive: boolean;
+    message: string;
+    timestamp: number;
+  }> {
+    const now = Date.now();
+    try {
+      const bytes = await AppStorage.createBackupFileBytes();
+      const session = this.getSession();
+      const token = this.getStoredAccessToken();
+      if (session.connected && token) {
+        const folderId = await this.getOrCreateDriveFolderId(token);
+        await this.uploadToDriveFolder(token, folderId, bytes);
+        this.saveSession({ ...session, lastSyncedAt: now });
+        const sizeKb = (bytes.byteLength / 1024).toFixed(1);
+        const msg = `Synced to Google Drive (${sizeKb} KB compressed .rmm)`;
+        this.saveSyncStatus(now, msg);
+        return { ok: true, uploadedToDrive: true, message: msg, timestamp: now };
+      }
+      const sizeKb = (bytes.byteLength / 1024).toFixed(1);
+      const msg = `Snapshot ready (${sizeKb} KB compressed .rmm) • Connect Google Drive to upload`;
+      this.saveSyncStatus(now, msg);
+      return { ok: true, uploadedToDrive: false, message: msg, timestamp: now };
+    } catch (err: any) {
+      const msg = err?.message || 'Auto sync failed.';
+      this.saveSyncStatus(now, msg);
+      return { ok: false, uploadedToDrive: false, message: msg, timestamp: now };
+    }
   }
 }

@@ -71,6 +71,74 @@ object ExternalCsvImporter {
         String(bytes, StandardCharsets.UTF_8)
     }
 
+    /**
+     * Classifies a CSV file as "transactions", "categories", "wallets", or "unknown"
+     * using normalized header aliases across RSS Money Manager and external expense apps.
+     */
+    fun classifyCsvKind(rawContent: String): String {
+        val cleaned = rawContent
+            .removePrefix("\uFEFF")
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+            .trim()
+        if (cleaned.isBlank()) return "unknown"
+
+        val delimiter = detectDelimiter(cleaned)
+        val headerRow = try {
+            val parsedRows = parseCsvRows(cleaned, delimiter).filter { row -> row.any { it.isNotBlank() } }
+            val effectiveRows = stripLeadingBannerRows(parsedRows)
+            effectiveRows.firstOrNull().orEmpty()
+        } catch (_: Exception) {
+            cleaned.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+                .replace("\"", "")
+                .split(',', ';', '\t', '|')
+        }
+        val normalized = headerRow
+            .map { it.trim().lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "") }
+            .filter { it.isNotBlank() }
+            .toSet()
+
+        val hasDate = normalized.any {
+            it in setOf(
+                "date", "datetime", "timestamp", "createdat", "created",
+                "transactiondate", "txdate", "entrydate", "recorddate",
+                "createddate", "bookingdate", "valuedate", "day"
+            )
+        }
+        val hasType = normalized.any {
+            it in setOf("type", "transactiontype", "txtype", "incomeexpense", "kind", "mode", "categorytype")
+        }
+        val hasAmount = normalized.any {
+            it in setOf(
+                "amount", "total", "totalamount", "totalminor", "unitamount",
+                "unitprice", "value", "price", "sum", "money", "cost", "debit", "credit"
+            )
+        }
+        val hasCategory = normalized.any { it in setOf("category", "categoryname", "cat", "group") }
+        val hasWallet = normalized.any { it in setOf("wallet", "walletname", "account", "accountname") }
+        val hasCurrency = normalized.any { it in setOf("currency", "currencycode") }
+        val hasBalance = normalized.any {
+            it in setOf("balance", "openingbalance", "initialbalance", "total", "income", "expense")
+        }
+
+        return when {
+            hasDate && (hasAmount || (hasType && hasCategory)) -> "transactions"
+            !hasDate && hasCategory && (hasType || hasBalance) -> "categories"
+            !hasDate && hasWallet && (hasCurrency || hasBalance) -> "wallets"
+            else -> "unknown"
+        }
+    }
+
+    private fun stripLeadingBannerRows(rows: List<List<String>>): List<List<String>> {
+        var start = 0
+        // Safely skip single-column report title banner rows (e.g. "All Transactions Report")
+        // while keeping normal 2-row CSVs untouched so malformed rows are still caught.
+        while (rows.size - start >= 3 && rows[start].count { it.isNotBlank() } == 1 && rows[start + 1].size >= 3) {
+            start++
+        }
+        return if (start > 0) rows.subList(start, rows.size) else rows
+    }
+
     fun parseCsvContent(rawContent: String): CsvPreviewResult {
         val cleanedText = rawContent
             .removePrefix("\uFEFF") // Strip UTF-8 BOM
@@ -83,11 +151,12 @@ object ExternalCsvImporter {
         }
 
         val delimiter = detectDelimiter(cleanedText)
-        val rows = try {
+        val rawRows = try {
             parseCsvRows(cleanedText, delimiter).filter { row -> row.any { it.isNotBlank() } }
         } catch (error: IllegalArgumentException) {
             return CsvPreviewResult(false, "CSV format error: ${error.message ?: "invalid quoting"}. Nothing was restored.")
         }
+        val rows = stripLeadingBannerRows(rawRows)
         if (rows.size < 2) {
             return CsvPreviewResult(false, "CSV/CVS file must contain a header row and at least one transaction row.")
         }
@@ -103,7 +172,17 @@ object ExternalCsvImporter {
         }
         val headerMap = mapHeaders(headerRow)
         if (headerMap.dateIdx < 0) {
-            return CsvPreviewResult(false, "CSV backup must contain a Date column. No data was restored.")
+            return when (classifyCsvKind(cleanedText)) {
+                "categories" -> CsvPreviewResult(
+                    false,
+                    "This file is a Categories CSV (it has no Date column). Select it together with your Transactions and Wallets CSV files to restore your complete backup. No data was restored."
+                )
+                "wallets" -> CsvPreviewResult(
+                    false,
+                    "This file is a Wallets CSV (it has no Date column). Select it together with your Transactions and Categories CSV files to restore your complete backup. No data was restored."
+                )
+                else -> CsvPreviewResult(false, "CSV backup must contain a Date column. No data was restored.")
+            }
         }
         if (!headerMap.hasAnyAmountColumn() && !headerMap.hasAnyDescriptionOrCategory()) {
             return CsvPreviewResult(
@@ -203,7 +282,7 @@ object ExternalCsvImporter {
         return try {
             val categoryRows = readRows(categoryCsv, "Category")
             val ch = categoryRows.first()
-            val categoryNameIdx = index(ch, "Category", "Category Name")
+            val categoryNameIdx = index(ch, "Category", "Category Name", "Name")
             val categoryTypeIdx = index(ch, "Type", "Category Type")
             require(categoryNameIdx >= 0 && categoryTypeIdx >= 0) {
                 "Category CSV must contain Category and Type columns."
@@ -224,7 +303,7 @@ object ExternalCsvImporter {
 
             val walletRows = readRows(walletCsv, "Wallet")
             val wh = walletRows.first()
-            val walletNameIdx = index(wh, "Wallet", "Wallet Name", "Account")
+            val walletNameIdx = index(wh, "Wallet", "Wallet Name", "Account", "Account Name", "Name")
             val currencyIdx = index(wh, "Currency", "Currency Code")
             require(walletNameIdx >= 0 && currencyIdx >= 0) {
                 "Wallet CSV must contain Wallet and Currency columns."
@@ -642,20 +721,20 @@ object ExternalCsvImporter {
         var currencyIdx = -1
 
         headerRow.forEachIndexed { idx, raw ->
-            val h = raw.trim().lowercase(Locale.US).replace("_", " ").replace("-", " ")
+            val h = raw.trim().lowercase(Locale.US).replace("_", " ").replace("-", " ").replace("/", " ").replace(Regex("\\s+"), " ")
             when {
-                h in listOf("date", "date time", "datetime", "timestamp", "time stamp", "created at", "created") && dateIdx < 0 -> dateIdx = idx
+                h in listOf("date", "date time", "datetime", "timestamp", "time stamp", "created at", "created", "transaction date", "tx date", "entry date", "record date", "created date", "booking date", "value date", "day") && dateIdx < 0 -> dateIdx = idx
                 h == "time" && timeIdx < 0 -> timeIdx = idx
-                h in listOf("type", "transaction type", "tx type", "income/expense", "kind", "mode") && typeIdx < 0 -> typeIdx = idx
+                h in listOf("type", "transaction type", "tx type", "income expense", "kind", "mode") && typeIdx < 0 -> typeIdx = idx
                 h in listOf("total amount", "total", "total minor") && totalAmountIdx < 0 -> totalAmountIdx = idx
                 h in listOf("unit amount", "unit price", "unit") && unitAmountIdx < 0 -> unitAmountIdx = idx
                 h in listOf("amount", "value", "price", "sum", "money", "cost") && amountIdx < 0 -> amountIdx = idx
                 h in listOf("count", "qty", "quantity") && countIdx < 0 -> countIdx = idx
                 h in listOf("description", "title", "payee", "merchant", "name", "particulars", "item", "details") && descIdx < 0 -> descIdx = idx
                 h in listOf("subcategory", "sub category", "child category") && subCategoryIdx < 0 -> subCategoryIdx = idx
-                h in listOf("category", "cat", "group", "tag") && categoryIdx < 0 -> categoryIdx = idx
+                h in listOf("category", "category name", "cat", "group", "tag") && categoryIdx < 0 -> categoryIdx = idx
                 h in listOf("to wallet", "to account", "target wallet", "target account", "destination") && toWalletIdx < 0 -> toWalletIdx = idx
-                h in listOf("wallet", "account", "from wallet", "from account", "payment method", "source") && walletIdx < 0 -> walletIdx = idx
+                h in listOf("wallet", "wallet name", "account", "account name", "from wallet", "from account", "payment method", "source") && walletIdx < 0 -> walletIdx = idx
                 h in listOf("memo", "note", "notes", "remark", "remarks", "comment", "comments") && memoIdx < 0 -> memoIdx = idx
                 h in listOf("recurring", "repeat") && recurringIdx < 0 -> recurringIdx = idx
                 h in listOf("currency", "currency code", "currencycode") && currencyIdx < 0 -> currencyIdx = idx

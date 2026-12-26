@@ -430,6 +430,7 @@ object ExternalDbImporter {
 
         runCatching { WidgetDataHelper.refreshAllWidgetsAsync(context) }
         runCatching { RssMoneyWidgetProvider.updateAllWidgets(context) }
+        runCatching { RssCoreSyncManager.markLocalDataChanged(context, triggerPush = true) }
 
         return DbImportSummary(
             importedTransactions = entities.size,

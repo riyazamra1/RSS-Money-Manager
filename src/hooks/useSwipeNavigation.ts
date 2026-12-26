@@ -6,21 +6,48 @@ interface UseSwipeNavigationOptions {
   onSelectTab: (tab: string) => void;
   disabled?: boolean;
   minSwipeDistance?: number;
+  edgeZonePx?: number;
+  allowButtons?: boolean;
+  allowInsideDialog?: boolean;
 }
 
-const INTERACTIVE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'OPTION']);
+const STRICT_INTERACTIVE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'OPTION']);
+const DEFAULT_EDGE_ZONE_PX = 40;
 
-function isInsideBlockedTarget(target: EventTarget | null): boolean {
+function isScreenEdgeTouch(clientX: number, viewportWidth: number, edgeZonePx: number): boolean {
+  if (viewportWidth <= 0) return false;
+  return clientX <= edgeZonePx || clientX >= viewportWidth - edgeZonePx;
+}
+
+function isInsideEdgeSwipeOnlyTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  let el: HTMLElement | null = target;
+  while (el) {
+    if (el.dataset.edgeSwipeOnly === 'true') {
+      return true;
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
+
+function isInsideBlockedTarget(
+  target: EventTarget | null,
+  containerEl: HTMLElement,
+  allowButtons: boolean,
+  allowInsideDialog: boolean
+): boolean {
   if (!(target instanceof HTMLElement)) return false;
 
   let el: HTMLElement | null = target;
   while (el) {
     if (
-      INTERACTIVE_TAGS.has(el.tagName) ||
+      STRICT_INTERACTIVE_TAGS.has(el.tagName) ||
+      (!allowButtons && el.tagName === 'BUTTON') ||
       el.isContentEditable ||
       el.getAttribute('role') === 'slider' ||
-      el.getAttribute('role') === 'dialog' ||
-      el.dataset.noSwipe === 'true'
+      (!allowInsideDialog && el.getAttribute('role') === 'dialog') ||
+      (el !== containerEl && el.dataset.noSwipe === 'true')
     ) {
       return true;
     }
@@ -34,6 +61,7 @@ function isInsideBlockedTarget(target: EventTarget | null): boolean {
       }
     }
 
+    if (el === containerEl) break;
     el = el.parentElement;
   }
 
@@ -41,9 +69,11 @@ function isInsideBlockedTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * Lightweight horizontal swipe navigation between tabs.
+ * Lightweight horizontal swipe navigation between tabs, modals, and option switchers.
  * Never interferes with vertical scrolling, inputs, numeric keypads, sliders,
- * dialogs, or horizontally scrollable elements.
+ * or horizontally scrollable elements.
+ * Inside `data-edge-swipe-only="true"` regions (such as transaction history),
+ * tab switching only activates when the swipe begins near the left or right screen edge.
  */
 export function useSwipeNavigation(
   containerRef: React.RefObject<HTMLElement | null>,
@@ -53,6 +83,9 @@ export function useSwipeNavigation(
     onSelectTab,
     disabled = false,
     minSwipeDistance = 64,
+    edgeZonePx = DEFAULT_EDGE_ZONE_PX,
+    allowButtons = false,
+    allowInsideDialog = false,
   }: UseSwipeNavigationOptions
 ) {
   const activeTabRef = useRef(activeTab);
@@ -85,11 +118,19 @@ export function useSwipeNavigation(
         tracking = false;
         return;
       }
-      if (isInsideBlockedTarget(e.target)) {
+      if (isInsideBlockedTarget(e.target, el, allowButtons, allowInsideDialog)) {
         tracking = false;
         return;
       }
       const touch = e.touches[0];
+      const viewportWidth = window.innerWidth || el.clientWidth || 0;
+      if (
+        isInsideEdgeSwipeOnlyTarget(e.target) &&
+        !isScreenEdgeTouch(touch.clientX, viewportWidth, edgeZonePx)
+      ) {
+        tracking = false;
+        return;
+      }
       startX = touch.clientX;
       startY = touch.clientY;
       startTime = Date.now();
@@ -152,5 +193,5 @@ export function useSwipeNavigation(
       el.removeEventListener('touchend', onTouchEnd);
       el.removeEventListener('touchcancel', onTouchCancel);
     };
-  }, [containerRef, tabs, minSwipeDistance]);
+  }, [containerRef, tabs, minSwipeDistance, edgeZonePx, allowButtons, allowInsideDialog]);
 }

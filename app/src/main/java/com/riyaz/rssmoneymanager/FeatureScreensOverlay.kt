@@ -143,8 +143,22 @@ object FeatureScreensOverlay {
 
         ongoingTab.setOnClickListener { selectedTab = "ONGOING"; styleTabs(); refreshList() }
         achieveTab.setOnClickListener { selectedTab = "ACHIEVE"; styleTabs(); refreshList() }
-        SwipeTabNavigator.attach(handle.content, tabCount = 2) { direction ->
-            selectedTab = if (direction > 0) "ACHIEVE" else "ONGOING"
+        SwipeTabNavigator.registerOverlaySwipe(
+            overlayRoot = handle.page,
+            tabCount = 2,
+            selectedIndexProvider = { if (selectedTab == "ONGOING") 0 else 1 },
+            onTabSelected = { nextIndex ->
+                selectedTab = if (nextIndex == 0) "ONGOING" else "ACHIEVE"
+                styleTabs()
+                refreshList()
+            }
+        )
+        SwipeTabNavigator.attachOptionBar(
+            bar = tabRow,
+            selectedIndexProvider = { if (selectedTab == "ONGOING") 0 else 1 },
+            tabCount = 2
+        ) { nextIndex ->
+            selectedTab = if (nextIndex == 0) "ONGOING" else "ACHIEVE"
             styleTabs()
             refreshList()
         }
@@ -1186,6 +1200,64 @@ object FeatureScreensOverlay {
         summaryCard.addView(netText)
         handle.content.addView(summaryCard)
 
+        val debtFilterOptions = listOf("ALL", "LENT", "BORROWED", "SETTLED")
+        var selectedDebtFilter = "ALL"
+        val debtFilterRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(12) }
+        }
+        val debtFilterTabs = debtFilterOptions.map { filterName ->
+            TextView(context).apply {
+                text = filterName
+                textSize = 11.5f
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
+            }.also { debtFilterRow.addView(it) }
+        }
+        fun styleDebtFilterTabs() {
+            val activeAccent = ThemeManager.getColorTheme(context).accent
+            val muted = ContextCompat.getColor(context, R.color.rss_muted)
+            val surface = ContextCompat.getColor(context, R.color.rss_surface)
+            debtFilterOptions.forEachIndexed { idx, opt ->
+                val tab = debtFilterTabs[idx]
+                val active = opt == selectedDebtFilter
+                tab.setTextColor(if (active) Color.WHITE else muted)
+                tab.setBackgroundColor(if (active) activeAccent else surface)
+                tab.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+            }
+        }
+        debtFilterOptions.forEachIndexed { idx, opt ->
+            debtFilterTabs[idx].setOnClickListener {
+                selectedDebtFilter = opt
+                styleDebtFilterTabs()
+                refreshList()
+            }
+        }
+        SwipeTabNavigator.registerOverlaySwipe(
+            overlayRoot = handle.page,
+            tabCount = debtFilterOptions.size,
+            selectedIndexProvider = { debtFilterOptions.indexOf(selectedDebtFilter).coerceAtLeast(0) },
+            onTabSelected = { nextIdx ->
+                selectedDebtFilter = debtFilterOptions[nextIdx]
+                styleDebtFilterTabs()
+                refreshList()
+            }
+        )
+        SwipeTabNavigator.attachOptionBar(
+            bar = debtFilterRow,
+            selectedIndexProvider = { debtFilterOptions.indexOf(selectedDebtFilter).coerceAtLeast(0) },
+            tabCount = debtFilterOptions.size
+        ) { nextIdx ->
+            selectedDebtFilter = debtFilterOptions[nextIdx]
+            styleDebtFilterTabs()
+            refreshList()
+        }
+        styleDebtFilterTabs()
+        handle.content.addView(debtFilterRow)
+
         val listContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         handle.content.addView(listContainer)
         val debtFab = TextView(context).apply {
@@ -1424,10 +1496,21 @@ object FeatureScreensOverlay {
             onDebtsChanged()
 
             listContainer.removeAllViews()
-            val debts = debtManager.getAllDebts()
+            val debts = debtManager.getAllDebts().filter { debt ->
+                when (selectedDebtFilter) {
+                    "LENT" -> !debt.isSettled && debt.type.equals("Lent", true)
+                    "BORROWED" -> !debt.isSettled && debt.type.equals("Borrowed", true)
+                    "SETTLED" -> debt.isSettled
+                    else -> true
+                }
+            }
             if (debts.isEmpty()) {
                 listContainer.addView(TextView(context).apply {
-                    text = "No debts recorded yet.\nTap \"+ Add Debt\" to track lent or borrowed money."
+                    text = if (selectedDebtFilter == "ALL") {
+                        "No debts recorded yet.\nTap \"+ Add Debt\" to track lent or borrowed money."
+                    } else {
+                        "No ${selectedDebtFilter.lowercase(Locale.ROOT)} debts yet."
+                    }
                     textSize = 14f
                     gravity = Gravity.CENTER
                     setBackgroundResource(R.drawable.surface_card)

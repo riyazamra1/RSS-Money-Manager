@@ -20,6 +20,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -60,13 +61,23 @@ object GoogleDriveSyncManager {
     data class SyncIntervalOption(val minutes: Long, val label: String)
 
     val INTERVAL_OPTIONS = listOf(
+        SyncIntervalOption(0L, "Instant (Every transaction)"),
+        SyncIntervalOption(5L, "Every 5 minutes"),
+        SyncIntervalOption(10L, "Every 10 minutes"),
         SyncIntervalOption(15L, "Every 15 minutes"),
         SyncIntervalOption(30L, "Every 30 minutes"),
         SyncIntervalOption(60L, "Every 1 hour"),
+        SyncIntervalOption(180L, "Every 3 hours"),
         SyncIntervalOption(360L, "Every 6 hours"),
         SyncIntervalOption(720L, "Every 12 hours"),
         SyncIntervalOption(1440L, "Daily (24 hours)")
     )
+
+    private const val DELAYED_WORK_NAME = "rss_money_manager_delayed_drive_sync"
+    private val autoBackupScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + Dispatchers.IO
+    )
+    private var pendingDrivePushJob: kotlinx.coroutines.Job? = null
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -77,22 +88,69 @@ object GoogleDriveSyncManager {
     fun setAutoSyncEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_AUTO_SYNC_ENABLED, enabled).apply()
         scheduleOrCancelAutoSync(context)
+        if (!enabled) {
+            pendingDrivePushJob?.cancel()
+            runCatching { WorkManager.getInstance(context.applicationContext).cancelUniqueWork(DELAYED_WORK_NAME) }
+        }
     }
 
     fun getSyncIntervalMinutes(context: Context): Long =
-        prefs(context).getLong(KEY_SYNC_INTERVAL_MINUTES, 60L).coerceAtLeast(15L)
+        prefs(context).getLong(KEY_SYNC_INTERVAL_MINUTES, 0L).coerceAtLeast(0L)
 
     fun setSyncIntervalMinutes(context: Context, minutes: Long) {
-        val valid = minutes.coerceAtLeast(15L)
+        val valid = minutes.coerceAtLeast(0L)
         prefs(context).edit().putLong(KEY_SYNC_INTERVAL_MINUTES, valid).apply()
         if (isAutoSyncEnabled(context)) {
             scheduleOrCancelAutoSync(context)
+            if (valid == 0L) {
+                triggerAutoBackupForChangeAsync(context)
+            }
         }
     }
 
     fun getSyncIntervalLabel(context: Context): String {
         val min = getSyncIntervalMinutes(context)
-        return INTERVAL_OPTIONS.firstOrNull { it.minutes == min }?.label ?: "Every $min minutes"
+        return INTERVAL_OPTIONS.firstOrNull { it.minutes == min }?.label
+            ?: if (min == 0L) "Instant (Every transaction)" else "Every $min minutes"
+    }
+
+    fun triggerAutoBackupForChangeAsync(context: Context) {
+        val appCtx = context.applicationContext
+        if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) return
+        if (!isAutoSyncEnabled(appCtx) || isManuallySignedOut(appCtx)) return
+        val account = GoogleSignIn.getLastSignedInAccount(appCtx) ?: return
+        if (!GoogleSignIn.hasPermissions(account, Scope(SCOPE_DRIVE_FILE))) return
+
+        val intervalMin = getSyncIntervalMinutes(appCtx)
+        if (intervalMin == 0L) {
+            pendingDrivePushJob?.cancel()
+            pendingDrivePushJob = autoBackupScope.launch {
+                kotlinx.coroutines.delay(1_500L)
+                val res = uploadEncryptedBackupToDrive(appCtx)
+                if (res.isFailure) {
+                    enqueueDelayedDriveBackup(appCtx, 1L)
+                }
+            }
+        } else {
+            enqueueDelayedDriveBackup(appCtx, intervalMin)
+        }
+    }
+
+    private fun enqueueDelayedDriveBackup(context: Context, delayMinutes: Long) {
+        runCatching {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val work = androidx.work.OneTimeWorkRequestBuilder<AutoSyncWorker>()
+                .setInitialDelay(delayMinutes.coerceAtLeast(1L), TimeUnit.MINUTES)
+                .setConstraints(constraints)
+                .build()
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+                DELAYED_WORK_NAME,
+                androidx.work.ExistingWorkPolicy.KEEP,
+                work
+            )
+        }
     }
 
     fun getLastSyncSummary(context: Context): String {

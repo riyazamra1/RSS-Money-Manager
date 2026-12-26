@@ -15,10 +15,14 @@ object MagicNavigation {
     fun showDestination(target: View, allDestinations: List<View>) {
         allDestinations.forEach { view ->
             if (view !== target) {
+                view.animate().cancel()
+                view.alpha = 1f
+                view.translationY = 0f
                 view.visibility = View.GONE
             }
         }
         if (target.visibility != View.VISIBLE) {
+            target.animate().cancel()
             target.alpha = 0.72f
             target.translationY = 8f
             target.visibility = View.VISIBLE

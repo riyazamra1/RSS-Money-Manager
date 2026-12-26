@@ -32,12 +32,17 @@ class TransactionSwipeCallback(
         recyclerView: RecyclerView,
         viewHolder: RecyclerView.ViewHolder
     ): Int {
+        if ((recyclerView as? FastScrollRecyclerView)?.isCurrentTouchFromScreenEdge() == true) {
+            return 0
+        }
         val position = viewHolder.bindingAdapterPosition
         if (position == RecyclerView.NO_POSITION) return 0
         val transaction = (recyclerView.adapter as? TransactionAdapter)?.getTransactionAt(position)
         if (transaction?.id?.let { it < 0L } == true) return 0
         return super.getMovementFlags(recyclerView, viewHolder)
     }
+
+    override fun getSwipeThreshold(viewHolder: RecyclerView.ViewHolder): Float = 0.36f
 
     override fun onMove(
         recyclerView: RecyclerView,

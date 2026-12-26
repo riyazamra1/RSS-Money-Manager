@@ -41,6 +41,7 @@ object AccountBookManager {
     private const val KEY_ACTIVE_ACCOUNT_ID = "active_account_id"
     const val DEFAULT_ACCOUNT_ID = "default"
     const val DEFAULT_ACCOUNT_NAME = "Personal"
+    internal const val INHERITS_ROOT_WORKSPACE_KEY = "_inheritsRootWorkspace"
     private const val BOOKS_DIR_NAME = "rss_account_books"
 
     val ACCOUNT_ICONS = listOf(
@@ -501,10 +502,6 @@ object AccountBookManager {
             val obj = booksArr.optJSONObject(i) ?: continue
             val book = jsonToBook(obj) ?: continue
             parsedBooks.add(book)
-            val snap = snapshotsObj.optJSONObject(book.id) ?: buildFreshWorkspaceJson(book.currencyCode, 0L)
-            runCatching {
-                bookFile(context, book.id).writeText(snap.toString())
-            }
         }
 
         if (parsedBooks.isEmpty()) {
@@ -520,9 +517,16 @@ object AccountBookManager {
             parsedBooks.first().id
         }
 
+        parsedBooks.forEach { book ->
+            val snap = resolveBookSnapshot(bundleData, snapshotsObj, book, resolvedActiveId)
+            runCatching {
+                bookFile(context, book.id).writeText(snap.toString())
+            }
+        }
+
         saveAccountMetadata(context, parsedBooks, resolvedActiveId)
-        val activeSnapshot = snapshotsObj.optJSONObject(resolvedActiveId)
-            ?: buildFreshWorkspaceJson(parsedBooks.first { it.id == resolvedActiveId }.currencyCode, 0L)
+        val activeBook = parsedBooks.first { it.id == resolvedActiveId }
+        val activeSnapshot = resolveBookSnapshot(bundleData, snapshotsObj, activeBook, resolvedActiveId)
         applyWorkspaceJson(context, activeSnapshot)
         saveActiveAccountSnapshot(context)
     }
@@ -552,10 +556,10 @@ object AccountBookManager {
         }
 
         if (remoteBooksArr != null && remoteBooksArr.length() > 0 && remoteSnaps != null) {
+            val remoteActiveId = remoteData.optString("activeAccountId", "").trim()
             for (i in 0 until remoteBooksArr.length()) {
                 val remoteBook = remoteBooksArr.optJSONObject(i)?.let(::jsonToBook) ?: continue
-                val remoteSnap = remoteSnaps.optJSONObject(remoteBook.id)
-                    ?: buildFreshWorkspaceJson(remoteBook.currencyCode, 0L)
+                val remoteSnap = resolveBookSnapshot(remoteData, remoteSnaps, remoteBook, remoteActiveId)
                 val existingBook = mergedBooks[remoteBook.id]
                 val existingSnap = mergedSnapshots[remoteBook.id]
                 if (existingBook == null || existingSnap == null) {
@@ -918,35 +922,52 @@ object AccountBookManager {
         return Triple(openingTotal + txNetBalance, income, expense)
     }
 
-    private fun exportRoomTransactionsJson(context: Context): JSONArray = runCatching {
-        val dao = AppDatabase.getInstance(context.applicationContext).transactionDao()
-        val list = runBlocking { dao.getAllTransactionsSnapshot() }
-        val arr = JSONArray()
-        list.forEach { tx ->
-            arr.put(JSONObject().apply {
-                put("id", tx.id)
-                put("type", tx.type)
-                put("count", tx.count)
-                put("unitMinor", tx.unitMinor)
-                put("totalMinor", tx.amount)
-                put("description", tx.description)
-                put("category", tx.category)
-                put("wallet", tx.wallet)
-                put("memo", tx.memo)
-                put("recurring", tx.recurring)
-                put("timestampMillis", tx.date)
-                put("items", runCatching { JSONArray(tx.itemsJson) }.getOrDefault(JSONArray()))
-                val receiptFile = tx.photoPath.takeIf { it.isNotBlank() }?.let(::File)
-                if (receiptFile != null && receiptFile.isFile && receiptFile.length() in 1..(5L * 1024L * 1024L)) {
-                    put("photoDataBase64", Base64.encodeToString(receiptFile.readBytes(), Base64.NO_WRAP))
-                }
-                if (tx.walletSplitsJson.isNotBlank()) {
-                    put("walletSplitsJson", tx.walletSplitsJson)
-                }
-            })
+    private fun resolveBookSnapshot(
+        bundleData: JSONObject,
+        snapshotsObj: JSONObject?,
+        book: UserAccountBook,
+        activeId: String
+    ): JSONObject {
+        val raw = snapshotsObj?.optJSONObject(book.id)
+        if (raw == null || raw.optBoolean(INHERITS_ROOT_WORKSPACE_KEY, false)) {
+            if (book.id == activeId && (bundleData.has("transactions") || bundleData.has("wallets"))) {
+                return extractWorkspaceFromBundleRoot(bundleData)
+            }
+            return buildFreshWorkspaceJson(book.currencyCode, 0L)
         }
-        arr
-    }.getOrDefault(JSONArray())
+        return raw
+    }
+
+    private fun extractWorkspaceFromBundleRoot(bundleData: JSONObject): JSONObject {
+        val keys = listOf(
+            "currencyCode",
+            "transactions",
+            "wallets",
+            "categories",
+            "budgets",
+            "savingsGoals",
+            "balanceMinor",
+            "incomeMinor",
+            "expenseMinor",
+            "transactionTemplates",
+            "debts",
+            "recurring",
+            "smartMemory",
+            "categoryStyles",
+            "categoryParents",
+            "categoryTypes"
+        )
+        return JSONObject().apply {
+            keys.forEach { key ->
+                if (bundleData.has(key)) {
+                    put(key, bundleData.get(key))
+                }
+            }
+        }
+    }
+
+    private fun exportRoomTransactionsJson(context: Context): JSONArray =
+        BackupRestoreManager.exportRoomTransactionsJson(context)
 
     private fun restoreRoomTransactionsJson(context: Context, arr: JSONArray) {
         BackupRestoreManager.restoreTransactionsToRoom(context, arr)

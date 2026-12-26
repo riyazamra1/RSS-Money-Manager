@@ -20,7 +20,8 @@ data class SmartMemoryEntry(
     var itemsJson: String = "[]",
     var walletSplitsJson: String = "",
     var currencyCode: String = "LKR",
-    var exchangeRateToLkrScaled: Long = 100_000_000L
+    var exchangeRateToLkrScaled: Long = 100_000_000L,
+    var parentCategory: String = ""
 )
 
 class SmartMemoryManager(private val context: Context) {
@@ -36,16 +37,42 @@ class SmartMemoryManager(private val context: Context) {
         loadMemory()
     }
 
+    private fun splitCategoryPath(rawCategory: String, explicitParent: String, txType: String?): Pair<String, String> {
+        val clean = rawCategory.trim()
+        val slashIdx = clean.indexOf('/')
+        val angleIdx = clean.indexOf('›')
+        val sepIdx = when {
+            slashIdx > 0 -> slashIdx
+            angleIdx > 0 -> angleIdx
+            else -> -1
+        }
+        if (sepIdx > 0 && sepIdx < clean.lastIndex) {
+            val parsedParent = clean.substring(0, sepIdx).trim()
+            val parsedChild = clean.substring(sepIdx + 1).trim()
+            return parsedChild to explicitParent.trim().ifBlank { parsedParent }
+        }
+        val resolvedParent = explicitParent.trim().ifBlank {
+            CategoryIconHelper.getParentCategory(context, clean, txType?.takeIf { it.isNotBlank() })
+        }
+        return clean to resolvedParent
+    }
+
     @Synchronized
-    fun learn(description: String, category: String, unitAmountMinor: Long = 0L) {
+    fun learn(
+        description: String,
+        category: String,
+        unitAmountMinor: Long = 0L,
+        parentCategory: String = ""
+    ) {
         val norm = normalize(description)
-        val cleanCat = category.trim()
+        val (cleanCat, resolvedParent) = splitCategoryPath(category, parentCategory, null)
         val hasValidCategory = cleanCat.isNotBlank() && !cleanCat.equals("Uncategorized", ignoreCase = true)
         if (norm.isBlank() || (!hasValidCategory && unitAmountMinor <= 0L)) {
             return
         }
 
         val resolvedCategory = if (hasValidCategory) cleanCat else "Other"
+        val cleanDesc = description.trim()
         val existing = memory[norm]
         val now = System.currentTimeMillis()
         if (existing != null) {
@@ -59,9 +86,13 @@ class SmartMemoryManager(private val context: Context) {
                     existing.usageCount = (existing.usageCount / 2).coerceAtLeast(1) + 1
                     existing.lastUsedMillis = now
                 }
+                existing.parentCategory = resolvedParent
             } else {
                 existing.usageCount++
                 existing.lastUsedMillis = now
+            }
+            if (cleanDesc.isNotBlank()) {
+                existing.sampleDescription = cleanDesc
             }
             if (unitAmountMinor > 0L) {
                 existing.lastUnitAmountMinor = unitAmountMinor
@@ -69,11 +100,12 @@ class SmartMemoryManager(private val context: Context) {
         } else {
             memory[norm] = SmartMemoryEntry(
                 normalizedKey = norm,
-                sampleDescription = description.trim(),
+                sampleDescription = cleanDesc,
                 category = resolvedCategory,
                 usageCount = 1,
                 lastUsedMillis = now,
-                lastUnitAmountMinor = unitAmountMinor.coerceAtLeast(0L)
+                lastUnitAmountMinor = unitAmountMinor.coerceAtLeast(0L),
+                parentCategory = if (hasValidCategory) resolvedParent else ""
             )
         }
         saveMemory()
@@ -123,6 +155,8 @@ class SmartMemoryManager(private val context: Context) {
                         entry.exchangeRateToLkrScaled = tx.exchangeRateToLkrScaled
                         entry.lastUnitAmountMinor = unitMinor.coerceAtLeast(entry.lastUnitAmountMinor)
                         entry.lastUsedMillis = tx.date
+                        val (_, pCat) = splitCategoryPath(tx.category, "", tx.type)
+                        if (pCat.isNotBlank()) entry.parentCategory = pCat
                         changed = true
                     }
                 }
@@ -142,7 +176,8 @@ class SmartMemoryManager(private val context: Context) {
     fun learnTransaction(transaction: Transaction) {
         if (transaction.type == "Transfer") return
         val unitMinor = transaction.unitMinor.takeIf { it > 0L } ?: transaction.amount
-        learn(transaction.description, transaction.category, unitMinor)
+        val (cleanCat, parentCat) = splitCategoryPath(transaction.category, "", transaction.type)
+        learn(transaction.description, cleanCat, unitMinor, parentCat)
         val entry = memory[normalize(transaction.description)] ?: return
         entry.lastTotalAmountMinor = transaction.amount
         entry.transactionType = transaction.type
@@ -155,6 +190,9 @@ class SmartMemoryManager(private val context: Context) {
         entry.currencyCode = transaction.currencyCode
         entry.exchangeRateToLkrScaled = transaction.exchangeRateToLkrScaled
         entry.lastUsedMillis = transaction.date
+        if (parentCat.isNotBlank()) {
+            entry.parentCategory = parentCat
+        }
         saveMemory()
     }
 
@@ -166,7 +204,16 @@ class SmartMemoryManager(private val context: Context) {
         // 1. Direct exact match
         memory[norm]?.let { return it }
 
-        // 2. Prefix or substring matching
+        // 2. Prefix match (prioritize saved entries starting with typed prefix, e.g. "cig" -> "cigarette")
+        val prefixMatches = memory.values.filter { it.normalizedKey.startsWith(norm) }
+        if (prefixMatches.isNotEmpty()) {
+            return prefixMatches.maxWithOrNull(
+                compareBy<SmartMemoryEntry> { it.usageCount }
+                    .thenBy { it.lastUsedMillis }
+            )
+        }
+
+        // 3. Substring matching
         val candidates = memory.values.filter {
             norm.contains(it.normalizedKey) || it.normalizedKey.contains(norm)
         }
@@ -177,7 +224,7 @@ class SmartMemoryManager(private val context: Context) {
             )
         }
 
-        // 3. Word-level token match
+        // 4. Word-level token match
         val tokens = norm.split(Regex("\\s+")).filter { it.length >= 3 }
         for (token in tokens) {
             val tokenMatch = memory.values.filter { it.normalizedKey.contains(token) }
@@ -286,7 +333,8 @@ class SmartMemoryManager(private val context: Context) {
                     itemsJson = obj.optString("itemsJson", "[]"),
                     walletSplitsJson = obj.optString("walletSplitsJson", ""),
                     currencyCode = obj.optString("currencyCode", "LKR"),
-                    exchangeRateToLkrScaled = obj.optLong("exchangeRateToLkrScaled", 100_000_000L)
+                    exchangeRateToLkrScaled = obj.optLong("exchangeRateToLkrScaled", 100_000_000L),
+                    parentCategory = obj.optString("parentCat", "")
                 )
             }
         } catch (_: Exception) {
@@ -314,6 +362,7 @@ class SmartMemoryManager(private val context: Context) {
                 put("walletSplitsJson", entry.walletSplitsJson)
                 put("currencyCode", entry.currencyCode)
                 put("exchangeRateToLkrScaled", entry.exchangeRateToLkrScaled)
+                put("parentCat", entry.parentCategory)
             })
         }
         prefs.edit().putString(KEY_MAPPINGS, array.toString()).apply()
