@@ -468,7 +468,7 @@ export const App: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased"
+      className={`${activeTab === 'transactions' ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'} bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased`}
       style={{ backgroundColor: 'var(--rss-surface-bg, undefined)' }}
     >
       {/* Top Navbar */}
@@ -486,19 +486,21 @@ export const App: React.FC = () => {
       />
 
       {/* Dedicated Compact Sticky Header Card (only visible when scrolled; shows live scrolled date totals) */}
-      <StickyBalanceHeader
-        totalBalanceMinor={totalBalanceMinor}
-        totalIncomeMinor={headerMeta.income}
-        totalExpenseMinor={headerMeta.expense}
-        currency={currency}
-        activeScrollDate={activeTab === 'transactions' ? (activeScrollDate || fallbackDailySummary) : fallbackDailySummary}
-        isMasked={isBalanceMasked}
-      />
+      {activeTab !== 'transactions' && (
+        <StickyBalanceHeader
+          totalBalanceMinor={totalBalanceMinor}
+          totalIncomeMinor={headerMeta.income}
+          totalExpenseMinor={headerMeta.expense}
+          currency={currency}
+          activeScrollDate={fallbackDailySummary}
+          isMasked={isBalanceMasked}
+        />
+      )}
 
       {/* Main Viewport Content (supports horizontal swipe to switch tabs) */}
       <main
         ref={mainRef}
-        className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5"
+        className={`flex-1 min-w-0 w-full mx-auto px-4 sm:px-6 lg:px-8 ${activeTab === 'transactions' ? 'min-h-0 overflow-hidden py-2' : 'max-w-7xl py-5'}`}
       >
         <Suspense fallback={null}>
           {activeTab === 'dashboard' && (

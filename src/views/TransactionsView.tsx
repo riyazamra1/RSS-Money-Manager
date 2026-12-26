@@ -79,7 +79,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     else setLocalMasked((m) => !m);
   };
 
-  const [normalHeaderHidden, setNormalHeaderHidden] = useState<boolean>(false);
+  const [isCompactHeader, setIsCompactHeader] = useState<boolean>(false);
+  const [activeScrollDate, setActiveScrollDate] = useState<ActiveScrollDateSummary | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listContainerRef = useRef<HTMLDivElement>(null);
   const lastActiveDateKeyRef = useRef<string>('');
@@ -275,14 +276,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       const nodes = container.querySelectorAll<HTMLElement>('[data-date-group="true"]');
       if (nodes.length === 0) return;
 
-      // Measure directly below the actual pinned StickyBalanceHeader height
-      const stickyEl = document.querySelector<HTMLElement>('[data-sticky-balance-header="true"]');
-      const measuredBottom = stickyEl ? Math.round(stickyEl.getBoundingClientRect().bottom) : 0;
-      const stickyThresholdY = measuredBottom > 80 ? measuredBottom + 4 : 196;
-
-      // Track smooth fade-out state for the normal header card
-      const y = window.scrollY;
-      setNormalHeaderHidden((prev) => (prev ? y > 112 : y > 148));
+      // The records pane is the only scrolling surface. Its top edge is the
+      // boundary below the permanently visible tabs and balance card.
+      const stickyThresholdY = container.getBoundingClientRect().top + 4;
+      const scrollTop = container.scrollTop;
+      setIsCompactHeader((prev) => (prev ? scrollTop > 12 : scrollTop > 24));
 
       // Pick the first date group whose bottom still extends below the sticky header
       let chosen: HTMLElement = nodes[nodes.length - 1];
@@ -297,11 +295,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       const key = chosen.dataset.dateKey || '';
       if (key && key !== lastActiveDateKeyRef.current) {
         lastActiveDateKeyRef.current = key;
-        onActiveScrollDateChange({
+        const summary = {
           dateLabel: chosen.dataset.dateLabel || '',
           incomeMinor: Number(chosen.dataset.dateIncome || 0),
           expenseMinor: Number(chosen.dataset.dateExpense || 0),
-        });
+        };
+        setActiveScrollDate(summary);
+        onActiveScrollDateChange(summary);
       }
     };
 
@@ -318,10 +318,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
     lastActiveDateKeyRef.current = '';
     reportActiveGroup();
-    window.addEventListener('scroll', onScroll, { passive: true });
+    const scrollContainer = listContainerRef.current;
+    scrollContainer?.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll, { passive: true });
     return () => {
-      window.removeEventListener('scroll', onScroll);
+      scrollContainer?.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
   }, [groupedByDate, onActiveScrollDateChange]);
@@ -329,13 +330,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const isNegative = totalBalanceMinor < 0;
 
   return (
-    <div className="space-y-3 pb-28 animate-in fade-in duration-150">
+    <div className="h-full min-h-0 flex flex-col gap-2 overflow-hidden animate-in fade-in duration-150">
       {/* Normal Header Section (smoothly fades/slides away as StickyBalanceHeader arrives) */}
-      <div
-        className={`space-y-3 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity] ${
-          normalHeaderHidden ? 'opacity-0 -translate-y-2' : 'opacity-100 translate-y-0'
-        }`}
-      >
+      <div className="shrink-0 space-y-2">
         {/* Transactions / Calendar Pill Switcher */}
         <div className="grid grid-cols-2 gap-2">
           <button
@@ -363,15 +360,15 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         </div>
 
         {/* Normal Balance Card */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl px-4 pt-3.5 pb-2.5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <div className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm transition-[padding] duration-200 ${isCompactHeader ? 'px-3 pt-2 pb-1' : 'px-4 pt-3.5 pb-2.5'}`}>
           {/* Top Section: Centered TOTAL BALANCE + big amount | right-side Eye toggle */}
-          <div className="relative flex items-center justify-center pb-2.5">
+          <div className={`relative flex items-center justify-center ${isCompactHeader ? 'pb-1' : 'pb-2.5'}`}>
             <div className="text-center px-10">
               <div className="text-[11px] font-extrabold text-slate-900 dark:text-slate-100 tracking-wider">
                 TOTAL BALANCE
               </div>
               <div
-                className={`text-2xl sm:text-3xl font-extrabold tabular-nums tracking-tight mt-0.5 ${
+                className={`font-extrabold tabular-nums tracking-tight mt-0.5 transition-[font-size] duration-200 ${isCompactHeader ? 'text-lg' : 'text-2xl sm:text-3xl'} ${
                   isNegative ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'
                 }`}
               >
@@ -389,12 +386,12 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           </div>
 
           {/* Middle Section: 2 Centered Columns INCOME | EXPENSES */}
-          <div className="grid grid-cols-2 gap-3 py-2.5 border-t border-slate-100 dark:border-slate-800 text-center tabular-nums">
+          <div className={`grid grid-cols-2 gap-3 border-t border-slate-100 dark:border-slate-800 text-center tabular-nums transition-[padding] duration-200 ${isCompactHeader ? 'py-1' : 'py-2.5'}`}>
             <div>
               <div className="text-[10px] font-extrabold text-slate-900 dark:text-slate-200 tracking-wider">
                 INCOME
               </div>
-              <div className="text-sm sm:text-base font-extrabold text-emerald-500 dark:text-emerald-400 mt-0.5">
+              <div className={`font-extrabold text-emerald-500 dark:text-emerald-400 mt-0.5 transition-[font-size] duration-200 ${isCompactHeader ? 'text-xs' : 'text-sm sm:text-base'}`}>
                 {isMasked ? '••••••' : formatMinor(totalIncomeMinor, currency)}
               </div>
             </div>
@@ -402,15 +399,28 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               <div className="text-[10px] font-extrabold text-slate-900 dark:text-slate-200 tracking-wider">
                 EXPENSES
               </div>
-              <div className="text-sm sm:text-base font-extrabold text-[#6D4AFF] dark:text-violet-400 mt-0.5">
+              <div className={`font-extrabold text-[#6D4AFF] dark:text-violet-400 mt-0.5 transition-[font-size] duration-200 ${isCompactHeader ? 'text-xs' : 'text-sm sm:text-base'}`}>
                 {isMasked ? '••••••' : formatMinor(totalExpenseMinor, currency)}
               </div>
             </div>
           </div>
 
           {/* Bottom Section: Right-aligned RSS Money Manager Barcode */}
-          <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
-            <RssBarcodeMark />
+          {!isCompactHeader && (
+            <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
+              <RssBarcodeMark />
+            </div>
+          )}
+          <div className={`flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 tabular-nums whitespace-nowrap overflow-hidden ${isCompactHeader ? 'pt-1 text-[10px]' : 'pt-1.5 text-[11px]'}`}>
+            <span className="min-w-0 truncate font-semibold text-slate-700 dark:text-slate-200">
+              {activeScrollDate?.dateLabel || groupedByDate[0]?.upperDateLabel || formatUpperDate(Date.now())}
+            </span>
+            <span className="shrink-0 font-semibold text-emerald-600 dark:text-emerald-400">
+              ↗ {isMasked ? '••••' : formatMinor(activeScrollDate?.incomeMinor ?? groupedByDate[0]?.dayIncome ?? 0, currency)}
+            </span>
+            <span className="shrink-0 font-semibold text-rose-600 dark:text-rose-400">
+              ↙ {isMasked ? '••••' : formatMinor(activeScrollDate?.expenseMinor ?? groupedByDate[0]?.dayExpense ?? 0, currency)}
+            </span>
           </div>
         </div>
 
@@ -457,7 +467,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       </div>
 
       {/* Filter & Search Toolbar */}
-      <div className="bg-white dark:bg-slate-900 p-3 sm:p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-2.5">
+      <div className="shrink-0 bg-white dark:bg-slate-900 p-3 sm:p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-2.5">
         {/* Top row: Search input + View layout toggle */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
@@ -604,7 +614,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         </div>
       ) : layoutMode === 'list' ? (
         /* LIST VIEW WITH INLINE DAILY DATE HEADERS (active date totals pin inside StickyBalanceHeader) */
-        <div ref={listContainerRef} className="space-y-4">
+        <div ref={listContainerRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pb-24">
           {groupedByDate.map((group) => (
             <div
               key={group.key}
@@ -731,7 +741,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         </div>
       ) : (
         /* GRID VIEW */
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div ref={listContainerRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pb-24">
           {filteredTransactions.map((tx) => {
             const cat = categoryMap.get(tx.category.toLowerCase());
             const isIncome = tx.type === 'Income';
