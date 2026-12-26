@@ -254,6 +254,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     if (!onActiveScrollDateChange) return;
     if (groupedByDate.length === 0) {
       lastActiveDateKeyRef.current = '';
+      setActiveScrollDate(null);
       onActiveScrollDateChange(null);
       return;
     }
@@ -274,13 +275,12 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       }
 
       const nodes = container.querySelectorAll<HTMLElement>('[data-date-group="true"]');
-      if (nodes.length === 0) return;
-
       // The records pane is the only scrolling surface. Its top edge is the
       // boundary below the permanently visible tabs and balance card.
       const stickyThresholdY = container.getBoundingClientRect().top + 4;
       const scrollTop = container.scrollTop;
       setIsCompactHeader((prev) => (prev ? scrollTop > 12 : scrollTop > 24));
+      if (nodes.length === 0) return;
 
       // Pick the first date group whose bottom still extends below the sticky header
       let chosen: HTMLElement = nodes[nodes.length - 1];
@@ -330,9 +330,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const isNegative = totalBalanceMinor < 0;
 
   return (
-    <div className="h-full min-h-0 flex flex-col gap-2 overflow-hidden animate-in fade-in duration-150">
+    <div className={`h-full min-h-0 flex flex-col overflow-hidden animate-in fade-in duration-150 ${isCompactHeader ? 'gap-[3px]' : 'gap-1.5'}`}>
       {/* Normal Header Section (smoothly fades/slides away as StickyBalanceHeader arrives) */}
-      <div className="shrink-0 space-y-2">
+      <div className={`shrink-0 ${isCompactHeader ? 'space-y-[3px]' : 'space-y-1.5'}`}>
         {/* Transactions / Calendar Pill Switcher */}
         <div className="grid grid-cols-2 gap-2">
           <button

@@ -500,7 +500,7 @@ export const App: React.FC = () => {
       {/* Main Viewport Content (supports horizontal swipe to switch tabs) */}
       <main
         ref={mainRef}
-        className={`flex-1 min-w-0 w-full mx-auto px-4 sm:px-6 lg:px-8 ${activeTab === 'transactions' ? 'min-h-0 overflow-hidden py-2' : 'max-w-7xl py-5'}`}
+        className={`flex-1 min-w-0 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${activeTab === 'transactions' ? 'min-h-0 overflow-hidden py-2' : 'py-5'}`}
       >
         <Suspense fallback={null}>
           {activeTab === 'dashboard' && (
