@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 data class SmartMemoryEntry(
     val normalizedKey: String,
-    val sampleDescription: String,
+    var sampleDescription: String,
     var category: String,
     var usageCount: Int,
     var lastUsedMillis: Long,
