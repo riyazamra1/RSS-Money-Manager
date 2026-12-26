@@ -309,7 +309,6 @@ object GlobalStickyHeaderHelper {
         val subtitleView = if (isAccountsCard) card.findViewById<TextView>(R.id.accounts_balance_subtitle) else null
         val netAssetsView = if (isAccountsCard) card.findViewById<TextView>(R.id.net_assets_text) else null
         val assetsDebtsRow = if (isAccountsCard) card.findViewById<ViewGroup>(R.id.accounts_assets_debts_row) else null
-        val incomeExpenseRow = if (isAccountsCard) card.findViewById<ViewGroup>(R.id.accounts_income_expense_row) else null
 
         val childInitialTops = HashMap<View, Int>()
 
@@ -397,16 +396,6 @@ object GlobalStickyHeaderHelper {
                     assetsDebtsRow?.let { v ->
                         val base = initialTop(v)
                         val target = lerp(base.toFloat(), (compactHeight * 0.48f), progress)
-                        v.translationY = target - v.top
-                        v.pivotX = v.width / 2f
-                        v.pivotY = 0f
-                        val s = lerp(1f, 0.84f, progress)
-                        v.scaleX = s
-                        v.scaleY = s
-                    }
-                    incomeExpenseRow?.let { v ->
-                        val base = initialTop(v)
-                        val target = lerp(base.toFloat(), (compactHeight * 0.74f), progress)
                         v.translationY = target - v.top
                         v.pivotX = v.width / 2f
                         v.pivotY = 0f
