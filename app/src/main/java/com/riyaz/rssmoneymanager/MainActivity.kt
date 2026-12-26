@@ -1529,22 +1529,17 @@ class MainActivity : AppCompatActivity() {
                     }
                     override fun onAnimationEnd(animation: Animator) {
                         if (cancelled) return
+                        // Tabs remain fixed and full-height in both header states.
+                        viewSwitcher.visibility = View.VISIBLE
+                        viewSwitcher.alpha = 1f
+                        viewSwitcher.translationY = 0f
                         if (toSticky) {
-                            viewSwitcher.visibility = View.GONE
                             normalCard.visibility = View.GONE
                             stickyCard.visibility = View.VISIBLE
                             stickyCard.alpha = 1f
                             stickyCard.translationY = 0f
                             updateScrolledDateSummary(force = true)
                         } else {
-                            viewSwitcher.visibility = View.VISIBLE
-                            viewSwitcher.alpha = 1f
-                            viewSwitcher.translationY = 0f
-                            (viewSwitcher.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-                                lp.height = normalSwitcherHeight
-                                lp.topMargin = normalSwitcherTopMargin
-                                viewSwitcher.layoutParams = lp
-                            }
                             normalCard.visibility = View.VISIBLE
                             normalCard.alpha = 1f
                             normalCard.translationY = 0f
