@@ -48,6 +48,8 @@
         <activity
             android:name=".AddTransactionActivity"
             android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
             android:theme="@style/AppTheme"
             android:windowSoftInputMode="adjustResize" />
 
@@ -146,6 +148,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/budget_summary_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".QuickEntryWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_quick_entry_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quick_entry_widget_info" />
         </receiver>
 
         <receiver

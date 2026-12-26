@@ -40,6 +40,8 @@ class FastScrollRecyclerView @JvmOverloads constructor(
 
     /** Callback set by MainActivity so bounded viewport matches exact space below sticky header. */
     var availableViewportHeightProvider: (() -> Int)? = null
+    var onDeepFastScrollToTop: ((savedPos: Int, savedOffsetPx: Int) -> Unit)? = null
+    var onPullDownAtTop: (() -> Unit)? = null
 
     fun isCurrentTouchFromScreenEdge(): Boolean = touchStartedInScreenEdge
 
@@ -284,10 +286,20 @@ class FastScrollRecyclerView @JvmOverloads constructor(
                             }
                         } else {
                             // Flinging downward toward the top of the screen.
+                            val lm = layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
+                            val firstPos = lm?.findFirstVisibleItemPosition() ?: 0
+                            if (vy > minFlingVelocity * 3.0f && firstPos >= 6) {
+                                val firstChild = lm?.findViewByPosition(firstPos)
+                                val offset = firstChild?.top ?: 0
+                                onDeepFastScrollToTop?.invoke(firstPos, offset)
+                                return true
+                            }
                             if (canScrollVertically(-1)) {
                                 fling(0, (-vy).toInt())
                             } else if (parentScroll.scrollY > 0) {
                                 parentScroll.fling((-vy).toInt())
+                            } else {
+                                onPullDownAtTop?.invoke()
                             }
                         }
                     }

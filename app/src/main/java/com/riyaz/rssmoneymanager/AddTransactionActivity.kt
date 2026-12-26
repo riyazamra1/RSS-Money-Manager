@@ -78,6 +78,7 @@ class AddTransactionActivity : AppCompatActivity() {
     )
 
     private var editTransactionId: Long = 0L
+    private var isStandaloneEntry: Boolean = false
     private var selectedType: String = "Expense"
     private var selectedCategory: String = ""
     private var selectedWallet: String = ""
@@ -215,6 +216,19 @@ class AddTransactionActivity : AppCompatActivity() {
         CategoryIconHelper.init(this)
 
         editTransactionId = intent.getLongExtra(EXTRA_TRANSACTION_ID, 0L)
+        isStandaloneEntry = intent.getBooleanExtra(EXTRA_STANDALONE_ENTRY, false)
+        if (isStandaloneEntry) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(true)
+                setTurnScreenOn(true)
+            } else {
+                @Suppress("DEPRECATION")
+                window.addFlags(
+                    android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                )
+            }
+        }
         intent.getStringExtra(EXTRA_INITIAL_TYPE)?.takeIf { it in listOf("Income", "Expense", "Transfer") }?.let {
             selectedType = it
         }
@@ -3019,12 +3033,19 @@ class AddTransactionActivity : AppCompatActivity() {
                         )
                     )
                 }
-                val snapshot = WidgetDataHelper.computeLiveSnapshot(applicationContext)
-                RssMoneyWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
-                QuickAddWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
-                MonthlySummaryWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
-                WalletsWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
-                RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
+                val appContext = applicationContext
+                RssMoneyManagerApplication.applicationScope.launch {
+                    val snapshot = WidgetDataHelper.computeLiveSnapshot(appContext)
+                    RssMoneyWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                    QuickAddWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                    QuickEntryWidgetProvider.updateAll(appContext)
+                    MonthlySummaryWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                    WalletsWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                    RssCoreSyncManager.markLocalDataChanged(appContext, triggerPush = true)
+                }
+            }
+            if (isStandaloneEntry) {
+                android.widget.Toast.makeText(this@AddTransactionActivity, "Transaction saved!", android.widget.Toast.LENGTH_SHORT).show()
             }
             setResult(RESULT_OK)
             finish()
@@ -3056,12 +3077,16 @@ class AddTransactionActivity : AppCompatActivity() {
                                     date = System.currentTimeMillis()
                                 )
                             )
-                            val snapshot = WidgetDataHelper.computeLiveSnapshot(applicationContext)
-                            RssMoneyWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
-                            QuickAddWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
-                            MonthlySummaryWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
-                            WalletsWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
-                            RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
+                            val appContext = applicationContext
+                            RssMoneyManagerApplication.applicationScope.launch {
+                                val snapshot = WidgetDataHelper.computeLiveSnapshot(appContext)
+                                RssMoneyWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                                QuickAddWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                                QuickEntryWidgetProvider.updateAll(appContext)
+                                MonthlySummaryWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                                WalletsWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                                RssCoreSyncManager.markLocalDataChanged(appContext, triggerPush = true)
+                            }
                         }
                     }
                     setResult(RESULT_OK)
@@ -3082,12 +3107,16 @@ class AddTransactionActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO) {
                         transactionRepository.deleteById(editTransactionId)
-                        val snapshot = WidgetDataHelper.computeLiveSnapshot(applicationContext)
-                        RssMoneyWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
-                        QuickAddWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
-                        MonthlySummaryWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
-                        WalletsWidgetProvider.updateWithSnapshot(applicationContext, snapshot)
-                        RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
+                        val appContext = applicationContext
+                        RssMoneyManagerApplication.applicationScope.launch {
+                            val snapshot = WidgetDataHelper.computeLiveSnapshot(appContext)
+                            RssMoneyWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                            QuickAddWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                            QuickEntryWidgetProvider.updateAll(appContext)
+                            MonthlySummaryWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                            WalletsWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                            RssCoreSyncManager.markLocalDataChanged(appContext, triggerPush = true)
+                        }
                     }
                     setResult(RESULT_OK)
                     finish()
@@ -3243,5 +3272,6 @@ class AddTransactionActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_TRANSACTION_ID = "extra_transaction_id"
         const val EXTRA_INITIAL_TYPE = "extra_initial_type"
+        const val EXTRA_STANDALONE_ENTRY = "extra_standalone_entry"
     }
 }

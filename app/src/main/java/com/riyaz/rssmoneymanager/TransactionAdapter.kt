@@ -83,7 +83,22 @@ class TransactionAdapter(
     }
 
     override fun onBindViewHolder(holder: TransactionViewHolder, position: Int) {
-        holder.bind(getItem(position))
+        holder.bind(getItem(position), position == itemCount - 1)
+    }
+
+    override fun onCurrentListChanged(
+        previousList: MutableList<Transaction>,
+        currentList: MutableList<Transaction>
+    ) {
+        super.onCurrentListChanged(previousList, currentList)
+        val oldLast = previousList.size - 1
+        val newLast = currentList.size - 1
+        if (oldLast in 0 until currentList.size && oldLast != newLast) {
+            notifyItemChanged(oldLast)
+        }
+        if (newLast >= 0) {
+            notifyItemChanged(newLast)
+        }
     }
 
     fun refreshFormatting() {
@@ -104,9 +119,14 @@ class TransactionAdapter(
             applyLayoutMode()
         }
 
-        fun bind(transaction: Transaction) {
+        fun bind(transaction: Transaction, isLastItem: Boolean = false) {
             val context = binding.root.context
             ensureAdapterCaches(context)
+            if (isLastItem) {
+                binding.root.setBackgroundResource(R.drawable.transaction_unified_row_last)
+            } else {
+                binding.root.setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+            }
             val badgeKey = if (transaction.type == "Transfer") "Transfer" else transaction.category
             val badge = CategoryIconHelper.badgeForCategory(badgeKey, context)
 

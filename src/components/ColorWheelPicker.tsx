@@ -96,6 +96,8 @@ export const ColorWheelPicker: React.FC<ColorWheelPickerProps> = React.memo(({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const draggingRef = useRef(false);
   const [hsv, setHsv] = useState<HSV>(() => hexToHsv(value));
+  const hsvRef = useRef<HSV>(hsv);
+  hsvRef.current = hsv;
   const [hexDraft, setHexDraft] = useState<string>(value.toUpperCase());
   const [hexError, setHexError] = useState<string>('');
 
@@ -103,7 +105,9 @@ export const ColorWheelPicker: React.FC<ColorWheelPickerProps> = React.memo(({
   useEffect(() => {
     const upper = value.toUpperCase();
     if (isValidHex(upper) && upper !== hsvToHex(hsv)) {
-      setHsv(hexToHsv(upper));
+      const next = hexToHsv(upper);
+      setHsv(next);
+      hsvRef.current = next;
     }
     setHexDraft(upper);
     setHexError('');
@@ -158,14 +162,13 @@ export const ColorWheelPicker: React.FC<ColorWheelPickerProps> = React.memo(({
       if (angle < 0) angle += 360;
       const sat = dist / RADIUS;
 
-      setHsv((prev) => {
-        const next = { h: angle, s: sat, v: prev.v };
-        const hex = hsvToHex(next);
-        setHexDraft(hex);
-        setHexError('');
-        onChange(hex);
-        return next;
-      });
+      const next = { h: angle, s: sat, v: hsvRef.current.v };
+      const hex = hsvToHex(next);
+      hsvRef.current = next;
+      setHsv(next);
+      setHexDraft(hex);
+      setHexError('');
+      onChange(hex);
     },
     [onChange]
   );
@@ -190,14 +193,13 @@ export const ColorWheelPicker: React.FC<ColorWheelPickerProps> = React.memo(({
 
   const handleBrightnessChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newV = Number(e.target.value) / 100;
-    setHsv((prev) => {
-      const next = { ...prev, v: newV };
-      const hex = hsvToHex(next);
-      setHexDraft(hex);
-      setHexError('');
-      onChange(hex);
-      return next;
-    });
+    const next = { ...hsvRef.current, v: newV };
+    const hex = hsvToHex(next);
+    hsvRef.current = next;
+    setHsv(next);
+    setHexDraft(hex);
+    setHexError('');
+    onChange(hex);
   };
 
   const handleHexInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {

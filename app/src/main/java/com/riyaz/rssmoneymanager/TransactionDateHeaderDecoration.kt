@@ -3,10 +3,12 @@ package com.riyaz.rssmoneymanager
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -14,15 +16,16 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Draws a compact day summary above the first transaction for each local calendar day.
- * Reuses cached Paint, RectF, Date, and Calendar objects so scrolling stays silky smooth
- * even with 10,000+ transactions.
+ * Renders all transaction days and rows inside ONE continuous rounded card:
+ * - Zero gaps between day groups or transaction rows.
+ * - Integrated date header bands with subtle tint and top/bottom hairline dividers.
+ * - Crisp hairline dividers between rows inside the same day and a single outer border.
  */
 class TransactionDateHeaderDecoration(
     private val adapter: TransactionAdapter,
     private val formatAmount: (Long) -> String
 ) : RecyclerView.ItemDecoration() {
-    private val headerHeightDp = 52
+    private val headerHeightDp = 34
     private val dayNumberFormat = SimpleDateFormat("dd", Locale.getDefault())
     private val weekdayFormat = SimpleDateFormat("EEEE", Locale.getDefault())
     private val monthYearFormat = SimpleDateFormat("MMM yyyy", Locale.getDefault())
@@ -33,6 +36,7 @@ class TransactionDateHeaderDecoration(
 
     private val reusableDate = Date()
     private val reusableRect = RectF()
+    private val reusablePath = Path()
     private var paintsInitialized = false
     private var lastSurfaceColor = 0
     private var lastPaletteName: String? = null
@@ -53,11 +57,15 @@ class TransactionDateHeaderDecoration(
         typeface = Typeface.DEFAULT_BOLD
         textAlign = Paint.Align.RIGHT
     }
-    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pinnedTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    private val headerFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
     }
-    private val pinnedMonthPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
 
     private data class DailyTotals(var income: Long, var expenses: Long)
 
@@ -79,8 +87,11 @@ class TransactionDateHeaderDecoration(
         lastPaletteName = paletteName
 
         val scaled = context.resources.displayMetrics.scaledDensity
+        val dp = context.resources.displayMetrics.density
         val textColor = ContextCompat.getColor(context, R.color.rss_text)
         val mutedColor = ContextCompat.getColor(context, R.color.rss_muted)
+        val surfaceSoftColor = ContextCompat.getColor(context, R.color.rss_surface_soft)
+        val cardBorderColor = ContextCompat.getColor(context, R.color.rss_card_border)
         val palette = when (paletteName) {
             "Blue/Orange" -> "#2563EB" to "#EA580C"
             "Emerald/Crimson" -> "#059669" to "#E11D48"
@@ -92,18 +103,18 @@ class TransactionDateHeaderDecoration(
         textPaint.color = textColor
         textPaint.textSize = 11f * scaled
         dayPaint.color = textColor
-        dayPaint.textSize = 34f * scaled
+        dayPaint.textSize = 28f * scaled
         mutedPaint.color = mutedColor
         mutedPaint.textSize = 11f * scaled
         incomePaint.color = incomeColor
         incomePaint.textSize = 11f * scaled
         expensePaint.color = expenseColor
         expensePaint.textSize = 11f * scaled
-        backgroundPaint.color = surfaceColor
-        pinnedTitlePaint.color = textColor
-        pinnedTitlePaint.textSize = 25f * scaled
-        pinnedMonthPaint.color = mutedColor
-        pinnedMonthPaint.textSize = 11f * scaled
+        headerFillPaint.color = ColorUtils.blendARGB(surfaceColor, surfaceSoftColor, 0.65f)
+        borderPaint.color = cardBorderColor
+        borderPaint.strokeWidth = 1f * dp
+        dividerPaint.color = ColorUtils.setAlphaComponent(cardBorderColor, 180)
+        dividerPaint.strokeWidth = 0.85f * dp
     }
 
     private fun ensureSummaryCache() {
@@ -153,7 +164,7 @@ class TransactionDateHeaderDecoration(
         val position = parent.getChildAdapterPosition(view)
         val dp = parent.resources.displayMetrics.density
         outRect.top = if (isFirstTransactionOfDay(position)) (headerHeightDp * dp).toInt() else 0
-        outRect.bottom = if (isLastTransactionOfDay(position)) (10 * dp).toInt() else 0
+        outRect.bottom = 0
     }
 
     override fun onDraw(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
@@ -162,9 +173,9 @@ class TransactionDateHeaderDecoration(
         val dp = parent.resources.displayMetrics.density
         val width = parent.width - parent.paddingLeft - parent.paddingRight
         val headerHeight = headerHeightDp * dp
-        val left = parent.paddingLeft.toFloat()
-        val right = (parent.paddingLeft + width).toFloat()
-        val radius = 12f * dp
+        val cardLeft = parent.paddingLeft.toFloat()
+        val cardRight = (parent.paddingLeft + width).toFloat()
+        val radius = 14f * dp
 
         val seenDays = HashSet<Int>(8)
         for (index in 0 until parent.childCount) {
@@ -174,27 +185,99 @@ class TransactionDateHeaderDecoration(
             val key = cachedDayKeys[position]
             if (!seenDays.add(key) || !isFirstTransactionOfDay(position)) continue
 
-            val top = child.top - headerHeight + 5f * dp
-            reusableRect.set(left + 16f * dp, top, right - 16f * dp, top + headerHeight - 5f * dp)
-            canvas.drawRoundRect(reusableRect, radius, radius, backgroundPaint)
+            val top = child.top - headerHeight
+            val bottom = child.top.toFloat()
+            reusableRect.set(cardLeft, top, cardRight, bottom)
+
+            if (position == 0) {
+                reusablePath.reset()
+                reusablePath.addRoundRect(
+                    reusableRect,
+                    floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f),
+                    Path.Direction.CW
+                )
+                canvas.drawPath(reusablePath, headerFillPaint)
+            } else {
+                canvas.drawRect(reusableRect, headerFillPaint)
+            }
 
             val transaction = adapter.getTransactionAt(position) ?: continue
             reusableDate.time = transaction.date
-            val x = left + 30f * dp
-            canvas.drawText(dayNumberFormat.format(reusableDate), x, top + 42f * dp, dayPaint)
-            val dateX = x + 48f * dp
-            canvas.drawText(weekdayFormat.format(reusableDate), dateX, top + 25f * dp, mutedPaint)
-            canvas.drawText(monthYearFormat.format(reusableDate), dateX, top + 43f * dp, textPaint)
+            val x = cardLeft + 14f * dp
+            canvas.drawText(dayNumberFormat.format(reusableDate), x, top + 32f * dp, dayPaint)
+            val dateX = x + 42f * dp
+            canvas.drawText(weekdayFormat.format(reusableDate), dateX, top + 19f * dp, mutedPaint)
+            canvas.drawText(monthYearFormat.format(reusableDate), dateX, top + 34f * dp, textPaint)
             val totals = cachedDailyTotals[key]
-            val totalX = right - 30f * dp
-            canvas.drawText("Income: ${formatAmount(totals?.income ?: 0L)}", totalX, top + 25f * dp, incomePaint)
-            canvas.drawText("Expenses: ${formatAmount(totals?.expenses ?: 0L)}", totalX, top + 43f * dp, expensePaint)
+            val totalX = cardRight - 14f * dp
+            canvas.drawText("Income: ${formatAmount(totals?.income ?: 0L)}", totalX, top + 19f * dp, incomePaint)
+            canvas.drawText("Expenses: ${formatAmount(totals?.expenses ?: 0L)}", totalX, top + 34f * dp, expensePaint)
         }
     }
 
     override fun onDrawOver(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
-        // Active scrolled date totals are rendered directly inside the bottom row of
-        // the Home sticky header card (home_daily_summary_row) to avoid duplicate overlays.
-        return
+        ensureSummaryCache()
+        ensurePaints(parent.context)
+        if (parent.childCount == 0 || cachedDayKeys.isEmpty()) return
+
+        val dp = parent.resources.displayMetrics.density
+        val width = parent.width - parent.paddingLeft - parent.paddingRight
+        val headerHeight = headerHeightDp * dp
+        val cardLeft = parent.paddingLeft.toFloat()
+        val cardRight = (parent.paddingLeft + width).toFloat()
+        val radius = 14f * dp
+        val lastAdapterPos = cachedDayKeys.lastIndex
+
+        var cardTop = Float.MAX_VALUE
+        var cardBottom = Float.MIN_VALUE
+        var hasTopCap = false
+        var hasBottomCap = false
+
+        for (index in 0 until parent.childCount) {
+            val child = parent.getChildAt(index)
+            val position = parent.getChildAdapterPosition(child)
+            if (position == RecyclerView.NO_POSITION || position !in cachedDayKeys.indices) continue
+
+            val firstOfDay = isFirstTransactionOfDay(position)
+            val rowSpanTop = if (firstOfDay) child.top - headerHeight else child.top.toFloat()
+            val rowSpanBottom = child.bottom.toFloat()
+            if (rowSpanTop < cardTop) cardTop = rowSpanTop
+            if (rowSpanBottom > cardBottom) cardBottom = rowSpanBottom
+            if (position == 0) hasTopCap = true
+            if (position == lastAdapterPos) hasBottomCap = true
+
+            if (firstOfDay) {
+                if (position > 0) {
+                    canvas.drawLine(cardLeft, rowSpanTop, cardRight, rowSpanTop, dividerPaint)
+                }
+                canvas.drawLine(cardLeft, child.top.toFloat(), cardRight, child.top.toFloat(), dividerPaint)
+            } else {
+                canvas.drawLine(
+                    cardLeft + 14f * dp,
+                    child.top.toFloat(),
+                    cardRight - 14f * dp,
+                    child.top.toFloat(),
+                    dividerPaint
+                )
+            }
+        }
+
+        if (cardTop < cardBottom) {
+            val inset = borderPaint.strokeWidth * 0.5f
+            val rLeft = cardLeft + inset
+            val rRight = cardRight - inset
+            val rTop = if (hasTopCap) cardTop + inset else cardTop - dp * 2f
+            val rBottom = if (hasBottomCap) cardBottom - inset else cardBottom + dp * 2f
+            val topR = if (hasTopCap) radius else 0f
+            val botR = if (hasBottomCap) radius else 0f
+            reusableRect.set(rLeft, rTop, rRight, rBottom)
+            reusablePath.reset()
+            reusablePath.addRoundRect(
+                reusableRect,
+                floatArrayOf(topR, topR, topR, topR, botR, botR, botR, botR),
+                Path.Direction.CW
+            )
+            canvas.drawPath(reusablePath, borderPaint)
+        }
     }
 }

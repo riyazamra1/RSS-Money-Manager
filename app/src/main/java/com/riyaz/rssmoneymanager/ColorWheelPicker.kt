@@ -50,7 +50,7 @@ object ColorWheelPicker {
         val page = FrameLayout(activity).apply {
             tag = "rss_fullscreen_color_wheel"
             setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
-            elevation = 80f
+            elevation = 140f
             isClickable = true
             isFocusable = true
         }
@@ -165,6 +165,8 @@ object ColorWheelPicker {
             hsv[0] = hue
             hsv[1] = saturation
             updateColor()
+        }.apply {
+            tag = "color_wheel_view"
         }
         wheel = colorWheel
         // Scale the picker for modern phone displays instead of forcing a small
@@ -299,7 +301,7 @@ object ColorWheelPicker {
             background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(ContextCompat.getColor(activity, R.color.rss_surface)) }
         })
         actions.addView(TextView(activity).apply {
-            text = "Apply"
+            text = if (showNameInput) "Save as New Theme" else "Apply"
             textSize = 15f
             gravity = Gravity.CENTER
             setTypeface(typeface, android.graphics.Typeface.BOLD)

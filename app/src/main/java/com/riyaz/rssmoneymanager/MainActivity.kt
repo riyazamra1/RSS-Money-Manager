@@ -38,7 +38,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.GravityCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.drawerlayout.widget.DrawerLayout
@@ -109,6 +108,12 @@ class MainActivity : AppCompatActivity() {
     private var lastAdapterFormattingKey: String? = null
     private var hasCompletedInitialResume = false
     private var renderTransactionsGeneration = 0L
+    private var savedDeepScrollPos: Int = -1
+    private var savedDeepScrollOffset: Int = 0
+    private var savedOuterScrollY: Int = 0
+    private var hasSavedScrollCheckpoint: Boolean = false
+    private var skipNextResumeReload: Boolean = false
+    private var pendingScrollToNewestOnAdd: Boolean = false
 
     private val transactionRepository: TransactionRepository by lazy {
         TransactionRepository(AppDatabase.getInstance(applicationContext).transactionDao())
@@ -233,6 +238,8 @@ class MainActivity : AppCompatActivity() {
     private val addTransactionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
+        skipNextResumeReload = true
+        pendingScrollToNewestOnAdd = true
         CategoryIconHelper.reloadFromPrefs(this)
         loadPersistedState(forceReloadTransactionsFromPrefs = false)
         reloadTransactionsFromRoomImmediately()
@@ -256,7 +263,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
         super.onCreate(savedInstanceState)
         isSessionUnlocked = savedInstanceState?.getBoolean(KEY_SESSION_UNLOCKED, false) ?: SecurityManager.getInstance(this).hasUnlockedSession()
         CategoryIconHelper.init(this)
@@ -417,6 +423,11 @@ class MainActivity : AppCompatActivity() {
         if (::appUpdateController.isInitialized) appUpdateController.onResume(this)
         if (!hasCompletedInitialResume) {
             hasCompletedInitialResume = true
+            startForegroundAutoSyncLoop()
+            return
+        }
+        if (skipNextResumeReload) {
+            skipNextResumeReload = false
             startForegroundAutoSyncLoop()
             return
         }
@@ -670,7 +681,24 @@ class MainActivity : AppCompatActivity() {
             }
             addItemDecoration(transactionDateHeaderDecoration)
             adapter = transactionAdapter
-            itemAnimator = null
+            itemAnimator = androidx.recyclerview.widget.DefaultItemAnimator().apply {
+                addDuration = 160L
+                removeDuration = 150L
+                moveDuration = 160L
+                changeDuration = 120L
+                supportsChangeAnimations = false
+            }
+            onDeepFastScrollToTop = { savedPos, savedOffsetPx ->
+                savedDeepScrollPos = savedPos
+                savedDeepScrollOffset = savedOffsetPx
+                savedOuterScrollY = binding.homeScreen.scrollY
+                hasSavedScrollCheckpoint = true
+                scrollToPosition(0)
+                binding.homeScreen.smoothScrollTo(0, 0)
+            }
+            onPullDownAtTop = {
+                restoreDeepScrollCheckpoint()
+            }
             // MUST be false inside ScrollView with wrap_content height so new items immediately re-measure & appear
             setHasFixedSize(false)
             setItemViewCacheSize(32)

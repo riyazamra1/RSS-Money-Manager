@@ -233,6 +233,87 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const subSwitcherRef = useRef<HTMLDivElement>(null);
   const lastActiveDateKeyRef = useRef<string>('');
 
+  // Scroll jump-to-top & double pull-down restore tracking
+  const savedScrollTopRef = useRef<number>(0);
+  const pullDownCountRef = useRef<number>(0);
+  const lastPullDownTimeRef = useRef<number>(0);
+  const touchStartYRef = useRef<number>(0);
+  const lastTouchDeltaYRef = useRef<number>(0);
+
+  const handleListWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = listContainerRef.current;
+    if (!el) return;
+    if (el.scrollTop > 200) {
+      savedScrollTopRef.current = el.scrollTop;
+    }
+    // Deep upward scroll gesture: suddenly jump to top
+    if (el.scrollTop > 340 && e.deltaY < -130) {
+      savedScrollTopRef.current = el.scrollTop;
+      el.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    // Double pull-down at top: restore last transaction place and normal balance card
+    if (el.scrollTop <= 4 && e.deltaY > 50) {
+      const now = Date.now();
+      if (now - lastPullDownTimeRef.current < 900) {
+        pullDownCountRef.current += 1;
+        if (pullDownCountRef.current >= 2 && savedScrollTopRef.current > 40) {
+          setIsCompactHeader(false);
+          el.scrollTo({ top: savedScrollTopRef.current, behavior: 'smooth' });
+          pullDownCountRef.current = 0;
+        }
+      } else {
+        pullDownCountRef.current = 1;
+        lastPullDownTimeRef.current = now;
+      }
+    }
+  };
+
+  const handleListTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 1) {
+      touchStartYRef.current = e.touches[0].clientY;
+      lastTouchDeltaYRef.current = 0;
+    }
+  };
+
+  const handleListTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 1) {
+      const dy = e.touches[0].clientY - touchStartYRef.current;
+      lastTouchDeltaYRef.current = dy;
+      const el = listContainerRef.current;
+      if (el && el.scrollTop > 200) {
+        savedScrollTopRef.current = el.scrollTop;
+      }
+    }
+  };
+
+  const handleListTouchEnd = () => {
+    const el = listContainerRef.current;
+    if (!el) return;
+    const dy = lastTouchDeltaYRef.current;
+    // Strong downward fling from deep down (finger moves down, scrolling back to top)
+    if (el.scrollTop > 380 && dy > 190) {
+      savedScrollTopRef.current = el.scrollTop;
+      el.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    // Pull down twice when already at top
+    if (el.scrollTop <= 4 && dy > 40) {
+      const now = Date.now();
+      if (now - lastPullDownTimeRef.current < 900) {
+        pullDownCountRef.current += 1;
+        if (pullDownCountRef.current >= 2 && savedScrollTopRef.current > 40) {
+          setIsCompactHeader(false);
+          el.scrollTo({ top: savedScrollTopRef.current, behavior: 'smooth' });
+          pullDownCountRef.current = 0;
+        }
+      } else {
+        pullDownCountRef.current = 1;
+        lastPullDownTimeRef.current = now;
+      }
+    }
+  };
+
   useSwipeNavigation(subSwitcherRef, {
     tabs: ['transactions', 'calendar'] as const,
     activeTab: subTab,
@@ -777,44 +858,48 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           </button>
         </div>
       ) : layoutMode === 'list' ? (
-        /* LIST VIEW WITH INLINE DAILY DATE HEADERS (active date totals pin inside StickyBalanceHeader) */
+        /* LIST VIEW: ALL TRANSACTIONS IN ONE UNIFIED CARD */
         <div
           ref={listContainerRef}
           data-edge-swipe-only="true"
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pb-3 scroll-smooth"
+          onWheel={handleListWheel}
+          onTouchStart={handleListTouchStart}
+          onTouchMove={handleListTouchMove}
+          onTouchEnd={handleListTouchEnd}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-4 scroll-smooth"
         >
-          {groupedByDate.map((group) => (
-            <div
-              key={group.key}
-              data-date-group="true"
-              data-date-key={group.key}
-              data-date-label={group.upperDateLabel}
-              data-date-income={group.dayIncome}
-              data-date-expense={group.dayExpense}
-              className="space-y-1.5"
-            >
-              {/* Inline Date Header with Day Summary */}
-              <div className="flex items-center justify-between px-3.5 py-2 bg-slate-100/90 dark:bg-slate-800/80 rounded-xl border border-slate-200/80 dark:border-slate-700/80 text-xs">
-                <span className="font-bold text-slate-800 dark:text-slate-200">
-                  {group.dateStr}
-                </span>
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs divide-y divide-slate-100 dark:divide-slate-800">
+            {groupedByDate.map((group) => (
+              <div
+                key={group.key}
+                data-date-group="true"
+                data-date-key={group.key}
+                data-date-label={group.upperDateLabel}
+                data-date-income={group.dayIncome}
+                data-date-expense={group.dayExpense}
+                className="divide-y divide-slate-100 dark:divide-slate-800"
+              >
+                {/* Integrated Date Section Header Band inside unified card */}
+                <div className="flex items-center justify-between px-3.5 py-2 bg-slate-50 dark:bg-slate-800/60 text-xs border-y border-slate-100/90 dark:border-slate-800/80">
+                  <span className="font-extrabold text-slate-800 dark:text-slate-200">
+                    {group.dateStr}
+                  </span>
 
-                <div className="flex items-center gap-3 font-semibold tabular-nums text-[11px]">
-                  {group.dayIncome > 0 && (
-                    <span className="text-emerald-600 dark:text-emerald-400">
-                      ↗ {formatMinor(group.dayIncome, currency)}
-                    </span>
-                  )}
-                  {group.dayExpense > 0 && (
-                    <span className="text-red-600 dark:text-red-400">
-                      ↙ {formatMinor(group.dayExpense, currency)}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-3 font-semibold tabular-nums text-[11px]">
+                    {group.dayIncome > 0 && (
+                      <span className="text-emerald-600 dark:text-emerald-400">
+                        ↗ {formatMinor(group.dayIncome, currency)}
+                      </span>
+                    )}
+                    {group.dayExpense > 0 && (
+                      <span className="text-red-600 dark:text-red-400">
+                        ↙ {formatMinor(group.dayExpense, currency)}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              {/* Transactions in this Day */}
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden shadow-xs">
+                {/* Transactions in this Day */}
                 {group.items.map((tx) => {
                   const cat = categoryMap.get(tx.category.toLowerCase());
                   const isIncome = tx.type === 'Income';
@@ -905,8 +990,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                   );
                 })}
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       ) : (
         /* GRID VIEW */

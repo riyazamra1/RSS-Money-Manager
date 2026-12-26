@@ -200,6 +200,7 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
     }
 
     companion object {
+        val applicationScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
         @Volatile var externalDocumentPickerActive: Boolean = false
         private val PERSISTED_KEYS = setOf("balanceMinor", "incomeMinor", "expenseMinor", "transactions")
     }

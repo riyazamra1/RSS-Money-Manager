@@ -170,7 +170,7 @@ object ThemeManager {
             .put("accent", theme.accentHex).put("dark", theme.accentDarkHex)
             .put("softLight", theme.accentSoftLightHex).put("softDark", theme.accentSoftDarkHex)
             .put("onAccent", theme.onAccentHex))
-        prefs(context).edit().putString(KEY_CUSTOM_THEMES, json.toString()).apply()
+        prefs(context).edit().putString(KEY_CUSTOM_THEMES, json.toString()).commit()
         return theme
     }
 
@@ -191,9 +191,9 @@ object ThemeManager {
                 .put("softLight", it.accentSoftLightHex).put("softDark", it.accentSoftDarkHex)
                 .put("onAccent", it.onAccentHex))
         }
-        prefs(context).edit().putString(KEY_CUSTOM_THEMES, json.toString()).apply()
+        prefs(context).edit().putString(KEY_CUSTOM_THEMES, json.toString()).commit()
         if (prefs(context).getString(KEY_COLOR_THEME, "gold") == themeId) {
-            prefs(context).edit().putString(KEY_COLOR_THEME, "gold").apply()
+            prefs(context).edit().putString(KEY_COLOR_THEME, "gold").commit()
         }
     }
 
@@ -204,7 +204,7 @@ object ThemeManager {
 
     fun setColorTheme(context: Context, themeId: String): AppColorTheme {
         val theme = getAllThemes(context).firstOrNull { it.id == themeId } ?: AVAILABLE_THEMES.first()
-        prefs(context).edit().putString(KEY_COLOR_THEME, theme.id).apply()
+        prefs(context).edit().putString(KEY_COLOR_THEME, theme.id).commit()
         return theme
     }
 

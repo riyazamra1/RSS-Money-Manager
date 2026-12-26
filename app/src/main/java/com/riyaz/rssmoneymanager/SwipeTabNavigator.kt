@@ -343,9 +343,14 @@ object SwipeTabNavigator {
                 tagStr.contains("keypad", ignoreCase = true) ||
                     tagStr.contains("keyboard", ignoreCase = true) ||
                     tagStr.contains("pin_lock", ignoreCase = true) ||
-                    tagStr.contains("slider", ignoreCase = true)
+                    tagStr.contains("slider", ignoreCase = true) ||
+                    tagStr.contains("color_wheel", ignoreCase = true) ||
+                    tagStr.contains("rss_fullscreen_color_wheel", ignoreCase = true) ||
+                    tagStr.contains("no_tab_swipe", ignoreCase = true)
                 )
         ) return true
+
+        if (view.javaClass.simpleName.contains("ColorWheel")) return true
 
         if (view is RecyclerView) {
             val manager = view.layoutManager
