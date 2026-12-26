@@ -152,7 +152,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className={`p-1 rounded-md transition-colors ${
               currentMode === 'list'
                 ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs font-bold'
-                : 'text-slate-400 hover:text-slate-600'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
           >
             <List className="w-3.5 h-3.5" />
@@ -164,7 +164,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className={`p-1 rounded-md transition-colors ${
               currentMode === 'grid'
                 ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs font-bold'
-                : 'text-slate-400 hover:text-slate-600'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5" />
@@ -176,7 +176,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className={`p-1 rounded-md transition-colors ${
               currentMode === 'icon'
                 ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs font-bold'
-                : 'text-slate-400 hover:text-slate-600'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
@@ -216,7 +216,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className={`px-3 py-1.5 rounded-lg capitalize transition-all ${
                     settings.theme === t && !settings.activeCustomThemeId
                       ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   {t}
@@ -576,7 +576,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* 8. PRIVACY */}
       <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
         {renderSectionHeader('8. Privacy Policy', 'privacy', <FileText className="w-4 h-4" />)}
-        <div className="text-xs text-slate-500 space-y-2">
+        <div className="text-xs text-slate-600 dark:text-slate-300 space-y-2">
           <p>
             RSS Money Manager adheres strictly to an offline-first, local-ledger privacy architecture.
             Your financial entries, wallets, and debts are stored securely on your device.
@@ -587,8 +587,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* 9. CONTACT & SUPPORT */}
       <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
         {renderSectionHeader('9. Contact & Support', 'contact', <HelpCircle className="w-4 h-4" />)}
-        <div className="text-xs text-slate-500 space-y-1.5">
-          <div>Email: <a href="mailto:support@rssapps.net" className="text-amber-600 font-semibold hover:underline">support@rssapps.net</a></div>
+        <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
+          <div>Email: <a href="mailto:support@rssapps.net" className="text-amber-600 dark:text-amber-400 font-semibold hover:underline">support@rssapps.net</a></div>
           <div>Developer: Razeen Smart Solutions (zamrariyaz7@gmail.com)</div>
         </div>
       </div>

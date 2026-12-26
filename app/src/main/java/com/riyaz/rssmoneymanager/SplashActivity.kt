@@ -1,66 +1,77 @@
 package com.riyaz.rssmoneymanager
 
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
+import android.view.animation.DecelerateInterpolator
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /**
- * Light-background branded SplashActivity that routes immediately for returning users
- * (0ms fixed delay, zero blank frame) and uses an ultra-brief first-install transition
- * after verifying AuthAccountStore / workspace setup readiness:
- * 1. Signed in, feature tour incomplete -> OnboardingActivity
- * 2. Signed in, workspace setup incomplete -> FirstTimeSetupActivity
- * 3. Signed-in verified customer -> MainActivity
- * 4. Signed out -> AuthActivity
+ * Branded SplashActivity using the full-screen RSS Money Manager splash artwork.
+ * Shows a smooth minimum splash time with a determinate progress bar below the logo
+ * for returning users, and a longer setup duration for new users only.
  */
 class SplashActivity : AppCompatActivity() {
     private var navigated = false
     private var isFirstInstallLaunch = false
+    private var progressAnimator: ValueAnimator? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val routeRunnable = Runnable { routeNextScreen() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_splash)
+
         val launchPrefs = getSharedPreferences(SPLASH_PREFS, MODE_PRIVATE)
         isFirstInstallLaunch = !launchPrefs.getBoolean(KEY_HAS_SEEN_SPLASH, false)
 
         findViewById<TextView>(R.id.splash_footer_version)?.text =
             "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
 
-        val logoCard = findViewById<View>(R.id.splash_logo_card) ?: findViewById(R.id.splash_logo_image)
-        val title = findViewById<View>(R.id.splash_app_title)
+        val statusText = findViewById<TextView>(R.id.splash_status_text)
+        statusText?.visibility = if (isFirstInstallLaunch) View.VISIBLE else View.GONE
 
-        // Ensure logo and title are immediately opaque so no blank flash ever appears.
-        logoCard?.alpha = 1f
-        title?.alpha = 1f
-
-        if (!isFirstInstallLaunch) {
-            // Returning users open the destination immediately with zero artificial delay.
-            routeNextScreen()
-            return
-        }
-
-        // First install gets a subtle, non-blocking micro-scale settle without delaying startup.
-        if (logoCard != null) {
-            logoCard.scaleX = 0.96f
-            logoCard.scaleY = 0.96f
-            logoCard.animate()
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(FIRST_INSTALL_DURATION_MS)
-                .withEndAction { routeNextScreen() }
-                .start()
+        val durationMs = if (isFirstInstallLaunch) {
+            FIRST_INSTALL_DURATION_MS
         } else {
-            routeNextScreen()
+            RETURNING_DURATION_MS
         }
+
+        val progressBar = findViewById<ProgressBar>(R.id.splash_progress)
+        progressBar?.max = 100
+        progressBar?.progress = 0
+
+        progressAnimator = ValueAnimator.ofInt(0, 100).apply {
+            duration = durationMs
+            interpolator = DecelerateInterpolator(1.25f)
+            addUpdateListener { anim ->
+                progressBar?.progress = anim.animatedValue as Int
+            }
+            start()
+        }
+
+        // Guarantee routing after the minimum display time even if animations are disabled.
+        mainHandler.postDelayed(routeRunnable, durationMs)
+    }
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacks(routeRunnable)
+        progressAnimator?.cancel()
+        progressAnimator = null
+        super.onDestroy()
     }
 
     private fun routeNextScreen() {
         if (navigated || isFinishing || isDestroyed) return
         navigated = true
+        mainHandler.removeCallbacks(routeRunnable)
         getSharedPreferences(SPLASH_PREFS, MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_HAS_SEEN_SPLASH, true)
@@ -83,16 +94,18 @@ class SplashActivity : AppCompatActivity() {
         }
         startActivity(nextIntent)
         @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         finish()
     }
 
     companion object {
         private const val SPLASH_PREFS = "rss_splash"
         private const val KEY_HAS_SEEN_SPLASH = "has_seen_splash"
-        // Preserved constant for existing Robolectric tests advancing the main looper.
-        internal const val ENTRANCE_DURATION_MS = 650L
-        internal const val FIRST_INSTALL_DURATION_MS = 160L
-        internal const val RETURNING_DURATION_MS = 0L
+        // Minimum branded splash display time for returning users (with progress bar).
+        internal const val RETURNING_DURATION_MS = 1000L
+        // Longer welcome splash duration shown only on first launch for new users.
+        internal const val FIRST_INSTALL_DURATION_MS = 2600L
+        // Preserved constant synced to the longest launch duration for Robolectric tests.
+        internal const val ENTRANCE_DURATION_MS = FIRST_INSTALL_DURATION_MS
     }
 }

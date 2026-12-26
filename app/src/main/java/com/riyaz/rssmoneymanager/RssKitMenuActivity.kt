@@ -131,6 +131,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeManager.applySavedAppearance(this)
         super.onCreate(savedInstanceState)
         binding = ActivityRssKitMenuBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -284,10 +285,14 @@ class RssKitMenuActivity : AppCompatActivity() {
                 text = emoji
                 textSize = 17f
                 gravity = Gravity.CENTER
+                val isDark = ThemeManager.isDarkActive(this@RssKitMenuActivity)
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(CategoryIconHelper.softTintFromAccent(accent))
-                    setStroke(dp(1), Color.argb(64, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                    setColor(
+                        if (isDark) Color.argb(46, Color.red(accent), Color.green(accent), Color.blue(accent))
+                        else CategoryIconHelper.softTintFromAccent(accent)
+                    )
+                    setStroke(dp(1), Color.argb(if (isDark) 110 else 64, Color.red(accent), Color.green(accent), Color.blue(accent)))
                 }
                 layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
                     marginEnd = dp(14)
@@ -303,9 +308,10 @@ class RssKitMenuActivity : AppCompatActivity() {
      * layouts. Existing row instances are reparented so their current actions stay wired.
      */
     private fun buildRssSettingsSections() {
-        binding.root.setBackgroundColor(Color.WHITE)
-        binding.settingsPage.setBackgroundColor(Color.WHITE)
-        binding.settingsScrollView.setBackgroundColor(Color.WHITE)
+        val pageBg = getColor(R.color.rss_surface_soft)
+        binding.root.setBackgroundColor(pageBg)
+        binding.settingsPage.setBackgroundColor(pageBg)
+        binding.settingsScrollView.setBackgroundColor(pageBg)
         val content = binding.settingsScrollView.getChildAt(0) as? LinearLayout ?: return
         val status = binding.settingsStatus
         val footer = findViewById<View>(R.id.settings_footer_brand_logo)?.parent as? View
@@ -383,13 +389,17 @@ class RssKitMenuActivity : AppCompatActivity() {
 
 
     private fun createRssSettingsSectionCard(title: String, key: String, rows: List<View>): View {
+        val surfaceColor = getColor(R.color.rss_surface)
+        val borderColor = getColor(R.color.rss_card_border)
+        val pillBg = getColor(R.color.rss_pill_bg)
+        val isDark = ThemeManager.isDarkActive(this)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(11), dp(12), dp(10))
             background = GradientDrawable().apply {
                 cornerRadius = dp(15).toFloat()
-                setColor(Color.WHITE)
-                setStroke(dp(1), Color.parseColor("#E8EDF4"))
+                setColor(surfaceColor)
+                setStroke(dp(1), borderColor)
             }
         }
         val header = LinearLayout(this).apply {
@@ -410,8 +420,8 @@ class RssKitMenuActivity : AppCompatActivity() {
             setPadding(dp(3), dp(3), dp(3), dp(3))
             background = GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
-                setColor(Color.parseColor("#F8FAFC"))
-                setStroke(dp(1), Color.parseColor("#E8EDF4"))
+                setColor(pillBg)
+                setStroke(dp(1), borderColor)
             }
         }
         val host = LinearLayout(this).apply {
@@ -436,8 +446,11 @@ class RssKitMenuActivity : AppCompatActivity() {
                 setTextColor(accent)
                 background = GradientDrawable().apply {
                     cornerRadius = dp(9).toFloat()
-                    setColor(CategoryIconHelper.softTintFromAccent(accent))
-                    setStroke(dp(1), Color.argb(80, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                    setColor(
+                        if (isDark) Color.argb(38, Color.red(accent), Color.green(accent), Color.blue(accent))
+                        else CategoryIconHelper.softTintFromAccent(accent)
+                    )
+                    setStroke(dp(1), Color.argb(if (isDark) 110 else 80, Color.red(accent), Color.green(accent), Color.blue(accent)))
                 }
                 setOnClickListener {
                     prefs.edit().putString("settings_section_view_$key", mode).apply()
@@ -506,10 +519,13 @@ class RssKitMenuActivity : AppCompatActivity() {
                     row.setPadding(dp(6), dp(5), dp(6), dp(5))
                     if (mode == "Grid") constrainSettingsCardText(row)
                     (row as? LinearLayout)?.gravity = if (mode == "Icons") Gravity.CENTER else Gravity.CENTER_VERTICAL
+                    val isDark = ThemeManager.isDarkActive(this)
+                    val rowBg = if (isDark) getColor(R.color.rss_surface_soft) else getColor(R.color.rss_surface)
+                    val rowBorder = getColor(R.color.rss_card_border)
                     row.background = GradientDrawable().apply {
                         cornerRadius = dp(12).toFloat()
-                        setColor(Color.WHITE)
-                        setStroke(dp(1), Color.parseColor("#E8EDF4"))
+                        setColor(rowBg)
+                        setStroke(dp(1), rowBorder)
                     }
                 }
                 host.addView(grid, LinearLayout.LayoutParams(-1, -2))
@@ -519,10 +535,11 @@ class RssKitMenuActivity : AppCompatActivity() {
                 row.minimumHeight = 0
                 row.setPadding(dp(18), dp(7), dp(8), dp(7))
                 (row as? LinearLayout)?.gravity = Gravity.CENTER_VERTICAL
+                val isDark = ThemeManager.isDarkActive(this)
                 row.background = GradientDrawable().apply {
                     cornerRadius = dp(10).toFloat()
-                    setColor(Color.WHITE)
-                    setStroke(dp(1), Color.parseColor("#E8EDF4"))
+                    setColor(if (isDark) getColor(R.color.rss_surface_soft) else getColor(R.color.rss_surface))
+                    setStroke(dp(1), getColor(R.color.rss_card_border))
                 }
                 host.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
                     topMargin = if (index == 0) 0 else dp(5)
@@ -556,6 +573,7 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun createPickerModeSwitchRow(icon: String, title: String, preferenceKey: String): LinearLayout {
+        val isDark = ThemeManager.isDarkActive(this)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -563,8 +581,8 @@ class RssKitMenuActivity : AppCompatActivity() {
             minimumHeight = dp(64)
             background = GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
-                setColor(Color.WHITE)
-                setStroke(dp(1), Color.parseColor("#E8EDF4"))
+                setColor(if (isDark) getColor(R.color.rss_surface_soft) else getColor(R.color.rss_surface))
+                setStroke(dp(1), getColor(R.color.rss_card_border))
             }
         }
         row.addView(TextView(this).apply {
@@ -576,7 +594,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         row.addView(TextView(this).apply {
             text = title + "\nFull-screen / Compact dropdown"
             textSize = 14f
-            setTextColor(Color.parseColor("#182230"))
+            setTextColor(getColor(R.color.rss_text))
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
         row.addView(Switch(this).apply {
@@ -596,6 +614,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             "Lock Interval" -> Color.parseColor("#8B5CF6")
             else -> Color.parseColor("#10B981")
         }
+        val isDark = ThemeManager.isDarkActive(this)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -605,8 +624,8 @@ class RssKitMenuActivity : AppCompatActivity() {
             minimumHeight = dp(62)
             background = GradientDrawable().apply {
                 cornerRadius = dp(10).toFloat()
-                setColor(Color.WHITE)
-                setStroke(dp(1), Color.parseColor("#E8EDF4"))
+                setColor(if (isDark) getColor(R.color.rss_surface_soft) else getColor(R.color.rss_surface))
+                setStroke(dp(1), getColor(R.color.rss_card_border))
             }
         }
         row.addView(TextView(this).apply {
@@ -616,8 +635,11 @@ class RssKitMenuActivity : AppCompatActivity() {
             textSize = 18f
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(CategoryIconHelper.softTintFromAccent(accent))
-                setStroke(dp(1), Color.argb(64, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                setColor(
+                    if (isDark) Color.argb(46, Color.red(accent), Color.green(accent), Color.blue(accent))
+                    else CategoryIconHelper.softTintFromAccent(accent)
+                )
+                setStroke(dp(1), Color.argb(if (isDark) 110 else 64, Color.red(accent), Color.green(accent), Color.blue(accent)))
             }
         }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
         val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1064,8 +1086,17 @@ class RssKitMenuActivity : AppCompatActivity() {
 
     private fun showUtilityPage(title: String, content: (LinearLayout) -> Unit) {
         val root = binding.root as? ViewGroup ?: return
-        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE); isClickable = true }
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(5), dp(16), dp(5)) }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(getColor(R.color.rss_surface_soft))
+            isClickable = true
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(getColor(R.color.rss_surface))
+            setPadding(dp(8), dp(5), dp(16), dp(5))
+        }
         val back = TextView(this).apply { text = "←"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(getColor(R.color.rss_text)); layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)) }
         bar.addView(back); bar.addView(TextView(this).apply { text = title; textSize = 20f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(getColor(R.color.rss_text)) })
         page.addView(bar, LinearLayout.LayoutParams(-1, dp(58)))
@@ -1080,7 +1111,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         body.addView(TextView(this).apply {
             text = label; textSize = 14f; gravity = Gravity.CENTER; setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(accent); isClickable = true; isFocusable = true; setPadding(dp(14), dp(15), dp(14), dp(15))
-            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.WHITE); setStroke(dp(1), accent) }
+            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(getColor(R.color.rss_surface)); setStroke(dp(1), accent) }
             setOnClickListener { click() }
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
     }
@@ -1091,6 +1122,7 @@ class RssKitMenuActivity : AppCompatActivity() {
                 body.removeAllViews()
                 val toggle = Switch(this).apply {
                     text = "Enable Auto Sync"; textSize = 16f
+                    setTextColor(getColor(R.color.rss_text))
                     isChecked = RssCoreSyncManager.isAutoSyncEnabled(this@RssKitMenuActivity) || GoogleDriveSyncManager.isAutoSyncEnabled(this@RssKitMenuActivity)
                 }
                 body.addView(toggle, LinearLayout.LayoutParams(-1, dp(56)))
@@ -1103,7 +1135,7 @@ class RssKitMenuActivity : AppCompatActivity() {
                         "\n\nGOOGLE DRIVE\n" + driveEmail + "\n\nLAST SYNC\n" + GoogleDriveSyncManager.getLastSyncSummary(this@RssKitMenuActivity) +
                         "\n\nDEVICE STORAGE\n" + storage
                     textSize = 13f; setTextColor(getColor(R.color.rss_muted)); setPadding(dp(14), dp(14), dp(14), dp(14))
-                    background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.WHITE); setStroke(dp(1), Color.parseColor("#E9EDF3")) }
+                    background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(getColor(R.color.rss_surface)); setStroke(dp(1), getColor(R.color.rss_card_border)) }
                 }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
                 toggle.setOnCheckedChangeListener { _, enabled ->
                     RssCoreSyncManager.setAutoSyncEnabled(this, enabled); GoogleDriveSyncManager.setAutoSyncEnabled(this, enabled); refreshAllSettingsValues()
@@ -1169,8 +1201,8 @@ class RssKitMenuActivity : AppCompatActivity() {
                 val active = option.minutes == GoogleDriveSyncManager.getSyncIntervalMinutes(this)
                 body.addView(TextView(this).apply {
                     text = (if (active) "✓  " else "    ") + option.label; textSize = 15f
-                    setTextColor(if (active) Color.parseColor("#0D8BFF") else getColor(R.color.rss_text)); setPadding(dp(16), dp(16), dp(16), dp(16))
-                    background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.WHITE); setStroke(dp(1), if (active) Color.parseColor("#0D8BFF") else Color.parseColor("#E9EDF3")) }
+                    setTextColor(if (active) getColor(R.color.rss_blue) else getColor(R.color.rss_text)); setPadding(dp(16), dp(16), dp(16), dp(16))
+                    background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(getColor(R.color.rss_surface)); setStroke(dp(1), if (active) getColor(R.color.rss_blue) else getColor(R.color.rss_card_border)) }
                     setOnClickListener { GoogleDriveSyncManager.setSyncIntervalMinutes(this@RssKitMenuActivity, option.minutes); refreshAllSettingsValues(); showSyncIntervalSettingsScreen() }
                 }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             }

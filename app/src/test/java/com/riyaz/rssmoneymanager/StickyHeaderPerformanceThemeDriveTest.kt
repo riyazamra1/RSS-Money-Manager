@@ -85,8 +85,9 @@ class StickyHeaderPerformanceThemeDriveTest {
     }
 
     @Test
-    fun returningSplashRoutesImmediatelyWithoutFixedDelay() {
-        assertEquals(0L, SplashActivity.RETURNING_DURATION_MS)
+    fun returningSplashShowsMinimumDurationWhileNewUsersGetMoreTime() {
+        assertTrue(SplashActivity.RETURNING_DURATION_MS > 0L)
+        assertTrue(SplashActivity.FIRST_INSTALL_DURATION_MS > SplashActivity.RETURNING_DURATION_MS)
         context.getSharedPreferences("rss_splash", Context.MODE_PRIVATE)
             .edit()
             .putBoolean("has_seen_splash", true)
@@ -99,8 +100,12 @@ class StickyHeaderPerformanceThemeDriveTest {
         authStore.setFeatureTourCompleted(true)
 
         val splash = Robolectric.buildActivity(SplashActivity::class.java).setup().get()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(
+            SplashActivity.RETURNING_DURATION_MS,
+            java.util.concurrent.TimeUnit.MILLISECONDS
+        )
         val next = shadowOf(splash).nextStartedActivity
-        assertNotNull("Returning splash should navigate immediately without waiting delay", next)
+        assertNotNull("Returning splash should navigate after minimum splash duration", next)
         assertEquals(MainActivity::class.java.name, next.component?.className)
     }
 

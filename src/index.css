@@ -12,6 +12,10 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
+html.dark {
+  color-scheme: dark;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

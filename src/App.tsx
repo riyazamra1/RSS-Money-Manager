@@ -17,6 +17,7 @@ import { useSwipeNavigation } from './hooks/useSwipeNavigation';
 import { TopNavbar } from './components/TopNavbar';
 import { BottomNav } from './components/BottomNav';
 import { StickyBalanceHeader, ActiveScrollDateSummary } from './components/StickyBalanceHeader';
+import { SplashScreen } from './components/SplashScreen';
 import { formatUpperDate } from './utils/money';
 import { DashboardView } from './views/DashboardView';
 import { TransactionsView } from './views/TransactionsView';
@@ -79,6 +80,8 @@ export const App: React.FC = () => {
     const s = AppStorage.getSettings();
     return SecurityService.shouldShowLockScreen(s);
   });
+  const [showSplash, setShowSplash] = useState<boolean>(true);
+  const handleSplashFinish = useCallback(() => setShowSplash(false), []);
 
   // Calculate derived balances (single-pass O(N + W))
   const { walletBalances, totalBalanceMinor, totalIncomeMinor, totalExpenseMinor } = useMemo(() => {
@@ -471,6 +474,7 @@ export const App: React.FC = () => {
       className={`${activeTab === 'transactions' ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'} bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased`}
       style={{ backgroundColor: 'var(--rss-surface-bg, undefined)' }}
     >
+      {showSplash && <SplashScreen onFinish={handleSplashFinish} />}
       {/* Top Navbar */}
       <TopNavbar
         activeTab={activeTab}

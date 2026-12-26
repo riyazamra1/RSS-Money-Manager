@@ -1,105 +1,88 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FAF5EA"
-    android:padding="24dp">
+    android:background="#F1EDD9">
 
-    <!-- Center Brand Block -->
+    <!-- Full-screen original RSS Money Manager splash artwork (exact aspect ratio preserved) -->
+    <ImageView
+        android:id="@+id/splash_logo_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/app_name"
+        android:scaleType="fitCenter"
+        android:src="@drawable/splash_screen_art" />
+
+    <!-- Positioned progress bar directly below center logo/tagline (above bottom Razeen logo) -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:gravity="center"
+        android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingBottom="54dp">
+        android:weightSum="1">
 
-        <!-- Generous Circular Frame behind Splash App Logo -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/splash_logo_card"
-            android:layout_width="192dp"
-            android:layout_height="192dp"
-            app:cardBackgroundColor="#FCF6E8"
-            app:cardCornerRadius="96dp"
-            app:cardElevation="8dp"
-            app:strokeColor="#D4A937"
-            app:strokeWidth="3dp">
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.65" />
 
-            <ImageView
-                android:id="@+id/splash_logo_image"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="@string/app_name"
-                android:scaleType="centerCrop"
-                android:scaleX="1.18"
-                android:scaleY="1.18"
-                android:src="@drawable/img_app_logo" />
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- App Title -->
-        <TextView
-            android:id="@+id/splash_app_title"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:gravity="center"
-            android:letterSpacing="0.02"
-            android:text="@string/app_name"
-            android:textColor="#1C160C"
-            android:textSize="26sp"
-            android:textStyle="bold" />
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="36dp"
+            android:paddingEnd="36dp">
 
-        <!-- Animated Gold Progress Pill -->
-        <ProgressBar
-            android:id="@+id/splash_progress"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="140dp"
-            android:layout_height="4dp"
-            android:layout_marginTop="20dp"
-            android:indeterminate="true"
-            android:indeterminateTint="#B88714" />
+            <ProgressBar
+                android:id="@+id/splash_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="200dp"
+                android:layout_height="6dp"
+                android:indeterminate="false"
+                android:max="100"
+                android:progress="0"
+                android:progressDrawable="@drawable/splash_progress_drawable" />
 
+            <TextView
+                android:id="@+id/splash_status_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:letterSpacing="0.02"
+                android:text="Preparing your workspace…"
+                android:textColor="#5D5947"
+                android:textSize="12sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.35" />
     </LinearLayout>
 
-    <!-- Bottom Brand Footer with Razeen Smart Solution Logo -->
-    <LinearLayout
-        android:id="@+id/splash_footer"
-        android:layout_width="match_parent"
+    <!-- Hidden anchor preserved for existing layout ID compatibility (artwork already contains bottom Razeen logo) -->
+    <ImageView
+        android:id="@+id/splash_footer_brand_logo"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:contentDescription="Razeen Smart Solution"
+        android:importantForAccessibility="no"
+        android:src="@drawable/img_razeen_brand_logo"
+        android:visibility="invisible" />
+
+    <!-- Subtle version label positioned safely beneath the baked Razeen logo -->
+    <TextView
+        android:id="@+id/splash_footer_version"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:paddingBottom="10dp">
-
-        <ImageView
-            android:id="@+id/splash_footer_brand_logo"
-            android:layout_width="176dp"
-            android:layout_height="52dp"
-            android:adjustViewBounds="true"
-            android:contentDescription="Razeen Smart Solution"
-            android:scaleType="fitCenter"
-            android:src="@drawable/img_razeen_brand_logo" />
-
-        <TextView
-            android:id="@+id/splash_footer_brand_name"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:letterSpacing="0.04"
-            android:text="Razeen Smart Solution"
-            android:textColor="#1C160C"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/splash_footer_version"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="Version 1.0 (Build 1)"
-            android:textColor="#7A6E5A"
-            android:textSize="11sp" />
-    </LinearLayout>
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="10dp"
+        android:letterSpacing="0.03"
+        android:text="Version 1.0 (Build 1)"
+        android:textColor="#6C6854"
+        android:textSize="10sp" />
 
 </FrameLayout>

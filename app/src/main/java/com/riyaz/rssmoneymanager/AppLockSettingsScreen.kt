@@ -32,7 +32,7 @@ object AppLockSettingsScreen {
 
         val page = FrameLayout(activity).apply {
             tag = "app_lock_settings_fullscreen"
-            setBackgroundColor(android.graphics.Color.WHITE)
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
             elevation = 40f
             isClickable = true
             isFocusable = true
@@ -47,7 +47,7 @@ object AppLockSettingsScreen {
             TextView(activity).apply {
                 text = value
                 textSize = size
-                setTextColor(android.graphics.Color.rgb(31, 41, 55))
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
                 if (bold) setTypeface(typeface, Typeface.BOLD)
             }
         val content = LinearLayout(activity).apply {
@@ -90,7 +90,7 @@ object AppLockSettingsScreen {
             }
             texts.addView(label(title, 16f, true))
             texts.addView(label(subtitle, 12f).apply {
-                setTextColor(android.graphics.Color.rgb(107, 114, 128))
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
                 setPadding(0, dp(activity, 4), 0, 0)
             })
             row.addView(texts)
@@ -292,7 +292,7 @@ object AppLockSettingsScreen {
     ) {
         val page = FrameLayout(activity).apply {
             tag = "pin_setup_length_fullscreen"
-            setBackgroundColor(android.graphics.Color.WHITE)
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
             elevation = 48f
             isClickable = true
         }
@@ -378,7 +378,7 @@ object AppLockSettingsScreen {
     ) {
         val page = FrameLayout(activity).apply {
             tag = "lock_interval_fullscreen"
-            setBackgroundColor(android.graphics.Color.WHITE)
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
             elevation = 48f
             isClickable = true
         }
