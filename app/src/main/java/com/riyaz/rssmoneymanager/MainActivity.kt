@@ -1718,17 +1718,17 @@ class MainActivity : AppCompatActivity() {
                 if (isSticky) updateScrolledDateSummary(force = true)
             }
 
-            // Keep both layers laid out during the morph; only remove the outgoing
-            // normal layer and tab row once the compact state is fully reached.
-            if (progress > 0f) {
-                if (stickyCard.visibility != View.VISIBLE) stickyCard.visibility = View.VISIBLE
+            // Keep both layers laid out during the morph. Change visibility only when
+            // crossing the fully-expanded / fully-collapsed endpoints, never on every scroll frame.
+            if (progress < 1f) {
+                if (stickyCard.visibility != View.VISIBLE && progress > 0f) stickyCard.visibility = View.VISIBLE
                 if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
                 if (viewSwitcher.visibility != View.VISIBLE) viewSwitcher.visibility = View.VISIBLE
             }
             applyTransitionProgress(progress)
             if (progress >= 1f) {
-                viewSwitcher.visibility = View.GONE
-                normalCard.visibility = View.GONE
+                if (viewSwitcher.visibility != View.GONE) viewSwitcher.visibility = View.GONE
+                if (normalCard.visibility != View.GONE) normalCard.visibility = View.GONE
                 stickyCard.visibility = View.VISIBLE
                 stickyCard.alpha = 1f
                 stickyCard.translationY = 0f
