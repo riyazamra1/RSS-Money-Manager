@@ -567,9 +567,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const isNegative = totalBalanceMinor < 0;
 
   return (
-    <div className={`h-full min-h-0 flex flex-col overflow-hidden animate-in fade-in duration-150 ${isCompactHeader ? 'gap-[3px]' : 'gap-1.5'}`}>
+    <div className={`h-full min-h-0 flex flex-col overflow-hidden animate-in fade-in duration-150 ${isCompactHeader ? 'gap-1' : 'gap-2'}`}>
       {/* Normal Header Section (smoothly fades/slides away as StickyBalanceHeader arrives) */}
-      <div className={`shrink-0 ${isCompactHeader ? 'space-y-[3px]' : 'space-y-1.5'}`}>
+      <div className={`shrink-0 ${isCompactHeader ? 'space-y-1' : 'space-y-2'}`}>
         {/* Transactions / Calendar Pill Switcher (smoothly collapses on scroll so balance moves up) */}
         <div
           ref={subSwitcherRef}
@@ -605,7 +605,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         </div>
 
         {/* Normal Balance Card */}
-        <div className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm transition-[padding] duration-200 ${isCompactHeader ? 'px-3 pt-2 pb-1' : 'px-4 pt-3.5 pb-2.5'}`}>
+        <div className={`rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm transition-[padding,background-color,backdrop-filter] duration-200 ${isCompactHeader ? 'bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl supports-[backdrop-filter]:bg-white/65 supports-[backdrop-filter]:dark:bg-slate-900/65' : 'bg-white dark:bg-slate-900'} ${isCompactHeader ? 'px-3 pt-2 pb-1' : 'px-4 pt-3.5 pb-2.5'}`}>
           {/* Top Section: Centered TOTAL BALANCE + big amount | right-side Eye toggle */}
           <div className={`relative flex items-center justify-center ${isCompactHeader ? 'pb-1' : 'pb-2.5'}`}>
             <div className="text-center px-10">
@@ -868,7 +868,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           onTouchEnd={handleListTouchEnd}
           className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-4 scroll-smooth"
         >
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="space-y-3">
             {groupedByDate.map((group) => (
               <div
                 key={group.key}
@@ -877,9 +877,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 data-date-label={group.upperDateLabel}
                 data-date-income={group.dayIncome}
                 data-date-expense={group.dayExpense}
-                className="divide-y divide-slate-100 dark:divide-slate-800"
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs divide-y divide-slate-100 dark:divide-slate-800"
               >
-                {/* Integrated Date Section Header Band inside unified card */}
+                {/* Date, income and expenses stay together at the top of this day's card */}
                 <div className="flex items-center justify-between px-3.5 py-2 bg-slate-50 dark:bg-slate-800/60 text-xs border-y border-slate-100/90 dark:border-slate-800/80">
                   <span className="font-extrabold text-slate-800 dark:text-slate-200">
                     {group.dateStr}
