@@ -1606,24 +1606,44 @@ class MainActivity : AppCompatActivity() {
             val clamped = p.coerceIn(0f, 1f)
             stickyTransitionProgress = clamped
 
-            // Smooth 100% GPU-accelerated morph between the normal balance card (at top)
-            // and the compact sticky balance card (while scrolling).
-            val inv = 1f - clamped
-            viewSwitcher.alpha = inv
-            viewSwitcher.translationY = -switcherFadeShiftPx * clamped
+            // Two-phase mutually exclusive swap: ONLY ONE balance card is ever visible at a time
+            // (eliminates semi-transparent dual-card text ghosting during scroll).
             stickyGroup.translationY = 0f
+            if (clamped < 0.5f) {
+                val phase = (clamped / 0.5f).coerceIn(0f, 1f)
+                val inv = 1f - phase
+                viewSwitcher.alpha = inv
+                viewSwitcher.translationY = -switcherFadeShiftPx * phase
 
-            normalCard.alpha = inv
-            normalCard.translationY = -slideDistancePx * clamped
-            val normalScale = 1f - 0.03f * clamped
-            normalCard.scaleX = normalScale
-            normalCard.scaleY = normalScale
+                if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
+                if (stickyCard.visibility != View.GONE) stickyCard.visibility = View.GONE
+                normalCard.alpha = inv
+                normalCard.translationY = -slideDistancePx * phase
+                val normalScale = 1f - 0.03f * phase
+                normalCard.scaleX = normalScale
+                normalCard.scaleY = normalScale
+                stickyCard.alpha = 0f
+                stickyCard.translationY = slideDistancePx
+                stickyCard.scaleX = 0.97f
+                stickyCard.scaleY = 0.97f
+            } else {
+                val phase = ((clamped - 0.5f) / 0.5f).coerceIn(0f, 1f)
+                val inv = 1f - phase
+                viewSwitcher.alpha = 0f
+                viewSwitcher.translationY = -switcherFadeShiftPx
 
-            stickyCard.alpha = clamped
-            stickyCard.translationY = slideDistancePx * inv
-            val stickyScale = 0.97f + 0.03f * clamped
-            stickyCard.scaleX = stickyScale
-            stickyCard.scaleY = stickyScale
+                if (normalCard.visibility != View.GONE) normalCard.visibility = View.GONE
+                if (stickyCard.visibility != View.VISIBLE) stickyCard.visibility = View.VISIBLE
+                normalCard.alpha = 0f
+                normalCard.translationY = -slideDistancePx
+                normalCard.scaleX = 1f
+                normalCard.scaleY = 1f
+                stickyCard.alpha = phase
+                stickyCard.translationY = slideDistancePx * inv
+                val stickyScale = 0.97f + 0.03f * phase
+                stickyCard.scaleX = stickyScale
+                stickyCard.scaleY = stickyScale
+            }
         }
 
         fun setTransitionLayers(layerType: Int) {
@@ -1640,14 +1660,13 @@ class MainActivity : AppCompatActivity() {
             }
 
             viewSwitcher.visibility = View.VISIBLE
-            normalCard.visibility = View.VISIBLE
-            stickyCard.visibility = View.VISIBLE
             normalCard.pivotX = (normalCard.width * 0.5f).coerceAtLeast(0f)
             normalCard.pivotY = 0f
             stickyCard.pivotX = (stickyCard.width * 0.5f).coerceAtLeast(0f)
             stickyCard.pivotY = 0f
 
-            // Immediately sync visual position so turning viewSwitcher back VISIBLE never jumps.
+            // Immediately sync visual position so turning viewSwitcher back VISIBLE never jumps,
+            // while keeping only ONE balance card visible at every frame.
             val startP = stickyTransitionProgress
             val endP = if (toSticky) 1f else 0f
             applyTransitionProgress(startP)
@@ -1657,7 +1676,7 @@ class MainActivity : AppCompatActivity() {
             if (toSticky) updateScrolledDateSummary(force = true)
 
             val animator = ValueAnimator.ofFloat(startP, endP).apply {
-                duration = 260L
+                duration = 240L
                 this.interpolator = interpolator
                 addUpdateListener { anim ->
                     applyTransitionProgress(anim.animatedValue as Float)
@@ -1672,15 +1691,13 @@ class MainActivity : AppCompatActivity() {
                         setTransitionLayers(View.LAYER_TYPE_NONE)
                         if (cancelled) return
                         if (toSticky) {
-                            // Hide switcher and reset translationY to 0 simultaneously -> zero jump,
-                            // reclaiming 48dp so more transaction history is immediately visible.
-                            // Remove the tab row from layout in sticky mode so the pinned
-                            // balance header moves up without leaving an empty tab-height gap.
                             viewSwitcher.visibility = View.GONE
                             viewSwitcher.alpha = 0f
                             viewSwitcher.translationY = -switcherFadeShiftPx
                             stickyGroup.translationY = 0f
                             normalCard.visibility = View.GONE
+                            normalCard.alpha = 0f
+                            normalCard.translationY = 0f
                             normalCard.scaleX = 1f
                             normalCard.scaleY = 1f
                             stickyCard.visibility = View.VISIBLE
@@ -1701,6 +1718,8 @@ class MainActivity : AppCompatActivity() {
                             normalCard.scaleX = 1f
                             normalCard.scaleY = 1f
                             stickyCard.visibility = View.GONE
+                            stickyCard.alpha = 0f
+                            stickyCard.translationY = 0f
                             stickyCard.scaleX = 1f
                             stickyCard.scaleY = 1f
                             binding.transactionsRecyclerView.requestLayout()
@@ -1718,14 +1737,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun applyScrollState(scrollY: Int) {
-            // Drive the header morph directly from scroll distance instead of starting a
-            // separate 260ms animation after a threshold. This keeps the balance card,
-            // branding and daily-summary row locked to the user's finger/fling position.
+            // Drive the header morph directly from scroll distance with a single-card swap
+            // so the normal and sticky balance cards never overlap on screen.
             val collapseStartPx = dp(8).toFloat()
-            val collapseRangePx = dp(112).toFloat().coerceAtLeast(1f)
+            val collapseRangePx = dp(104).toFloat().coerceAtLeast(1f)
             val progress = if (isCalendarMode) 0f else
                 ((scrollY - collapseStartPx) / collapseRangePx).coerceIn(0f, 1f)
-            val isSticky = progress > 0.02f
+            val isSticky = progress >= 0.5f
 
             if (isSticky != lastIsSticky) {
                 lastIsSticky = isSticky
@@ -1736,8 +1754,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // Show the full normal balance card cleanly at top (progress <= 0.01),
-            // cross-fade mid-scroll, and hide it completely once compact card is pinned.
             if (progress <= 0.01f) {
                 if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
                 if (stickyCard.visibility != View.GONE) stickyCard.visibility = View.GONE
@@ -1755,8 +1771,6 @@ class MainActivity : AppCompatActivity() {
                 normalCard.scaleX = 1f
                 normalCard.scaleY = 1f
             } else {
-                if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
-                if (stickyCard.visibility != View.VISIBLE) stickyCard.visibility = View.VISIBLE
                 if (viewSwitcher.visibility != View.VISIBLE) viewSwitcher.visibility = View.VISIBLE
                 applyTransitionProgress(progress)
             }
@@ -2551,10 +2565,122 @@ class MainActivity : AppCompatActivity() {
             binding.reportsScopePill.text = if (reportRankingByWallet) "By Wallet ⇄" else "By Category ⇄"
             renderReports()
         }
-        GlobalStickyHeaderHelper.attachReportsStickyBalanceCard(
-            reportsScroll = binding.reportsScreen,
-            cardsContainer = binding.reportsStatisticCardsContainer
-        )
+        binding.reportsVisibilityToggle.setOnClickListener { toggleAmountVisibility() }
+        setupReportsStickyHeader()
+    }
+
+    /**
+     * Single-card Normal <-> Sticky balance header transition on the Statistics tab,
+     * matching the Transactions screen with zero card overlap and zero layout flicker.
+     */
+    private fun setupReportsStickyHeader() {
+        val scroll = binding.reportsScroll
+        val header = binding.reportsStickyHeader
+        val scrollContent = binding.reportsScrollContent
+        val normalCard = binding.reportsHeroBalanceCard
+        val stickyCard = binding.reportsStickyCompactCard
+        val slidePx = dp(10).toFloat()
+        val collapseStartPx = dp(8).toFloat()
+        val collapseRangePx = dp(96).toFloat().coerceAtLeast(1f)
+        val interpolator = FastOutSlowInInterpolator()
+
+        normalCard.pivotY = 0f
+        stickyCard.pivotY = 0f
+        normalCard.visibility = View.VISIBLE
+        normalCard.alpha = 1f
+        normalCard.translationY = 0f
+        normalCard.scaleX = 1f
+        normalCard.scaleY = 1f
+        stickyCard.visibility = View.GONE
+        stickyCard.alpha = 0f
+        stickyCard.translationY = 0f
+        stickyCard.scaleX = 1f
+        stickyCard.scaleY = 1f
+
+        var isSticky = false
+        var lastElevated = false
+        var lastHeaderHeight = 0
+
+        fun applyScroll(scrollY: Int) {
+            val progress = ((scrollY - collapseStartPx) / collapseRangePx).coerceIn(0f, 1f)
+            isSticky = progress >= 0.5f
+
+            if (progress <= 0.01f) {
+                if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
+                if (stickyCard.visibility != View.GONE) stickyCard.visibility = View.GONE
+                normalCard.alpha = 1f
+                normalCard.translationY = 0f
+                normalCard.scaleX = 1f
+                normalCard.scaleY = 1f
+                stickyCard.alpha = 0f
+                stickyCard.translationY = 0f
+                stickyCard.scaleX = 1f
+                stickyCard.scaleY = 1f
+            } else if (progress >= 0.99f) {
+                if (normalCard.visibility != View.GONE) normalCard.visibility = View.GONE
+                if (stickyCard.visibility != View.VISIBLE) stickyCard.visibility = View.VISIBLE
+                normalCard.alpha = 0f
+                normalCard.translationY = 0f
+                normalCard.scaleX = 1f
+                normalCard.scaleY = 1f
+                stickyCard.alpha = 1f
+                stickyCard.translationY = 0f
+                stickyCard.scaleX = 1f
+                stickyCard.scaleY = 1f
+            } else if (progress < 0.5f) {
+                val phase = (progress / 0.5f).coerceIn(0f, 1f)
+                if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
+                if (stickyCard.visibility != View.GONE) stickyCard.visibility = View.GONE
+                normalCard.alpha = 1f - phase
+                normalCard.translationY = -slidePx * phase
+                val s = 1f - 0.03f * phase
+                normalCard.scaleX = s
+                normalCard.scaleY = s
+                stickyCard.alpha = 0f
+            } else {
+                val phase = ((progress - 0.5f) / 0.5f).coerceIn(0f, 1f)
+                if (normalCard.visibility != View.GONE) normalCard.visibility = View.GONE
+                if (stickyCard.visibility != View.VISIBLE) stickyCard.visibility = View.VISIBLE
+                stickyCard.alpha = phase
+                stickyCard.translationY = slidePx * (1f - phase)
+                val s = 0.97f + 0.03f * phase
+                stickyCard.scaleX = s
+                stickyCard.scaleY = s
+                normalCard.alpha = 0f
+            }
+
+            val elevated = scrollY > 4
+            if (elevated != lastElevated) {
+                lastElevated = elevated
+                header.animate().cancel()
+                header.animate()
+                    .translationZ(if (elevated) dp(2).toFloat() else 0f)
+                    .setDuration(140L)
+                    .setInterpolator(interpolator)
+                    .start()
+            }
+        }
+
+        fun syncPadding() {
+            val h = header.height
+            if (h <= 0 || h == lastHeaderHeight) return
+            if (!isSticky && scroll.scrollY <= dp(12)) {
+                lastHeaderHeight = h
+                scrollContent.setPadding(
+                    scrollContent.paddingLeft,
+                    h,
+                    scrollContent.paddingRight,
+                    scrollContent.paddingBottom
+                )
+            }
+        }
+
+        header.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncPadding() }
+        header.post {
+            syncPadding()
+            applyScroll(scroll.scrollY)
+        }
+        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ -> applyScroll(scrollY) }
     }
 
     private fun setupAccountsControls() {
@@ -2606,71 +2732,119 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Smoothly collapses the Wallets Net Worth header by ~45% when the wallet list
-     * scrolls, expanding edge-to-edge cleanly while preserving all balance metrics.
+     * Flicker-proof pinned header overlay for the Wallets screen: dynamically syncs
+     * ScrollView content top padding from the un-scrolled header height and performs
+     * a smooth two-phase single-card swap between normal and sticky cards so ScrollView
+     * bounds never oscillate and both cards never appear together.
      */
     private fun setupWalletBalanceCardCollapse() {
+        val scroll = binding.accountsWalletScroll
+        val header = binding.accountsStickyHeader
+        val scrollContent = binding.accountsWalletScrollContent
         val normalCard = binding.accountsBalanceCard
         val stickyCard = binding.accountsStickyCompactCard
-        normalCard.setPadding(dp(16), dp(12), dp(16), dp(10))
-        binding.netAssetsText.gravity = Gravity.CENTER
-        binding.netAssetsText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 26f)
-        normalCard.visibility = View.VISIBLE
-        normalCard.alpha = 1f
-        stickyCard.visibility = View.GONE
-        stickyCard.alpha = 0f
-
-        var isSticky = false
-        val enterThresholdPx = dp(40)
-        val exitThresholdPx = dp(16)
+        val slidePx = dp(10).toFloat()
+        val collapseStartPx = dp(8).toFloat()
+        val collapseRangePx = dp(104).toFloat().coerceAtLeast(1f)
         val interpolator = androidx.interpolator.view.animation.FastOutSlowInInterpolator()
 
-        fun setSticky(showSticky: Boolean) {
-            if (showSticky == isSticky) return
-            isSticky = showSticky
-            normalCard.animate().cancel()
-            stickyCard.animate().cancel()
-            if (showSticky) {
-                stickyCard.visibility = View.VISIBLE
+        normalCard.pivotY = 0f
+        stickyCard.pivotY = 0f
+        normalCard.visibility = View.VISIBLE
+        normalCard.alpha = 1f
+        normalCard.translationY = 0f
+        normalCard.scaleX = 1f
+        normalCard.scaleY = 1f
+        stickyCard.visibility = View.GONE
+        stickyCard.alpha = 0f
+        stickyCard.translationY = 0f
+        stickyCard.scaleX = 1f
+        stickyCard.scaleY = 1f
+
+        var isSticky = false
+        var lastElevated = false
+        var lastHeaderHeight = 0
+
+        fun applyScroll(scrollY: Int) {
+            val progress = ((scrollY - collapseStartPx) / collapseRangePx).coerceIn(0f, 1f)
+            isSticky = progress >= 0.5f
+
+            if (progress <= 0.01f) {
+                if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
+                if (stickyCard.visibility != View.GONE) stickyCard.visibility = View.GONE
+                normalCard.alpha = 1f
+                normalCard.translationY = 0f
+                normalCard.scaleX = 1f
+                normalCard.scaleY = 1f
                 stickyCard.alpha = 0f
-                stickyCard.translationY = -dp(6).toFloat()
-                stickyCard.animate()
-                    .alpha(1f)
-                    .translationY(0f)
-                    .setDuration(180L)
-                    .setInterpolator(interpolator)
-                    .start()
-                normalCard.animate()
-                    .alpha(0f)
-                    .setDuration(120L)
-                    .setInterpolator(interpolator)
-                    .withEndAction { if (isSticky) normalCard.visibility = View.GONE }
-                    .start()
-            } else {
-                normalCard.visibility = View.VISIBLE
+                stickyCard.translationY = 0f
+                stickyCard.scaleX = 1f
+                stickyCard.scaleY = 1f
+            } else if (progress >= 0.99f) {
+                if (normalCard.visibility != View.GONE) normalCard.visibility = View.GONE
+                if (stickyCard.visibility != View.VISIBLE) stickyCard.visibility = View.VISIBLE
                 normalCard.alpha = 0f
-                normalCard.animate()
-                    .alpha(1f)
-                    .setDuration(180L)
+                normalCard.translationY = 0f
+                normalCard.scaleX = 1f
+                normalCard.scaleY = 1f
+                stickyCard.alpha = 1f
+                stickyCard.translationY = 0f
+                stickyCard.scaleX = 1f
+                stickyCard.scaleY = 1f
+            } else if (progress < 0.5f) {
+                val phase = (progress / 0.5f).coerceIn(0f, 1f)
+                if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
+                if (stickyCard.visibility != View.GONE) stickyCard.visibility = View.GONE
+                normalCard.alpha = 1f - phase
+                normalCard.translationY = -slidePx * phase
+                val s = 1f - 0.03f * phase
+                normalCard.scaleX = s
+                normalCard.scaleY = s
+                stickyCard.alpha = 0f
+            } else {
+                val phase = ((progress - 0.5f) / 0.5f).coerceIn(0f, 1f)
+                if (normalCard.visibility != View.GONE) normalCard.visibility = View.GONE
+                if (stickyCard.visibility != View.VISIBLE) stickyCard.visibility = View.VISIBLE
+                stickyCard.alpha = phase
+                stickyCard.translationY = slidePx * (1f - phase)
+                val s = 0.97f + 0.03f * phase
+                stickyCard.scaleX = s
+                stickyCard.scaleY = s
+                normalCard.alpha = 0f
+            }
+
+            val elevated = scrollY > 4
+            if (elevated != lastElevated) {
+                lastElevated = elevated
+                header.animate().cancel()
+                header.animate()
+                    .translationZ(if (elevated) dp(2).toFloat() else 0f)
+                    .setDuration(140L)
                     .setInterpolator(interpolator)
-                    .start()
-                stickyCard.animate()
-                    .alpha(0f)
-                    .translationY(-dp(6).toFloat())
-                    .setDuration(120L)
-                    .setInterpolator(interpolator)
-                    .withEndAction { if (!isSticky) stickyCard.visibility = View.GONE }
                     .start()
             }
         }
 
-        binding.accountsWalletScroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            if (!isSticky && scrollY >= enterThresholdPx) {
-                setSticky(true)
-            } else if (isSticky && scrollY <= exitThresholdPx) {
-                setSticky(false)
+        fun syncPadding() {
+            val h = header.height
+            if (h <= 0 || h == lastHeaderHeight) return
+            if (!isSticky && scroll.scrollY <= dp(12)) {
+                lastHeaderHeight = h
+                scrollContent.setPadding(
+                    scrollContent.paddingLeft,
+                    h,
+                    scrollContent.paddingRight,
+                    scrollContent.paddingBottom
+                )
             }
         }
+
+        header.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncPadding() }
+        header.post {
+            syncPadding()
+            applyScroll(scroll.scrollY)
+        }
+        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ -> applyScroll(scrollY) }
     }
 
     private fun openAddWalletScreen(existing: Wallet?) {
@@ -3012,6 +3186,7 @@ class MainActivity : AppCompatActivity() {
         hideAmounts = !hideAmounts
         val iconRes = if (hideAmounts) R.drawable.ic_eye_off else R.drawable.ic_eye
         binding.homeVisibilityToggle.setImageResource(iconRes)
+        binding.reportsVisibilityToggle.setImageResource(iconRes)
         binding.accountsVisibilityToggle.setImageResource(iconRes)
         renderDashboard()
         renderMonthlyCalendar()
@@ -3679,6 +3854,42 @@ class MainActivity : AppCompatActivity() {
         val includedOpening = wallets.filter { !it.excluded }.sumOf { it.openingMinor }
         val openingPeriodMinor = includedOpening + priorFlow
         val endingPeriodMinor = openingPeriodMinor + periodIncome - periodExpense
+        val netFlow = periodIncome - periodExpense
+
+        val repPalette = when (prefs.getString("cfg_income_expense_colors", "Green/Red")) {
+            "Blue/Orange" -> "#2563EB" to "#EA580C"
+            "Emerald/Crimson" -> "#059669" to "#E11D48"
+            else -> "#16A34A" to "#DC2626"
+        }
+        val repIncColor = Color.parseColor(repPalette.first)
+        val repExpColor = Color.parseColor(repPalette.second)
+        val repBalColor = ContextCompat.getColor(
+            this,
+            if (endingPeriodMinor < 0L) R.color.rss_expense else R.color.rss_navy
+        )
+        val repBalDisplay = if (hideAmounts) "••••••" else formatMinor(endingPeriodMinor)
+        val repIncDisplay = if (hideAmounts) "••••••" else formatMinor(periodIncome)
+        val repExpDisplay = if (hideAmounts) "••••••" else formatMinor(periodExpense)
+        val repOpeningDisplay = if (hideAmounts) "••••••" else formatMinor(openingPeriodMinor)
+        val repNetPrefix = if (netFlow >= 0L) "+" else "-"
+        val repNetDisplay = if (hideAmounts) "••••••" else formatMinor(kotlin.math.abs(netFlow))
+
+        binding.reportsBalanceText.text = repBalDisplay
+        binding.reportsBalanceText.setTextColor(repBalColor)
+        binding.reportsIncomeText.text = repIncDisplay
+        binding.reportsIncomeText.setTextColor(repIncColor)
+        binding.reportsExpenseText.text = repExpDisplay
+        binding.reportsExpenseText.setTextColor(repExpColor)
+        binding.reportsOpeningText.text = "Opening: $repOpeningDisplay"
+
+        binding.reportsStickyBalanceText.text = repBalDisplay
+        binding.reportsStickyBalanceText.setTextColor(repBalColor)
+        binding.reportsStickyIncomeText.text = repIncDisplay
+        binding.reportsStickyIncomeText.setTextColor(repIncColor)
+        binding.reportsStickyExpenseText.text = repExpDisplay
+        binding.reportsStickyExpenseText.setTextColor(repExpColor)
+        binding.reportsStickyNetText.text = "Net: $repNetPrefix$repNetDisplay"
+        binding.reportsStickyNetText.setTextColor(if (netFlow >= 0L) repIncColor else repExpColor)
 
         MainAnalyticsAndDetailHelper.populateStatisticSummaryCards(
             context = this,
@@ -4319,14 +4530,14 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             else -> {
-                // Default: Solid Color 2-Column Grid Cards with White Circle Icon Badge,
-                // click anywhere to open, drag grip + long-press drag-to-reorder anywhere.
+                // Default: Elevated Solid Color 2-Column Grid Cards with subtle inner highlight,
+                // haloed white circle icon badge, and translucent Income | Expense footer pill.
                 val gridItems: List<Pair<Wallet, Long>?> = balances.map<Pair<Wallet, Long>, Pair<Wallet, Long>?> { it } + listOf(null)
-                val cardHeightDp = if (walletDensityMode == "compact") 122 else 132
+                val cardHeightDp = if (walletDensityMode == "compact") 132 else 142
                 gridItems.chunked(2).forEach { pairRow ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
-                        layoutParams = LinearLayout.LayoutParams(-1, dp(cardHeightDp)).apply { bottomMargin = dp(8) }
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(cardHeightDp)).apply { bottomMargin = dp(9) }
                     }
                     pairRow.forEachIndexed { colIdx, item ->
                         if (item == null) {
@@ -4338,12 +4549,12 @@ class MainActivity : AppCompatActivity() {
                                 setPadding(dp(10), dp(10), dp(10), dp(10))
                                 background = GradientDrawable().apply {
                                     shape = GradientDrawable.RECTANGLE
-                                    cornerRadius = dp(18).toFloat()
+                                    cornerRadius = dp(20).toFloat()
                                     setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(ThemeManager.getColorTheme(this@MainActivity).accent, 14))
                                     setStroke(dp(1), ThemeManager.getColorTheme(this@MainActivity).accent, dp(6).toFloat(), dp(4).toFloat())
                                 }
                                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                                    if (colIdx > 0) marginStart = dp(8)
+                                    if (colIdx > 0) marginStart = dp(9)
                                 }
                                 setOnClickListener { openAddWalletScreen(null) }
                             }
@@ -4367,22 +4578,24 @@ class MainActivity : AppCompatActivity() {
                                 wallet.icon,
                                 wallet.color
                             )
-                            val darkerAccent = androidx.core.graphics.ColorUtils.blendARGB(badge.accentColor, Color.BLACK, 0.14f)
+                            val lighterAccent = androidx.core.graphics.ColorUtils.blendARGB(badge.accentColor, Color.WHITE, 0.08f)
+                            val darkerAccent = androidx.core.graphics.ColorUtils.blendARGB(badge.accentColor, Color.BLACK, 0.18f)
                             val card = LinearLayout(this).apply {
                                 orientation = LinearLayout.VERTICAL
                                 isClickable = true
                                 isFocusable = true
-                                elevation = dp(2).toFloat()
-                                setPadding(dp(10), dp(6), dp(10), dp(8))
+                                elevation = dp(3).toFloat()
+                                setPadding(dp(10), dp(7), dp(10), dp(8))
                                 background = GradientDrawable(
                                     GradientDrawable.Orientation.TL_BR,
-                                    intArrayOf(badge.accentColor, darkerAccent)
+                                    intArrayOf(lighterAccent, badge.accentColor, darkerAccent)
                                 ).apply {
                                     shape = GradientDrawable.RECTANGLE
-                                    cornerRadius = dp(18).toFloat()
+                                    cornerRadius = dp(20).toFloat()
+                                    setStroke(dp(1), Color.argb(65, 255, 255, 255))
                                 }
                                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                                    if (colIdx > 0) marginStart = dp(8)
+                                    if (colIdx > 0) marginStart = dp(9)
                                 }
                                 setOnClickListener { showAccountHistory(wallet) }
                                 setOnLongClickListener { v ->
@@ -4398,7 +4611,7 @@ class MainActivity : AppCompatActivity() {
                                 gravity = Gravity.CENTER_VERTICAL
                                 layoutParams = LinearLayout.LayoutParams(-1, dp(18))
                             }
-                            topLine.addView(walletDragHandle(wallet, iconColor = Color.argb(190, 255, 255, 255), sizeSp = 17f).apply {
+                            topLine.addView(walletDragHandle(wallet, iconColor = Color.argb(200, 255, 255, 255), sizeSp = 17f).apply {
                                 layoutParams = LinearLayout.LayoutParams(dp(20), dp(18))
                             })
                             topLine.addView(View(this).apply {
@@ -4416,7 +4629,7 @@ class MainActivity : AppCompatActivity() {
                                     contentDescription = "Delete or manage ${wallet.name}"
                                     background = GradientDrawable().apply {
                                         shape = GradientDrawable.OVAL
-                                        setColor(Color.argb(75, 0, 0, 0))
+                                        setColor(Color.argb(68, 0, 0, 0))
                                     }
                                     layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
                                     setOnClickListener { confirmDeleteWallet(wallet) }
@@ -4424,13 +4637,22 @@ class MainActivity : AppCompatActivity() {
                             }
                             card.addView(topLine)
 
-                            // Top center wallet icon inside a crisp WHITE circle
-                            card.addView(walletIconView(wallet, badge, 40, forceWhiteCircle = true).apply {
-                                elevation = dp(2).toFloat()
-                                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+                            // Top center wallet icon inside a crisp WHITE circle with subtle halo ring
+                            val iconSize = if (walletDensityMode == "compact") 38 else 42
+                            val iconHalo = FrameLayout(this).apply {
+                                background = GradientDrawable().apply {
+                                    shape = GradientDrawable.OVAL
+                                    setColor(Color.argb(58, 255, 255, 255))
+                                }
+                                layoutParams = LinearLayout.LayoutParams(dp(iconSize + 6), dp(iconSize + 6)).apply {
                                     gravity = Gravity.CENTER_HORIZONTAL
                                 }
+                            }
+                            iconHalo.addView(walletIconView(wallet, badge, iconSize, forceWhiteCircle = true).apply {
+                                elevation = dp(2).toFloat()
+                                layoutParams = FrameLayout.LayoutParams(dp(iconSize), dp(iconSize), Gravity.CENTER)
                             })
+                            card.addView(iconHalo)
 
                             // Middle wallet name
                             card.addView(TextView(this).apply {
@@ -4440,14 +4662,14 @@ class MainActivity : AppCompatActivity() {
                                 ellipsize = TextUtils.TruncateAt.END
                                 gravity = Gravity.CENTER
                                 setTypeface(null, Typeface.BOLD)
-                                setTextColor(Color.WHITE)
+                                setTextColor(Color.argb(240, 255, 255, 255))
                                 setPadding(0, dp(4), 0, 0)
                             })
 
                             // Below name: Amount balance
                             card.addView(TextView(this).apply {
                                 text = formatWalletDisplayMinor(wallet, bal)
-                                textSize = 13.5f
+                                textSize = 14f
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
                                 gravity = Gravity.CENTER
@@ -4459,32 +4681,45 @@ class MainActivity : AppCompatActivity() {
                                 layoutParams = LinearLayout.LayoutParams(1, 0, 1f)
                             })
 
-                            // Bottom row: income pill left, expenses pill right
-                            val bottomRow = LinearLayout(this).apply {
+                            // Bottom translucent rounded footer pill: Income | Expenses
+                            val bottomPill = LinearLayout(this).apply {
                                 orientation = LinearLayout.HORIZONTAL
                                 gravity = Gravity.CENTER_VERTICAL
+                                setPadding(dp(7), dp(4), dp(7), dp(4))
+                                background = GradientDrawable().apply {
+                                    shape = GradientDrawable.RECTANGLE
+                                    cornerRadius = dp(10).toFloat()
+                                    setColor(Color.argb(46, 0, 0, 0))
+                                }
                                 layoutParams = LinearLayout.LayoutParams(-1, -2)
                             }
                             val incBal = walletIncomeMap[wallet.name] ?: 0L
                             val expBal = walletExpenseMap[wallet.name] ?: 0L
-                            bottomRow.addView(TextView(this).apply {
+                            bottomPill.addView(TextView(this).apply {
                                 text = "↗ ${formatWalletDisplayMinor(wallet, incBal)}"
-                                textSize = 9f
+                                textSize = 8.8f
                                 setTypeface(null, Typeface.BOLD)
                                 setTextColor(Color.parseColor("#D1FAE5"))
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
                             }, LinearLayout.LayoutParams(0, -2, 1f))
-                            bottomRow.addView(TextView(this).apply {
+                            bottomPill.addView(View(this).apply {
+                                setBackgroundColor(Color.argb(55, 255, 255, 255))
+                                layoutParams = LinearLayout.LayoutParams(dp(1), dp(11)).apply {
+                                    marginStart = dp(4)
+                                    marginEnd = dp(4)
+                                }
+                            })
+                            bottomPill.addView(TextView(this).apply {
                                 text = "↙ ${formatWalletDisplayMinor(wallet, expBal)}"
-                                textSize = 9f
+                                textSize = 8.8f
                                 setTypeface(null, Typeface.BOLD)
                                 setTextColor(Color.parseColor("#FEE2E2"))
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
                                 gravity = Gravity.END
                             }, LinearLayout.LayoutParams(0, -2, 1f))
-                            card.addView(bottomRow)
+                            card.addView(bottomPill)
 
                             row.addView(card)
                         }

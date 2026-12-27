@@ -11,27 +11,29 @@ import android.view.View
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
-import java.math.BigDecimal
-import java.text.DecimalFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 /**
- * Draws an independent rounded card for each transaction date with a tiny, compact
- * single-line top header: date on the left; inline income, expense, and transfer
- * totals on the right. Zero per-frame heap allocations during scrolling.
+ * Draws an independent rounded card for each transaction date with a clean two-column
+ * header matching the requested daily card layout:
+ *   Left:  Big day number (e.g. "27") + stacked weekday ("Sunday") & month/year ("December 2026")
+ *   Right: Stacked "Income: ..." / "Expenses: ..." (plus "Transfer: ..." when present)
+ * Zero per-frame heap allocations during scrolling.
  */
 class TransactionDateHeaderDecoration(
     private val adapter: TransactionAdapter,
     private val formatAmount: (Long) -> String
 ) : RecyclerView.ItemDecoration() {
-    private val headerHeightDp = 26
-    private val dayGapDp = 6
-    private val sameYearDateFormat = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
-    private val fullDateFormat = SimpleDateFormat("EEE, MMM d, yyyy", Locale.getDefault())
-    private val compactNumberFormat = DecimalFormat("#,##0.##")
+    private val baseHeaderHeightDp = 50
+    private val transferHeaderHeightDp = 64
+    private val dayGapDp = 8
+
+    private val dayNumberFormat = SimpleDateFormat("dd", Locale.getDefault())
+    private val weekdayFormat = SimpleDateFormat("EEEE", Locale.getDefault())
+    private val monthYearFormat = SimpleDateFormat("MMMM yyyy", Locale.getDefault())
 
     private var cachedTransactions: List<Transaction>? = null
     private var cachedDayKeys: IntArray = IntArray(0)
@@ -49,14 +51,25 @@ class TransactionDateHeaderDecoration(
     private var lastPaletteName: String? = null
     private var lastPaletteCheckMs = 0L
 
-    private val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val dayNumberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    private val weekdayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    private val monthYearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
     }
     private val metricPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textAlign = Paint.Align.RIGHT
     }
-    private var incomeColor = Color.parseColor("#16A34A")
-    private var expenseColor = Color.parseColor("#DC2626")
+    private val transferMetricPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textAlign = Paint.Align.RIGHT
+    }
+    private var incomeColor = Color.parseColor("#1D4ED8")
+    private var expenseColor = Color.parseColor("#EA580C")
     private var transferColor = Color.parseColor("#2563EB")
 
     private val cardFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -68,10 +81,12 @@ class TransactionDateHeaderDecoration(
         var income: Long,
         var expenses: Long,
         var transfer: Long,
-        val dateLabel: String,
-        var incomeText: String = "",
-        var expenseText: String = "",
-        var transferText: String = ""
+        val dayNumber: String,
+        val weekdayLabel: String,
+        val monthYearLabel: String,
+        var incomeLine: String = "",
+        var expenseLine: String = "",
+        var transferLine: String = ""
     )
 
     private class VisibleDay(
@@ -82,8 +97,9 @@ class TransactionDateHeaderDecoration(
         var hasLast: Boolean = false
     )
 
-    private fun compactText(minor: Long): String {
-        return compactNumberFormat.format(BigDecimal.valueOf(minor, 2))
+    private fun headerHeightDpForKey(key: Int): Int {
+        val totals = cachedDailyTotals[key]
+        return if (totals != null && totals.transfer > 0L) transferHeaderHeightDp else baseHeaderHeightDp
     }
 
     private fun ensurePaints(context: Context) {
@@ -102,10 +118,11 @@ class TransactionDateHeaderDecoration(
         val scaled = context.resources.displayMetrics.scaledDensity
         val dp = context.resources.displayMetrics.density
         val textColor = ContextCompat.getColor(context, R.color.rss_text)
+        val mutedColor = ContextCompat.getColor(context, R.color.rss_muted)
         val softColor = ContextCompat.getColor(context, R.color.rss_surface_soft)
         val borderColor = ContextCompat.getColor(context, R.color.rss_card_border)
         val palette = when (paletteName) {
-            "Blue/Orange" -> "#2563EB" to "#EA580C"
+            "Blue/Orange" -> "#1D4ED8" to "#EA580C"
             "Emerald/Crimson" -> "#059669" to "#E11D48"
             else -> "#16A34A" to "#DC2626"
         }
@@ -114,11 +131,18 @@ class TransactionDateHeaderDecoration(
         expenseColor = Color.parseColor(palette.second)
         transferColor = ContextCompat.getColor(context, R.color.rss_blue)
 
-        datePaint.color = textColor
-        datePaint.textSize = 10f * scaled
-        metricPaint.textSize = 9.5f * scaled
+        dayNumberPaint.color = textColor
+        dayNumberPaint.textSize = 25f * scaled
+        weekdayPaint.color = mutedColor
+        weekdayPaint.textSize = 12f * scaled
+        monthYearPaint.color = textColor
+        monthYearPaint.textSize = 11f * scaled
+        metricPaint.textSize = 10.8f * scaled
+        transferMetricPaint.textSize = 9.8f * scaled
+        transferMetricPaint.color = transferColor
+
         cardFillPaint.color = surfaceColor
-        headerFillPaint.color = ColorUtils.blendARGB(surfaceColor, softColor, 0.55f)
+        headerFillPaint.color = ColorUtils.blendARGB(surfaceColor, softColor, 0.32f)
         borderPaint.color = borderColor
         borderPaint.strokeWidth = 0.9f * dp
         dividerPaint.color = ColorUtils.setAlphaComponent(borderColor, 150)
@@ -131,7 +155,6 @@ class TransactionDateHeaderDecoration(
         val dayKeys = IntArray(items.size)
         val totals = HashMap<Int, DailyTotals>(minOf(items.size, 512))
         val calendar = Calendar.getInstance()
-        val currentYear = calendar.get(Calendar.YEAR)
 
         for (i in items.indices) {
             val item = items[i]
@@ -143,16 +166,13 @@ class TransactionDateHeaderDecoration(
             val total = totals[key]
             if (total == null) {
                 reusableDate.time = item.date
-                val label = if (year == currentYear) {
-                    sameYearDateFormat.format(reusableDate)
-                } else {
-                    fullDateFormat.format(reusableDate)
-                }
                 totals[key] = DailyTotals(
                     income = if (item.type == "Income") amt else 0L,
                     expenses = if (item.type == "Expense") amt else 0L,
                     transfer = if (item.type == "Transfer") amt else 0L,
-                    dateLabel = label
+                    dayNumber = dayNumberFormat.format(reusableDate),
+                    weekdayLabel = weekdayFormat.format(reusableDate),
+                    monthYearLabel = monthYearFormat.format(reusableDate)
                 )
             } else {
                 when (item.type) {
@@ -162,11 +182,11 @@ class TransactionDateHeaderDecoration(
                 }
             }
         }
-        // Pre-format all metric strings once per list update to eliminate draw-time work.
+        // Pre-format all labels once per list update to eliminate draw-time allocations.
         for (entry in totals.values) {
-            entry.incomeText = if (entry.income > 0L) "↗${compactText(entry.income)}" else ""
-            entry.expenseText = if (entry.expenses > 0L) "↙${compactText(entry.expenses)}" else ""
-            entry.transferText = if (entry.transfer > 0L) "⇄${compactText(entry.transfer)}" else ""
+            entry.incomeLine = "Income: ${formatAmount(entry.income)}"
+            entry.expenseLine = "Expenses: ${formatAmount(entry.expenses)}"
+            entry.transferLine = if (entry.transfer > 0L) "Transfer: ${formatAmount(entry.transfer)}" else ""
         }
         cachedTransactions = items
         cachedDayKeys = dayKeys
@@ -194,7 +214,12 @@ class TransactionDateHeaderDecoration(
         val position = parent.getChildAdapterPosition(view)
         if (position == RecyclerView.NO_POSITION) return
         val dp = parent.resources.displayMetrics.density
-        outRect.top = if (isFirstTransactionOfDay(position)) ((headerHeightDp + dayGapDp) * dp).toInt() else 0
+        if (isFirstTransactionOfDay(position)) {
+            val hDp = headerHeightDpForKey(cachedDayKeys[position])
+            outRect.top = ((hDp + dayGapDp) * dp).toInt()
+        } else {
+            outRect.top = 0
+        }
         outRect.bottom = if (isLastTransactionOfDay(position)) (dayGapDp * dp).toInt() else 0
     }
 
@@ -219,7 +244,7 @@ class TransactionDateHeaderDecoration(
 
     private fun collectVisibleDays(parent: RecyclerView) {
         visibleDaysMap.clear()
-        val header = headerHeightDp * parent.resources.displayMetrics.density
+        val dp = parent.resources.displayMetrics.density
         var poolIndex = 0
         val count = parent.childCount
         for (i in 0 until count) {
@@ -229,7 +254,8 @@ class TransactionDateHeaderDecoration(
             val key = cachedDayKeys[position]
             val first = position == 0 || cachedDayKeys[position - 1] != key
             val last = position == cachedDayKeys.lastIndex || cachedDayKeys[position + 1] != key
-            val top = if (first) child.top - header else child.top.toFloat()
+            val headerPx = headerHeightDpForKey(key) * dp
+            val top = if (first) child.top - headerPx else child.top.toFloat()
             val bottom = child.bottom.toFloat()
             val entry = visibleDaysMap[key]
             if (entry == null) {
@@ -263,11 +289,9 @@ class TransactionDateHeaderDecoration(
         val dp = parent.resources.displayMetrics.density
         val left = parent.paddingLeft + 14f * dp
         val right = parent.width - parent.paddingRight - 14f * dp
-        val radius = 14f * dp
-        val headerHeight = headerHeightDp * dp
-        val gap = 7f * dp
-        val dateBaselineOffset = headerHeight * 0.5f - (datePaint.descent() + datePaint.ascent()) * 0.5f
-        val metricBaselineOffset = headerHeight * 0.5f - (metricPaint.descent() + metricPaint.ascent()) * 0.5f
+        val radius = 16f * dp
+        val leftPad = left + 14f * dp
+        val rightPad = right - 14f * dp
 
         for (day in visibleDaysMap.values) {
             reusableRect.set(left, day.top, right, day.bottom)
@@ -278,31 +302,44 @@ class TransactionDateHeaderDecoration(
 
             if (day.hasFirst) {
                 val totals = cachedDailyTotals[day.key] ?: continue
+                val hasTransfer = totals.transferLine.isNotEmpty()
+                val headerHeight = (if (hasTransfer) transferHeaderHeightDp else baseHeaderHeightDp) * dp
                 reusableRect.set(left, day.top, right, day.top + headerHeight)
                 roundedCard(canvas, reusableRect, radius, true, false, headerFillPaint)
 
-                // Left: compact bold date
-                canvas.drawText(totals.dateLabel, left + 12f * dp, day.top + dateBaselineOffset, datePaint)
+                val centerY = day.top + headerHeight * 0.5f
 
-                // Right: tiny inline totals right-to-left (Transfer, Expenses, Income)
-                var cursorX = right - 11f * dp
-                if (totals.transferText.isNotEmpty()) {
-                    metricPaint.color = transferColor
-                    val w = metricPaint.measureText(totals.transferText)
-                    canvas.drawText(totals.transferText, cursorX - w, day.top + metricBaselineOffset, metricPaint)
-                    cursorX -= (w + gap)
-                }
-                if (totals.expenseText.isNotEmpty()) {
-                    metricPaint.color = expenseColor
-                    val w = metricPaint.measureText(totals.expenseText)
-                    canvas.drawText(totals.expenseText, cursorX - w, day.top + metricBaselineOffset, metricPaint)
-                    cursorX -= (w + gap)
-                }
-                if (totals.incomeText.isNotEmpty()) {
+                // Left: big bold day number (e.g. "27")
+                val dayNumBaseline = centerY - (dayNumberPaint.descent() + dayNumberPaint.ascent()) * 0.5f
+                canvas.drawText(totals.dayNumber, leftPad, dayNumBaseline, dayNumberPaint)
+
+                // Beside big day number: weekday line 1, full month & year line 2
+                val dayNumWidth = dayNumberPaint.measureText(totals.dayNumber)
+                val dateTextX = leftPad + dayNumWidth + 10f * dp
+                val weekdayBaseline = centerY - 2.5f * dp
+                val monthYearBaseline = centerY + 12f * dp
+                canvas.drawText(totals.weekdayLabel, dateTextX, weekdayBaseline, weekdayPaint)
+                canvas.drawText(totals.monthYearLabel, dateTextX, monthYearBaseline, monthYearPaint)
+
+                // Right: stacked "Income: ..." / "Expenses: ..." (and "Transfer: ..." when > 0)
+                if (hasTransfer) {
+                    val incY = day.top + 19f * dp
+                    val expY = day.top + 36f * dp
+                    val trY = day.top + 52f * dp
                     metricPaint.color = incomeColor
-                    val w = metricPaint.measureText(totals.incomeText)
-                    canvas.drawText(totals.incomeText, cursorX - w, day.top + metricBaselineOffset, metricPaint)
+                    canvas.drawText(totals.incomeLine, rightPad, incY, metricPaint)
+                    metricPaint.color = expenseColor
+                    canvas.drawText(totals.expenseLine, rightPad, expY, metricPaint)
+                    canvas.drawText(totals.transferLine, rightPad, trY, transferMetricPaint)
+                } else {
+                    val incY = centerY - 2.5f * dp
+                    val expY = centerY + 12.5f * dp
+                    metricPaint.color = incomeColor
+                    canvas.drawText(totals.incomeLine, rightPad, incY, metricPaint)
+                    metricPaint.color = expenseColor
+                    canvas.drawText(totals.expenseLine, rightPad, expY, metricPaint)
                 }
+
                 canvas.drawLine(left, day.top + headerHeight, right, day.top + headerHeight, dividerPaint)
             }
         }

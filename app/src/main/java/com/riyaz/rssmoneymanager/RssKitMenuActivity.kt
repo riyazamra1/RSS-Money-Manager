@@ -641,7 +641,9 @@ class RssKitMenuActivity : AppCompatActivity() {
         rows.forEach { setIconOnlyTextVisibility(it, mode == "Icons") }
         when (mode) {
             "Grid", "Icons" -> {
-                val columns = if (mode == "Grid") 2 else 4
+                val isIconsMode = mode == "Icons"
+                val accentColor = ThemeManager.getColorTheme(this).accent
+                val columns = if (mode == "Grid") 2 else 3
                 val grid = GridLayout(this).apply { columnCount = columns; useDefaultMargins = false }
                 rows.forEach { row ->
                     (row.parent as? ViewGroup)?.removeView(row)
@@ -650,17 +652,40 @@ class RssKitMenuActivity : AppCompatActivity() {
                         GridLayout.spec(GridLayout.UNDEFINED, 1f)
                     ).apply {
                         width = 0
-                        height = dp(if (mode == "Grid") 98 else 82)
+                        height = dp(if (mode == "Grid") 98 else 80)
                         setMargins(dp(3), dp(3), dp(3), dp(3))
                     })
-                    row.minimumHeight = dp(if (mode == "Grid") 92 else 76)
+                    row.minimumHeight = dp(if (mode == "Grid") 92 else 74)
                     row.setPadding(dp(8), dp(6), dp(8), dp(6))
                     if (mode == "Grid") constrainSettingsCardText(row)
-                    (row as? LinearLayout)?.gravity = if (mode == "Icons") Gravity.CENTER else Gravity.CENTER_VERTICAL
+                    (row as? LinearLayout)?.gravity = if (isIconsMode) Gravity.CENTER else Gravity.CENTER_VERTICAL
                     row.background = GradientDrawable().apply {
-                        cornerRadius = dp(13).toFloat()
-                        setColor(rowBg)
-                        setStroke(dp(1), rowBorder)
+                        cornerRadius = dp(if (isIconsMode) 16 else 13).toFloat()
+                        setColor(
+                            if (isIconsMode) androidx.core.graphics.ColorUtils.blendARGB(rowBg, accentColor, 0.06f)
+                            else rowBg
+                        )
+                        setStroke(
+                            dp(1),
+                            if (isIconsMode) androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, 70)
+                            else rowBorder
+                        )
+                    }
+                    if (isIconsMode) {
+                        row.elevation = dp(1).toFloat()
+                        row.findViewWithTag<View>("setting_row_icon")?.let { iconView ->
+                            iconView.background = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(Color.WHITE)
+                                setStroke(dp(2), androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, 175))
+                            }
+                            iconView.elevation = dp(1).toFloat()
+                            val iconLp = iconView.layoutParams
+                            iconLp.width = dp(40)
+                            iconLp.height = dp(40)
+                            iconView.layoutParams = iconLp
+                            if (iconView is TextView) iconView.gravity = Gravity.CENTER
+                        }
                     }
                 }
                 host.addView(grid, LinearLayout.LayoutParams(-1, -2))

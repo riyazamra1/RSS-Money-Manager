@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.text.Editable
 import android.text.TextWatcher
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -385,13 +386,18 @@ object CategoryWalletPickerHelper {
             refreshViewControls()
             val visible = categories.filter { it.contains(query, ignoreCase = true) }
             if (mode == "GRID" || mode == "ICON") {
+                val isIconMode = mode == "ICON"
                 val columns = when (mode) {
-                    "ICON" -> if (densityMode == "compact") 6 else 4
+                    "ICON" -> if (densityMode == "compact") 4 else 3
                     else -> if (densityMode == "compact") 4 else 3
                 }
+                val surfaceColor = androidx.core.content.ContextCompat.getColor(context, R.color.rss_surface)
                 visible.chunked(columns).forEach { chunk ->
-                    val line = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-                    chunk.forEach { name ->
+                    val line = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, if (isIconMode) 7 else 2) }
+                    }
+                    chunk.forEachIndexed { colIdx, name ->
                         val badge = if (name.equals("Overall", true))
                             CategoryBadge("📊", theme.accent, theme.accentSoft(ThemeManager.isDarkActive(context)))
                         else CategoryIconHelper.badgeForCategory(name, context, activeType)
@@ -399,23 +405,69 @@ object CategoryWalletPickerHelper {
                         line.addView(LinearLayout(context).apply {
                             orientation = LinearLayout.VERTICAL
                             gravity = Gravity.CENTER
-                            setPadding(dp(context, 6), dp(context, if (densityMode == "compact") 6 else 10), dp(context, 6), dp(context, if (densityMode == "compact") 6 else 10))
-                            layoutParams = LinearLayout.LayoutParams(0, dp(context, if (densityMode == "compact") 98 else 126), 1f)
-                            addView(TextView(context).apply {
-                                text = badge.emoji
-                                textSize = if (densityMode == "compact") 22f else 29f
-                                gravity = Gravity.CENTER
-                                background = CategoryIconHelper.colorfulBadgeDrawable(badge, true)
-                                layoutParams = LinearLayout.LayoutParams(dp(context, if (densityMode == "compact") 44 else 58), dp(context, if (densityMode == "compact") 44 else 58))
-                            })
-                            addView(TextView(context).apply {
-                                text = if (mode == "ICON") "" else name
-                                textSize = if (densityMode == "compact") 11f else 14f
-                                gravity = Gravity.CENTER
-                                maxLines = 2
-                                setTextColor(textColor)
-                                setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
-                            })
+                            if (isIconMode) {
+                                setPadding(dp(context, 6), dp(context, if (densityMode == "compact") 8 else 10), dp(context, 6), dp(context, if (densityMode == "compact") 8 else 10))
+                                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                                    if (colIdx > 0) marginStart = dp(context, 7)
+                                }
+                                background = GradientDrawable().apply {
+                                    cornerRadius = dp(context, 16).toFloat()
+                                    setColor(androidx.core.graphics.ColorUtils.blendARGB(surfaceColor, badge.accentColor, if (chosen) 0.14f else 0.06f))
+                                    setStroke(
+                                        dp(context, if (chosen) 2 else 1),
+                                        if (chosen) theme.accent else androidx.core.graphics.ColorUtils.setAlphaComponent(badge.accentColor, 70)
+                                    )
+                                }
+                                elevation = dp(context, 1).toFloat()
+                                val ringSize = if (densityMode == "compact") 36 else 42
+                                addView(FrameLayout(context).apply {
+                                    background = GradientDrawable().apply {
+                                        shape = GradientDrawable.OVAL
+                                        setColor(Color.WHITE)
+                                        setStroke(dp(context, 2), androidx.core.graphics.ColorUtils.setAlphaComponent(badge.accentColor, 180))
+                                    }
+                                    elevation = dp(context, 1).toFloat()
+                                    layoutParams = LinearLayout.LayoutParams(dp(context, ringSize), dp(context, ringSize))
+                                    addView(TextView(context).apply {
+                                        text = badge.emoji
+                                        textSize = if (densityMode == "compact") 17f else 20f
+                                        gravity = Gravity.CENTER
+                                        layoutParams = FrameLayout.LayoutParams(
+                                            FrameLayout.LayoutParams.MATCH_PARENT,
+                                            FrameLayout.LayoutParams.MATCH_PARENT,
+                                            Gravity.CENTER
+                                        )
+                                    })
+                                })
+                                addView(TextView(context).apply {
+                                    text = name
+                                    textSize = if (densityMode == "compact") 10.5f else 11.5f
+                                    gravity = Gravity.CENTER
+                                    maxLines = 1
+                                    ellipsize = android.text.TextUtils.TruncateAt.END
+                                    setTextColor(textColor)
+                                    setTypeface(null, Typeface.BOLD)
+                                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 5) }
+                                })
+                            } else {
+                                setPadding(dp(context, 6), dp(context, if (densityMode == "compact") 6 else 10), dp(context, 6), dp(context, if (densityMode == "compact") 6 else 10))
+                                layoutParams = LinearLayout.LayoutParams(0, dp(context, if (densityMode == "compact") 98 else 126), 1f)
+                                addView(TextView(context).apply {
+                                    text = badge.emoji
+                                    textSize = if (densityMode == "compact") 22f else 29f
+                                    gravity = Gravity.CENTER
+                                    background = CategoryIconHelper.colorfulBadgeDrawable(badge, true)
+                                    layoutParams = LinearLayout.LayoutParams(dp(context, if (densityMode == "compact") 44 else 58), dp(context, if (densityMode == "compact") 44 else 58))
+                                })
+                                addView(TextView(context).apply {
+                                    text = name
+                                    textSize = if (densityMode == "compact") 11f else 14f
+                                    gravity = Gravity.CENTER
+                                    maxLines = 2
+                                    setTextColor(textColor)
+                                    setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
+                                })
+                            }
                             isClickable = true
                             isFocusable = true
                             contentDescription = name
@@ -424,7 +476,9 @@ object CategoryWalletPickerHelper {
                         })
                     }
                     repeat(columns - chunk.size) {
-                        line.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+                        line.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f).apply {
+                            if (isIconMode) marginStart = dp(context, 7)
+                        })
                     }
                     list.addView(line)
                 }
@@ -530,64 +584,127 @@ object CategoryWalletPickerHelper {
                     setPadding(16, 24, 16, 24)
                 })
             } else if (mode == "GRID" || mode == "ICON") {
-                visibleWallets.chunked(if (mode == "ICON") 4 else 2).forEach { chunk ->
+                val isIconMode = mode == "ICON"
+                val columns = if (isIconMode) 3 else 2
+                val surfaceColor = androidx.core.content.ContextCompat.getColor(context, R.color.rss_surface)
+                val textColor = androidx.core.content.ContextCompat.getColor(context, R.color.rss_text)
+                visibleWallets.chunked(columns).forEach { chunk ->
                     val row = LinearLayout(context).apply {
                         orientation = LinearLayout.HORIZONTAL
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 4) }
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, if (isIconMode) 7 else 4) }
                     }
-                    chunk.forEach { wallet ->
+                    chunk.forEachIndexed { colIdx, wallet ->
                         val chosen = wallet.name.equals(selected, true)
-                        val tile = LinearLayout(context).apply {
-                            orientation = LinearLayout.VERTICAL
-                            gravity = Gravity.CENTER
-                            setPadding(dp(context, 10), dp(context, 12), dp(context, 10), dp(context, 12))
-                            layoutParams = LinearLayout.LayoutParams(0, dp(context, 154), 1f).apply {
-                                setMargins(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4))
+                        val accent = if (wallet.color != Color.TRANSPARENT) wallet.color else theme.accent
+                        if (isIconMode) {
+                            val tile = LinearLayout(context).apply {
+                                orientation = LinearLayout.VERTICAL
+                                gravity = Gravity.CENTER_HORIZONTAL
+                                setPadding(dp(context, 6), dp(context, 10), dp(context, 6), dp(context, 10))
+                                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                                    if (colIdx > 0) marginStart = dp(context, 7)
+                                }
+                                background = GradientDrawable().apply {
+                                    cornerRadius = dp(context, 16).toFloat()
+                                    setColor(androidx.core.graphics.ColorUtils.blendARGB(surfaceColor, accent, if (chosen) 0.14f else 0.06f))
+                                    setStroke(
+                                        dp(context, if (chosen) 2 else 1),
+                                        if (chosen) theme.accent else androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 70)
+                                    )
+                                }
+                                elevation = dp(context, 1).toFloat()
+                                isClickable = true
+                                isFocusable = true
+                                tag = "shared_wallet_option"
+                                contentDescription = "Select ${wallet.name}, ${wallet.type}"
+                                setOnClickListener { surface.dismiss(); onSelected(wallet.name) }
                             }
-                            background = GradientDrawable().apply {
-                                cornerRadius = dp(context, 18).toFloat()
-                                setColor(if (chosen) theme.accentSoft(ThemeManager.isDarkActive(context))
-                                    else androidx.core.content.ContextCompat.getColor(context, R.color.rss_surface))
-                                if (chosen) setStroke(dp(context, 2), theme.accent)
-                                else setStroke(dp(context, 1), androidx.core.content.ContextCompat.getColor(context, R.color.rss_card_border))
+                            tile.addView(FrameLayout(context).apply {
+                                background = GradientDrawable().apply {
+                                    shape = GradientDrawable.OVAL
+                                    setColor(Color.WHITE)
+                                    setStroke(dp(context, 2), androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 180))
+                                }
+                                elevation = dp(context, 1).toFloat()
+                                layoutParams = LinearLayout.LayoutParams(dp(context, 42), dp(context, 42))
+                                addView(TextView(context).apply {
+                                    text = wallet.icon
+                                    textSize = 20f
+                                    gravity = Gravity.CENTER
+                                    layoutParams = FrameLayout.LayoutParams(
+                                        FrameLayout.LayoutParams.MATCH_PARENT,
+                                        FrameLayout.LayoutParams.MATCH_PARENT,
+                                        Gravity.CENTER
+                                    )
+                                })
+                            })
+                            tile.addView(TextView(context).apply {
+                                text = wallet.name
+                                textSize = 11.5f
+                                gravity = Gravity.CENTER
+                                maxLines = 1
+                                ellipsize = android.text.TextUtils.TruncateAt.END
+                                setTypeface(null, Typeface.BOLD)
+                                setTextColor(if (chosen) theme.accent else textColor)
+                                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 5) }
+                            })
+                            row.addView(tile)
+                        } else {
+                            val tile = LinearLayout(context).apply {
+                                orientation = LinearLayout.VERTICAL
+                                gravity = Gravity.CENTER
+                                setPadding(dp(context, 10), dp(context, 12), dp(context, 10), dp(context, 12))
+                                layoutParams = LinearLayout.LayoutParams(0, dp(context, 154), 1f).apply {
+                                    setMargins(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4))
+                                }
+                                background = GradientDrawable().apply {
+                                    cornerRadius = dp(context, 18).toFloat()
+                                    setColor(if (chosen) theme.accentSoft(ThemeManager.isDarkActive(context)) else surfaceColor)
+                                    if (chosen) setStroke(dp(context, 2), theme.accent)
+                                    else setStroke(dp(context, 1), androidx.core.content.ContextCompat.getColor(context, R.color.rss_card_border))
+                                }
+                                isClickable = true
+                                isFocusable = true
+                                tag = "shared_wallet_option"
+                                contentDescription = "Select ${wallet.name}, ${wallet.type}"
+                                setOnClickListener { surface.dismiss(); onSelected(wallet.name) }
                             }
-                            isClickable = true
-                            isFocusable = true
-                            tag = "shared_wallet_option"
-                            contentDescription = "Select ${wallet.name}, ${wallet.type}"
-                            setOnClickListener { surface.dismiss(); onSelected(wallet.name) }
+                            tile.addView(TextView(context).apply {
+                                text = wallet.icon
+                                textSize = 32f
+                                gravity = Gravity.CENTER
+                                background = GradientDrawable().apply {
+                                    shape = GradientDrawable.OVAL
+                                    setColor(wallet.color)
+                                }
+                                layoutParams = LinearLayout.LayoutParams(dp(context, 66), dp(context, 66))
+                            })
+                            tile.addView(TextView(context).apply {
+                                text = wallet.name
+                                textSize = 15f
+                                gravity = Gravity.CENTER
+                                maxLines = 2
+                                ellipsize = android.text.TextUtils.TruncateAt.END
+                                setTypeface(if (chosen) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-medium", Typeface.NORMAL))
+                                setTextColor(if (chosen) theme.accent else textColor)
+                                setPadding(0, dp(context, 9), 0, 0)
+                            })
+                            tile.addView(TextView(context).apply {
+                                text = wallet.type
+                                textSize = 11f
+                                gravity = Gravity.CENTER
+                                maxLines = 1
+                                setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted))
+                                setPadding(0, dp(context, 3), 0, 0)
+                            })
+                            row.addView(tile)
                         }
-                        tile.addView(TextView(context).apply {
-                            text = wallet.icon
-                            textSize = 32f
-                            gravity = Gravity.CENTER
-                            background = GradientDrawable().apply {
-                                shape = GradientDrawable.OVAL
-                                setColor(wallet.color)
-                            }
-                            layoutParams = LinearLayout.LayoutParams(dp(context, 66), dp(context, 66))
-                        })
-                        tile.addView(TextView(context).apply {
-                            text = if (mode == "ICON") "" else wallet.name
-                            textSize = 15f
-                            gravity = Gravity.CENTER
-                            maxLines = 2
-                            ellipsize = android.text.TextUtils.TruncateAt.END
-                            setTypeface(if (chosen) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-medium", Typeface.NORMAL))
-                            setTextColor(if (chosen) theme.accent else androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
-                            setPadding(0, dp(context, 9), 0, 0)
-                        })
-                        tile.addView(TextView(context).apply {
-                            text = wallet.type
-                            textSize = 11f
-                            gravity = Gravity.CENTER
-                            maxLines = 1
-                            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted))
-                            setPadding(0, dp(context, 3), 0, 0)
-                        })
-                        row.addView(tile)
                     }
-                    if (chunk.size == 1) row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+                    repeat(columns - chunk.size) {
+                        row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f).apply {
+                            if (isIconMode) marginStart = dp(context, 7)
+                        })
+                    }
                     list.addView(row)
                 }
             } else {

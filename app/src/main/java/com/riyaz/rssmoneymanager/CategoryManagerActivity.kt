@@ -11,6 +11,7 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
@@ -1001,48 +1002,73 @@ class CategoryManagerActivity : AppCompatActivity() {
     }
 
 
-    /** Compact colorful icon-focused category layout, matching the Wallet icon view. */
+    /** Unified rounded tinted icon cards with white circle ring badges, matching Wallet icon view. */
     private fun renderIconOnlyGrid(filtered: List<String>) {
-        val columns = if (densityMode == "compact") 6 else 5
+        val columns = if (densityMode == "compact") 4 else 3
+        val surfaceColor = ContextCompat.getColor(this, R.color.rss_surface)
+        val textColor = ContextCompat.getColor(this, R.color.rss_text)
         filtered.chunked(columns).forEach { names ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }
             }
-            names.forEach { name ->
+            names.forEachIndexed { colIdx, name ->
                 val badge = CategoryIconHelper.badgeForCategory(name, this, activeCategoryType())
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(16).toFloat()
+                        setColor(androidx.core.graphics.ColorUtils.blendARGB(surfaceColor, badge.accentColor, 0.06f))
+                        setStroke(dp(1), androidx.core.graphics.ColorUtils.setAlphaComponent(badge.accentColor, 70))
+                    }
+                    elevation = dp(1).toFloat()
                     isClickable = true
                     isFocusable = true
-                    setPadding(dp(3), dp(6), dp(3), dp(6))
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    setPadding(dp(6), dp(if (densityMode == "compact") 8 else 10), dp(6), dp(if (densityMode == "compact") 8 else 10))
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        if (colIdx > 0) marginStart = dp(7)
+                    }
                     setOnClickListener {
                         if (selectMode) returnSelectedCategory(name) else openEditor(existingCategoryName = name)
                     }
                     attachCategoryReorderGesture(this, name)
                 }
-                item.addView(TextView(this).apply {
+                val iconSize = if (densityMode == "compact") 36 else 42
+                val iconRing = FrameLayout(this).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.WHITE)
+                        setStroke(dp(2), androidx.core.graphics.ColorUtils.setAlphaComponent(badge.accentColor, 180))
+                    }
+                    elevation = dp(1).toFloat()
+                    layoutParams = LinearLayout.LayoutParams(dp(iconSize), dp(iconSize))
+                }
+                iconRing.addView(TextView(this).apply {
                     text = badge.emoji
-                    textSize = if (densityMode == "compact") 19f else 23f
+                    textSize = if (densityMode == "compact") 17f else 20f
                     gravity = Gravity.CENTER
-                    background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
-                }, LinearLayout.LayoutParams(dp(if (densityMode == "compact") 40 else 48), dp(if (densityMode == "compact") 40 else 48)))
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        Gravity.CENTER
+                    )
+                })
+                item.addView(iconRing)
                 item.addView(TextView(this).apply {
                     text = name
-                    textSize = if (densityMode == "compact") 8.5f else 9.5f
+                    textSize = if (densityMode == "compact") 10.5f else 11.5f
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER
-                    setTextColor(ContextCompat.getColor(this@CategoryManagerActivity, R.color.rss_text))
-                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(textColor)
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) }
                 })
                 row.addView(item)
             }
             repeat(columns - names.size) {
-                row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(7) })
             }
             binding.catItemsContainer.addView(row)
         }

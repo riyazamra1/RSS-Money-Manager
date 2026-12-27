@@ -326,19 +326,20 @@ class AddWalletActivity : AppCompatActivity() {
         if (isFinishing || isDestroyed) return
         val scroll = binding.walletFormScroll
         val scrollY = scroll.scrollY
-        binding.walletIconGridContainer.post {
-            if (isFinishing || isDestroyed) return@post
+        runCatching {
             renderIconGrid()
-            scroll.post {
-                if (!isFinishing && !isDestroyed) scroll.scrollTo(0, scrollY)
-            }
+        }
+        scroll.post {
+            if (!isFinishing && !isDestroyed) scroll.scrollTo(0, scrollY)
         }
     }
 
     private fun renderIconGrid() {
+        if (isFinishing || isDestroyed) return
         binding.walletIconGridContainer.removeAllViews()
         val strokeColor = ContextCompat.getColor(this, R.color.rss_text)
         val softSurface = ContextCompat.getColor(this, R.color.rss_surface_soft)
+        val borderColor = ContextCompat.getColor(this, R.color.rss_card_border)
 
         if (WalletPolicy.supportsBankLogo(selectedType)) {
             binding.walletIconGridContainer.addView(TextView(this).apply {
@@ -348,16 +349,22 @@ class AddWalletActivity : AppCompatActivity() {
                 setTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_text))
                 setPadding(0, dp(4), 0, dp(10))
             })
-    
+
             val totalBanks = SriLankanBankCatalog.banks.size
             val availableBanks = SriLankanBankCatalog.banks.take(visibleBankCount.coerceIn(12, totalBanks))
             binding.walletIconGridContainer.addView(TextView(this).apply {
                 text = if (availableBanks.size >= totalBanks) "Show Fewer Banks ▴" else "More Bank Icons (${totalBanks - availableBanks.size} more) ▾"
-                textSize = 12f
+                textSize = 12.5f
                 setTypeface(null, Typeface.BOLD)
                 gravity = Gravity.CENTER
-                setTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_text))
-                setPadding(0, dp(4), 0, dp(10))
+                setTextColor(ThemeManager.getColorTheme(this@AddWalletActivity).accent)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(12).toFloat()
+                    setColor(ThemeManager.getColorTheme(this@AddWalletActivity).accentSoft(ThemeManager.isDarkActive(this@AddWalletActivity)))
+                    setStroke(dp(1), ThemeManager.getColorTheme(this@AddWalletActivity).accent)
+                }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
@@ -366,73 +373,88 @@ class AddWalletActivity : AppCompatActivity() {
                 }
             })
             availableBanks.chunked(3).forEach { bankRow ->
-    
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
-            }
-            bankRow.forEach { bank ->
-                val selected = selectedBankLogoId == bank.id
-                val cell = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                    setPadding(dp(3), 0, dp(3), 0)
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
                 }
-                val logoFrame = FrameLayout(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(58), dp(58))
-                    clipChildren = true
-                    clipToPadding = true
-                    clipToOutline = true
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(Color.WHITE)
-                        if (selected) setStroke(dp(3), strokeColor)
+                bankRow.forEachIndexed { colIdx, bank ->
+                    val selected = selectedBankLogoId == bank.id
+                    val selectBankAction = View.OnClickListener {
+                        selectedBankLogoId = bank.id
+                        selectedIcon = "🏦"
+                        userManuallyPickedIcon = true
+                        rerenderIconGridKeepingScroll()
+                        updateLivePreview()
                     }
-                    isClickable = true
-                    isFocusable = true
-                    contentDescription = "Select ${bank.name}"
-                }
-                if (bank.imageUrl != null) {
-                    val logo = ImageView(this).apply {
-                        scaleType = ImageView.ScaleType.CENTER_INSIDE
-                        adjustViewBounds = true
-                        setPadding(dp(9), dp(9), dp(9), dp(9))
-                        layoutParams = FrameLayout.LayoutParams(-1, -1)
-                    }
-                    logoFrame.addView(logo)
-                    BankLogoImageLoader.load(this@AddWalletActivity, logo, bank.id, bank.imageUrl)
-                } else {
-                    logoFrame.addView(TextView(this).apply {
-                        text = "Logo\nunavailable"
-                        textSize = 8f
+                    val cell = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
-                        setTextColor(Color.DKGRAY)
-                        layoutParams = FrameLayout.LayoutParams(-1, -1)
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = "Select ${bank.name}"
+                        setPadding(dp(6), dp(8), dp(6), dp(8))
+                        background = GradientDrawable().apply {
+                            cornerRadius = dp(14).toFloat()
+                            setColor(if (selected) ThemeManager.getColorTheme(this@AddWalletActivity).accentSoft(ThemeManager.isDarkActive(this@AddWalletActivity)) else softSurface)
+                            setStroke(dp(if (selected) 2 else 1), if (selected) strokeColor else borderColor)
+                        }
+                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                            if (colIdx > 0) marginStart = dp(6)
+                        }
+                        setOnClickListener(selectBankAction)
+                    }
+                    val logoFrame = FrameLayout(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(50), dp(50))
+                        clipChildren = true
+                        clipToPadding = true
+                        clipToOutline = true
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(Color.WHITE)
+                            setStroke(dp(if (selected) 3 else 1), if (selected) strokeColor else borderColor)
+                        }
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = "Select ${bank.name}"
+                        setOnClickListener(selectBankAction)
+                    }
+                    if (bank.imageUrl != null) {
+                        val logo = ImageView(this).apply {
+                            scaleType = ImageView.ScaleType.CENTER_INSIDE
+                            adjustViewBounds = true
+                            setPadding(dp(7), dp(7), dp(7), dp(7))
+                            layoutParams = FrameLayout.LayoutParams(-1, -1)
+                        }
+                        logoFrame.addView(logo)
+                        runCatching {
+                            BankLogoImageLoader.load(this@AddWalletActivity, logo, bank.id, bank.imageUrl)
+                        }
+                    } else {
+                        logoFrame.addView(TextView(this).apply {
+                            text = "Logo\nN/A"
+                            textSize = 8f
+                            gravity = Gravity.CENTER
+                            setTextColor(Color.DKGRAY)
+                            layoutParams = FrameLayout.LayoutParams(-1, -1)
+                        })
+                    }
+                    cell.addView(logoFrame)
+                    cell.addView(TextView(this).apply {
+                        text = bank.name
+                        textSize = 9f
+                        maxLines = 2
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER
+                        setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                        setTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_text))
+                        setPadding(0, dp(4), 0, 0)
+                        layoutParams = LinearLayout.LayoutParams(-1, -2)
                     })
+                    row.addView(cell)
                 }
-                logoFrame.setOnClickListener {
-                    selectedBankLogoId = bank.id
-                    selectedIcon = "🏦"
-                    userManuallyPickedIcon = true
-                    renderIconGrid()
-                    updateLivePreview()
+                repeat(3 - bankRow.size) {
+                    row.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(6) } })
                 }
-                cell.addView(logoFrame)
-                cell.addView(TextView(this).apply {
-                    text = bank.name
-                    textSize = 9f
-                    maxLines = 2
-                    gravity = Gravity.CENTER
-                    setTextColor(ContextCompat.getColor(this@AddWalletActivity, R.color.rss_text))
-                    setPadding(0, dp(4), 0, 0)
-                    layoutParams = LinearLayout.LayoutParams(-1, -2)
-                })
-                row.addView(cell)
-            }
-            repeat(3 - bankRow.size) {
-                row.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
-            }
                 binding.walletIconGridContainer.addView(row)
             }
         }

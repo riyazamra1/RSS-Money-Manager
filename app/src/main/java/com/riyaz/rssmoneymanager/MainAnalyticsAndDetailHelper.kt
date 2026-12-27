@@ -808,43 +808,18 @@ object MainAnalyticsAndDetailHelper {
         val blueAccent = Color.parseColor("#0D8BFF")
         fun disp(minor: Long): String = if (hideAmounts) "••••••" else formatMinor(minor)
 
-        // Card 1: Balance Card
-        val balCard = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.surface_card)
-            setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 12) }
-        }
-        balCard.addView(TextView(context).apply {
-            text = "Balance"
-            textSize = 16f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(textColor)
-        })
-        val balCols = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(context, 12), 0, dp(context, 4))
-        }
-        val col1 = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        col1.addView(TextView(context).apply { text = "Opening balance"; textSize = 12f; setTextColor(mutedColor) })
-        col1.addView(TextView(context).apply { text = disp(openingTotalMinor); textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(textColor) })
-        val col2 = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        col2.addView(TextView(context).apply { text = "Ending balance"; textSize = 12f; setTextColor(mutedColor) })
-        col2.addView(TextView(context).apply { text = disp(endingTotalMinor); textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(textColor) })
-        balCols.addView(col1)
-        balCols.addView(col2)
-        balCard.addView(balCols)
+        // The pinned Normal & Sticky Balance Card now lives at the top of reports_screen
+        // (matching the Transaction screen). Show only a compact note if wallets are excluded.
         val excludedCount = wallets.count { it.excluded }
         if (excludedCount > 0) {
-            balCard.addView(TextView(context).apply {
+            container.addView(TextView(context).apply {
                 text = "*Excluded $excludedCount wallet${if (excludedCount == 1) "" else "s"} from total balance."
                 textSize = 11.5f
                 setTypeface(null, Typeface.ITALIC)
                 setTextColor(mutedColor)
-                setPadding(0, dp(context, 6), 0, 0)
+                setPadding(dp(context, 4), 0, dp(context, 4), dp(context, 8))
             })
         }
-        container.addView(balCard)
 
         // Card 2: Overview Card
         val periodIncome = periodTx.filter { it.type == "Income" }.sumOf { it.lkrAmountMinor }
