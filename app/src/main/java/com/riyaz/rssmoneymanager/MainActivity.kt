@@ -1601,15 +1601,17 @@ class MainActivity : AppCompatActivity() {
             // Keep the balance group anchored; only fade the tab row and morph the card.
             stickyGroup.translationY = 0f
 
-            normalCard.alpha = inv
-            normalCard.translationY = -slideDistancePx * clamped
-            normalCard.scaleX = 1f - 0.025f * clamped
-            normalCard.scaleY = 1f - 0.045f * clamped
-
-            stickyCard.alpha = clamped
-            stickyCard.translationY = slideDistancePx * inv
-            stickyCard.scaleX = 0.975f + 0.025f * clamped
-            stickyCard.scaleY = 0.955f + 0.045f * clamped
+            // Use one balance card only. The compact card already matches the required
+            // sticky-header layout (balance left, income/expenses right, brand and daily row).
+            // Cross-fading the larger card with this compact card caused visible double text.
+            normalCard.alpha = 0f
+            normalCard.translationY = 0f
+            normalCard.scaleX = 1f
+            normalCard.scaleY = 1f
+            stickyCard.alpha = 1f
+            stickyCard.translationY = 0f
+            stickyCard.scaleX = 1f
+            stickyCard.scaleY = 1f
         }
 
         fun setTransitionLayers(layerType: Int) {
@@ -1720,26 +1722,17 @@ class MainActivity : AppCompatActivity() {
 
             // Keep both layers laid out during the morph. Change visibility only when
             // crossing the fully-expanded / fully-collapsed endpoints, never on every scroll frame.
-            if (progress < 1f) {
-                if (stickyCard.visibility != View.VISIBLE && progress > 0f) stickyCard.visibility = View.VISIBLE
-                if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
+            // Keep the compact reference card as the only balance card at every
+            // scroll position. Only the tabs collapse; no duplicate card is cross-faded.
+            normalCard.visibility = View.GONE
+            stickyCard.visibility = View.VISIBLE
+            stickyCard.alpha = 1f
+            if (progress >= 1f) {
+                if (viewSwitcher.visibility != View.GONE) viewSwitcher.visibility = View.GONE
+            } else {
                 if (viewSwitcher.visibility != View.VISIBLE) viewSwitcher.visibility = View.VISIBLE
             }
             applyTransitionProgress(progress)
-            if (progress >= 1f) {
-                if (viewSwitcher.visibility != View.GONE) viewSwitcher.visibility = View.GONE
-                if (normalCard.visibility != View.GONE) normalCard.visibility = View.GONE
-                stickyCard.visibility = View.VISIBLE
-                stickyCard.alpha = 1f
-                stickyCard.translationY = 0f
-                stickyCard.scaleX = 1f
-                stickyCard.scaleY = 1f
-            } else if (progress <= 0f) {
-                viewSwitcher.visibility = View.VISIBLE
-                normalCard.visibility = View.VISIBLE
-                stickyCard.visibility = View.GONE
-                stickyCard.alpha = 0f
-            }
 
             val blurEnabled = scrollY > 4
             if (blurEnabled != lastBlurEnabled) {
