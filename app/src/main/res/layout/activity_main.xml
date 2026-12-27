@@ -1064,15 +1064,18 @@
                             </LinearLayout>
 
                             <View
+                                android:id="@+id/home_daily_summary_divider"
                                 android:layout_width="match_parent"
                                 android:layout_height="1dp"
                                 android:layout_marginTop="5dp"
                                 android:layout_marginBottom="6dp"
-                                android:background="@color/rss_card_border" />
+                                android:background="@color/rss_card_border"
+                                android:visibility="gone" />
 
-                            <!-- Row 3: Live Scrolled Date Totals (updates for each date while scrolling) -->
+                            <!-- Per-day totals are rendered in each transaction date card, not here. -->
                             <LinearLayout
                                 android:id="@+id/home_daily_summary_row"
+                                android:visibility="gone"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:gravity="center_vertical"

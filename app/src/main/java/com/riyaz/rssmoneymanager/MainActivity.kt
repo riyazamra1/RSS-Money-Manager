@@ -1660,9 +1660,9 @@ class MainActivity : AppCompatActivity() {
                         if (toSticky) {
                             // Hide switcher and reset translationY to 0 simultaneously -> zero jump,
                             // reclaiming 48dp so more transaction history is immediately visible.
-                            // INVISIBLE preserves the tab row's layout slot so the balance card
-                            // does not jump upward when the sticky state settles.
-                            viewSwitcher.visibility = View.INVISIBLE
+                            // Remove the tab row from layout in sticky mode so the pinned
+                            // balance header moves up without leaving an empty tab-height gap.
+                            viewSwitcher.visibility = View.GONE
                             viewSwitcher.alpha = 0f
                             viewSwitcher.translationY = -switcherFadeShiftPx
                             stickyGroup.translationY = 0f
