@@ -553,6 +553,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         val summary = activity.findViewById<View>(R.id.home_sticky_balance_group)
         val card = activity.findViewById<View>(R.id.home_hero_balance_card)
         val dailySummary = activity.findViewById<View>(R.id.home_daily_summary_row)
+        val viewSwitcher = activity.findViewById<View>(R.id.home_view_switcher_row)
         val header = activity.findViewById<View>(R.id.home_top_header)
         val display = activity.resources.displayMetrics
         val width = display.widthPixels
@@ -583,7 +584,9 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         summary.getLocationOnScreen(summaryAfter)
         assertTrue("Transaction content must scroll", scroll.scrollY > 0)
         assertEquals("Top navigation must remain fixed", headerBefore[1], headerAfter[1])
-        assertEquals("Balance card group must remain fixed", summaryBefore[1], summaryAfter[1])
+        assertEquals("Sticky mode must remove the tab-row gap and move the balance group to the top",
+            summaryBefore[1] - viewSwitcher.height - (4 * display.density).toInt(), summaryAfter[1])
+        assertEquals("Tab row must be removed from sticky layout", View.GONE, viewSwitcher.visibility)
         assertEquals("Fixed balance card must not collapse", 1f, card.scaleY, 0.001f)
         assertEquals("Daily summary must not translate during scroll", 0f, dailySummary.translationY, 0.001f)
         assertEquals("Daily summary must not scale during scroll", 1f, dailySummary.scaleY, 0.001f)
