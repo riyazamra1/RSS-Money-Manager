@@ -768,22 +768,6 @@ class MainActivity : AppCompatActivity() {
         hasSavedScrollCheckpoint = true
     }
 
-    private fun restoreDeepScrollCheckpoint() {
-        if (!hasSavedScrollCheckpoint) return
-        hasSavedScrollCheckpoint = false
-        val pos = savedDeepScrollPos
-        val offset = savedDeepScrollOffset
-        val outerY = savedOuterScrollY
-        if (pos >= 0 && pos < (binding.transactionsRecyclerView.adapter?.itemCount ?: 0)) {
-            (binding.transactionsRecyclerView.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(pos, offset)
-        }
-        if (outerY > 0) {
-            binding.homeScreen.post {
-                binding.homeScreen.smoothScrollTo(0, outerY)
-            }
-        }
-    }
-
     private fun showTransactionActionSheet(transaction: Transaction, showActions: Boolean = true) {
         val sheet = BottomSheetDialog(this)
         val label = transaction.description.ifBlank { transaction.category.ifBlank { transaction.type } }
