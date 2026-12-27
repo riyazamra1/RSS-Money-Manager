@@ -241,6 +241,7 @@ class MainActivity : AppCompatActivity() {
         skipNextResumeReload = true
         pendingScrollToNewestOnAdd = true
         CategoryIconHelper.reloadFromPrefs(this)
+        PayableManager.getInstance(this).reloadFromPrefs()
         loadPersistedState(forceReloadTransactionsFromPrefs = false)
         reloadTransactionsFromRoomImmediately()
     }
@@ -257,6 +258,7 @@ class MainActivity : AppCompatActivity() {
     private val addWalletLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
+        PayableManager.getInstance(this).reloadFromPrefs()
         loadPersistedState(forceReloadTransactionsFromPrefs = false)
         reloadTransactionsFromRoomImmediately()
         refreshAllScreens()
@@ -264,7 +266,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        isSessionUnlocked = savedInstanceState?.getBoolean(KEY_SESSION_UNLOCKED, false) ?: SecurityManager.getInstance(this).hasUnlockedSession()
+        val security = SecurityManager.getInstance(this)
+        val restoredUnlocked = savedInstanceState?.getBoolean(KEY_SESSION_UNLOCKED, false) == true &&
+            !security.wasMinimizedLocked()
+        if (restoredUnlocked && security.isPinEnabled()) {
+            security.markSessionUnlocked()
+        }
+        isSessionUnlocked = restoredUnlocked || security.hasUnlockedSession()
         _binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -305,8 +313,8 @@ class MainActivity : AppCompatActivity() {
         selectTab(initialTab)
         handleSecondaryOpenScreenAction(openScreen)
 
-        // Defer non-essential startup work, update listener, network, and WorkManager checks off first frame
-        binding.root.post {
+        // Defer non-essential startup work, update listener, network, and WorkManager checks off launch frames
+        binding.root.postDelayed({
             if (!isFinishing && !isDestroyed) {
                 if (!::appUpdateController.isInitialized) {
                     appUpdateController = AppUpdateController(this)
@@ -325,7 +333,7 @@ class MainActivity : AppCompatActivity() {
                 GoogleDriveSyncManager.scheduleOrCancelAutoSync(this)
                 refreshOnlineExchangeRates()
             }
-        }
+        }, 1500L)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -355,6 +363,9 @@ class MainActivity : AppCompatActivity() {
                 handleSecondaryOpenScreenAction(openScreen)
             }
         }
+        if (intent.getBooleanExtra("open_forgot_pin_recovery", false)) {
+            binding.root.post { startForgotPinRecovery() }
+        }
     }
 
     private fun handleSecondaryOpenScreenAction(openScreen: String?) {
@@ -371,6 +382,10 @@ class MainActivity : AppCompatActivity() {
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (binding.root.findViewWithTag<View>("pin_lock_overlay_root") != null) {
+                    moveTaskToBack(true)
+                    return
+                }
                 if (activeOverlays.isNotEmpty()) {
                     val topOverlay = activeOverlays.removeAt(activeOverlays.lastIndex)
                     (topOverlay.parent as? ViewGroup)?.removeView(topOverlay)
@@ -413,6 +428,11 @@ class MainActivity : AppCompatActivity() {
         val format = prefs.getString(RssKitMenuActivity.KEY_CURRENCY_FORMAT, "") ?: ""
         val walletsRaw = prefs.getString("wallets", "") ?: ""
         return "$code|$colors|$format|${walletsRaw.hashCode()}"
+    }
+
+    override fun onStart() {
+        super.onStart()
+        checkPinProtection()
     }
 
     override fun onResume() {
@@ -910,6 +930,29 @@ class MainActivity : AppCompatActivity() {
             }.getOrDefault("")
             addDetailField("Items", itemLines)
         }
+        val isPayableExpense = transaction.id >= 0L &&
+            transaction.type.equals("Expense", ignoreCase = true) &&
+            WalletPolicy.isPayableWallet(this, transaction.wallet)
+        val payableState = if (isPayableExpense) {
+            PayableManager.getInstance(this).also { it.reloadFromPrefs() }.stateForTransaction(transaction)
+        } else null
+        if (payableState != null) {
+            val txCur = CurrencyManager.findByCode(transaction.currencyCode)
+            fun fmtPay(minor: Long): String =
+                if (txCur != null) CurrencyManager.formatMinorWithCurrency(this, minor, txCur)
+                else formatMinor(minor)
+            val histFmt = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+            addDetailField("Pay Later", payableState.status.label)
+            addDetailField("Paid Amount", fmtPay(payableState.paidMinor))
+            addDetailField("Outstanding", fmtPay(payableState.outstandingMinor))
+            if (payableState.payments.isNotEmpty()) {
+                val historyLines = payableState.payments.joinToString("\n") { p ->
+                    val allocs = p.allocations.joinToString(" + ") { "${it.wallet}: ${fmtPay(it.amountMinor)}" }
+                    "${histFmt.format(Date(p.paymentDateMillis))} • ${fmtPay(p.totalPaidMinor)} ($allocs)"
+                }
+                addDetailField("Payments", historyLines)
+            }
+        }
         container.addView(detailCard)
 
         val receiptFile = transaction.photoPath.takeIf { it.isNotBlank() }?.let(::File)
@@ -1065,6 +1108,41 @@ class MainActivity : AppCompatActivity() {
         actionsRow.addView(secondActionRow)
         }
         if (showActions && transaction.id > 0L) {
+            if (payableState != null && payableState.outstandingMinor > 0L) {
+                val theme = ThemeManager.getColorTheme(this)
+                container.addView(TextView(this).apply {
+                    text = "💳  Pay Now"
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setTextColor(theme.onAccent)
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(14).toFloat()
+                        setColor(theme.accent)
+                    }
+                    setPadding(dp(16), dp(13), dp(16), dp(13))
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        sheet.dismiss()
+                        val rootGroup = binding.root as? ViewGroup ?: return@setOnClickListener
+                        PayableUiHelper.showPayNowScreen(
+                            context = this@MainActivity,
+                            root = rootGroup,
+                            activeOverlays = activeOverlays,
+                            payableState = payableState,
+                            allAnalyticsTransactions = recentTransactions.map { it.toAnalyticsSnapshot() },
+                            formatMinor = ::formatMinor,
+                            onPaymentRecorded = {
+                                PayableManager.getInstance(this@MainActivity).reloadFromPrefs()
+                                reloadTransactionsFromRoomImmediately()
+                                refreshAllScreens()
+                            }
+                        )
+                    }
+                })
+            }
             container.addView(actionsRow)
             val closeButton = TextView(this).apply {
                 text = "Close"
@@ -1189,9 +1267,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun duplicateTransactionInDatabase(transaction: Transaction) {
+        val cleanMemo = WalletSplitHelper.stripPayableRef(transaction.memo)
+        val dupMemo = if (transaction.type.equals("Expense", ignoreCase = true) &&
+            WalletPolicy.isPayableWallet(applicationContext, transaction.wallet)
+        ) {
+            WalletSplitHelper.attachPayableRef(cleanMemo, java.util.UUID.randomUUID().toString())
+        } else cleanMemo
         val copyEntity = transaction.copy(
             id = 0L,
-            date = System.currentTimeMillis()
+            date = System.currentTimeMillis(),
+            memo = dupMemo
         )
         lifecycleScope.launch {
             val duplicateId = withContext(Dispatchers.IO) {
@@ -1250,9 +1335,15 @@ class MainActivity : AppCompatActivity() {
     private fun confirmDeleteTransactionDirect(transaction: Transaction) {
         val label = transaction.description.ifBlank { transaction.category }
         val amountLabel = formatTransactionAmountInLkr(transaction)
+        val hasPayments = PayableManager.getInstance(this).getPaymentsForTransaction(transaction).isNotEmpty()
+        val msg = if (hasPayments) {
+            "Delete “$label” ($amountLabel)? Linked Pay Later payments will also be removed and paying wallet balances restored."
+        } else {
+            "Delete “$label” ($amountLabel)? You can use Undo after deletion."
+        }
         IconColorPickerHelper.showActionConfirm(
             this, "🗑️", "Delete Transaction?",
-            "Delete “$label” ($amountLabel)? You can use Undo after deletion.",
+            msg,
             "Delete", danger = true
         ) {
             deleteTransactionFromDatabase(transaction)
@@ -1263,9 +1354,15 @@ class MainActivity : AppCompatActivity() {
         val label = transaction.description.ifBlank { transaction.category }
         val amountLabel = formatTransactionAmountInLkr(transaction)
         restoreSwipedTransactionRow(adapterPosition)
+        val hasPayments = PayableManager.getInstance(this).getPaymentsForTransaction(transaction).isNotEmpty()
+        val msg = if (hasPayments) {
+            "Delete “$label” ($amountLabel)? Linked Pay Later payments will also be removed and paying wallet balances restored."
+        } else {
+            "Delete “$label” ($amountLabel)? You can use Undo after deletion."
+        }
         IconColorPickerHelper.showActionConfirm(
             this, "🗑️", "Delete Transaction?",
-            "Delete “$label” ($amountLabel)? You can use Undo after deletion.",
+            msg,
             "Delete", danger = true
         ) {
             deleteTransactionFromDatabase(transaction)
@@ -1279,6 +1376,7 @@ class MainActivity : AppCompatActivity() {
                     it.description == transaction.description &&
                     it.totalMinor == transaction.amount)
         }
+        PayableManager.getInstance(applicationContext).deletePaymentsForTransaction(transaction)
         // Persist the visible deletion first, but do not start cloud sync until Room has
         // committed the delete. Otherwise an in-flight snapshot can still contain the row.
         persistState(triggerSync = false)
@@ -1340,7 +1438,11 @@ class MainActivity : AppCompatActivity() {
         recentTransactions.clear()
         recentTransactions.addAll(preMapped ?: transactions.map { it.toUiTransaction() })
         refreshAllScreens()
-        WidgetDataHelper.refreshAllWidgetsAsync(this)
+        binding.root.post {
+            if (!isFinishing && !isDestroyed) {
+                WidgetDataHelper.refreshAllWidgetsAsync(this)
+            }
+        }
     }
 
     private fun setupCharts() {
@@ -1471,11 +1573,12 @@ class MainActivity : AppCompatActivity() {
         val normalCard = binding.homeHeroBalanceCard
         val stickyCard = binding.homeStickyCompactCard
         val cardStage = binding.homeBalanceCardStage
-        val blurSurfaceColor = ContextCompat.getColor(this, R.color.rss_surface)
+        val blurSurfaceColor = ContextCompat.getColor(this, R.color.rss_surface_soft)
 
         header.setupWith(blurTarget)
             .setBlurRadius(8f)
-            .setOverlayColor(androidx.core.graphics.ColorUtils.setAlphaComponent(blurSurfaceColor, 0))
+            .setOverlayColor(blurSurfaceColor)
+        header.setBackgroundColor(blurSurfaceColor)
         // Keep expensive real-time backdrop blur disabled during fast scroll to preserve 60/120fps.
         header.setBlurEnabled(false)
         header.clipChildren = false
@@ -1607,11 +1710,12 @@ class MainActivity : AppCompatActivity() {
             stickyTransitionProgress = clamped
 
             // Two-phase mutually exclusive swap: ONLY ONE balance card is ever visible at a time
-            // (eliminates semi-transparent dual-card text ghosting during scroll).
+            // and the switcher tabs collapse cleanly when entering sticky mode (zero empty gap).
             stickyGroup.translationY = 0f
             if (clamped < 0.5f) {
                 val phase = (clamped / 0.5f).coerceIn(0f, 1f)
                 val inv = 1f - phase
+                if (viewSwitcher.visibility != View.VISIBLE) viewSwitcher.visibility = View.VISIBLE
                 viewSwitcher.alpha = inv
                 viewSwitcher.translationY = -switcherFadeShiftPx * phase
 
@@ -1629,6 +1733,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 val phase = ((clamped - 0.5f) / 0.5f).coerceIn(0f, 1f)
                 val inv = 1f - phase
+                if (viewSwitcher.visibility != View.GONE) viewSwitcher.visibility = View.GONE
                 viewSwitcher.alpha = 0f
                 viewSwitcher.translationY = -switcherFadeShiftPx
 
@@ -1771,7 +1876,6 @@ class MainActivity : AppCompatActivity() {
                 normalCard.scaleX = 1f
                 normalCard.scaleY = 1f
             } else {
-                if (viewSwitcher.visibility != View.VISIBLE) viewSwitcher.visibility = View.VISIBLE
                 applyTransitionProgress(progress)
             }
 
@@ -1785,7 +1889,7 @@ class MainActivity : AppCompatActivity() {
                     .setInterpolator(interpolator)
                     .start()
             }
-            val overlayAlpha = if (elevated) 240 else 0
+            val overlayAlpha = 255
             if (overlayAlpha != lastOverlayAlpha) {
                 lastOverlayAlpha = overlayAlpha
                 header.setOverlayColor(
@@ -1823,7 +1927,7 @@ class MainActivity : AppCompatActivity() {
             if (!lastIsSticky && scroll.scrollY <= exitStickyThresholdPx) {
                 lastHeaderMeasuredHeight = h
                 val scrollContent = scroll.getChildAt(0) as? View
-                val netPaddingTop = (h - dp(12)).coerceAtLeast(0)
+                val netPaddingTop = (h + dp(2)).coerceAtLeast(0)
                 scrollContent?.setPadding(
                     scrollContent.paddingLeft,
                     netPaddingTop,
@@ -1974,13 +2078,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateHomeViewModeUi() {
-        val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
+        val textColor = ContextCompat.getColor(this, R.color.rss_text)
         if (!isCalendarMode) {
             ThemeManager.applyAccentPill(binding.homeViewListPill)
             binding.homeViewListPill.setTypeface(null, Typeface.BOLD)
             binding.homeViewCalendarPill.setBackgroundResource(R.drawable.soft_pill)
-            binding.homeViewCalendarPill.setTextColor(mutedColor)
-            binding.homeViewCalendarPill.setTypeface(null, Typeface.NORMAL)
+            binding.homeViewCalendarPill.setTextColor(textColor)
+            binding.homeViewCalendarPill.setTypeface(null, Typeface.BOLD)
             binding.homeCalendarCard.visibility = View.GONE
             binding.homeBalanceCardStage.visibility = View.VISIBLE
             binding.transactionHistoryHeader.visibility = View.VISIBLE
@@ -1988,8 +2092,8 @@ class MainActivity : AppCompatActivity() {
             ThemeManager.applyAccentPill(binding.homeViewCalendarPill)
             binding.homeViewCalendarPill.setTypeface(null, Typeface.BOLD)
             binding.homeViewListPill.setBackgroundResource(R.drawable.soft_pill)
-            binding.homeViewListPill.setTextColor(mutedColor)
-            binding.homeViewListPill.setTypeface(null, Typeface.NORMAL)
+            binding.homeViewListPill.setTextColor(textColor)
+            binding.homeViewListPill.setTypeface(null, Typeface.BOLD)
             binding.homeBalanceCardStage.visibility = View.GONE
             binding.transactionHistoryHeader.visibility = View.GONE
             binding.transactionsRecyclerView.visibility = View.GONE
@@ -2434,13 +2538,28 @@ class MainActivity : AppCompatActivity() {
                         setTypeface(typeface, Typeface.BOLD)
                         setTextColor(textColor)
                     })
-                    mid.addView(TextView(this).apply {
-                        text = tx.wallet.ifBlank { "Cash" }
+                    val walletSubRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    val walletName = tx.wallet.ifBlank { "Cash" }
+                    walletSubRow.addView(
+                        WalletIconHelper.createWalletIconView(
+                            context = this,
+                            walletName = walletName.substringBefore("→").trim(),
+                            sizeDp = 16
+                        ).apply {
+                            (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = dp(5)
+                        }
+                    )
+                    walletSubRow.addView(TextView(this).apply {
+                        text = walletName
                         textSize = 12.5f
                         maxLines = 1
                         ellipsize = TextUtils.TruncateAt.END
                         setTextColor(mutedColor)
                     })
+                    mid.addView(walletSubRow)
 
                     val right = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -2956,7 +3075,10 @@ class MainActivity : AppCompatActivity() {
         binding.root.post {
             if (!isFinishing && !isDestroyed && ThemeManager.isAppearanceEnabled(this) &&
                 ThemeManager.getAppearanceMode(this) != mode
-            ) ThemeManager.setAppearanceMode(this, mode)
+            ) {
+                SecurityManager.markInternalRecreate()
+                ThemeManager.setAppearanceMode(this, mode)
+            }
         }
     }
 
@@ -3533,15 +3655,22 @@ class MainActivity : AppCompatActivity() {
     private fun checkPinProtection() {
         val security = SecurityManager.getInstance(this)
         if (!security.isPinEnabled()) return
-        if (!isSessionUnlocked && security.hasUnlockedSession()) isSessionUnlocked = true
+        if (!security.hasUnlockedSession()) {
+            isSessionUnlocked = false
+        }
 
         if (security.shouldRequireUnlockOnResume(isSessionUnlocked)) {
             val root = binding.root as? ViewGroup ?: return
-            // onResume can run more than once while a PIN/biometric prompt is
+            // onStart / onResume can run more than once while a PIN/biometric prompt is
             // already visible. Reuse the existing lock surface instead of
             // stacking another non-dismissible overlay above it.
-            if (root.findViewWithTag<View>("pin_lock_overlay_root") != null) return
+            val existingOverlay = root.findViewWithTag<View>("pin_lock_overlay_root")
+            if (existingOverlay != null) {
+                existingOverlay.bringToFront()
+                return
+            }
             isSessionUnlocked = false
+            SecurityManager.processSessionUnlocked = false
             PinLockOverlay.show(
                 context = this,
                 root = root,
@@ -3848,7 +3977,8 @@ class MainActivity : AppCompatActivity() {
                 currencyCode = w.currencyCode,
                 icon = w.icon,
                 color = w.color,
-                currentBalanceMinor = balanceByWallet[w.name] ?: w.openingMinor
+                currentBalanceMinor = balanceByWallet[w.name] ?: w.openingMinor,
+                bankLogoId = w.bankLogoId
             )
         }
         val includedOpening = wallets.filter { !it.excluded }.sumOf { it.openingMinor }
@@ -3979,8 +4109,13 @@ class MainActivity : AppCompatActivity() {
             ).map { Triple(it.label, it.amountMinor, it.transactionCount) }
         }
 
+        val walletMetaMap = WalletIconHelper.loadSavedWalletMap(this)
         val slices = grouped.mapIndexed { idx, (label, minor, _) ->
-            val badge = if (reportRankingByWallet) CategoryIconHelper.badgeForWallet(label) else CategoryIconHelper.badgeForCategory(label)
+            val badge = if (reportRankingByWallet) {
+                WalletIconHelper.resolveBadge(this, label, walletMetaMap)
+            } else {
+                CategoryIconHelper.badgeForCategory(label, this)
+            }
             CategoryPieChartView.Slice(
                 label = label,
                 value = BigDecimal.valueOf(minor, 2).toDouble(),
@@ -4010,7 +4145,11 @@ class MainActivity : AppCompatActivity() {
 
         grouped.forEachIndexed { idx, (label, minor, count) ->
             val pct = if (rankTotalMinor > 0L) (minor.toDouble() / rankTotalMinor.toDouble()) * 100.0 else 0.0
-            val badge = if (reportRankingByWallet) CategoryIconHelper.badgeForWallet(label) else CategoryIconHelper.badgeForCategory(label)
+            val badge = if (reportRankingByWallet) {
+                WalletIconHelper.resolveBadge(this, label, walletMetaMap)
+            } else {
+                CategoryIconHelper.badgeForCategory(label, this)
+            }
             val barColor = badge.accentColor
 
             val row = LinearLayout(this).apply {
@@ -4027,12 +4166,28 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             }
-            val iconCircle = TextView(this).apply {
-                text = badge.emoji
-                textSize = 20f
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
-                background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+            val iconCircle: View = if (reportRankingByWallet) {
+                val meta = walletMetaMap[label.lowercase(Locale.ROOT)]
+                WalletIconHelper.createWalletIconView(
+                    context = this,
+                    walletName = label,
+                    walletType = meta?.type.orEmpty(),
+                    icon = badge.emoji,
+                    color = badge.accentColor,
+                    bankLogoId = meta?.bankLogoId.orEmpty(),
+                    sizeDp = 44,
+                    metaMap = walletMetaMap
+                ).apply {
+                    (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = dp(12)
+                }
+            } else {
+                TextView(this).apply {
+                    text = badge.emoji
+                    textSize = 20f
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
+                    background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+                }
             }
             val body = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -4172,65 +4327,16 @@ class MainActivity : AppCompatActivity() {
         badge: CategoryBadge,
         sizeDp: Int,
         forceWhiteCircle: Boolean = false
-    ): View {
-        val bank = if (WalletPolicy.supportsBankLogo(wallet.type)) SriLankanBankCatalog.find(wallet.bankLogoId) else null
-        if (bank != null) {
-            val frame = FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
-                clipChildren = true
-                clipToPadding = true
-                clipToOutline = true
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.WHITE)
-                    if (!forceWhiteCircle) {
-                        setStroke(dp(1), Color.argb(40, Color.red(badge.accentColor), Color.green(badge.accentColor), Color.blue(badge.accentColor)))
-                    }
-                }
-            }
-            if (bank.imageUrl.isNullOrBlank()) {
-                frame.addView(TextView(this).apply {
-                    text = "SLSB"
-                    textSize = 10f
-                    setTypeface(null, Typeface.BOLD)
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.DKGRAY)
-                    layoutParams = FrameLayout.LayoutParams(-1, -1)
-                    contentDescription = "${bank.name}; official logo image unavailable"
-                })
-            } else {
-                val logo = ImageView(this).apply {
-                    scaleType = ImageView.ScaleType.CENTER_INSIDE
-                    adjustViewBounds = true
-                    setPadding(dp(7), dp(7), dp(7), dp(7))
-                    layoutParams = FrameLayout.LayoutParams(-1, -1)
-                    contentDescription = bank.name
-                }
-                frame.addView(logo)
-                BankLogoImageLoader.load(this, logo, bank.id, bank.imageUrl)
-            }
-            return frame
-        }
-        return TextView(this).apply {
-            text = badge.emoji
-            textSize = when {
-                sizeDp >= 52 -> 24f
-                sizeDp >= 40 -> 20f
-                sizeDp >= 34 -> 18f
-                else -> 15f
-            }
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
-            background = if (forceWhiteCircle) {
-                GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.WHITE)
-                }
-            } else {
-                CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
-            }
-        }
-    }
+    ): View = WalletIconHelper.createWalletIconView(
+        context = this,
+        walletName = wallet.name,
+        walletType = wallet.type,
+        icon = badge.emoji,
+        color = badge.accentColor,
+        bankLogoId = wallet.bankLogoId,
+        sizeDp = sizeDp,
+        forceWhiteCircle = forceWhiteCircle
+    )
 
     private fun renderAccounts() {
         binding.accountsContainer.removeAllViews()
@@ -4238,18 +4344,28 @@ class MainActivity : AppCompatActivity() {
 
         val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
         val nowMs = System.currentTimeMillis()
+        val payableManager = PayableManager.getInstance(this).also { it.reloadFromPrefs() }
+        val eligibleEntities = recentTransactions
+            .filter { !(ignoreFuture && it.timestampMillis > nowMs) }
+            .map { it.toEntity() }
         val balanceByWallet = computeAllWalletBalances(ignoreFuture, nowMs)
-        val balances = wallets.map { it to (balanceByWallet[it.name] ?: it.openingMinor) }
-        val includedBalances = balances.filter { !it.first.excluded }
-        val assetsMinor = includedBalances.filter { it.second >= 0L }.sumOf { it.second }
-        val negativeWalletMinor = includedBalances.filter { it.second < 0L }.sumOf { -it.second }
+        val balances = wallets.map { it to (balanceByWallet[it.name] ?: if (it.payLaterEnabled) 0L else it.openingMinor) }
+        val includedNormalBalances = balances.filter { !it.first.excluded && !it.first.payLaterEnabled }
+        val includedPayableBalances = balances.filter { !it.first.excluded && it.first.payLaterEnabled }
+        val assetsMinor = includedNormalBalances.filter { it.second >= 0L }.sumOf { it.second }
+        val negativeWalletMinor = includedNormalBalances.filter { it.second < 0L }.sumOf { -it.second }
+        val payablesLiabilityMinor = includedPayableBalances.filter { it.second > 0L }.sumOf { it.second }
         val borrowedDebtsMinor = DebtManager.getInstance(this).getTotalBorrowedMinor()
-        val totalDebtsMinor = negativeWalletMinor + borrowedDebtsMinor
+        val totalDebtsMinor = negativeWalletMinor + borrowedDebtsMinor + payablesLiabilityMinor
         val netAssetsMinor = assetsMinor - totalDebtsMinor
 
         binding.netAssetsText.text = displayMinor(netAssetsMinor)
         binding.netAssetsText.setTextColor(ContextCompat.getColor(this, if (netAssetsMinor < 0L) R.color.rss_expense else R.color.rss_text))
-        binding.accountsBalanceSubtitle.text = "${wallets.size} accounts connected"
+        binding.accountsBalanceSubtitle.text = if (payablesLiabilityMinor > 0L) {
+            "${wallets.size} accounts connected • Payables: ${displayMinor(payablesLiabilityMinor)}"
+        } else {
+            "${wallets.size} accounts connected"
+        }
 
         // Keep the AI Studio balance metrics in the sticky Wallet header.
         var allIncomeMinor = 0L
@@ -4389,40 +4505,52 @@ class MainActivity : AppCompatActivity() {
                             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                         }
                         info.addView(TextView(this).apply {
-                            text = wallet.name
+                            text = if (wallet.payLaterEnabled) "${wallet.name} • Pay Later" else wallet.name
                             textSize = 13.5f
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                             setTypeface(typeface, Typeface.BOLD)
                             setTextColor(textColor)
                         })
-                        val inc = walletIncomeMap[wallet.name] ?: 0L
-                        val exp = walletExpenseMap[wallet.name] ?: 0L
-                        val metricsRow = LinearLayout(this).apply {
-                            orientation = LinearLayout.HORIZONTAL
-                            gravity = Gravity.CENTER_VERTICAL
+                        if (wallet.payLaterEnabled) {
+                            val summary = payableManager.totalSummaryForWallet(wallet.name, eligibleEntities)
+                            info.addView(TextView(this).apply {
+                                text = "Billed ${formatWalletDisplayMinor(wallet, summary.first)} • Paid ${formatWalletDisplayMinor(wallet, summary.second)}${if (wallet.excluded) " • Excl" else ""}"
+                                textSize = 9.5f
+                                maxLines = 1
+                                ellipsize = TextUtils.TruncateAt.END
+                                setTextColor(mutedColor)
+                            })
+                        } else {
+                            val inc = walletIncomeMap[wallet.name] ?: 0L
+                            val exp = walletExpenseMap[wallet.name] ?: 0L
+                            val metricsRow = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                            }
+                            metricsRow.addView(TextView(this).apply {
+                                text = "↗${formatWalletDisplayMinor(wallet, inc)}"
+                                textSize = 9.5f
+                                maxLines = 1
+                                setTextColor(greenTextColor)
+                            })
+                            metricsRow.addView(TextView(this).apply {
+                                text = "  ↙${formatWalletDisplayMinor(wallet, exp)}${if (wallet.excluded) " • Excl" else ""}"
+                                textSize = 9.5f
+                                maxLines = 1
+                                ellipsize = TextUtils.TruncateAt.END
+                                setTextColor(redTextColor)
+                            })
+                            info.addView(metricsRow)
                         }
-                        metricsRow.addView(TextView(this).apply {
-                            text = "↗${formatWalletDisplayMinor(wallet, inc)}"
-                            textSize = 9.5f
-                            maxLines = 1
-                            setTextColor(greenTextColor)
-                        })
-                        metricsRow.addView(TextView(this).apply {
-                            text = "  ↙${formatWalletDisplayMinor(wallet, exp)}${if (wallet.excluded) " • Excl" else ""}"
-                            textSize = 9.5f
-                            maxLines = 1
-                            ellipsize = TextUtils.TruncateAt.END
-                            setTextColor(redTextColor)
-                        })
-                        info.addView(metricsRow)
                         card.addView(info)
                         card.addView(TextView(this).apply {
-                            text = formatWalletDisplayMinor(wallet, bal)
+                            text = if (wallet.payLaterEnabled && bal > 0L) "Due ${formatWalletDisplayMinor(wallet, bal)}"
+                                else formatWalletDisplayMinor(wallet, bal)
                             textSize = 13.5f
                             maxLines = 1
                             setTypeface(typeface, Typeface.BOLD)
-                            setTextColor(if (bal < 0L) expenseColor else textColor)
+                            setTextColor(if (wallet.payLaterEnabled && bal > 0L) expenseColor else if (bal < 0L) expenseColor else textColor)
                             setPadding(dp(6), 0, dp(4), 0)
                         })
                         card.addView(walletDragHandle(wallet))
@@ -4499,26 +4627,38 @@ class MainActivity : AppCompatActivity() {
                             setPadding(0, dp(5), 0, 0)
                         })
                         tile.addView(TextView(this).apply {
-                            text = formatWalletDisplayMinor(wallet, bal)
+                            text = if (wallet.payLaterEnabled && bal > 0L) "Due ${formatWalletDisplayMinor(wallet, bal)}"
+                                else formatWalletDisplayMinor(wallet, bal)
                             textSize = 10.5f
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                             gravity = Gravity.CENTER
                             setTypeface(null, Typeface.BOLD)
-                            setTextColor(if (bal < 0L) expenseColor else badge.accentColor)
+                            setTextColor(if (bal < 0L || (wallet.payLaterEnabled && bal > 0L)) expenseColor else badge.accentColor)
                             setPadding(0, dp(1), 0, 0)
                         })
-                        val inc = walletIncomeMap[wallet.name] ?: 0L
-                        val exp = walletExpenseMap[wallet.name] ?: 0L
-                        tile.addView(TextView(this).apply {
-                            text = "↗${formatWalletDisplayMinor(wallet, inc)} ↙${formatWalletDisplayMinor(wallet, exp)}"
-                            textSize = 8f
-                            maxLines = 1
-                            ellipsize = TextUtils.TruncateAt.END
-                            gravity = Gravity.CENTER
-                            setTextColor(mutedColor)
-                            setPadding(0, dp(2), 0, 0)
-                        })
+                        if (wallet.payLaterEnabled) {
+                            tile.addView(TextView(this).apply {
+                                text = "⏳ Pay Later"
+                                textSize = 8f
+                                maxLines = 1
+                                gravity = Gravity.CENTER
+                                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_orange))
+                                setPadding(0, dp(2), 0, 0)
+                            })
+                        } else {
+                            val inc = walletIncomeMap[wallet.name] ?: 0L
+                            val exp = walletExpenseMap[wallet.name] ?: 0L
+                            tile.addView(TextView(this).apply {
+                                text = "↗${formatWalletDisplayMinor(wallet, inc)} ↙${formatWalletDisplayMinor(wallet, exp)}"
+                                textSize = 8f
+                                maxLines = 1
+                                ellipsize = TextUtils.TruncateAt.END
+                                gravity = Gravity.CENTER
+                                setTextColor(mutedColor)
+                                setPadding(0, dp(2), 0, 0)
+                            })
+                        }
                         row.addView(tile)
                     }
                     repeat(3 - rowWallets.size) {
@@ -4656,7 +4796,7 @@ class MainActivity : AppCompatActivity() {
 
                             // Middle wallet name
                             card.addView(TextView(this).apply {
-                                text = wallet.name
+                                text = if (wallet.payLaterEnabled) "${wallet.name} (Pay Later)" else wallet.name
                                 textSize = 12f
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
@@ -4666,9 +4806,10 @@ class MainActivity : AppCompatActivity() {
                                 setPadding(0, dp(4), 0, 0)
                             })
 
-                            // Below name: Amount balance
+                            // Below name: Amount balance (or Outstanding Payables due)
                             card.addView(TextView(this).apply {
-                                text = formatWalletDisplayMinor(wallet, bal)
+                                text = if (wallet.payLaterEnabled && bal > 0L) "Due ${formatWalletDisplayMinor(wallet, bal)}"
+                                    else formatWalletDisplayMinor(wallet, bal)
                                 textSize = 14f
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
@@ -4681,7 +4822,7 @@ class MainActivity : AppCompatActivity() {
                                 layoutParams = LinearLayout.LayoutParams(1, 0, 1f)
                             })
 
-                            // Bottom translucent rounded footer pill: Income | Expenses
+                            // Bottom translucent rounded footer pill: Income | Expenses OR Pay Later summary
                             val bottomPill = LinearLayout(this).apply {
                                 orientation = LinearLayout.HORIZONTAL
                                 gravity = Gravity.CENTER_VERTICAL
@@ -4693,32 +4834,60 @@ class MainActivity : AppCompatActivity() {
                                 }
                                 layoutParams = LinearLayout.LayoutParams(-1, -2)
                             }
-                            val incBal = walletIncomeMap[wallet.name] ?: 0L
-                            val expBal = walletExpenseMap[wallet.name] ?: 0L
-                            bottomPill.addView(TextView(this).apply {
-                                text = "↗ ${formatWalletDisplayMinor(wallet, incBal)}"
-                                textSize = 8.8f
-                                setTypeface(null, Typeface.BOLD)
-                                setTextColor(Color.parseColor("#D1FAE5"))
-                                maxLines = 1
-                                ellipsize = TextUtils.TruncateAt.END
-                            }, LinearLayout.LayoutParams(0, -2, 1f))
-                            bottomPill.addView(View(this).apply {
-                                setBackgroundColor(Color.argb(55, 255, 255, 255))
-                                layoutParams = LinearLayout.LayoutParams(dp(1), dp(11)).apply {
-                                    marginStart = dp(4)
-                                    marginEnd = dp(4)
-                                }
-                            })
-                            bottomPill.addView(TextView(this).apply {
-                                text = "↙ ${formatWalletDisplayMinor(wallet, expBal)}"
-                                textSize = 8.8f
-                                setTypeface(null, Typeface.BOLD)
-                                setTextColor(Color.parseColor("#FEE2E2"))
-                                maxLines = 1
-                                ellipsize = TextUtils.TruncateAt.END
-                                gravity = Gravity.END
-                            }, LinearLayout.LayoutParams(0, -2, 1f))
+                            if (wallet.payLaterEnabled) {
+                                val summary = payableManager.totalSummaryForWallet(wallet.name, eligibleEntities)
+                                bottomPill.addView(TextView(this).apply {
+                                    text = "Bill ${formatWalletDisplayMinor(wallet, summary.first)}"
+                                    textSize = 8.8f
+                                    setTypeface(null, Typeface.BOLD)
+                                    setTextColor(Color.parseColor("#FDE68A"))
+                                    maxLines = 1
+                                    ellipsize = TextUtils.TruncateAt.END
+                                }, LinearLayout.LayoutParams(0, -2, 1f))
+                                bottomPill.addView(View(this).apply {
+                                    setBackgroundColor(Color.argb(55, 255, 255, 255))
+                                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(11)).apply {
+                                        marginStart = dp(4)
+                                        marginEnd = dp(4)
+                                    }
+                                })
+                                bottomPill.addView(TextView(this).apply {
+                                    text = "Paid ${formatWalletDisplayMinor(wallet, summary.second)}"
+                                    textSize = 8.8f
+                                    setTypeface(null, Typeface.BOLD)
+                                    setTextColor(Color.parseColor("#D1FAE5"))
+                                    maxLines = 1
+                                    ellipsize = TextUtils.TruncateAt.END
+                                    gravity = Gravity.END
+                                }, LinearLayout.LayoutParams(0, -2, 1f))
+                            } else {
+                                val incBal = walletIncomeMap[wallet.name] ?: 0L
+                                val expBal = walletExpenseMap[wallet.name] ?: 0L
+                                bottomPill.addView(TextView(this).apply {
+                                    text = "↗ ${formatWalletDisplayMinor(wallet, incBal)}"
+                                    textSize = 8.8f
+                                    setTypeface(null, Typeface.BOLD)
+                                    setTextColor(Color.parseColor("#D1FAE5"))
+                                    maxLines = 1
+                                    ellipsize = TextUtils.TruncateAt.END
+                                }, LinearLayout.LayoutParams(0, -2, 1f))
+                                bottomPill.addView(View(this).apply {
+                                    setBackgroundColor(Color.argb(55, 255, 255, 255))
+                                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(11)).apply {
+                                        marginStart = dp(4)
+                                        marginEnd = dp(4)
+                                    }
+                                })
+                                bottomPill.addView(TextView(this).apply {
+                                    text = "↙ ${formatWalletDisplayMinor(wallet, expBal)}"
+                                    textSize = 8.8f
+                                    setTypeface(null, Typeface.BOLD)
+                                    setTextColor(Color.parseColor("#FEE2E2"))
+                                    maxLines = 1
+                                    ellipsize = TextUtils.TruncateAt.END
+                                    gravity = Gravity.END
+                                }, LinearLayout.LayoutParams(0, -2, 1f))
+                            }
                             card.addView(bottomPill)
 
                             row.addView(card)
@@ -4894,7 +5063,9 @@ class MainActivity : AppCompatActivity() {
             icon = wallet.icon,
             color = wallet.color,
             currentBalanceMinor = currentBal,
-            initialAmountHistory = wallet.initialAmountHistory.toList()
+            initialAmountHistory = wallet.initialAmountHistory.toList(),
+            bankLogoId = wallet.bankLogoId,
+            payLaterEnabled = wallet.payLaterEnabled
         )
         MainAnalyticsAndDetailHelper.showWalletDetailScreen(
             context = this,
@@ -4923,11 +5094,24 @@ class MainActivity : AppCompatActivity() {
                     unitMinor = snap.totalMinor,
                     wallet = snap.wallet,
                     memo = snap.memo,
-                    recurring = snap.recurring
+                    recurring = snap.recurring,
+                    walletSplitsJson = snap.walletSplitsJson,
+                    currencyCode = snap.currencyCode,
+                    lkrAmountMinor = snap.lkrAmountMinor,
+                    exchangeRateToLkrScaled = snap.exchangeRateToLkrScaled
                 )
                 showTransactionActionSheet(match)
             },
-            onAddTransactionForWallet = { wName -> openAddTransactionPage(prefillWallet = wName) }
+            onAddTransactionForWallet = { wName -> openAddTransactionPage(prefillWallet = wName) },
+            onPayableUpdated = {
+                PayableManager.getInstance(this).reloadFromPrefs()
+                recalculateFinancialState()
+                refreshAllScreens()
+                transactionAdapter.refreshFormatting()
+                wallets.firstOrNull { it.name.equals(wallet.name, ignoreCase = true) }?.let { freshWallet ->
+                    showAccountHistory(freshWallet)
+                }
+            }
         )
     }
 
@@ -5721,7 +5905,11 @@ class MainActivity : AppCompatActivity() {
         val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
         val name = field("Wallet name", existing?.name ?: "", InputType.TYPE_CLASS_TEXT)
         val type = dropdownField("Account type", listOf("Cash", "Bank", "Card", "Savings", "Credit", "Investment", "Other"), existing?.type ?: "Bank")
-        val opening = field("Opening balance", existing?.openingMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "0.00", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val opening = field("Opening balance", if (existing?.payLaterEnabled == true) "0.00" else existing?.openingMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "0.00", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL).apply {
+            if (existing?.payLaterEnabled == true) {
+                isEnabled = false
+            }
+        }
         container.addView(name); container.addView(type); container.addView(opening)
 
         val dialog = MaterialAlertDialogBuilder(this)
@@ -5735,14 +5923,14 @@ class MainActivity : AppCompatActivity() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val newName = name.text.toString().trim()
                 val newType = type.text.toString().trim().ifEmpty { "Other" }
-                val newOpening = parseMinor(opening.text.toString())
+                val newOpening = if (existing?.payLaterEnabled == true) 0L else parseMinor(opening.text.toString())
                 if (newName.isEmpty()) { Snackbar.make(binding.root, "Enter a wallet name", Snackbar.LENGTH_SHORT).show(); return@setOnClickListener }
                 if (wallets.any { it.name.equals(newName, true) && it !== existing }) { Snackbar.make(binding.root, "Wallet name already exists", Snackbar.LENGTH_SHORT).show(); return@setOnClickListener }
                 if (existing == null) {
                     wallets.add(Wallet(newName, newType, newOpening))
                 } else {
                     val oldName = existing.name
-                    if (existing.openingMinor != newOpening) {
+                    if (!existing.payLaterEnabled && existing.openingMinor != newOpening) {
                         existing.initialAmountHistory.add(
                             WalletInitialAmountChange(existing.openingMinor, newOpening, System.currentTimeMillis())
                         )
@@ -5760,6 +5948,9 @@ class MainActivity : AppCompatActivity() {
                                 tx.wallet = newName
                             }
                         }
+                    }
+                    if (!oldName.equals(newName, ignoreCase = true)) {
+                        PayableManager.getInstance(this@MainActivity).renameWallet(oldName, newName)
                     }
                     syncTransactionsToDatabase()
                 }
@@ -5787,7 +5978,8 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }.getOrDefault(emptyList())
-                roomTransactions.any { tx ->
+                val hasPayablePayments = PayableManager.getInstance(applicationContext).hasPaymentsForWallet(wallet.name)
+                hasPayablePayments || roomTransactions.any { tx ->
                     WalletSplitHelper.matchesWallet(tx.type, wallet.name, tx.wallet, tx.walletSplitsJson)
                 } || preferenceTransactions.any { tx ->
                     WalletSplitHelper.matchesWallet(tx.first, wallet.name, tx.second, tx.third)
@@ -5827,20 +6019,41 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun computeAllWalletBalances(ignoreFuture: Boolean, nowMs: Long): Map<String, Long> {
+        val payableManager = PayableManager.getInstance(this).also { it.reloadFromPrefs() }
+        val normalWallets = mutableListOf<Pair<String, Long>>()
+        val payableWallets = mutableListOf<String>()
+        wallets.forEach { w ->
+            if (w.payLaterEnabled) payableWallets.add(w.name)
+            else normalWallets.add(w.name to w.openingMinor)
+        }
         val entries = ArrayList<WalletBalanceEntry>(recentTransactions.size)
+        val entities = ArrayList<Transaction>(recentTransactions.size)
         for (tx in recentTransactions) {
             if (ignoreFuture && tx.timestampMillis > nowMs) continue
             entries.add(WalletBalanceEntry(tx.type, tx.totalMinor, tx.wallet, tx.walletSplitsJson))
+            entities.add(tx.toEntity())
         }
-        return WalletSplitHelper.computeWalletBalances(
-            wallets = wallets.map { it.name to it.openingMinor },
-            entries = entries
-        )
+        val result = WalletSplitHelper.computeWalletBalances(
+            wallets = normalWallets,
+            entries = entries,
+            extraDeductionsByLower = payableManager.paidByNormalWallet()
+        ).toMutableMap()
+        payableWallets.forEach { pName ->
+            result[pName] = payableManager.totalOutstandingForWallet(pName, entities)
+        }
+        return result
     }
 
     private fun walletBalance(wallet: Wallet): Long {
         val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
         val nowMs = System.currentTimeMillis()
+        val payableManager = PayableManager.getInstance(this).also { it.reloadFromPrefs() }
+        if (wallet.payLaterEnabled) {
+            val entities = recentTransactions
+                .filter { !(ignoreFuture && it.timestampMillis > nowMs) }
+                .map { it.toEntity() }
+            return payableManager.totalOutstandingForWallet(wallet.name, entities)
+        }
         var balance = wallet.openingMinor
         recentTransactions.forEach { tx ->
             if (ignoreFuture && tx.timestampMillis > nowMs) return@forEach
@@ -5852,6 +6065,7 @@ class MainActivity : AppCompatActivity() {
                 walletSplitsJson = tx.walletSplitsJson
             )
         }
+        balance -= payableManager.paidAmountForNormalWallet(wallet.name)
         return balance
     }
 
@@ -5887,58 +6101,114 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun recalculateFinancialState() {
+        val payableManager = PayableManager.getInstance(this).also { it.reloadFromPrefs() }
+        val openingLkr = wallets.asSequence()
+            .filterNot { it.excluded || it.payLaterEnabled }
+            .sumOf { walletOpeningBalanceLkr(it) }
+        val includedNormalWallets = HashSet<String>(wallets.size * 2)
+        val includedAllWallets = HashSet<String>(wallets.size * 2)
+        val payableExclusionsLower = HashMap<String, Boolean>()
+        for (i in wallets.indices) {
+            val w = wallets[i]
+            val key = w.name.trim().lowercase(Locale.ROOT)
+            if (key.isEmpty()) continue
+            if (!w.excluded) {
+                includedAllWallets.add(key)
+                if (!w.payLaterEnabled) includedNormalWallets.add(key)
+            }
+            if (w.payLaterEnabled) {
+                payableExclusionsLower[key] = w.excluded
+            }
+        }
         val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
         val nowMs = System.currentTimeMillis()
-        val includedWalletNames = wallets.asSequence()
-            .filterNot { it.excluded }
-            .map { it.name.trim().lowercase(Locale.ROOT) }
-            .filter { it.isNotEmpty() }
-            .toHashSet()
-        val openingLkr = wallets.asSequence()
-            .filterNot { it.excluded }
-            .sumOf { walletOpeningBalanceLkr(it) }
+        val eligibleEntities = recentTransactions
+            .filter { !(ignoreFuture && it.timestampMillis > nowMs) }
+            .map { it.toEntity() }
+        val paidFromNormalLkr = payableManager.paidFromIncludedNormalWalletsLkr(includedNormalWallets, eligibleEntities)
+        val outstandingPayablesLkr = payableManager.totalOutstandingLiabilityLkr(payableExclusionsLower, eligibleEntities)
 
-        var movementLkr = 0L
+        if (recentTransactions.isEmpty()) {
+            balanceMinor = openingLkr - paidFromNormalLkr
+            incomeMinor = 0L
+            expenseMinor = 0L
+            return
+        }
+
+        var normalMovementLkr = 0L
         var incomeTotal = 0L
         var expenseTotal = 0L
-        recentTransactions.forEach { tx ->
-            if (ignoreFuture && tx.timestampMillis > nowMs) return@forEach
+        for (i in recentTransactions.indices) {
+            val tx = recentTransactions[i]
+            if (ignoreFuture && tx.timestampMillis > nowMs) continue
 
             when (tx.type) {
                 "Income", "Expense" -> {
-                    val sign = if (tx.type == "Income") 1L else -1L
-                    val explicit = WalletSplitHelper.parseExplicitSplits(tx.walletSplitsJson)
-                    val eligibleAmounts = if (explicit.isNotEmpty()) {
-                        explicit.asSequence()
-                            .filter { it.wallet.trim().lowercase(Locale.ROOT) in includedWalletNames }
-                            .map { it.amountMinor }
-                            .toList()
-                    } else if (tx.wallet.trim().lowercase(Locale.ROOT) in includedWalletNames) {
-                        listOf(tx.totalMinor)
-                    } else emptyList()
-                    var eligibleLkr = 0L
-                    eligibleAmounts.forEach { amount ->
-                        val converted = HistoricalCurrencyConversion.convertMinorToLkr(
-                            amount, tx.currencyCode, tx.exchangeRateToLkrScaled
-                        )
-                        eligibleLkr = Math.addExact(eligibleLkr, converted)
+                    val isIncome = tx.type == "Income"
+                    val splitsRaw = tx.walletSplitsJson
+                    var normalEligibleLkr = 0L
+                    var totalEligibleLkr = 0L
+                    if (splitsRaw.isEmpty() || splitsRaw == "[]") {
+                        // Fast zero-allocation path for standard single-wallet transactions (>98% of rows).
+                        val wKey = tx.wallet.trim().lowercase(Locale.ROOT)
+                        if (wKey in includedAllWallets) {
+                            val lkrAmt = HistoricalCurrencyConversion.convertMinorToLkr(
+                                tx.totalMinor, tx.currencyCode, tx.exchangeRateToLkrScaled
+                            )
+                            totalEligibleLkr = lkrAmt
+                            if (wKey in includedNormalWallets) normalEligibleLkr = lkrAmt
+                        }
+                    } else {
+                        val explicit = WalletSplitHelper.parseExplicitSplits(splitsRaw)
+                        if (explicit.isNotEmpty()) {
+                            for (j in explicit.indices) {
+                                val split = explicit[j]
+                                val sKey = split.wallet.trim().lowercase(Locale.ROOT)
+                                if (sKey in includedAllWallets) {
+                                    val lkrAmt = HistoricalCurrencyConversion.convertMinorToLkr(
+                                        split.amountMinor, tx.currencyCode, tx.exchangeRateToLkrScaled
+                                    )
+                                    totalEligibleLkr = Math.addExact(totalEligibleLkr, lkrAmt)
+                                    if (sKey in includedNormalWallets) {
+                                        normalEligibleLkr = Math.addExact(normalEligibleLkr, lkrAmt)
+                                    }
+                                }
+                            }
+                        } else {
+                            val wKey = tx.wallet.trim().lowercase(Locale.ROOT)
+                            if (wKey in includedAllWallets) {
+                                val lkrAmt = HistoricalCurrencyConversion.convertMinorToLkr(
+                                    tx.totalMinor, tx.currencyCode, tx.exchangeRateToLkrScaled
+                                )
+                                totalEligibleLkr = lkrAmt
+                                if (wKey in includedNormalWallets) normalEligibleLkr = lkrAmt
+                            }
+                        }
                     }
-                    movementLkr = Math.addExact(movementLkr, if (sign < 0L) -eligibleLkr else eligibleLkr)
-                    if (tx.type == "Income") incomeTotal = Math.addExact(incomeTotal, eligibleLkr)
-                    else expenseTotal = Math.addExact(expenseTotal, eligibleLkr)
+                    if (normalEligibleLkr != 0L) {
+                        normalMovementLkr = Math.addExact(normalMovementLkr, if (isIncome) normalEligibleLkr else -normalEligibleLkr)
+                    }
+                    if (totalEligibleLkr != 0L) {
+                        if (isIncome) incomeTotal = Math.addExact(incomeTotal, totalEligibleLkr)
+                        else expenseTotal = Math.addExact(expenseTotal, totalEligibleLkr)
+                    }
                 }
                 "Transfer" -> {
-                    val parts = tx.wallet.split("→").map { it.trim() }
-                    if (parts.size == 2) {
-                        val sourceIncluded = parts[0].lowercase(Locale.ROOT) in includedWalletNames
-                        val targetIncluded = parts[1].lowercase(Locale.ROOT) in includedWalletNames
+                    val arrowIdx = tx.wallet.indexOf('→')
+                    if (arrowIdx > 0 && tx.wallet.indexOf('→', arrowIdx + 1) < 0) {
+                        val sourceName = tx.wallet.substring(0, arrowIdx).trim().lowercase(Locale.ROOT)
+                        val targetName = tx.wallet.substring(arrowIdx + 1).trim().lowercase(Locale.ROOT)
+                        val sourceIncluded = sourceName in includedNormalWallets
+                        val targetIncluded = targetName in includedNormalWallets
                         if (sourceIncluded || targetIncluded) {
-                            val details = WalletSplitHelper.parseTransferCurrencyDetails(tx.walletSplitsJson)
+                            val splitsRaw = tx.walletSplitsJson
+                            val details = if (splitsRaw.isEmpty() || splitsRaw == "[]") null
+                                else WalletSplitHelper.parseTransferCurrencyDetails(splitsRaw)
                             if (sourceIncluded) {
                                 val source = HistoricalCurrencyConversion.convertMinorToLkr(
                                     tx.totalMinor, tx.currencyCode, tx.exchangeRateToLkrScaled
                                 )
-                                movementLkr = Math.addExact(movementLkr, -source)
+                                normalMovementLkr = Math.addExact(normalMovementLkr, -source)
                             }
                             if (targetIncluded) {
                                 val targetAmount = details?.targetAmountMinor ?: tx.totalMinor
@@ -5947,14 +6217,15 @@ class MainActivity : AppCompatActivity() {
                                 val target = HistoricalCurrencyConversion.convertMinorToLkr(
                                     targetAmount, targetCurrency, targetRate
                                 )
-                                movementLkr = Math.addExact(movementLkr, target)
+                                normalMovementLkr = Math.addExact(normalMovementLkr, target)
                             }
                         }
                     }
                 }
             }
         }
-        balanceMinor = Math.addExact(openingLkr, movementLkr)
+        val spendableCashLkr = openingLkr + normalMovementLkr - paidFromNormalLkr
+        balanceMinor = spendableCashLkr - outstandingPayablesLkr
         incomeMinor = incomeTotal
         expenseMinor = expenseTotal
     }
@@ -5989,6 +6260,30 @@ class MainActivity : AppCompatActivity() {
                 put("items", items)
             })
         }
+        val persistedWalletsJson = JSONArray().apply {
+            wallets.forEach { w ->
+                put(JSONObject().apply {
+                    put("name", w.name)
+                    put("type", w.type)
+                    put("openingMinor", if (w.payLaterEnabled) 0L else w.openingMinor)
+                    put("excluded", w.excluded)
+                    put("payLaterEnabled", w.payLaterEnabled)
+                    if (w.currencyCode.isNotBlank()) put("currencyCode", w.currencyCode)
+                    if (w.icon.isNotBlank()) put("icon", w.icon)
+                    if (w.bankLogoId.isNotBlank()) put("bankLogoId", w.bankLogoId)
+                    if (w.color != 0) put("color", w.color)
+                    put("initialAmountHistory", JSONArray().apply {
+                        w.initialAmountHistory.forEach { change ->
+                            put(JSONObject().apply {
+                                put("previousMinor", change.previousMinor)
+                                put("newMinor", change.newMinor)
+                                put("timestampMillis", change.timestampMillis)
+                            })
+                        }
+                    })
+                })
+            }
+        }.toString()
         prefs.edit()
             .putString("budgets", BudgetRecord.toJsonArray(budgets).toString())
             .putString("savingsGoals", SavingsGoalRecord.toJsonArray(savingsGoals).toString())
@@ -5997,28 +6292,8 @@ class MainActivity : AppCompatActivity() {
             .putLong("expenseMinor", expenseMinor)
             .putString("transactions", transactionsJson.toString())
             .putString("categories", JSONArray(categories).toString())
-            .putString("wallets", JSONArray().apply {
-                wallets.forEach { w ->
-                    put(JSONObject().apply {
-                        put("name", w.name)
-                        put("type", w.type)
-                        put("openingMinor", w.openingMinor)
-                        put("excluded", w.excluded)
-                        if (w.currencyCode.isNotBlank()) put("currencyCode", w.currencyCode)
-                        if (w.icon.isNotBlank()) put("icon", w.icon)
-                        if (w.color != 0) put("color", w.color)
-                        put("initialAmountHistory", JSONArray().apply {
-                            w.initialAmountHistory.forEach { change ->
-                                put(JSONObject().apply {
-                                    put("previousMinor", change.previousMinor)
-                                    put("newMinor", change.newMinor)
-                                    put("timestampMillis", change.timestampMillis)
-                                })
-                            }
-                        })
-                    })
-                }
-            }.toString())
+            .putString("wallets", persistedWalletsJson)
+            .putString("wallets_json", persistedWalletsJson)
             .apply()
         WidgetDataHelper.refreshAllWidgetsAsync(this)
         if (triggerSync) {
@@ -6040,6 +6315,7 @@ class MainActivity : AppCompatActivity() {
         currentSearchQuery = ""
         isCalendarMode = false
         selectedCalendarDayOfMonth = null
+        PayableManager.getInstance(this).reloadFromPrefs()
         loadPersistedState(forceReloadTransactionsFromPrefs = false)
         reloadTransactionsFromRoomImmediately()
     }
@@ -6062,16 +6338,19 @@ class MainActivity : AppCompatActivity() {
         if (categories.isEmpty()) categories.addAll(defaultCategories)
 
         wallets.clear()
-        prefs.getString("wallets", null)?.takeIf { it.isNotBlank() }?.let { raw ->
+        val rawWallets = listOf(prefs.getString("wallets", null), prefs.getString("wallets_json", null))
+            .firstOrNull { !it.isNullOrBlank() && runCatching { JSONArray(it).length() > 0 }.getOrDefault(false) }
+        rawWallets?.let { raw ->
             try {
                 val a = JSONArray(raw)
                 for (i in 0 until a.length()) {
                     val obj = a.getJSONObject(i)
+                    val payLater = obj.optBoolean("payLaterEnabled", false)
                     wallets.add(
                         Wallet(
                             name = obj.optString("name"),
                             type = obj.optString("type", "Other"),
-                            openingMinor = obj.optLong("openingMinor", 0L),
+                            openingMinor = if (payLater) 0L else obj.optLong("openingMinor", 0L),
                             icon = obj.optString("icon", ""),
                             color = obj.optInt("color", 0),
                             excluded = obj.optBoolean("excluded", false),
@@ -6087,7 +6366,8 @@ class MainActivity : AppCompatActivity() {
                                         timestampMillis = item.optLong("timestampMillis", 0L)
                                     ))
                                 }
-                            }
+                            },
+                            payLaterEnabled = payLater
                         )
                     )
                 }
@@ -6322,7 +6602,8 @@ class MainActivity : AppCompatActivity() {
         var excluded: Boolean = false,
         var currencyCode: String = "",
         var bankLogoId: String = "",
-        var initialAmountHistory: MutableList<WalletInitialAmountChange> = mutableListOf()
+        var initialAmountHistory: MutableList<WalletInitialAmountChange> = mutableListOf(),
+        var payLaterEnabled: Boolean = false
     )
     private data class TransactionItem(val name: String, val quantity: Long, val unitMinor: Long, val totalMinor: Long)
 

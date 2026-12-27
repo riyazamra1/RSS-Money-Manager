@@ -705,17 +705,24 @@ object ExternalCsvImporter {
             })
         }
 
-        // Recalculate wallet balances with the same canonical split/transfer rules
+        // Recalculate wallet balances with the same canonical split/transfer/Pay-Later rules
         // used by the live dashboard. This handles source and destination wallets
         // consistently instead of maintaining a separate simplified calculation.
+        val payableManager = PayableManager.getInstance(context.applicationContext).also { it.reloadFromPrefs() }
+        val paidByNormal = payableManager.paidByNormalWallet()
         val walletBalances = linkedMapOf<String, Long>()
         val walletNamesByKey = linkedMapOf<String, String>()
+        val includedPayableNames = mutableListOf<String>()
         existingWallets.filter { !it.optBoolean("excluded", false) }.forEach { wallet ->
             val name = wallet.optString("name").trim()
-            val key = name.lowercase(Locale.US)
+            val key = name.lowercase(Locale.ROOT)
             if (name.isNotBlank()) {
-                walletNamesByKey[key] = name
-                walletBalances[key] = wallet.optLong("openingMinor", 0L)
+                if (wallet.optBoolean("payLaterEnabled", false)) {
+                    includedPayableNames.add(name)
+                } else {
+                    walletNamesByKey[key] = name
+                    walletBalances[key] = wallet.optLong("openingMinor", 0L) - (paidByNormal[key] ?: 0L)
+                }
             }
         }
         finalAll.forEach { transaction ->
@@ -731,7 +738,10 @@ object ExternalCsvImporter {
                 if (delta != 0L) walletBalances[key] = walletBalances.getValue(key) + delta
             }
         }
-        val netBalance = walletBalances.values.sum()
+        val outstandingPayables = includedPayableNames.sumOf { pName ->
+            payableManager.totalOutstandingForWallet(pName, finalAll)
+        }
+        val netBalance = walletBalances.values.sum() - outstandingPayables
 
         val preferencesSaved = prefs.edit()
             .putString("wallets", walletsArr.toString())

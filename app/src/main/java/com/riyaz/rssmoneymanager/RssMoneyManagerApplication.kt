@@ -2,10 +2,16 @@ package com.riyaz.rssmoneymanager
 
 import android.app.Activity
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.database.sqlite.SQLiteDatabaseLockedException
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.util.Log
+import androidx.appcompat.app.AppCompatActivity
 import androidx.work.Configuration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -34,7 +40,22 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        SecurityManager.resetProcessSessionForColdStart(this)
         ThemeManager.applySavedAppearance(this)
+
+        runCatching {
+            val screenOffReceiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == Intent.ACTION_SCREEN_OFF &&
+                        !externalDocumentPickerActive &&
+                        !SecurityManager.isBiometricPromptShowing
+                    ) {
+                        SecurityManager.getInstance(applicationContext).markMinimized()
+                    }
+                }
+            }
+            registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        }
 
         // Track true foreground/background state for security lock and always-on RSS Core auto-sync
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -45,18 +66,29 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
             override fun onActivityStarted(activity: Activity) {
                 val enteringForeground = activityReferences == 0 && !isActivityChangingConfigurations
                 activityReferences++
+                SecurityManager.clearInternalRecreate()
                 if (enteringForeground) {
                     RssCoreSyncManager.triggerForegroundSyncAsync(applicationContext)
                 }
+                if (activity is AppCompatActivity) {
+                    GlobalAppLockHelper.enforceIfNeeded(activity)
+                }
             }
-            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityResumed(activity: Activity) {
+                if (activity is AppCompatActivity) {
+                    GlobalAppLockHelper.enforceIfNeeded(activity)
+                }
+            }
             override fun onActivityPaused(activity: Activity) {}
             override fun onActivityStopped(activity: Activity) {
                 isActivityChangingConfigurations = activity.isChangingConfigurations
                 activityReferences = (activityReferences - 1).coerceAtLeast(0)
                 if (activityReferences == 0 && !isActivityChangingConfigurations) {
                     // App genuinely moved to background (minimized / recent apps / home screen)
-                    if (!externalDocumentPickerActive) {
+                    if (!SecurityManager.isInternalRecreatePending() &&
+                        !externalDocumentPickerActive &&
+                        !SecurityManager.isBiometricPromptShowing
+                    ) {
                         SecurityManager.getInstance(activity).markMinimized()
                     }
                     RssCoreSyncManager.flushPendingSyncAsync(applicationContext)
@@ -68,6 +100,8 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
 
         CategoryIconHelper.init(this)
         applicationScope.launch(Dispatchers.IO) {
+            // Defer WorkManager & network callback setup so cold start renders frame 1 with zero contention.
+            kotlinx.coroutines.delay(1800L)
             runCatching { RssCoreSyncManager.scheduleOrCancelPeriodicAutoSync(applicationContext) }
             runCatching { RssCoreSyncManager.registerNetworkAutoSyncCallback(applicationContext) }
         }
@@ -77,6 +111,11 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
         executeDatabaseTask {
             try {
                 runCatching {
+                    val hasRoomRows = runBlocking(Dispatchers.IO) { transactionRepository.getCount() > 0 }
+                    if (hasRoomRows && prefs.contains("balanceMinor")) {
+                        // Returning user with Room already populated: skip rewriting multi-MB JSON into SharedPreferences.
+                        return@runCatching
+                    }
                     val dao = database.appStateDao()
                     val roomState = retryDatabaseLocked { dao.getState() }
                     if (roomState != null) {
@@ -91,7 +130,9 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
                         } finally {
                             restoring.set(false)
                         }
-                        seedRoomTransactionsIfEmpty(roomState.transactionsJson)
+                        if (!hasRoomRows) {
+                            seedRoomTransactionsIfEmpty(roomState.transactionsJson)
+                        }
                     } else {
                         migratePreferencesToRoom(prefs, dao, seedTransactionsIfEmpty = true)
                     }
@@ -194,6 +235,17 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
                 executor = Executors.newSingleThreadExecutor()
             }
             executor.execute(task)
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN &&
+            !SecurityManager.isInternalRecreatePending() &&
+            !externalDocumentPickerActive &&
+            !SecurityManager.isBiometricPromptShowing
+        ) {
+            SecurityManager.getInstance(applicationContext).markMinimized()
         }
     }
 

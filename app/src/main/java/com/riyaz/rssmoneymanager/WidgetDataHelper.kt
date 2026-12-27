@@ -18,7 +18,9 @@ object WidgetDataHelper {
     data class WalletLiveBalance(
         val name: String,
         val type: String,
-        val balanceMinor: Long
+        val balanceMinor: Long,
+        val icon: String = "",
+        val payLaterEnabled: Boolean = false
     )
 
     data class WidgetSnapshot(
@@ -41,6 +43,7 @@ object WidgetDataHelper {
     suspend fun computeLiveSnapshot(context: Context): WidgetSnapshot {
         val appContext = context.applicationContext
         CategoryIconHelper.init(appContext)
+        val payableManager = PayableManager.getInstance(appContext).also { it.reloadFromPrefs() }
 
         val prefs = appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         val transactions = runCatching {
@@ -51,10 +54,20 @@ object WidgetDataHelper {
         val nowMs = System.currentTimeMillis()
         val eligibleTransactions = if (ignoreFuture) transactions.filter { it.date <= nowMs } else transactions
 
-        // Parse wallets (name, type, openingMinor, excluded)
-        data class WalletDef(val name: String, val type: String, val openingMinor: Long, val excluded: Boolean = false)
+        // Parse wallets (name, type, openingMinor, excluded, icon, payLaterEnabled)
+        data class WalletDef(
+            val name: String,
+            val type: String,
+            val openingMinor: Long,
+            val excluded: Boolean = false,
+            val icon: String = "",
+            val payLaterEnabled: Boolean = false
+        )
         val walletDefs = mutableListOf<WalletDef>()
-        val rawWallets = prefs.getString("wallets", prefs.getString("wallets_json", null))
+        val rawWallets = listOf(prefs.getString("wallets_json", null), prefs.getString("wallets", null))
+            .firstOrNull { candidate ->
+                !candidate.isNullOrBlank() && runCatching { JSONArray(candidate).length() > 0 }.getOrDefault(false)
+            }
         if (!rawWallets.isNullOrBlank()) {
             runCatching {
                 val arr = JSONArray(rawWallets)
@@ -62,12 +75,15 @@ object WidgetDataHelper {
                     val obj = arr.getJSONObject(i)
                     val wName = obj.optString("name").trim()
                     if (wName.isNotEmpty()) {
+                        val payLater = obj.optBoolean("payLaterEnabled", false)
                         walletDefs.add(
                             WalletDef(
                                 name = wName,
                                 type = obj.optString("type", "Cash"),
-                                openingMinor = obj.optLong("openingMinor", 0L),
-                                excluded = obj.optBoolean("excluded", false)
+                                openingMinor = if (payLater) 0L else obj.optLong("openingMinor", 0L),
+                                excluded = obj.optBoolean("excluded", false),
+                                icon = obj.optString("icon", "").trim(),
+                                payLaterEnabled = payLater
                             )
                         )
                     }
@@ -85,25 +101,33 @@ object WidgetDataHelper {
             )
         }
 
-        // Calculate exact individual wallet balances (supporting split-wallet transactions)
+        val paidByNormal = payableManager.paidByNormalWallet()
+        // Calculate exact individual wallet balances (supporting split-wallet transactions & Pay Later liabilities)
         val walletBalances = walletDefs.map { w ->
-            var bal = w.openingMinor
-            eligibleTransactions.forEach { tx ->
-                bal += WalletSplitHelper.signedDeltaForWallet(
-                    type = tx.type,
-                    targetWallet = w.name,
-                    totalMinor = tx.amount,
-                    walletField = tx.wallet,
-                    walletSplitsJson = tx.walletSplitsJson
-                )
+            if (w.payLaterEnabled) {
+                val due = payableManager.totalOutstandingForWallet(w.name, eligibleTransactions)
+                WalletLiveBalance(w.name, w.type, due, w.icon, payLaterEnabled = true)
+            } else {
+                var bal = w.openingMinor
+                eligibleTransactions.forEach { tx ->
+                    bal += WalletSplitHelper.signedDeltaForWallet(
+                        type = tx.type,
+                        targetWallet = w.name,
+                        totalMinor = tx.amount,
+                        walletField = tx.wallet,
+                        walletSplitsJson = tx.walletSplitsJson
+                    )
+                }
+                bal -= (paidByNormal[w.name.trim().lowercase(java.util.Locale.ROOT)] ?: 0L)
+                WalletLiveBalance(w.name, w.type, bal, w.icon, payLaterEnabled = false)
             }
-            WalletLiveBalance(w.name, w.type, bal)
         }
 
         val totalIncome = eligibleTransactions.filter { it.type == "Income" }.sumOf { it.amount }
         val totalExpense = eligibleTransactions.filter { it.type == "Expense" }.sumOf { it.amount }
-        // Net balance sums only non-excluded wallets (consistent with MainActivity)
-        val netBalance = walletBalances.filterIndexed { index, _ -> !walletDefs[index].excluded }.sumOf { it.balanceMinor }
+        // Net balance = non-excluded normal wallet cash balances minus non-excluded Payable liabilities
+        val netBalance = walletBalances.filterIndexed { index, _ -> !walletDefs[index].excluded }
+            .sumOf { w -> if (w.payLaterEnabled) -w.balanceMinor else w.balanceMinor }
 
         val now = Calendar.getInstance()
         val nowYear = now.get(Calendar.YEAR)

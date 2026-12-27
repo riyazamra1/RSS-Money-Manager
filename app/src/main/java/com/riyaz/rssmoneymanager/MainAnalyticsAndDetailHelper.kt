@@ -56,7 +56,9 @@ data class WalletSnapshot(
     val icon: String,
     val color: Int,
     val currentBalanceMinor: Long,
-    val initialAmountHistory: List<WalletInitialAmountChange> = emptyList()
+    val initialAmountHistory: List<WalletInitialAmountChange> = emptyList(),
+    val bankLogoId: String = "",
+    val payLaterEnabled: Boolean = false
 )
 
 /**
@@ -734,9 +736,10 @@ object MainAnalyticsAndDetailHelper {
                 addView(walletContent)
             }
             var walletDialog: androidx.appcompat.app.AlertDialog? = null
+            val savedWalletMap = WalletIconHelper.loadSavedWalletMap(context)
             fun walletChoice(label: String, isAll: Boolean) {
                 val badge = if (isAll) CategoryBadge("👛", Color.parseColor("#0D8BFF"), Color.parseColor("#E6F4FF"))
-                    else CategoryIconHelper.badgeForCategory(label, context)
+                    else WalletIconHelper.resolveBadge(context, label, savedWalletMap)
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -748,15 +751,27 @@ object MainAnalyticsAndDetailHelper {
                         walletDialog?.dismiss()
                     }
                 }
-                row.addView(TextView(context).apply {
-                    text = badge.emoji
-                    textSize = 19f
-                    gravity = Gravity.CENTER
-                    background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
-                    layoutParams = LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)).apply {
-                        marginEnd = dp(context, 12)
+                val iconView: View = if (isAll) {
+                    TextView(context).apply {
+                        text = badge.emoji
+                        textSize = 19f
+                        gravity = Gravity.CENTER
+                        background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+                        layoutParams = LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)).apply {
+                            marginEnd = dp(context, 12)
+                        }
                     }
-                })
+                } else {
+                    WalletIconHelper.createWalletIconView(
+                        context = context,
+                        walletName = label,
+                        sizeDp = 40,
+                        metaMap = savedWalletMap
+                    ).apply {
+                        (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = dp(context, 12)
+                    }
+                }
+                row.addView(iconView)
                 row.addView(TextView(context).apply {
                     text = label
                     textSize = 15f
@@ -1130,8 +1145,11 @@ object MainAnalyticsAndDetailHelper {
         periodBar.addView(nextBtn)
         outer.addView(periodBar)
 
-        val scroll = ScrollView(context).apply {
+        val stage = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
+        val scroll = ScrollView(context).apply {
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
             isFillViewport = true
         }
         val content = LinearLayout(context).apply {
@@ -1139,7 +1157,48 @@ object MainAnalyticsAndDetailHelper {
             setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 28))
         }
         scroll.addView(content)
-        outer.addView(scroll)
+        stage.addView(scroll)
+
+        val stickyStructureBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.surface_card)
+            elevation = dp(context, 3).toFloat()
+            setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
+            layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
+                setMargins(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 4))
+            }
+            visibility = View.GONE
+        }
+        val stickyLeftCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        val stickyTitleLabel = TextView(context).apply {
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(mutedColor)
+            maxLines = 1
+        }
+        val stickySubLabel = TextView(context).apply {
+            textSize = 12f
+            setTextColor(textColor)
+            maxLines = 1
+        }
+        stickyLeftCol.addView(stickyTitleLabel)
+        stickyLeftCol.addView(stickySubLabel)
+        val stickyTotalLabel = TextView(context).apply {
+            textSize = 17f
+            setTypeface(null, Typeface.BOLD)
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(context, 10) }
+        }
+        stickyStructureBar.addView(stickyLeftCol)
+        stickyStructureBar.addView(stickyTotalLabel)
+        stage.addView(stickyStructureBar)
+        outer.addView(stage)
+
+        var currentChartCard: View? = null
 
         fun renderStructure() {
             val incText = incomeTab.getChildAt(0) as TextView
@@ -1175,6 +1234,23 @@ object MainAnalyticsAndDetailHelper {
                 .map { (cat, list) -> Triple(cat, list.sumOf(amountForTx), list.size) }
                 .sortedByDescending { it.second }
 
+            val sign = if (activeType == "Expense") "-" else "+"
+            val centerAmt = if (hideAmounts) "••••••" else "$sign${formatMinor(totalMinor)}"
+            stickyTitleLabel.text = buildString {
+                append(activeType.uppercase(Locale.US))
+                append(" • ")
+                append(periodState.displayTitle())
+                if (!selectedWallet.isNullOrBlank()) {
+                    append(" • ")
+                    append(selectedWallet)
+                }
+            }
+            stickySubLabel.text = "${grouped.size} categor${if (grouped.size == 1) "y" else "ies"} • ${filtered.size} tx"
+            stickyTotalLabel.text = centerAmt
+            stickyTotalLabel.setTextColor(
+                if (activeType == "Expense") Color.parseColor("#EF4444") else Color.parseColor("#129A5A")
+            )
+
             content.removeAllViews()
 
             // Donut card
@@ -1184,8 +1260,7 @@ object MainAnalyticsAndDetailHelper {
                 setPadding(dp(context, 10), dp(context, 12), dp(context, 10), dp(context, 12))
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 12) }
             }
-            val sign = if (activeType == "Expense") "-" else "+"
-            val centerAmt = if (hideAmounts) "••••••" else "$sign${formatMinor(totalMinor)}"
+            currentChartCard = chartCard
             val slices = grouped.map { (cat, minor, _) ->
                 val b = CategoryIconHelper.badgeForCategory(cat, context)
                 CategoryPieChartView.Slice(cat, BigDecimal.valueOf(minor, 2).toDouble(), b.accentColor)
@@ -1283,32 +1358,40 @@ object MainAnalyticsAndDetailHelper {
             }
         }
 
+        GlobalStickyHeaderHelper.attachScrollRevealStickyBar(scroll, stickyStructureBar) {
+            (currentChartCard?.height ?: dp(context, 240)) - dp(context, 24)
+        }
+
         SwipeTabNavigator.registerOverlaySwipe(
             overlayRoot = page,
             tabCount = 2,
             selectedIndexProvider = { if (activeType == "Income") 0 else 1 },
             onTabSelected = { nextIndex ->
                 activeType = if (nextIndex == 0) "Income" else "Expense"
+                scroll.scrollTo(0, 0)
                 renderStructure()
             }
         )
-        incomeTab.setOnClickListener { activeType = "Income"; renderStructure() }
-        expenseTab.setOnClickListener { activeType = "Expense"; renderStructure() }
+        incomeTab.setOnClickListener { activeType = "Income"; scroll.scrollTo(0, 0); renderStructure() }
+        expenseTab.setOnClickListener { activeType = "Expense"; scroll.scrollTo(0, 0); renderStructure() }
         prevBtn.setOnClickListener {
             if (periodState.mode != PeriodMode.ALL && periodState.mode != PeriodMode.CUSTOM) {
                 periodState = periodState.copy(offset = periodState.offset - 1)
+                scroll.scrollTo(0, 0)
                 renderStructure()
             }
         }
         nextBtn.setOnClickListener {
             if (periodState.mode != PeriodMode.ALL && periodState.mode != PeriodMode.CUSTOM) {
                 periodState = periodState.copy(offset = periodState.offset + 1)
+                scroll.scrollTo(0, 0)
                 renderStructure()
             }
         }
         periodLabel.setOnClickListener {
             PeriodPickerBottomSheet.show(context, periodState) { next ->
                 periodState = next
+                scroll.scrollTo(0, 0)
                 renderStructure()
             }
         }
@@ -1320,6 +1403,7 @@ object MainAnalyticsAndDetailHelper {
                 .setSingleChoiceItems(opts, cur) { d, which ->
                     selectedWallet = if (which == 0) null else opts[which]
                     d.dismiss()
+                    scroll.scrollTo(0, 0)
                     renderStructure()
                 }
                 .show()
@@ -1347,7 +1431,8 @@ object MainAnalyticsAndDetailHelper {
         onEditWallet: () -> Unit,
         onAdjustBalance: (Long) -> Unit,
         onTransactionClick: (AnalyticsTxSnapshot) -> Unit,
-        onAddTransactionForWallet: (String) -> Unit
+        onAddTransactionForWallet: (String) -> Unit,
+        onPayableUpdated: (() -> Unit)? = null
     ) {
         val page = FrameLayout(context).apply {
             tag = "wallet_detail_fullscreen"
@@ -1457,8 +1542,11 @@ object MainAnalyticsAndDetailHelper {
         })
         outer.addView(toolbar)
 
-        val scroll = ScrollView(context).apply {
+        val stage = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
+        val scroll = ScrollView(context).apply {
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
             isFillViewport = true
         }
         val content = LinearLayout(context).apply {
@@ -1466,24 +1554,75 @@ object MainAnalyticsAndDetailHelper {
             setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 90))
         }
 
-        // Hero Colored Card matching 003409
+        val showAdjustBalanceDialog: () -> Unit = {
+            val input = EditText(context).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
+                hint = "Enter current actual balance"
+                setText(BigDecimal.valueOf(wallet.currentBalanceMinor, 2).stripTrailingZeros().toPlainString())
+            }
+            val box = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(context, 20), dp(context, 10), dp(context, 20), 0)
+                addView(input)
+            }
+            MaterialAlertDialogBuilder(context)
+                .setTitle("Adjust Balance (${wallet.name})")
+                .setMessage("Current balance: ${dispWallet(wallet.currentBalanceMinor)}\nEnter the new target balance:")
+                .setView(box)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Update") { _, _ ->
+                    val target = parseMinor(input.text.toString())
+                    dismiss()
+                    onAdjustBalance(target)
+                }
+                .show()
+        }
+
+        val stickyHeader = FrameLayout(context).apply {
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface_soft))
+            setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 4))
+            layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.TOP)
+        }
+
+        // Hero Colored Card matching 003409 with real wallet icon
         val heroCard = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(context, 18), dp(context, 18), dp(context, 18), dp(context, 18))
+            setPadding(dp(context, 18), dp(context, 16), dp(context, 18), dp(context, 16))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(context, 18).toFloat()
                 setColor(badge.accentColor)
             }
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 14) }
+            elevation = dp(context, 3).toFloat()
+            layoutParams = FrameLayout.LayoutParams(-1, -2)
         }
         val heroTop = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        heroTop.addView(
+            WalletIconHelper.createWalletIconView(
+                context = context,
+                walletName = wallet.name,
+                walletType = wallet.type,
+                icon = wallet.icon,
+                color = wallet.color,
+                bankLogoId = wallet.bankLogoId,
+                sizeDp = 32,
+                forceWhiteCircle = true
+            ).apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = dp(context, 10)
+            }
+        )
+        val payableSummary = if (wallet.payLaterEnabled) {
+            PayableManager.getInstance(context).also { it.reloadFromPrefs() }
+                .totalSummaryForWallet(wallet.name, matchedTxs.map(PayableManager::snapshotToEntity))
+        } else null
+        val heroDisplayAmount = payableSummary?.third ?: wallet.currentBalanceMinor
+
         heroTop.addView(TextView(context).apply {
-            text = "${badge.emoji}  ${wallet.type}"
-            textSize = 13f
+            text = if (wallet.payLaterEnabled) "${wallet.type} • Pay Later" else wallet.type
+            textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -1503,12 +1642,23 @@ object MainAnalyticsAndDetailHelper {
         }
         heroCard.addView(heroTop)
 
+        if (wallet.payLaterEnabled) {
+            heroCard.addView(TextView(context).apply {
+                text = "OUTSTANDING PAYABLE"
+                textSize = 10.5f
+                setTypeface(null, Typeface.BOLD)
+                letterSpacing = 0.08f
+                setTextColor(Color.argb(220, 255, 255, 255))
+                setPadding(0, dp(context, 8), 0, 0)
+            })
+        }
+
         heroCard.addView(TextView(context).apply {
-            text = dispWallet(wallet.currentBalanceMinor)
-            textSize = 28f
+            text = dispWallet(heroDisplayAmount)
+            textSize = 27f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
-            setPadding(0, dp(context, 8), 0, dp(context, 6))
+            setPadding(0, dp(context, if (wallet.payLaterEnabled) 2 else 8), 0, dp(context, 6))
         })
 
         if (wallet.excluded) {
@@ -1522,7 +1672,7 @@ object MainAnalyticsAndDetailHelper {
         }
 
         heroCard.addView(TextView(context).apply {
-            text = "ADJUST BALANCE"
+            text = if (wallet.payLaterEnabled) "ADD PAYABLE BILL" else "ADJUST BALANCE"
             textSize = 12.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(badge.accentColor)
@@ -1536,40 +1686,103 @@ object MainAnalyticsAndDetailHelper {
             }
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(context, 4) }
             setOnClickListener {
-                val input = EditText(context).apply {
-                    inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
-                    hint = "Enter current actual balance"
-                    setText(BigDecimal.valueOf(wallet.currentBalanceMinor, 2).stripTrailingZeros().toPlainString())
+                if (wallet.payLaterEnabled) {
+                    dismiss()
+                    onAddTransactionForWallet(wallet.name)
+                } else {
+                    showAdjustBalanceDialog()
                 }
-                val box = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(context, 20), dp(context, 10), dp(context, 20), 0)
-                    addView(input)
-                }
-                MaterialAlertDialogBuilder(context)
-                    .setTitle("Adjust Balance (${wallet.name})")
-                    .setMessage("Current balance: ${dispWallet(wallet.currentBalanceMinor)}\nEnter the new target balance:")
-                    .setView(box)
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Update") { _, _ ->
-                        val target = parseMinor(input.text.toString())
-                        dismiss()
-                        onAdjustBalance(target)
-                    }
-                    .show()
             }
         })
-        heroCard.elevation = dp(context, 4).toFloat()
-        heroCard.clipToOutline = true
-        heroCard.layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-            setMargins(0, dp(context, 4), 0, dp(context, 6))
-        }
-        outer.addView(heroCard, 1)
-        GlobalStickyHeaderHelper.attachSiblingCollapsibleHeader(
-            scroll = scroll,
-            card = heroCard
-        )
 
+        val compactHeroCard = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(context, 16).toFloat()
+                setColor(badge.accentColor)
+            }
+            elevation = dp(context, 3).toFloat()
+            layoutParams = FrameLayout.LayoutParams(-1, -2)
+            visibility = View.GONE
+        }
+        compactHeroCard.addView(
+            WalletIconHelper.createWalletIconView(
+                context = context,
+                walletName = wallet.name,
+                walletType = wallet.type,
+                icon = wallet.icon,
+                color = wallet.color,
+                bankLogoId = wallet.bankLogoId,
+                sizeDp = 30,
+                forceWhiteCircle = true
+            ).apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = dp(context, 10)
+            }
+        )
+        val compactInfoCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        compactInfoCol.addView(TextView(context).apply {
+            text = (if (wallet.payLaterEnabled) "${wallet.type} • Pay Later" else wallet.type) +
+                if (wallet.excluded) " • Excluded" else ""
+            textSize = 11f
+            setTextColor(Color.argb(230, 255, 255, 255))
+            maxLines = 1
+        })
+        compactInfoCol.addView(TextView(context).apply {
+            text = dispWallet(heroDisplayAmount)
+            textSize = 17f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            maxLines = 1
+        })
+        compactHeroCard.addView(compactInfoCol)
+        compactHeroCard.addView(TextView(context).apply {
+            text = if (wallet.payLaterEnabled) "+ BILL" else "ADJUST"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(badge.accentColor)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 6))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(context, 14).toFloat()
+                setColor(Color.WHITE)
+            }
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(context, 8) }
+            setOnClickListener {
+                if (wallet.payLaterEnabled) {
+                    dismiss()
+                    onAddTransactionForWallet(wallet.name)
+                } else {
+                    showAdjustBalanceDialog()
+                }
+            }
+        })
+
+        stickyHeader.addView(heroCard)
+        stickyHeader.addView(compactHeroCard)
+
+        if (wallet.payLaterEnabled) {
+            PayableUiHelper.renderPayableWalletBody(
+                context = context,
+                root = root,
+                activeOverlays = activeOverlays,
+                content = content,
+                wallet = wallet,
+                allTransactions = allTransactions,
+                hideAmounts = hideAmounts,
+                formatMinor = formatMinor,
+                onTransactionClick = onTransactionClick,
+                onPayableUpdated = { onPayableUpdated?.invoke() },
+                onDismissOverlay = dismiss
+            )
+        } else {
         // Transaction Breakdown Summary Card: Initial, Income, Expense, Transfer
         val incTxs = matchedTxs.filter { it.type == "Income" }
         val expTxs = matchedTxs.filter { it.type == "Expense" }
@@ -1798,9 +2011,21 @@ object MainAnalyticsAndDetailHelper {
                 content.addView(loadMore)
             }
         }
+        }
 
         scroll.addView(content)
-        outer.addView(scroll)
+        stage.addView(scroll)
+        stage.addView(stickyHeader)
+        outer.addView(stage)
+        GlobalStickyHeaderHelper.attachOverlayStickySwap(
+            scroll = scroll,
+            scrollContent = content,
+            stickyHeader = stickyHeader,
+            normalCard = heroCard,
+            compactCard = compactHeroCard,
+            collapseRangeDp = 92,
+            extraTopGapDp = 6
+        )
         page.addView(outer, FrameLayout.LayoutParams(-1, -1))
 
         // Floating Blue '+' FAB bottom-right matching 003409
@@ -1891,8 +2116,9 @@ object MainAnalyticsAndDetailHelper {
         val textColor = ContextCompat.getColor(context, R.color.rss_text)
         val mutedColor = ContextCompat.getColor(context, R.color.rss_muted)
         val surfaceColor = ContextCompat.getColor(context, R.color.rss_surface)
+        val walletMetaMap = if (isWalletMode) WalletIconHelper.loadSavedWalletMap(context) else emptyMap()
         val badge = if (isWalletMode) {
-            CategoryIconHelper.badgeForWallet(categoryOrWalletName)
+            WalletIconHelper.resolveBadge(context, categoryOrWalletName, walletMetaMap)
         } else {
             CategoryIconHelper.badgeForCategory(categoryOrWalletName, context, activeType)
         }
@@ -1921,15 +2147,28 @@ object MainAnalyticsAndDetailHelper {
             layoutParams = LinearLayout.LayoutParams(dp(context, 48), dp(context, 48))
             setOnClickListener { dismiss() }
         })
-        toolbar.addView(TextView(context).apply {
-            text = badge.emoji
-            textSize = 18f
-            gravity = Gravity.CENTER
-            background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
-            layoutParams = LinearLayout.LayoutParams(dp(context, 36), dp(context, 36)).apply {
-                marginEnd = dp(context, 10)
+        toolbar.addView(
+            if (isWalletMode) {
+                WalletIconHelper.createWalletIconView(
+                    context = context,
+                    walletName = categoryOrWalletName,
+                    sizeDp = 36,
+                    metaMap = walletMetaMap
+                ).apply {
+                    (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = dp(context, 10)
+                }
+            } else {
+                TextView(context).apply {
+                    text = badge.emoji
+                    textSize = 18f
+                    gravity = Gravity.CENTER
+                    background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+                    layoutParams = LinearLayout.LayoutParams(dp(context, 36), dp(context, 36)).apply {
+                        marginEnd = dp(context, 10)
+                    }
+                }
             }
-        })
+        )
         val titleCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -1992,9 +2231,12 @@ object MainAnalyticsAndDetailHelper {
             setBackgroundColor(ContextCompat.getColor(context, R.color.rss_card_border))
         })
 
-        // Scrollable Summary + List
-        val scroll = ScrollView(context).apply {
+        // Scrollable Summary + List inside sticky overlay stage
+        val stage = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
+        val scroll = ScrollView(context).apply {
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
             isFillViewport = true
         }
         val content = LinearLayout(context).apply {
@@ -2002,7 +2244,105 @@ object MainAnalyticsAndDetailHelper {
             setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 28))
         }
         scroll.addView(content)
-        outer.addView(scroll)
+        stage.addView(scroll)
+
+        val stickyHeader = FrameLayout(context).apply {
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface_soft))
+            setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 4))
+            layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.TOP)
+        }
+
+        val summaryCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.surface_card)
+            setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14))
+            layoutParams = FrameLayout.LayoutParams(-1, -2)
+        }
+        val summaryHeaderText = TextView(context).apply {
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(mutedColor)
+        }
+        val summaryTotalText = TextView(context).apply {
+            textSize = 24f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(context, 4), 0, dp(context, 10))
+        }
+        summaryCard.addView(summaryHeaderText)
+        summaryCard.addView(summaryTotalText)
+
+        val metricsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        fun buildMetricCol(label: String): Pair<LinearLayout, TextView> {
+            val valTv = TextView(context).apply {
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(textColor)
+            }
+            val col = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                addView(TextView(context).apply { text = label; textSize = 11f; setTextColor(mutedColor) })
+                addView(valTv)
+            }
+            return col to valTv
+        }
+        val (txCol, txValText) = buildMetricCol("Transactions")
+        val (shareCol, shareValText) = buildMetricCol("Share")
+        val (avgCol, avgValText) = buildMetricCol("Average")
+        metricsRow.addView(txCol)
+        metricsRow.addView(shareCol)
+        metricsRow.addView(avgCol)
+        summaryCard.addView(metricsRow)
+
+        val compactSummaryCard = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.surface_card)
+            setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
+            layoutParams = FrameLayout.LayoutParams(-1, -2)
+            visibility = View.GONE
+        }
+        val compactLeftCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        val compactHeaderLabel = TextView(context).apply {
+            textSize = 10.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(mutedColor)
+            maxLines = 1
+        }
+        val compactMetaLabel = TextView(context).apply {
+            textSize = 12f
+            setTextColor(textColor)
+            maxLines = 1
+        }
+        compactLeftCol.addView(compactHeaderLabel)
+        compactLeftCol.addView(compactMetaLabel)
+        val compactTotalText = TextView(context).apply {
+            textSize = 17f
+            setTypeface(null, Typeface.BOLD)
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(context, 10) }
+        }
+        compactSummaryCard.addView(compactLeftCol)
+        compactSummaryCard.addView(compactTotalText)
+
+        stickyHeader.addView(summaryCard)
+        stickyHeader.addView(compactSummaryCard)
+        stage.addView(stickyHeader)
+        outer.addView(stage)
+        GlobalStickyHeaderHelper.attachOverlayStickySwap(
+            scroll = scroll,
+            scrollContent = content,
+            stickyHeader = stickyHeader,
+            normalCard = summaryCard,
+            compactCard = compactSummaryCard,
+            collapseRangeDp = 80,
+            extraTopGapDp = 6
+        )
 
         fun renderCategoryDetails() {
             val canStep = activePeriod.mode != PeriodMode.ALL && activePeriod.mode != PeriodMode.CUSTOM
@@ -2059,43 +2399,22 @@ object MainAnalyticsAndDetailHelper {
             val avgMinor = if (matches.isNotEmpty()) categoryTotal / matches.size else 0L
             val sign = if (activeType == "Income") "+" else "-"
 
+            val totalFormatted = if (hideAmounts) "••••••" else "$sign${formatMinor(categoryTotal)}"
+            val shareFormatted = String.format(Locale.US, "%.1f%%", sharePct)
+            val headerTitle = "${activeType.uppercase(Locale.US)} TOTAL • ${activePeriod.displayTitle()}"
+            summaryHeaderText.text = headerTitle
+            summaryTotalText.text = totalFormatted
+            summaryTotalText.setTextColor(typeColor)
+            txValText.text = matches.size.toString()
+            shareValText.text = shareFormatted
+            avgValText.text = if (hideAmounts) "••••" else formatMinor(avgMinor)
+
+            compactHeaderLabel.text = headerTitle
+            compactMetaLabel.text = "${matches.size} tx • $shareFormatted share"
+            compactTotalText.text = totalFormatted
+            compactTotalText.setTextColor(typeColor)
+
             content.removeAllViews()
-
-            // Summary Card
-            val summaryCard = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setBackgroundResource(R.drawable.surface_card)
-                setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14))
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 12) }
-            }
-            summaryCard.addView(TextView(context).apply {
-                text = "${activeType.uppercase(Locale.US)} TOTAL • ${activePeriod.displayTitle()}"
-                textSize = 11f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(mutedColor)
-            })
-            summaryCard.addView(TextView(context).apply {
-                text = if (hideAmounts) "••••••" else "$sign${formatMinor(categoryTotal)}"
-                textSize = 24f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(typeColor)
-                setPadding(0, dp(context, 4), 0, dp(context, 10))
-            })
-
-            val metricsRow = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
-            fun metricCol(label: String, value: String): LinearLayout = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                addView(TextView(context).apply { text = label; textSize = 11f; setTextColor(mutedColor) })
-                addView(TextView(context).apply { text = value; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(textColor) })
-            }
-            metricsRow.addView(metricCol("Transactions", matches.size.toString()))
-            metricsRow.addView(metricCol("Share", String.format(Locale.US, "%.1f%%", sharePct)))
-            metricsRow.addView(metricCol("Average", if (hideAmounts) "••••" else formatMinor(avgMinor)))
-            summaryCard.addView(metricsRow)
-            content.addView(summaryCard)
 
             if (matches.isEmpty()) {
                 content.addView(TextView(context).apply {
@@ -2164,23 +2483,27 @@ object MainAnalyticsAndDetailHelper {
 
         optionPill.setOnClickListener {
             activeType = if (activeType == "Expense") "Income" else "Expense"
+            scroll.scrollTo(0, 0)
             renderCategoryDetails()
         }
         prevBtn.setOnClickListener {
             if (activePeriod.mode != PeriodMode.ALL && activePeriod.mode != PeriodMode.CUSTOM) {
                 activePeriod = activePeriod.copy(offset = activePeriod.offset - 1)
+                scroll.scrollTo(0, 0)
                 renderCategoryDetails()
             }
         }
         nextBtn.setOnClickListener {
             if (activePeriod.mode != PeriodMode.ALL && activePeriod.mode != PeriodMode.CUSTOM) {
                 activePeriod = activePeriod.copy(offset = activePeriod.offset + 1)
+                scroll.scrollTo(0, 0)
                 renderCategoryDetails()
             }
         }
         periodLabel.setOnClickListener {
             PeriodPickerBottomSheet.show(context, activePeriod) { next ->
                 activePeriod = next
+                scroll.scrollTo(0, 0)
                 renderCategoryDetails()
             }
         }
@@ -2190,6 +2513,7 @@ object MainAnalyticsAndDetailHelper {
             selectedIndexProvider = { if (activeType == "Expense") 0 else 1 },
             onTabSelected = { nextIndex ->
                 activeType = if (nextIndex == 0) "Expense" else "Income"
+                scroll.scrollTo(0, 0)
                 renderCategoryDetails()
             }
         )

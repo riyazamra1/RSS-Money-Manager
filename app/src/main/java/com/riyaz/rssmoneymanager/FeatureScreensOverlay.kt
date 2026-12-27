@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Switch
 import androidx.core.content.ContextCompat
@@ -45,6 +46,63 @@ object FeatureScreensOverlay {
 
     private fun minorToPlain(minor: Long): String =
         if (minor <= 0L) "" else BigDecimal.valueOf(minor, 2).stripTrailingZeros().toPlainString()
+
+    private fun installStickyHeaderStage(
+        context: Context,
+        handle: IconColorPickerHelper.FullScreenOverlayHandle,
+        normalCard: View,
+        compactCard: View,
+        pinnedTopBar: View? = null,
+        collapseRangeDp: Int = 84,
+        bottomPaddingDp: Int = 90
+    ): ScrollView {
+        fun dp(v: Int) = IconColorPickerHelper.dp(context, v)
+        val scroll = handle.content.parent as ScrollView
+        val outer = scroll.parent as LinearLayout
+        val insertIndex = outer.indexOfChild(scroll).coerceAtLeast(0)
+        outer.removeView(scroll)
+
+        pinnedTopBar?.let { topBar ->
+            (topBar.parent as? ViewGroup)?.removeView(topBar)
+            outer.addView(topBar, insertIndex)
+        }
+
+        val stage = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
+        scroll.layoutParams = FrameLayout.LayoutParams(-1, -1)
+        handle.content.setPadding(
+            handle.content.paddingLeft,
+            dp(12),
+            handle.content.paddingRight,
+            dp(bottomPaddingDp)
+        )
+        stage.addView(scroll)
+
+        val stickyHeader = FrameLayout(context).apply {
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface_soft))
+            setPadding(dp(16), dp(10), dp(16), dp(4))
+            layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.TOP)
+        }
+        normalCard.layoutParams = FrameLayout.LayoutParams(-1, -2)
+        compactCard.layoutParams = FrameLayout.LayoutParams(-1, -2)
+        compactCard.visibility = View.GONE
+        stickyHeader.addView(normalCard)
+        stickyHeader.addView(compactCard)
+        stage.addView(stickyHeader)
+
+        outer.addView(stage)
+        GlobalStickyHeaderHelper.attachOverlayStickySwap(
+            scroll = scroll,
+            scrollContent = handle.content,
+            stickyHeader = stickyHeader,
+            normalCard = normalCard,
+            compactCard = compactCard,
+            collapseRangeDp = collapseRangeDp,
+            extraTopGapDp = 6
+        )
+        return scroll
+    }
 
     // =========================================================================
     // 1. SAVINGS GOALS (ONGOING | ACHIEVE + GOAL DETAIL + ADD/EDIT GOAL)
@@ -101,11 +159,11 @@ object FeatureScreensOverlay {
             slideMenuKey = "goals"
         )
 
-        // ONGOING | ACHIEVE top tab bar (matching 015250)
+        // ONGOING | ACHIEVE top tab bar (pinned above sticky summary stage)
         val tabRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(12) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(46))
         }
         val ongoingTab = TextView(context).apply {
             text = "ONGOING"
@@ -125,7 +183,6 @@ object FeatureScreensOverlay {
         }
         tabRow.addView(ongoingTab)
         tabRow.addView(achieveTab)
-        handle.content.addView(tabRow)
 
         fun styleTabs() {
             val activeBlue = ThemeManager.getColorTheme(context).accent
@@ -141,35 +198,11 @@ object FeatureScreensOverlay {
             achieveTab.setTypeface(null, if (!ongoingActive) Typeface.BOLD else Typeface.NORMAL)
         }
 
-        ongoingTab.setOnClickListener { selectedTab = "ONGOING"; styleTabs(); refreshList() }
-        achieveTab.setOnClickListener { selectedTab = "ACHIEVE"; styleTabs(); refreshList() }
-        SwipeTabNavigator.registerOverlaySwipe(
-            overlayRoot = handle.page,
-            tabCount = 2,
-            selectedIndexProvider = { if (selectedTab == "ONGOING") 0 else 1 },
-            onTabSelected = { nextIndex ->
-                selectedTab = if (nextIndex == 0) "ONGOING" else "ACHIEVE"
-                styleTabs()
-                refreshList()
-            }
-        )
-        SwipeTabNavigator.attachOptionBar(
-            bar = tabRow,
-            selectedIndexProvider = { if (selectedTab == "ONGOING") 0 else 1 },
-            tabCount = 2
-        ) { nextIndex ->
-            selectedTab = if (nextIndex == 0) "ONGOING" else "ACHIEVE"
-            styleTabs()
-            refreshList()
-        }
-        styleTabs()
-
-        // Summary Progress Card
+        // Summary Progress Card (Normal & Compact Sticky)
         val summaryCard = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.surface_card)
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
         }
         val summaryTitle = TextView(context).apply {
             text = "Total Saved Progress"
@@ -196,7 +229,85 @@ object FeatureScreensOverlay {
         summaryCard.addView(summaryAmount)
         summaryCard.addView(summaryBar)
         summaryCard.addView(summarySub)
-        handle.content.addView(summaryCard)
+
+        val compactSummaryCard = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.surface_card)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        val compactLeftCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        compactLeftCol.addView(TextView(context).apply {
+            text = "TOTAL SAVED"
+            textSize = 10.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+        })
+        val compactSummaryAmount = TextView(context).apply {
+            textSize = 14.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+            maxLines = 1
+        }
+        val compactSummaryMeta = TextView(context).apply {
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+            maxLines = 1
+        }
+        compactLeftCol.addView(compactSummaryAmount)
+        compactLeftCol.addView(compactSummaryMeta)
+        val compactPctPill = TextView(context).apply {
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(ThemeManager.getColorTheme(context).accent)
+            }
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) }
+        }
+        compactSummaryCard.addView(compactLeftCol)
+        compactSummaryCard.addView(compactPctPill)
+
+        val goalsScroll = installStickyHeaderStage(
+            context = context,
+            handle = handle,
+            normalCard = summaryCard,
+            compactCard = compactSummaryCard,
+            pinnedTopBar = tabRow,
+            collapseRangeDp = 80,
+            bottomPaddingDp = 92
+        )
+
+        ongoingTab.setOnClickListener { selectedTab = "ONGOING"; styleTabs(); goalsScroll.scrollTo(0, 0); refreshList() }
+        achieveTab.setOnClickListener { selectedTab = "ACHIEVE"; styleTabs(); goalsScroll.scrollTo(0, 0); refreshList() }
+        SwipeTabNavigator.registerOverlaySwipe(
+            overlayRoot = handle.page,
+            tabCount = 2,
+            selectedIndexProvider = { if (selectedTab == "ONGOING") 0 else 1 },
+            onTabSelected = { nextIndex ->
+                selectedTab = if (nextIndex == 0) "ONGOING" else "ACHIEVE"
+                styleTabs()
+                goalsScroll.scrollTo(0, 0)
+                refreshList()
+            }
+        )
+        SwipeTabNavigator.attachOptionBar(
+            bar = tabRow,
+            selectedIndexProvider = { if (selectedTab == "ONGOING") 0 else 1 },
+            tabCount = 2
+        ) { nextIndex ->
+            selectedTab = if (nextIndex == 0) "ONGOING" else "ACHIEVE"
+            styleTabs()
+            goalsScroll.scrollTo(0, 0)
+            refreshList()
+        }
+        styleTabs()
 
         val listContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         handle.content.addView(listContainer)
@@ -404,7 +515,64 @@ object FeatureScreensOverlay {
                     layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) }
                 }
                 detailCard.addView(withdrawBtn)
-                detailHandle.content.addView(detailCard)
+
+                val compactDetailCard = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundResource(R.drawable.surface_card)
+                    setPadding(dp(14), dp(10), dp(14), dp(10))
+                }
+                compactDetailCard.addView(TextView(context).apply {
+                    text = emoji
+                    textSize = 17f
+                    gravity = Gravity.CENTER
+                    background = IconColorPickerHelper.badgeDrawable(accent)
+                    layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(10) }
+                })
+                val compactDetailCol = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                }
+                val compactGoalSavedText = TextView(context).apply {
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                    maxLines = 1
+                }
+                val compactGoalSubText = TextView(context).apply {
+                    textSize = 11.5f
+                    setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                    maxLines = 1
+                }
+                compactDetailCol.addView(compactGoalSavedText)
+                compactDetailCol.addView(compactGoalSubText)
+                val compactDepositBtn = TextView(context).apply {
+                    text = "+ Deposit"
+                    textSize = 11.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    setPadding(dp(12), dp(7), dp(12), dp(7))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(14).toFloat()
+                        setColor(ThemeManager.getColorTheme(context).accent)
+                    }
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) }
+                    setOnClickListener { depositBtn.performClick() }
+                }
+                compactDetailCard.addView(compactDetailCol)
+                compactDetailCard.addView(compactDepositBtn)
+
+                installStickyHeaderStage(
+                    context = context,
+                    handle = detailHandle,
+                    normalCard = detailCard,
+                    compactCard = compactDetailCard,
+                    collapseRangeDp = 96,
+                    bottomPaddingDp = 28
+                )
 
                 // Keep withdrawals separate from legacy deposit records for safe backward compatibility.
                 fun withdrawalPrefsKey(goal: SavingsGoalRecord): String =
@@ -436,6 +604,8 @@ object FeatureScreensOverlay {
                     remainVal.text = formatGoalMinor(curGoal, rem)
                     pctOverlay.text = String.format(Locale.US, "%.2f%%", pctFloat)
                     pctOverlay.setTextColor(if (pctFloat >= 45.0) Color.WHITE else ContextCompat.getColor(context, R.color.rss_text))
+                    compactGoalSavedText.text = "${formatGoalMinor(curGoal, curGoal.currentMinor)} / ${formatGoalMinor(curGoal, curGoal.targetMinor)}"
+                    compactGoalSubText.text = "${String.format(Locale.US, "%.1f%%", pctFloat)} • Remain ${formatGoalMinor(curGoal, rem)}"
                     progressFrame.post {
                         val w = progressFrame.width
                         if (w > 0) {
@@ -956,6 +1126,11 @@ object FeatureScreensOverlay {
             val ongoingCount = goals.size - achievedCount
             summarySub.text = "$ongoingCount ongoing • $achievedCount achieved • $overallPct% overall"
 
+            compactSummaryAmount.text = "${formatMinor(totalSaved)} / ${formatMinor(totalTarget)}"
+            compactSummaryMeta.text = "$ongoingCount ongoing • $achievedCount achieved"
+            compactPctPill.text = "$overallPct%"
+            (compactPctPill.background as? GradientDrawable)?.setColor(ThemeManager.getColorTheme(context).accent)
+
             listContainer.removeAllViews()
             val indexedFiltered = goals.mapIndexed { idx, g -> idx to g }.filter { (_, g) ->
                 if (selectedTab == "ACHIEVE") g.isAchieved() else !g.isAchieved()
@@ -1177,7 +1352,6 @@ object FeatureScreensOverlay {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.surface_card)
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
         }
         val lentText = TextView(context).apply {
             textSize = 14f
@@ -1198,14 +1372,45 @@ object FeatureScreensOverlay {
         summaryCard.addView(lentText)
         summaryCard.addView(borrowedText)
         summaryCard.addView(netText)
-        handle.content.addView(summaryCard)
+
+        val compactSummaryCard = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.surface_card)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        val compactLeftCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        compactLeftCol.addView(TextView(context).apply {
+            text = "DEBT NET BALANCE"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+        })
+        val compactFlowLabel = TextView(context).apply {
+            textSize = 11.5f
+            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+            maxLines = 1
+        }
+        compactLeftCol.addView(compactFlowLabel)
+        val compactNetText = TextView(context).apply {
+            textSize = 16f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) }
+        }
+        compactSummaryCard.addView(compactLeftCol)
+        compactSummaryCard.addView(compactNetText)
 
         val debtFilterOptions = listOf("ALL", "LENT", "BORROWED", "SETTLED")
         var selectedDebtFilter = "ALL"
         val debtFilterRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(12) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(42))
         }
         val debtFilterTabs = debtFilterOptions.map { filterName ->
             TextView(context).apply {
@@ -1229,10 +1434,20 @@ object FeatureScreensOverlay {
                 tab.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
             }
         }
+        val debtScroll = installStickyHeaderStage(
+            context = context,
+            handle = handle,
+            normalCard = summaryCard,
+            compactCard = compactSummaryCard,
+            pinnedTopBar = debtFilterRow,
+            collapseRangeDp = 76,
+            bottomPaddingDp = 92
+        )
         debtFilterOptions.forEachIndexed { idx, opt ->
             debtFilterTabs[idx].setOnClickListener {
                 selectedDebtFilter = opt
                 styleDebtFilterTabs()
+                debtScroll.scrollTo(0, 0)
                 refreshList()
             }
         }
@@ -1243,6 +1458,7 @@ object FeatureScreensOverlay {
             onTabSelected = { nextIdx ->
                 selectedDebtFilter = debtFilterOptions[nextIdx]
                 styleDebtFilterTabs()
+                debtScroll.scrollTo(0, 0)
                 refreshList()
             }
         )
@@ -1253,10 +1469,10 @@ object FeatureScreensOverlay {
         ) { nextIdx ->
             selectedDebtFilter = debtFilterOptions[nextIdx]
             styleDebtFilterTabs()
+            debtScroll.scrollTo(0, 0)
             refreshList()
         }
         styleDebtFilterTabs()
-        handle.content.addView(debtFilterRow)
 
         val listContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         handle.content.addView(listContainer)
@@ -1490,9 +1706,18 @@ object FeatureScreensOverlay {
         refreshList = {
             val totalLent = debtManager.getTotalLentMinor()
             val totalBorrowed = debtManager.getTotalBorrowedMinor()
+            val netMinor = totalLent - totalBorrowed
             lentText.text = "🤝 Owed to you (Lent): ${formatMinor(totalLent)}"
             borrowedText.text = "💸 You owe (Borrowed): ${formatMinor(totalBorrowed)}"
-            netText.text = "Net Balance: ${formatMinor(totalLent - totalBorrowed)}"
+            netText.text = "Net Balance: ${formatMinor(netMinor)}"
+            compactFlowLabel.text = "Lent ${formatMinor(totalLent)} • Owe ${formatMinor(totalBorrowed)}"
+            compactNetText.text = formatMinor(netMinor)
+            compactNetText.setTextColor(
+                ContextCompat.getColor(
+                    context,
+                    if (netMinor < 0L) R.color.rss_expense else R.color.rss_text
+                )
+            )
             onDebtsChanged()
 
             listContainer.removeAllViews()

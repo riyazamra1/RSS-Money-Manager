@@ -24,7 +24,9 @@ class TransactionAdapter(
     private val onTransactionLongClick: (Transaction) -> Unit = onTransactionClick
 ) : ListAdapter<Transaction, TransactionAdapter.TransactionViewHolder>(TransactionDiffCallback) {
 
-    private var cachedWalletLogos: Map<String, BankLogoEntry> = emptyMap()
+    private var cachedWalletMeta: Map<String, SavedWalletMeta> = emptyMap()
+    private var cachedPayableWallets: Set<String> = emptySet()
+    private var cachedPayableManager: PayableManager? = null
     private var lastWalletsRaw: String? = null
     private var lastColorSchemeKey: String? = null
     private var cachedIncomeColor: Int = Color.parseColor("#16A34A")
@@ -42,27 +44,14 @@ class TransactionAdapter(
         cachedLkrCurrency = CurrencyManager.findByCode("LKR")
         cachedTransferColor = ContextCompat.getColor(context, R.color.rss_blue)
         cachedSurfaceColor = ContextCompat.getColor(context, R.color.rss_surface)
+        cachedPayableManager = PayableManager.getInstance(context).also { it.reloadFromPrefs() }
         val prefs = context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE)
-        val walletsRaw = prefs.getString("wallets", prefs.getString("wallets_json", "[]")) ?: "[]"
+        val walletsRaw = listOf(prefs.getString("wallets_json", null), prefs.getString("wallets", null))
+            .firstOrNull { !it.isNullOrBlank() && it != "[]" } ?: "[]"
         if (walletsRaw != lastWalletsRaw) {
             lastWalletsRaw = walletsRaw
-            val built = HashMap<String, BankLogoEntry>()
-            runCatching {
-                val wallets = JSONArray(walletsRaw)
-                for (index in 0 until wallets.length()) {
-                    val wallet = wallets.optJSONObject(index) ?: continue
-                    val name = wallet.optString("name").trim()
-                    if (name.isEmpty()) continue
-                    val walletType = wallet.optString("type", "")
-                    if (!WalletPolicy.supportsBankLogo(walletType)) continue
-                    val bankId = wallet.optString("bankLogoId", "")
-                    val bank = SriLankanBankCatalog.find(bankId)
-                    if (bank != null && !bank.imageUrl.isNullOrBlank()) {
-                        built[name.lowercase(Locale.ROOT)] = bank
-                    }
-                }
-            }
-            cachedWalletLogos = built
+            cachedWalletMeta = WalletIconHelper.loadSavedWalletMap(context)
+            cachedPayableWallets = WalletPolicy.loadPayableWalletNames(context)
         }
         val colorSchemeKey = prefs.getString("cfg_income_expense_colors", "Green/Red") ?: "Green/Red"
         if (colorSchemeKey != lastColorSchemeKey) {
@@ -150,13 +139,35 @@ class TransactionAdapter(
                 binding.transactionExchangeRate.visibility = View.GONE
             }
 
-            val walletBadge = CategoryIconHelper.badgeForWallet(transaction.wallet)
             val categoryDisplay = CategoryIconHelper.formatCategoryWithParent(context, transaction.category)
             val explicitSplits = WalletSplitHelper.parseExplicitSplits(transaction.walletSplitsJson)
-            val walletDisplay = if (explicitSplits.size > 1) {
-                explicitSplits.joinToString(" + ") { it.wallet }
+            val logoWalletName = if (transaction.type == "Transfer") {
+                transaction.wallet.substringBefore("→").trim()
+            } else if (explicitSplits.size == 1) {
+                explicitSplits.first().wallet
+            } else if (explicitSplits.isEmpty()) {
+                transaction.wallet.trim()
             } else {
+                ""
+            }
+            val walletBadge = WalletIconHelper.resolveBadge(
+                context = context,
+                walletName = logoWalletName.ifBlank { transaction.wallet },
+                metaMap = cachedWalletMeta
+            )
+            val hasBankLogo = logoWalletName.isNotBlank() &&
+                WalletIconHelper.resolveBankLogo(context, logoWalletName, metaMap = cachedWalletMeta)
+                    ?.imageUrl?.isNotBlank() == true
+
+            val walletDisplay = if (explicitSplits.size > 1) {
+                explicitSplits.joinToString(" + ") { split ->
+                    val sb = WalletIconHelper.resolveBadge(context, split.wallet, cachedWalletMeta)
+                    "${sb.emoji} ${split.wallet}"
+                }
+            } else if (hasBankLogo) {
                 transaction.wallet
+            } else {
+                "${walletBadge.emoji} ${transaction.wallet}"
             }
             val subtitle = buildString {
                 if (transaction.type == "Transfer") {
@@ -168,7 +179,7 @@ class TransactionAdapter(
                         }
                     }
                 } else {
-                    append("$categoryDisplay • ${walletBadge.emoji} $walletDisplay")
+                    append("$categoryDisplay • $walletDisplay")
                 }
                 if (transaction.count > 1L) {
                     if (transaction.unitMinor > transaction.amount) {
@@ -179,30 +190,36 @@ class TransactionAdapter(
                 }
                 if (transaction.recurring) append(" • 🔁")
                 if (transaction.id < 0L) append(" • Upcoming")
+                val walletLower = transaction.wallet.trim().lowercase(Locale.getDefault())
+                if (transaction.id >= 0L && transaction.type.equals("Expense", ignoreCase = true) && walletLower in cachedPayableWallets) {
+                    val state = cachedPayableManager?.stateForTransaction(transaction)
+                    if (state != null) {
+                        val cur = CurrencyManager.findByCode(transaction.currencyCode) ?: cachedLkrCurrency
+                        val tag = when (state.status) {
+                            PayableStatus.UNPAID -> "Unpaid"
+                            PayableStatus.PARTIALLY_PAID -> {
+                                val dueStr = if (cur != null) CurrencyManager.formatMinor(state.outstandingMinor, cur) else formatAmount(state.outstandingMinor)
+                                "Due $dueStr"
+                            }
+                            PayableStatus.FULLY_PAID -> "Paid"
+                        }
+                        append(" • ⏳ $tag")
+                    }
+                }
             }
             binding.transactionSubtitle.text = subtitle
 
-            // Show the saved local bank logo beside the wallet/category subtitle.
-            // Split transactions omit a single logo because they can span wallets.
-            binding.transactionWalletLogo.visibility = View.GONE
-            binding.transactionWalletLogo.setImageDrawable(null)
-            val logoWalletName = if (transaction.type == "Transfer") {
-                transaction.wallet.substringBefore("→").trim()
-            } else if (explicitSplits.size == 1) {
-                explicitSplits.first().wallet
-            } else if (explicitSplits.isEmpty()) {
-                transaction.wallet.trim()
+            if (hasBankLogo) {
+                WalletIconHelper.bindSmallWalletBadge(
+                    context = context,
+                    logoView = binding.transactionWalletLogo,
+                    emojiView = null,
+                    walletName = logoWalletName,
+                    metaMap = cachedWalletMeta
+                )
             } else {
-                ""
-            }
-            val bank = if (logoWalletName.isNotBlank()) {
-                cachedWalletLogos[logoWalletName.lowercase(Locale.ROOT)]
-            } else {
-                null
-            }
-            if (bank != null && !bank.imageUrl.isNullOrBlank()) {
-                binding.transactionWalletLogo.visibility = View.VISIBLE
-                BankLogoImageLoader.load(context, binding.transactionWalletLogo, bank.id, bank.imageUrl)
+                binding.transactionWalletLogo.visibility = View.GONE
+                binding.transactionWalletLogo.setImageDrawable(null)
             }
 
             val extraLine = buildExtraDetails(context, transaction, explicitSplits)

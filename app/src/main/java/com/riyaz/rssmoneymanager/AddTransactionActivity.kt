@@ -91,6 +91,8 @@ class AddTransactionActivity : AppCompatActivity() {
     private var attachedPhotoPath: String = ""
     private var walletBalancesMinor: Map<String, Long> = emptyMap()
     private var selectedFeeCategory: String = "Transfer Fee"
+    private var existingPayableRefId: String = ""
+    private var loadedExistingTx: Transaction? = null
 
     private data class LineItemDraft(val name: String, val quantity: Long, val unitMinor: Long) {
         val lineTotalMinor: Long
@@ -244,10 +246,20 @@ class AddTransactionActivity : AppCompatActivity() {
 
         selectedCategory = ""
         val wallets = loadWallets()
+        val normalWallets = loadNormalWallets()
         val prefilledWallet = intent.getStringExtra("extra_wallet_name")?.trim().orEmpty()
-        selectedWallet = wallets.firstOrNull { it.equals(prefilledWallet, true) } ?: wallets.firstOrNull().orEmpty()
-        selectedFromWallet = selectedWallet
-        selectedToWallet = wallets.firstOrNull { !it.equals(selectedFromWallet, true) } ?: selectedFromWallet
+        selectedWallet = wallets.firstOrNull { it.equals(prefilledWallet, true) }
+            ?: if (selectedType == "Expense") {
+                normalWallets.firstOrNull() ?: wallets.firstOrNull().orEmpty()
+            } else {
+                normalWallets.firstOrNull().orEmpty()
+            }
+        selectedFromWallet = normalWallets.firstOrNull() ?: wallets.firstOrNull().orEmpty()
+        selectedToWallet = normalWallets.firstOrNull { !it.equals(selectedFromWallet, true) }
+            ?: selectedFromWallet
+        if (selectedType != "Expense" && WalletPolicy.isPayableWallet(this, selectedWallet)) {
+            selectedWallet = normalWallets.firstOrNull().orEmpty()
+        }
 
         setupHeaderAndTabs()
         setupDateAndRecurring()
@@ -280,25 +292,41 @@ class AddTransactionActivity : AppCompatActivity() {
                 AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
             }
             smartMemory.backfillAmountsFromTransactionsOnce(allTx)
+            val payableManager = PayableManager.getInstance(applicationContext)
+            payableManager.reloadFromPrefs()
+            val payableWallets = WalletPolicy.loadPayableWalletNames(applicationContext)
             val map = mutableMapOf<String, Long>()
             loadWallets().forEach { map[it] = 0L }
+            val paidByNormal = payableManager.paidByNormalWallet()
             allTx.forEach { tx ->
                 if (tx.type == "Transfer") {
                     map.keys.toList().forEach { walletName ->
-                        map[walletName] = (map[walletName] ?: 0L) + WalletSplitHelper.signedDeltaForWallet(
-                            type = tx.type,
-                            targetWallet = walletName,
-                            totalMinor = tx.amount,
-                            walletField = tx.wallet,
-                            walletSplitsJson = tx.walletSplitsJson
-                        )
+                        if (walletName.lowercase() !in payableWallets) {
+                            map[walletName] = (map[walletName] ?: 0L) + WalletSplitHelper.signedDeltaForWallet(
+                                type = tx.type,
+                                targetWallet = walletName,
+                                totalMinor = tx.amount,
+                                walletField = tx.wallet,
+                                walletSplitsJson = tx.walletSplitsJson
+                            )
+                        }
                     }
                 } else {
                     val sign = if (tx.type == "Income") 1L else -1L
                     val splits = WalletSplitHelper.parseSplits(tx.walletSplitsJson, tx.wallet, tx.amount)
                     splits.forEach { sp ->
-                        map[sp.wallet] = (map[sp.wallet] ?: 0L) + sign * sp.amountMinor
+                        if (sp.wallet.lowercase() !in payableWallets) {
+                            map[sp.wallet] = (map[sp.wallet] ?: 0L) + sign * sp.amountMinor
+                        }
                     }
+                }
+            }
+            map.keys.toList().forEach { walletName ->
+                if (walletName.lowercase() in payableWallets) {
+                    map[walletName] = payableManager.totalOutstandingForWallet(walletName, allTx)
+                } else {
+                    val deducted = paidByNormal[walletName.lowercase()] ?: 0L
+                    map[walletName] = (map[walletName] ?: 0L) - deducted
                 }
             }
             walletBalancesMinor = map
@@ -309,7 +337,11 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private fun formatWalletWithBalance(walletName: String): String {
         val bal = walletBalancesMinor[walletName] ?: 0L
-        return "$walletName • ${CurrencyManager.formatMinor(this, bal)}"
+        return if (WalletPolicy.isPayableWallet(this, walletName)) {
+            "$walletName • Due ${CurrencyManager.formatMinor(this, bal)}"
+        } else {
+            "$walletName • ${CurrencyManager.formatMinor(this, bal)}"
+        }
     }
 
     private fun updateDropdownLabels() {
@@ -323,12 +355,36 @@ class AddTransactionActivity : AppCompatActivity() {
             binding.entryCategorySelectedText.setTextColor(ContextCompat.getColor(this, R.color.rss_text))
         }
         binding.entryWalletCaret.text = if (isWalletDropdownExpanded && !isSplitWalletMode) "▴" else "▾"
-        binding.entryWalletSelectedText.text = if (isSplitWalletMode && splitDrafts.isNotEmpty()) {
-            splitDrafts.joinToString(" + ") { it.wallet }
+        val walletMetaMap = WalletIconHelper.loadSavedWalletMap(this)
+        if (isSplitWalletMode && splitDrafts.isNotEmpty()) {
+            binding.entryWalletIconLogo.visibility = View.GONE
+            binding.entryWalletIconEmoji.visibility = View.GONE
+            binding.entryWalletSelectedText.text = splitDrafts.joinToString(" + ") { it.wallet }
         } else {
-            formatWalletWithBalance(selectedWallet)
+            WalletIconHelper.bindSmallWalletBadge(
+                this,
+                binding.entryWalletIconLogo,
+                binding.entryWalletIconEmoji,
+                selectedWallet,
+                walletMetaMap
+            )
+            binding.entryWalletSelectedText.text = formatWalletWithBalance(selectedWallet)
         }
+        WalletIconHelper.bindSmallWalletBadge(
+            this,
+            binding.entryFromWalletIconLogo,
+            binding.entryFromWalletIconEmoji,
+            selectedFromWallet,
+            walletMetaMap
+        )
         binding.entryFromWalletSelectedText.text = formatWalletWithBalance(selectedFromWallet)
+        WalletIconHelper.bindSmallWalletBadge(
+            this,
+            binding.entryToWalletIconLogo,
+            binding.entryToWalletIconEmoji,
+            selectedToWallet,
+            walletMetaMap
+        )
         binding.entryToWalletSelectedText.text = formatWalletWithBalance(selectedToWallet)
         binding.entryFeeCategoryText.text = CategoryIconHelper.formatCategoryWithParent(this, selectedFeeCategory)
         val amountCurrencyCode = if (selectedType == "Transfer") walletCurrencyCode(selectedFromWallet)
@@ -396,15 +452,22 @@ class AddTransactionActivity : AppCompatActivity() {
         }
         binding.entryWalletDropdown.setOnClickListener {
             val overlayRoot = findViewById<ViewGroup>(android.R.id.content) ?: return@setOnClickListener
+            val isExpense = selectedType == "Expense"
             CategoryWalletPickerHelper.showWalletPicker(
                 this, overlayRoot, activeOverlays, selectedWallet,
                 walletLabel = { formatWalletWithBalance(it) },
-                onSplitMode = { enableSplitWalletMode() },
+                excludePayLater = !isExpense,
+                onSplitMode = if (isExpense && !WalletPolicy.isPayableWallet(this, selectedWallet)) {
+                    { enableSplitWalletMode() }
+                } else if (!isExpense) {
+                    { enableSplitWalletMode() }
+                } else null,
                 onManageWallet = { launchWalletManager("main") },
                 anchor = binding.entryWalletDropdown
             ) { picked ->
                 selectedWallet = picked
                 isWalletDropdownExpanded = false
+                updatePayableHelperUi()
                 updateDropdownLabels()
                 renderWalletChips()
                 renderWalletGrid()
@@ -415,6 +478,7 @@ class AddTransactionActivity : AppCompatActivity() {
             CategoryWalletPickerHelper.showWalletPicker(
                 this, overlayRoot, activeOverlays, selectedFromWallet,
                 walletLabel = { formatWalletWithBalance(it) },
+                excludePayLater = true,
                 onManageWallet = { launchWalletManager("from") },
                 anchor = binding.entryFromWalletDropdown
             ) { picked ->
@@ -438,6 +502,7 @@ class AddTransactionActivity : AppCompatActivity() {
             CategoryWalletPickerHelper.showWalletPicker(
                 this, overlayRoot, activeOverlays, selectedToWallet,
                 walletLabel = { formatWalletWithBalance(it) },
+                excludePayLater = true,
                 onManageWallet = { launchWalletManager("to") },
                 anchor = binding.entryToWalletDropdown
             ) { picked ->
@@ -471,7 +536,7 @@ class AddTransactionActivity : AppCompatActivity() {
             fillRemainingSplitAmount()
         }
         binding.entrySplitAddRowBtn.setOnClickListener {
-            val wallets = loadWallets()
+            val wallets = loadNormalWallets()
             val used = splitDrafts.map { it.wallet.lowercase() }.toSet()
             val nextWallet = wallets.firstOrNull { !used.contains(it.lowercase()) }
                 ?: wallets.firstOrNull()
@@ -492,14 +557,16 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun enableSplitWalletMode() {
-        val wallets = loadWallets()
+        val wallets = loadNormalWallets()
         if (wallets.isEmpty()) {
-            Snackbar.make(binding.root, "Create a wallet before using split-wallet entries", Snackbar.LENGTH_SHORT).show()
+            Snackbar.make(binding.root, "Create a normal wallet before using split-wallet entries", Snackbar.LENGTH_SHORT).show()
             return
         }
         if (splitDrafts.size < 2) {
             splitDrafts.clear()
-            val primary = selectedWallet.ifBlank { wallets.first() }
+            val primary = selectedWallet.takeIf { !WalletPolicy.isPayableWallet(this, it) }
+                ?.ifBlank { wallets.first() }
+                ?: wallets.first()
             val secondary = wallets.firstOrNull { !it.equals(primary, ignoreCase = true) } ?: primary
             val existingMinor = calculateCurrentTotalMinor()
             splitDrafts.add(
@@ -518,13 +585,43 @@ class AddTransactionActivity : AppCompatActivity() {
     }
 
     private fun updateSplitModeUi() {
-        val showSplit = isSplitWalletMode && selectedType != "Transfer"
+        val isPayableSelected = selectedType == "Expense" && WalletPolicy.isPayableWallet(this, selectedWallet)
+        val showSplit = isSplitWalletMode && selectedType != "Transfer" && !isPayableSelected
         binding.entryWalletDropdown.visibility = if (showSplit) View.GONE else View.VISIBLE
         if (showSplit) binding.entryWalletGrid.visibility = View.GONE
         binding.entrySplitWalletsContainer.visibility = if (showSplit) View.VISIBLE else View.GONE
+        binding.entrySplitWalletToggle.visibility = if (isPayableSelected && !showSplit) View.GONE else View.VISIBLE
         binding.entrySplitWalletToggle.text = if (showSplit) "Single Wallet" else "Split Wallets"
         binding.entrySplitWalletToggle.background = null
         binding.entrySplitWalletToggle.setTextColor(ContextCompat.getColor(this, R.color.rss_blue))
+        updatePayableHelperUi()
+    }
+
+    private fun updatePayableHelperUi() {
+        val box = binding.entrySingleWalletBox
+        val existingBanner = box.findViewWithTag<TextView>("entry_pay_later_banner")
+        val showBanner = selectedType == "Expense" && !isSplitWalletMode && WalletPolicy.isPayableWallet(this, selectedWallet)
+        if (!showBanner) {
+            existingBanner?.visibility = View.GONE
+            return
+        }
+        val banner = existingBanner ?: TextView(this).apply {
+            tag = "entry_pay_later_banner"
+            textSize = 12f
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setTextColor(ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_orange))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.argb(24, 245, 158, 11))
+                setStroke(dp(1), Color.argb(90, 245, 158, 11))
+            }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+            val dropdownIndex = box.indexOfChild(binding.entryWalletDropdown)
+            box.addView(this, if (dropdownIndex >= 0) dropdownIndex + 1 else box.childCount)
+        }
+        val dueMinor = walletBalancesMinor[selectedWallet] ?: 0L
+        banner.text = "⏳ Pay Later Account — Records an obligation without deducting Cash or Bank wallets (Current due: ${CurrencyManager.formatMinor(this, dueMinor)})."
+        banner.visibility = View.VISIBLE
     }
 
     private fun renderSplitWalletRows() {
@@ -533,6 +630,8 @@ class AddTransactionActivity : AppCompatActivity() {
         val wallets = loadWallets()
         val textColor = ContextCompat.getColor(this, R.color.rss_text)
         val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
+
+        val walletMetaMap = WalletIconHelper.loadSavedWalletMap(this)
 
         splitDrafts.forEachIndexed { idx, draft ->
             val row = LinearLayout(this).apply {
@@ -543,6 +642,42 @@ class AddTransactionActivity : AppCompatActivity() {
                 }
             }
 
+            val openSplitWalletPicker = {
+                val overlayRoot = window.decorView as? ViewGroup
+                    ?: binding.root.rootView as? ViewGroup
+                    ?: binding.root
+                CategoryWalletPickerHelper.showWalletPicker(
+                    this@AddTransactionActivity, overlayRoot, activeOverlays,
+                    draft.wallet, walletLabel = { formatWalletWithBalance(it) },
+                    excludePayLater = true, anchor = row
+                ) { picked ->
+                    draft.wallet = picked
+                    renderSplitWalletRows()
+                    updateDropdownLabels()
+                    updateSplitSummary()
+                }
+            }
+
+            val walletPill = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.keypad_key_bg)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.15f).apply { marginEnd = dp(8) }
+                setOnClickListener { openSplitWalletPicker() }
+            }
+            walletPill.addView(
+                WalletIconHelper.createWalletIconView(
+                    context = this,
+                    walletName = draft.wallet,
+                    sizeDp = 24,
+                    metaMap = walletMetaMap
+                ).apply {
+                    (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = dp(8)
+                }
+            )
             val walletBtn = TextView(this).apply {
                 tag = "split_wallet_picker_${idx}"
                 contentDescription = "Choose wallet for split row ${idx + 1}"
@@ -553,33 +688,12 @@ class AddTransactionActivity : AppCompatActivity() {
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(textColor)
                 gravity = Gravity.CENTER_VERTICAL
-                setBackgroundResource(R.drawable.keypad_key_bg)
-                setPadding(dp(12), dp(10), dp(10), dp(10))
                 isClickable = true
                 isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.15f).apply { marginEnd = dp(8) }
-                setOnClickListener {
-                    // Always open the shared picker. It resolves canonical/legacy wallet
-                    // preferences itself and presents the empty state plus Add Wallet
-                    // action when no valid wallet records exist. A stale row snapshot
-                    // must never block the picker from loading the current saved wallets.
-                    // Attach to the actual window decor root. The content view can be
-                    // replaced by edge-to-edge/inset handling and is not a reliable host
-                    // for a full-screen selector overlay.
-                    val overlayRoot = window.decorView as? ViewGroup
-                        ?: binding.root.rootView as? ViewGroup
-                        ?: binding.root
-                    CategoryWalletPickerHelper.showWalletPicker(
-                        this@AddTransactionActivity, overlayRoot, activeOverlays,
-                        draft.wallet, walletLabel = { formatWalletWithBalance(it) }, anchor = this
-                    ) { picked ->
-                        draft.wallet = picked
-                        renderSplitWalletRows()
-                        updateDropdownLabels()
-                        updateSplitSummary()
-                    }
-                }
+                layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
+                setOnClickListener { openSplitWalletPicker() }
             }
+            walletPill.addView(walletBtn)
 
             val amtInput = EditText(this).apply {
                 tag = "split_amount_input"
@@ -610,7 +724,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 })
             }
 
-            row.addView(walletBtn)
+            row.addView(walletPill)
             row.addView(amtInput)
 
             if (splitDrafts.size > 2) {
@@ -1633,6 +1747,8 @@ class AddTransactionActivity : AppCompatActivity() {
         binding.entryDeleteButton.visibility = View.VISIBLE
         lifecycleScope.launch {
             val tx = withContext(Dispatchers.IO) { transactionRepository.getById(id) } ?: return@launch
+            loadedExistingTx = tx
+            existingPayableRefId = WalletSplitHelper.extractPayableRef(tx.memo)
             selectedType = tx.type
             selectedCategory = tx.category.ifBlank { selectedCategory }
             selectedTimestampMillis = tx.date
@@ -1981,22 +2097,8 @@ class AddTransactionActivity : AppCompatActivity() {
             return
         }
         host.visibility = View.VISIBLE
-        val prefs = getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-        val raw = prefs.getString("wallets", prefs.getString("wallets_json", null))
-        val meta = runCatching {
-            val array = JSONArray(raw ?: "[]")
-            buildMap<String, Pair<String, Int>> {
-                for (i in 0 until array.length()) {
-                    val obj = array.optJSONObject(i) ?: continue
-                    val name = obj.optString("name").trim()
-                    if (name.isNotEmpty()) {
-                        val badge = CategoryIconHelper.badgeForWallet(name)
-                        put(name.lowercase(), obj.optString("icon").ifBlank { badge.emoji } to obj.optInt("color", badge.accentColor))
-                    }
-                }
-            }
-        }.getOrDefault(emptyMap())
-        val wallets = loadWallets()
+        val walletMetaMap = WalletIconHelper.loadSavedWalletMap(this)
+        val wallets = if (target == "main" && selectedType == "Expense") loadWallets() else loadNormalWallets()
         val textColor = ContextCompat.getColor(this, R.color.rss_text)
         val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
         val borderColor = ContextCompat.getColor(this, R.color.rss_card_border)
@@ -2004,6 +2106,7 @@ class AddTransactionActivity : AppCompatActivity() {
         fun choose(name: String) {
             when (target) { "from" -> { selectedFromWallet = name; refreshAutoTransferFeeCategory() }; "to" -> selectedToWallet = name; else -> selectedWallet = name }
             isWalletDropdownExpanded = false
+            updateSplitModeUi()
             updateDropdownLabels()
             renderWalletChips()
             renderWalletGrid(target)
@@ -2014,9 +2117,8 @@ class AddTransactionActivity : AppCompatActivity() {
                 for (col in 0..2) {
                     val name = names.getOrNull(col)
                     if (name == null) { row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)); continue }
-                    val badge = CategoryIconHelper.badgeForWallet(name)
-                    val icon = meta[name.lowercase()]?.first ?: badge.emoji
-                    val color = meta[name.lowercase()]?.second ?: badge.accentColor
+                    val badge = WalletIconHelper.resolveBadge(this, name, walletMetaMap)
+                    val meta = walletMetaMap[name.lowercase()]
                     val chosen = name.equals(selectedName, true)
                     val cell = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; minimumHeight = dp(82)
@@ -2029,11 +2131,18 @@ class AddTransactionActivity : AppCompatActivity() {
                         }
                         isClickable = true; isFocusable = true; setOnClickListener { choose(name) }
                     }
-                    cell.addView(TextView(this).apply {
-                        text = icon; textSize = 18f; gravity = Gravity.CENTER
-                        layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
-                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
-                    })
+                    cell.addView(
+                        WalletIconHelper.createWalletIconView(
+                            context = this,
+                            walletName = name,
+                            walletType = meta?.type.orEmpty(),
+                            icon = badge.emoji,
+                            color = badge.accentColor,
+                            bankLogoId = meta?.bankLogoId.orEmpty(),
+                            sizeDp = 38,
+                            metaMap = walletMetaMap
+                        )
+                    )
                     cell.addView(TextView(this).apply {
                         text = name; textSize = 12f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                         gravity = Gravity.CENTER; setTextColor(textColor)
@@ -2045,9 +2154,8 @@ class AddTransactionActivity : AppCompatActivity() {
             }
         } else {
             wallets.forEach { name ->
-                val badge = CategoryIconHelper.badgeForWallet(name)
-                val icon = meta[name.lowercase()]?.first ?: badge.emoji
-                val color = meta[name.lowercase()]?.second ?: badge.accentColor
+                val badge = WalletIconHelper.resolveBadge(this, name, walletMetaMap)
+                val meta = walletMetaMap[name.lowercase()]
                 val chosen = name.equals(selectedName, true)
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -2060,11 +2168,20 @@ class AddTransactionActivity : AppCompatActivity() {
                     }
                     isClickable = true; isFocusable = true; setOnClickListener { choose(name) }
                 }
-                row.addView(TextView(this).apply {
-                    text = icon; textSize = 18f; gravity = Gravity.CENTER
-                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) }
-                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
-                })
+                row.addView(
+                    WalletIconHelper.createWalletIconView(
+                        context = this,
+                        walletName = name,
+                        walletType = meta?.type.orEmpty(),
+                        icon = badge.emoji,
+                        color = badge.accentColor,
+                        bankLogoId = meta?.bankLogoId.orEmpty(),
+                        sizeDp = 38,
+                        metaMap = walletMetaMap
+                    ).apply {
+                        (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = dp(10)
+                    }
+                )
                 row.addView(TextView(this).apply {
                     text = formatWalletWithBalance(name); textSize = 14f; setTextColor(textColor)
                     setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
@@ -2568,6 +2685,9 @@ class AddTransactionActivity : AppCompatActivity() {
         val nextIndex = types.indexOf(type)
         val direction = if (nextIndex > previousIndex) 1f else -1f
         selectedType = type
+        if (selectedType != "Expense" && WalletPolicy.isPayableWallet(this, selectedWallet)) {
+            selectedWallet = loadNormalWallets().firstOrNull().orEmpty()
+        }
         if (selectedCategory.isNotBlank() && loadCategories().none { it.equals(selectedCategory, true) }) {
             selectedCategory = ""
         }
@@ -2643,6 +2763,7 @@ class AddTransactionActivity : AppCompatActivity() {
         } else {
             updateSplitModeUi()
         }
+        updatePayableHelperUi()
         updateDropdownLabels()
         if (!isTransfer) {
             renderCategoryGrid()
@@ -2843,6 +2964,14 @@ class AddTransactionActivity : AppCompatActivity() {
                 Snackbar.make(binding.root, "Bank - Commission is available only for transfers between bank wallets", Snackbar.LENGTH_LONG).show()
                 return
             }
+            if (WalletPolicy.isPayableWallet(this, selectedFromWallet) || WalletPolicy.isPayableWallet(this, selectedToWallet)) {
+                Snackbar.make(binding.root, "Payable wallets cannot be used as Transfer sources or destinations", Snackbar.LENGTH_LONG).show()
+                return
+            }
+            if (loadedExistingTx != null && PayableManager.getInstance(this).getPaymentsForTransaction(loadedExistingTx!!).isNotEmpty()) {
+                Snackbar.make(binding.root, "Cannot convert a payable bill with recorded payments to Transfer", Snackbar.LENGTH_LONG).show()
+                return
+            }
             entity = Transaction(
                 id = editTransactionId,
                 amount = amountMinor,
@@ -2876,6 +3005,10 @@ class AddTransactionActivity : AppCompatActivity() {
                 Snackbar.make(binding.root, "Select an existing wallet before saving this transaction", Snackbar.LENGTH_SHORT).show()
                 return
             }
+            if (selectedType == "Income" && WalletPolicy.isPayableWallet(this, selectedWallet)) {
+                Snackbar.make(binding.root, "Use Pay Now inside the Payable Wallet to settle bills instead of Income", Snackbar.LENGTH_LONG).show()
+                return
+            }
             val normalizedSplits = if (isSplitWalletMode) {
                 WalletSplitHelper.normalizeSplits(
                     splitDrafts.map { WalletSplit(it.wallet, CurrencyManager.parseMinor(it.amountText)) }
@@ -2884,6 +3017,11 @@ class AddTransactionActivity : AppCompatActivity() {
 
             if (isSplitWalletMode && normalizedSplits.any { split -> savedWallets.none { it.equals(split.wallet, true) } }) {
                 Snackbar.make(binding.root, "Choose valid saved wallets for every split row", Snackbar.LENGTH_SHORT).show()
+                return
+            }
+
+            if (isSplitWalletMode && normalizedSplits.any { split -> WalletPolicy.isPayableWallet(this, split.wallet) }) {
+                Snackbar.make(binding.root, "Payable wallets cannot be mixed into Cash/Bank split transactions", Snackbar.LENGTH_LONG).show()
                 return
             }
 
@@ -2898,6 +3036,26 @@ class AddTransactionActivity : AppCompatActivity() {
             if (unitMinor <= 0L || totalMinor <= 0L || totalMinor == Long.MAX_VALUE) {
                 Snackbar.make(binding.root, "Enter a valid amount", Snackbar.LENGTH_SHORT).show()
                 return
+            }
+
+            val isPayableTarget = selectedType == "Expense" && !isSplitWalletMode && WalletPolicy.isPayableWallet(this, selectedWallet)
+            val prevExisting = loadedExistingTx
+            if (prevExisting != null) {
+                val existingPaid = PayableManager.getInstance(this).getPaymentsForTransaction(prevExisting).sumOf { it.totalPaidMinor }
+                if (existingPaid > 0L) {
+                    if (!isPayableTarget || !selectedWallet.equals(prevExisting.wallet, ignoreCase = true)) {
+                        Snackbar.make(binding.root, "Cannot change wallet or type while this payable has recorded payments", Snackbar.LENGTH_LONG).show()
+                        return
+                    }
+                    if (totalMinor < existingPaid) {
+                        Snackbar.make(
+                            binding.root,
+                            "Total cannot be less than already paid (${CurrencyManager.formatMinor(this, existingPaid)})",
+                            Snackbar.LENGTH_LONG
+                        ).show()
+                        return
+                    }
+                }
             }
 
             if (isSplitWalletMode) {
@@ -2936,6 +3094,12 @@ class AddTransactionActivity : AppCompatActivity() {
                     put("totalMinor", item.lineTotalMinor)
                 })
             }
+            val storedMemo = if (isPayableTarget) {
+                val refId = existingPayableRefId.ifBlank { UUID.randomUUID().toString() }
+                WalletSplitHelper.attachPayableRef(memo, refId)
+            } else {
+                WalletSplitHelper.stripPayableRef(memo)
+            }
             entity = Transaction(
                 id = editTransactionId,
                 amount = totalMinor,
@@ -2947,7 +3111,7 @@ class AddTransactionActivity : AppCompatActivity() {
                 unitMinor = unitMinor,
                 wallet = walletLabel,
                 walletSplitsJson = walletSplitsJson,
-                memo = memo,
+                memo = storedMemo,
                 recurring = isRecurring,
                 itemsJson = itemsArray.toString(),
                 currencyCode = transactionCurrencyCode,
@@ -3077,10 +3241,15 @@ class AddTransactionActivity : AppCompatActivity() {
                     withContext(Dispatchers.IO) {
                         val original = transactionRepository.getById(editTransactionId)
                         if (original != null) {
+                            val cleanMemo = WalletSplitHelper.stripPayableRef(original.memo)
+                            val dupMemo = if (original.type == "Expense" && WalletPolicy.isPayableWallet(applicationContext, original.wallet)) {
+                                WalletSplitHelper.attachPayableRef(cleanMemo, UUID.randomUUID().toString())
+                            } else cleanMemo
                             transactionRepository.insert(
                                 original.copy(
                                     id = 0L,
-                                    date = System.currentTimeMillis()
+                                    date = System.currentTimeMillis(),
+                                    memo = dupMemo
                                 )
                             )
                             val appContext = applicationContext
@@ -3104,14 +3273,27 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private fun confirmDeleteExisting() {
         if (editTransactionId <= 0L) return
+        val existingTx = loadedExistingTx
+        val existingPaymentsCount = existingTx?.let {
+            PayableManager.getInstance(applicationContext).getPaymentsForTransaction(it).size
+        } ?: 0
+        val confirmMessage = if (existingPaymentsCount > 0) {
+            "This payable transaction has $existingPaymentsCount recorded payment(s). Deleting it will also remove those payment records and restore wallet balances. Delete?"
+        } else {
+            "Are you sure you want to delete this transaction?"
+        }
         MaterialAlertDialogBuilder(this)
             .setIcon(R.drawable.ic_action_delete)
             .setTitle("Delete Transaction")
-            .setMessage("Are you sure you want to delete this transaction?")
+            .setMessage(confirmMessage)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Delete") { _, _ ->
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO) {
+                        val toDelete = existingTx ?: transactionRepository.getById(editTransactionId)
+                        if (toDelete != null) {
+                            PayableManager.getInstance(applicationContext).deletePaymentsForTransaction(toDelete)
+                        }
                         transactionRepository.deleteById(editTransactionId)
                         val appContext = applicationContext
                         RssMoneyManagerApplication.applicationScope.launch {
@@ -3170,6 +3352,9 @@ class AddTransactionActivity : AppCompatActivity() {
             }
         }.getOrDefault(false)
     }
+
+    private fun loadNormalWallets(): List<String> =
+        WalletPolicy.filterNormalWalletNames(this, loadWallets())
 
     private fun loadWallets(): List<String> {
         // Some installations still have both preference keys. Never let an empty/stale

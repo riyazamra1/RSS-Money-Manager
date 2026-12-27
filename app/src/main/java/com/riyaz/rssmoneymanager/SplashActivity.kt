@@ -32,23 +32,19 @@ class SplashActivity : AppCompatActivity() {
         val launchPrefs = getSharedPreferences(SPLASH_PREFS, MODE_PRIVATE)
         isFirstInstallLaunch = !launchPrefs.getBoolean(KEY_HAS_SEEN_SPLASH, false)
 
-        findViewById<TextView>(R.id.splash_footer_version)?.text =
-            "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
-
-        val statusText = findViewById<TextView>(R.id.splash_status_text)
-        statusText?.visibility = if (isFirstInstallLaunch) View.VISIBLE else View.GONE
-
         val durationMs = if (isFirstInstallLaunch) {
             FIRST_INSTALL_DURATION_MS
         } else {
             RETURNING_DURATION_MS
         }
 
-        val progressBar = findViewById<ProgressBar>(R.id.splash_progress)
-        progressBar?.max = 100
-        progressBar?.progress = 0
-
         if (isFirstInstallLaunch) {
+            findViewById<TextView>(R.id.splash_footer_version)?.text =
+                "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+            findViewById<TextView>(R.id.splash_status_text)?.visibility = View.VISIBLE
+            val progressBar = findViewById<ProgressBar>(R.id.splash_progress)
+            progressBar?.max = 100
+            progressBar?.progress = 0
             progressAnimator = ValueAnimator.ofInt(0, 100).apply {
                 duration = durationMs
                 interpolator = DecelerateInterpolator(1.25f)
@@ -58,7 +54,11 @@ class SplashActivity : AppCompatActivity() {
                 start()
             }
         } else {
-            progressBar?.progress = 100
+            findViewById<TextView>(R.id.splash_status_text)?.visibility = View.GONE
+            findViewById<ProgressBar>(R.id.splash_progress)?.apply {
+                max = 100
+                progress = 100
+            }
         }
 
         // Guarantee routing after the minimum display time even if animations are disabled.
@@ -105,10 +105,10 @@ class SplashActivity : AppCompatActivity() {
     companion object {
         private const val SPLASH_PREFS = "rss_splash"
         private const val KEY_HAS_SEEN_SPLASH = "has_seen_splash"
-        // Minimum splash display time for returning users (near-instant launch).
-        internal const val RETURNING_DURATION_MS = 50L
+        // Instant next-tick splash routing for returning users (> 0L preserved for tests).
+        internal const val RETURNING_DURATION_MS = 1L
         // Minimal branded welcome duration shown only on first launch for new users.
-        internal const val FIRST_INSTALL_DURATION_MS = 350L
+        internal const val FIRST_INSTALL_DURATION_MS = 250L
         // Preserved constant synced to the longest launch duration for Robolectric tests.
         internal const val ENTRANCE_DURATION_MS = FIRST_INSTALL_DURATION_MS
     }

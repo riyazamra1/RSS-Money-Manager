@@ -100,17 +100,30 @@ object SmartBudgetsOverlay {
             isClickable = true
             isFocusable = true
         }
-        val scroll = ScrollView(context).apply { isFillViewport = true; clipToPadding = false }
+        val outer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
+        }
+        val stage = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
+        val scroll = ScrollView(context).apply {
+            isFillViewport = true
+            clipToPadding = false
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
+        }
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(28))
+            setPadding(dp(18), dp(12), dp(18), dp(92))
         }
 
-        // Top Bar
+        // Top Bar (pinned above scrollable stage)
         val toolbar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(-1, dp(52))
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+            setPadding(dp(8), dp(6), dp(12), dp(6))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(54))
         }
         if (context is Activity) {
             toolbar.addView(ImageView(context).apply {
@@ -145,26 +158,32 @@ object SmartBudgetsOverlay {
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        val topAddBtn = ImageView(context).apply {
-            setImageResource(R.drawable.ic_square_plus)
-            tag = "smart_budgets_add_button"
+        val topSpacer = View(context).apply {
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            isClickable = true
-            isFocusable = true
-            contentDescription = "Add budget"
         }
         toolbar.addView(backBtn)
         toolbar.addView(titleView)
-        content.addView(toolbar)
+        toolbar.addView(topSpacer)
+        outer.addView(toolbar)
+        outer.addView(View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(1))
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_card_border))
+        })
 
         val monthLabel = SimpleDateFormat("MMM", Locale.getDefault()).format(Calendar.getInstance().time) + " ▾"
 
-        // Overall Budget Hero Card
+        // Overall Budget Hero Card + Compact Sticky Card
+        val stickyHeader = FrameLayout(context).apply {
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface_soft))
+            setPadding(dp(18), dp(10), dp(18), dp(4))
+            layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.TOP)
+        }
+
         val heroCard = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.surface_card)
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            layoutParams = FrameLayout.LayoutParams(-1, -2)
         }
         val monthTitle = TextView(context).apply {
             text = monthLabel
@@ -218,13 +237,76 @@ object SmartBudgetsOverlay {
         heroBody.addView(overallRing)
         heroBody.addView(overallStats)
         heroCard.addView(heroBody)
-        content.addView(heroCard)
+
+        val compactHeroCard = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.surface_card)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = FrameLayout.LayoutParams(-1, -2)
+            visibility = View.GONE
+        }
+        val compactPctPill = TextView(context).apply {
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(ThemeManager.getColorTheme(context).accent)
+            }
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(12) }
+        }
+        val compactCenterCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        val compactTitleLabel = TextView(context).apply {
+            text = "${monthLabel.replace(" ▾", "")} Budget"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+        }
+        val compactRemainingVal = TextView(context).apply {
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+            maxLines = 1
+        }
+        compactCenterCol.addView(compactTitleLabel)
+        compactCenterCol.addView(compactRemainingVal)
+
+        val compactRightCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+        }
+        compactRightCol.addView(TextView(context).apply {
+            text = "LIMIT"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+        })
+        val compactBudgetVal = TextView(context).apply {
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+            maxLines = 1
+        }
+        compactRightCol.addView(compactBudgetVal)
+
+        compactHeroCard.addView(compactPctPill)
+        compactHeroCard.addView(compactCenterCol)
+        compactHeroCard.addView(compactRightCol)
+
+        stickyHeader.addView(heroCard)
+        stickyHeader.addView(compactHeroCard)
 
         // Category Budget Section Header
         val catHeader = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18); bottomMargin = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(8) }
         }
         catHeader.addView(TextView(context).apply {
             text = "Category budget"
@@ -233,14 +315,6 @@ object SmartBudgetsOverlay {
             setTextColor(ContextCompat.getColor(context, R.color.rss_text))
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        val catAddBtn = ImageView(context).apply {
-            setImageResource(R.drawable.ic_square_plus)
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            isClickable = true
-            isFocusable = true
-            contentDescription = "Add category budget"
-        }
         content.addView(catHeader)
 
         val categoryBudgetList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -503,11 +577,13 @@ object SmartBudgetsOverlay {
             }
         }
 
-        heroCard.setOnClickListener {
+        val openOverallEditor: () -> Unit = {
             val idx = budgets.indexOfFirst { it.category.equals("Overall", true) }
             if (idx >= 0) openBudgetEditor(budgets[idx], idx)
             else openBudgetEditor(BudgetRecord("Monthly Overall", "Overall", 0L), -1)
         }
+        heroCard.setOnClickListener { openOverallEditor() }
+        compactHeroCard.setOnClickListener { openOverallEditor() }
 
         refresh = {
             val overallBudget = budgets.firstOrNull { it.category.equals("Overall", true) }
@@ -522,13 +598,23 @@ object SmartBudgetsOverlay {
             val pct = if (totalLimitMinor > 0L) {
                 ((totalSpentMinor.toDouble() / totalLimitMinor.toDouble()) * 100.0).toInt()
             } else 0
-            overallRing.setProgress(pct.coerceIn(0, 100), "${pct.coerceAtMost(999)}%", totalLimitMinor > 0L && totalSpentMinor > totalLimitMinor)
-            overallBudgetVal.text = if (totalLimitMinor > 0L) "${CurrencyManager.formatMinor(context, totalLimitMinor)} ✎" else "Set budget ✎"
+            val overBudget = totalLimitMinor > 0L && totalSpentMinor > totalLimitMinor
+            overallRing.setProgress(pct.coerceIn(0, 100), "${pct.coerceAtMost(999)}%", overBudget)
+            val limitLabel = if (totalLimitMinor > 0L) CurrencyManager.formatMinor(context, totalLimitMinor) else "Set budget"
+            overallBudgetVal.text = "$limitLabel ✎"
+            val remColor = ContextCompat.getColor(context, if (remainingMinor < 0L) R.color.rss_expense else R.color.rss_text)
             overallRemainingVal.text = CurrencyManager.formatMinor(context, remainingMinor)
-            overallRemainingVal.setTextColor(
-                ContextCompat.getColor(context, if (remainingMinor < 0L) R.color.rss_expense else R.color.rss_text)
-            )
+            overallRemainingVal.setTextColor(remColor)
             overallDailyVal.text = CurrencyManager.formatMinor(context, dailyAvgMinor)
+
+            compactPctPill.text = "${pct.coerceAtMost(999)}%"
+            (compactPctPill.background as? GradientDrawable)?.setColor(
+                if (overBudget) ContextCompat.getColor(context, R.color.rss_expense)
+                else ThemeManager.getColorTheme(context).accent
+            )
+            compactRemainingVal.text = "Left: ${CurrencyManager.formatMinor(context, remainingMinor)}"
+            compactRemainingVal.setTextColor(remColor)
+            compactBudgetVal.text = "$limitLabel ✎"
 
             // Category budget cards
             categoryBudgetList.removeAllViews()
@@ -677,7 +763,19 @@ object SmartBudgetsOverlay {
 
         refresh()
         scroll.addView(content)
-        page.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        stage.addView(scroll)
+        stage.addView(stickyHeader)
+        outer.addView(stage)
+        GlobalStickyHeaderHelper.attachOverlayStickySwap(
+            scroll = scroll,
+            scrollContent = content,
+            stickyHeader = stickyHeader,
+            normalCard = heroCard,
+            compactCard = compactHeroCard,
+            collapseRangeDp = 88,
+            extraTopGapDp = 6
+        )
+        page.addView(outer, FrameLayout.LayoutParams(-1, -1))
         val budgetFab = TextView(context).apply {
             text = "+"
             textSize = 26f

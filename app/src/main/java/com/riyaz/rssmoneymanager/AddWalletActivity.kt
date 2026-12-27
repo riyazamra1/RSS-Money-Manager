@@ -51,6 +51,8 @@ class AddWalletActivity : AppCompatActivity() {
     private var selectedColor: Int = Color.parseColor("#03A9F4")
     private var selectedCurrencyCode: String = ""
     private var isExcludedWallet: Boolean = false
+    private var isPayLaterWallet: Boolean = false
+    private var initialPayLaterWallet: Boolean = false
     private var userManuallyPickedIcon: Boolean = false
     private var userManuallyPickedColor: Boolean = false
     private var visibleWalletIconCount: Int = 48
@@ -72,22 +74,29 @@ class AddWalletActivity : AppCompatActivity() {
         selectedCurrencyCode = defaultCurrency.code
 
         editingOriginalName = intent.getStringExtra(EXTRA_WALLET_NAME)?.takeIf { it.isNotBlank() }
+        val isPrimaryCash = editingOriginalName?.let { isPrimaryCashWallet(it) } == true
         if (editingOriginalName != null) {
             binding.walletPageTitle.text = "Edit Wallet"
             binding.walletBottomSaveButton.text = "Update Wallet"
             loadExistingWallet(editingOriginalName!!)
             binding.walletDeleteButton.visibility =
-                if (isPrimaryCashWallet(editingOriginalName!!)) View.GONE else View.VISIBLE
+                if (isPrimaryCash) View.GONE else View.VISIBLE
         } else {
             val defaultBadge = CategoryIconHelper.badgeForWallet("Bank")
             selectedIcon = defaultBadge.emoji
             selectedColor = defaultBadge.accentColor
+        }
+        if (isPrimaryCash) {
+            isPayLaterWallet = false
+            binding.walletPayLaterCard.visibility = View.GONE
         }
 
         val activeCur = CurrencyManager.findByCode(selectedCurrencyCode) ?: defaultCurrency
         binding.walletCurrencyPrefix.text = activeCur.symbol
         binding.walletCurrencyValue.text = "${activeCur.code} - ${activeCur.symbol}"
         binding.walletExcludeSwitch.isChecked = isExcludedWallet
+        binding.walletPayLaterSwitch.isChecked = isPayLaterWallet
+        applyPayLaterInputState()
 
         ThemeManager.applyAccentPill(binding.walletTopSaveButton)
         ThemeManager.applyAccentPill(binding.walletBottomSaveButton)
@@ -100,7 +109,7 @@ class AddWalletActivity : AppCompatActivity() {
     }
 
     private fun loadExistingWallet(targetName: String) {
-        val raw = prefs.getString("wallets", null) ?: return
+        val raw = prefs.getString("wallets", prefs.getString("wallets_json", null)) ?: return
         runCatching {
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
@@ -109,9 +118,11 @@ class AddWalletActivity : AppCompatActivity() {
                     binding.walletNameInput.setText(obj.optString("name"))
                     selectedType = obj.optString("type", "Bank").ifBlank { "Bank" }
                     isExcludedWallet = obj.optBoolean("excluded", false)
+                    isPayLaterWallet = obj.optBoolean("payLaterEnabled", false)
+                    initialPayLaterWallet = isPayLaterWallet
                     val cur = obj.optString("currencyCode", "")
                     if (cur.isNotBlank()) selectedCurrencyCode = cur
-                    val openingMinor = obj.optLong("openingMinor", 0L)
+                    val openingMinor = if (isPayLaterWallet) 0L else obj.optLong("openingMinor", 0L)
                     if (openingMinor != 0L) {
                         binding.walletOpeningInput.setText(BigDecimal.valueOf(openingMinor, 2).toPlainString())
                     }
@@ -169,6 +180,12 @@ class AddWalletActivity : AppCompatActivity() {
 
         binding.walletExcludeSwitch.setOnCheckedChangeListener { _, checked ->
             isExcludedWallet = checked
+            updateLivePreview()
+        }
+
+        binding.walletPayLaterSwitch.setOnCheckedChangeListener { _, checked ->
+            isPayLaterWallet = checked
+            applyPayLaterInputState()
             updateLivePreview()
         }
 
@@ -565,11 +582,27 @@ class AddWalletActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyPayLaterInputState() {
+        binding.walletOpeningInput.isEnabled = !isPayLaterWallet
+        binding.walletOpeningInput.alpha = if (isPayLaterWallet) 0.45f else 1f
+        if (isPayLaterWallet) {
+            binding.walletOpeningInput.setText("")
+            binding.walletOpeningInput.hint = "0.00 (Payable account)"
+            binding.walletPayLaterSubtitle.text =
+                "Active: Tracks unpaid supplier/credit obligations without holding spendable cash"
+        } else {
+            binding.walletOpeningInput.hint = "0.00"
+            binding.walletPayLaterSubtitle.text =
+                "Make this a Payable Wallet for credit bills & supplier obligations (not a spendable cash wallet)"
+        }
+    }
+
     private fun updateLivePreview() {
         val rawName = binding.walletNameInput.text?.toString()?.trim().orEmpty()
         binding.walletPreviewName.text = rawName.ifBlank { "New Wallet" }
+        val payLaterNote = if (isPayLaterWallet) " • Pay Later" else ""
         val exclNote = if (isExcludedWallet) " • Excluded" else ""
-        binding.walletPreviewType.text = "$selectedType Account$exclNote"
+        binding.walletPreviewType.text = "$selectedType Account$payLaterNote$exclNote"
         val selectedBank = if (WalletPolicy.supportsBankLogo(selectedType) && selectedBankLogoId.isNotBlank()) {
             SriLankanBankCatalog.banks.firstOrNull { it.id == selectedBankLogoId }
         } else null
@@ -622,7 +655,7 @@ class AddWalletActivity : AppCompatActivity() {
             Snackbar.make(binding.root, "Please enter a wallet name", Snackbar.LENGTH_SHORT).show()
             return
         }
-        val openingMinor = parseSignedMinor(binding.walletOpeningInput.text?.toString().orEmpty())
+        val openingMinor = if (isPayLaterWallet) 0L else parseSignedMinor(binding.walletOpeningInput.text?.toString().orEmpty())
 
         val arr = loadWalletsArray()
         var existingIdx = -1
@@ -633,6 +666,18 @@ class AddWalletActivity : AppCompatActivity() {
                 existingIdx = i
             } else if (wName.equals(newName, ignoreCase = true)) {
                 Snackbar.make(binding.root, "A wallet with that name already exists", Snackbar.LENGTH_SHORT).show()
+                return
+            }
+        }
+        val originalName = editingOriginalName
+        if (originalName != null && initialPayLaterWallet && !isPayLaterWallet) {
+            val payableMgr = PayableManager.getInstance(applicationContext)
+            if (payableMgr.hasPaymentsForPayableWallet(originalName)) {
+                Snackbar.make(
+                    binding.root,
+                    "Cannot disable Pay Later while this wallet has recorded payable payments",
+                    Snackbar.LENGTH_LONG
+                ).show()
                 return
             }
         }
@@ -651,6 +696,7 @@ class AddWalletActivity : AppCompatActivity() {
             }
             put("color", selectedColor)
             put("excluded", isExcludedWallet)
+            put("payLaterEnabled", isPayLaterWallet)
             if (selectedCurrencyCode.isNotBlank()) put("currencyCode", selectedCurrencyCode)
         }
 
@@ -677,6 +723,7 @@ class AddWalletActivity : AppCompatActivity() {
         }
 
         prefs.edit().putString("wallets", arr.toString()).putString("wallets_json", arr.toString()).apply()
+        PayableManager.getInstance(applicationContext).reloadFromPrefs()
         WidgetDataHelper.refreshAllWidgetsAsync(this)
         RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
 
@@ -717,7 +764,8 @@ class AddWalletActivity : AppCompatActivity() {
                         }
                     }
                 }.getOrDefault(emptyList())
-                roomTransactions.any { tx ->
+                val hasPayablePayments = PayableManager.getInstance(applicationContext).hasPaymentsForWallet(targetName)
+                hasPayablePayments || roomTransactions.any { tx ->
                     WalletSplitHelper.matchesWallet(tx.type, targetName, tx.wallet, tx.walletSplitsJson)
                 } || preferenceTransactions.any { tx ->
                     WalletSplitHelper.matchesWallet(tx.first, targetName, tx.second, tx.third)
@@ -759,6 +807,7 @@ class AddWalletActivity : AppCompatActivity() {
     }
 
     private fun renameWalletReferences(oldName: String, newName: String) {
+        PayableManager.getInstance(applicationContext).renameWallet(oldName, newName)
         // Update SharedPreferences mirror transactions
         val rawTx = prefs.getString("transactions", null)
         if (!rawTx.isNullOrBlank()) {

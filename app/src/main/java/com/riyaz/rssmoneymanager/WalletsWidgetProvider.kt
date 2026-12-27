@@ -70,10 +70,14 @@ class WalletsWidgetProvider : AppWidgetProvider() {
             slots.forEachIndexed { idx, (slotId, nameId, balId) ->
                 val wallet = snapshot.wallets.getOrNull(idx)
                 if (wallet != null) {
-                    val badge = CategoryIconHelper.badgeForWallet(wallet.name.ifBlank { wallet.type })
+                    val badge = CategoryIconHelper.badgeForWallet(wallet.name.ifBlank { wallet.type }, wallet.icon)
                     views.setViewVisibility(slotId, View.VISIBLE)
                     views.setTextViewText(nameId, "${badge.emoji} ${wallet.name}")
-                    views.setTextViewText(balId, CurrencyManager.formatMinor(wallet.balanceMinor, currency))
+                    val formatted = CurrencyManager.formatMinor(wallet.balanceMinor, currency)
+                    views.setTextViewText(
+                        balId,
+                        if (wallet.payLaterEnabled) "Due $formatted" else formatted
+                    )
                 } else {
                     views.setViewVisibility(slotId, View.INVISIBLE)
                 }

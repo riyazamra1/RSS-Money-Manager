@@ -551,6 +551,7 @@ object ThemeStudioScreen {
             setOnClickListener {
                 ThemeManager.setColorTheme(activity, selected.id)
                 onClose(root)
+                SecurityManager.markInternalRecreate()
                 activity.recreate()
             }
         }

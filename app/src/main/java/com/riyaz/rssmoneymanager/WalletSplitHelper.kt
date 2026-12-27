@@ -163,16 +163,33 @@ object WalletSplitHelper {
         }.getOrNull()
     }
 
+    private val payableRefRegex = Regex("""\s*\[\[RSS_PAYABLE_REF:([A-Za-z0-9_-]+)]]""")
+
     fun isLinkedTransferFeeMemo(memo: String): Boolean =
         Regex("""\[\[RSS_TRANSFER_FEE_FOR:\d+]]""").containsMatchIn(memo)
 
-    /** Internal fee-link markers are never user-facing notes. */
+    fun extractPayableRef(memo: String): String =
+        payableRefRegex.find(memo)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+
+    fun stripPayableRef(memo: String): String =
+        payableRefRegex.replace(memo, "").trim()
+
+    fun attachPayableRef(userMemo: String, refId: String): String {
+        val cleanMemo = stripPayableRef(userMemo)
+        val cleanRef = refId.trim()
+        if (cleanRef.isEmpty()) return cleanMemo
+        return if (cleanMemo.isEmpty()) "[[RSS_PAYABLE_REF:$cleanRef]]"
+        else "$cleanMemo [[RSS_PAYABLE_REF:$cleanRef]]"
+    }
+
+    /** Internal fee-link and payable-reference markers are never user-facing notes. */
     fun displayableMemo(memo: String): String =
-        if (isLinkedTransferFeeMemo(memo)) "" else memo.trim()
+        if (isLinkedTransferFeeMemo(memo)) "" else stripPayableRef(memo)
 
     fun computeWalletBalances(
         wallets: List<Pair<String, Long>>,
-        entries: Iterable<WalletBalanceEntry>
+        entries: Iterable<WalletBalanceEntry>,
+        extraDeductionsByLower: Map<String, Long> = emptyMap()
     ): Map<String, Long> {
         val deltasByLower = HashMap<String, Long>(wallets.size.coerceAtLeast(16))
         for (entry in entries) {
@@ -211,7 +228,9 @@ object WalletSplitHelper {
         }
         val result = LinkedHashMap<String, Long>(wallets.size)
         for ((name, openingMinor) in wallets) {
-            result[name] = openingMinor + (deltasByLower[name.trim().lowercase()] ?: 0L)
+            val key = name.trim().lowercase()
+            val extraDeduction = extraDeductionsByLower[key] ?: 0L
+            result[name] = openingMinor + (deltasByLower[key] ?: 0L) - extraDeduction
         }
         return result
     }

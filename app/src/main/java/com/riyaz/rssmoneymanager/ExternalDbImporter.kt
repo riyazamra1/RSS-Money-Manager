@@ -373,23 +373,25 @@ object ExternalDbImporter {
             })
         }
 
+        val payableManager = PayableManager.getInstance(context.applicationContext).also { it.reloadFromPrefs() }
+        val paidByNormal = payableManager.paidByNormalWallet()
         val netBalance = walletsList.filter { !it.optBoolean("excluded", false) }.sumOf { w ->
             val wName = w.optString("name")
-            var bal = w.optLong("openingMinor", 0L)
-            finalTxList.forEach { t ->
-                when (t.type) {
-                    "Income" -> if (t.wallet.equals(wName, true)) bal += t.amount
-                    "Expense" -> if (t.wallet.equals(wName, true)) bal -= t.amount
-                    "Transfer" -> {
-                        val parts = t.wallet.split("→").map { it.trim() }
-                        if (parts.size == 2) {
-                            if (parts[0].equals(wName, true)) bal -= t.amount
-                            if (parts[1].equals(wName, true)) bal += t.amount
-                        }
-                    }
+            if (w.optBoolean("payLaterEnabled", false)) {
+                -payableManager.totalOutstandingForWallet(wName, finalTxList)
+            } else {
+                var bal = w.optLong("openingMinor", 0L) - (paidByNormal[wName.trim().lowercase(Locale.ROOT)] ?: 0L)
+                finalTxList.forEach { t ->
+                    bal += WalletSplitHelper.signedDeltaForWallet(
+                        type = t.type,
+                        targetWallet = wName,
+                        totalMinor = t.amount,
+                        walletField = t.wallet,
+                        walletSplitsJson = t.walletSplitsJson
+                    )
                 }
+                bal
             }
-            bal
         }
 
         // 4. Optional Goals & Budgets

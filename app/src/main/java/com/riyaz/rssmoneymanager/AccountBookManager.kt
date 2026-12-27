@@ -334,7 +334,8 @@ object AccountBookManager {
             JSONArray(mainPrefs.getString("categories", mainPrefs.getString("categories_json", "[]")))
         }.getOrDefault(JSONArray())
 
-        val computed = computeTotalsFromJson(walletsArray, transactionsArray)
+        val payablePaymentsArr = PayableManager.getInstance(appCtx).also { it.reloadFromPrefs() }.exportJsonArray()
+        val computed = computeTotalsFromJson(walletsArray, transactionsArray, payablePaymentsArr)
         val storedBalance = mainPrefs.getLong("balanceMinor", 0L)
         val storedIncome = mainPrefs.getLong("incomeMinor", 0L)
         val storedExpense = mainPrefs.getLong("expenseMinor", 0L)
@@ -356,6 +357,7 @@ object AccountBookManager {
             put("expenseMinor", if (transactionsArray.length() > 0) computed.third else storedExpense)
             put("transactionTemplates", runCatching { JSONArray(mainPrefs.getString("transaction_templates_json", "[]")) }.getOrDefault(JSONArray()))
             put("debts", runCatching { JSONArray(debtPrefs.getString("debts_list", "[]")) }.getOrDefault(JSONArray()))
+            put("payablePayments", payablePaymentsArr)
             put("recurring", runCatching { JSONArray(recPrefs.getString("recurring_schedules", "[]")) }.getOrDefault(JSONArray()))
             put("smartMemory", runCatching { JSONArray(smPrefs.getString("learned_mappings", "[]")) }.getOrDefault(JSONArray()))
             put("categoryStyles", runCatching { JSONObject(catStylePrefs.getString("custom_styles_json", "{}") ?: "{}") }.getOrDefault(JSONObject()))
@@ -382,8 +384,9 @@ object AccountBookManager {
         val budgetsArr = workspace.optJSONArray("budgets") ?: JSONArray()
         val goalsArr = workspace.optJSONArray("savingsGoals") ?: JSONArray()
         val templatesArr = workspace.optJSONArray("transactionTemplates") ?: JSONArray()
+        val payablePaymentsArr = workspace.optJSONArray("payablePayments") ?: JSONArray()
 
-        val computed = computeTotalsFromJson(walletsArr, transactionsArr)
+        val computed = computeTotalsFromJson(walletsArr, transactionsArr, payablePaymentsArr)
         val balanceMinor = if (workspace.has("balanceMinor") && transactionsArr.length() == 0 && walletsArr.length() == 0) {
             workspace.optLong("balanceMinor", 0L)
         } else {
@@ -412,6 +415,8 @@ object AccountBookManager {
             .putString("debts_list", (workspace.optJSONArray("debts") ?: JSONArray()).toString())
             .apply()
 
+        PayableManager.getInstance(appCtx).replaceAllFromJsonArray(payablePaymentsArr)
+
         appCtx.getSharedPreferences("money_manager_recurring", Context.MODE_PRIVATE).edit()
             .putString("recurring_schedules", (workspace.optJSONArray("recurring") ?: JSONArray()).toString())
             .apply()
@@ -431,6 +436,7 @@ object AccountBookManager {
 
         CategoryIconHelper.reloadFromPrefs(appCtx)
         runCatching { DebtManager.getInstance(appCtx).reloadFromPrefs() }
+        runCatching { PayableManager.getInstance(appCtx).reloadFromPrefs() }
         runCatching { RecurringTransactionManager.getInstance(appCtx).reloadFromPrefs() }
         runCatching { SmartMemoryManager.getInstance(appCtx).reloadFromPrefs() }
         runCatching { WidgetDataHelper.refreshAllWidgetsAsync(appCtx) }
@@ -625,6 +631,7 @@ object AccountBookManager {
             "budgets",
             "savingsGoals",
             "debts",
+            "payablePayments",
             "recurring",
             "smartMemory",
             "transactionTemplates"
@@ -704,6 +711,10 @@ object AccountBookManager {
             remote.optJSONArray("debts") ?: JSONArray(),
             keyField = "id"
         )
+        val mergedPayablePayments = PayableManager.mergeJsonArrays(
+            local.optJSONArray("payablePayments") ?: JSONArray(),
+            remote.optJSONArray("payablePayments") ?: JSONArray()
+        )
         val mergedRecurring = mergeNamedObjectsJson(
             local.optJSONArray("recurring") ?: JSONArray(),
             remote.optJSONArray("recurring") ?: JSONArray(),
@@ -732,7 +743,7 @@ object AccountBookManager {
             local.optJSONObject("categoryTypes")
         )
 
-        val totals = computeTotalsFromJson(mergedWallets, mergedTx)
+        val totals = computeTotalsFromJson(mergedWallets, mergedTx, mergedPayablePayments)
         val currency = local.optString("currencyCode", "").ifBlank {
             remote.optString("currencyCode", "LKR")
         }
@@ -749,6 +760,7 @@ object AccountBookManager {
             put("expenseMinor", totals.third)
             put("transactionTemplates", mergedTemplates)
             put("debts", mergedDebts)
+            put("payablePayments", mergedPayablePayments)
             put("recurring", mergedRecurring)
             put("smartMemory", mergedSmartMemory)
             put("categoryStyles", mergedStyles)
@@ -838,6 +850,7 @@ object AccountBookManager {
             put("expenseMinor", 0L)
             put("transactionTemplates", JSONArray())
             put("debts", JSONArray())
+            put("payablePayments", JSONArray())
             put("recurring", JSONArray())
             put("smartMemory", JSONArray())
             put("categoryStyles", JSONObject())
@@ -881,7 +894,8 @@ object AccountBookManager {
         val walletsArr = runCatching {
             JSONArray(mainPrefs.getString("wallets", mainPrefs.getString("wallets_json", "[]")))
         }.getOrDefault(JSONArray())
-        val totals = computeTotalsFromJson(walletsArr, txArr)
+        val payablePaymentsArr = PayableManager.getInstance(appCtx).also { it.reloadFromPrefs() }.exportJsonArray()
+        val totals = computeTotalsFromJson(walletsArr, txArr, payablePaymentsArr)
         val balance = if (txArr.length() > 0 || walletsArr.length() > 0) {
             totals.first
         } else {
@@ -890,36 +904,107 @@ object AccountBookManager {
         return LiveWorkspaceMetrics(currency, txArr.length(), balance)
     }
 
-    private fun computeTotalsFromJson(walletsArr: JSONArray, txArr: JSONArray): Triple<Long, Long, Long> {
+    private fun computeTotalsFromJson(
+        walletsArr: JSONArray,
+        txArr: JSONArray,
+        payableArr: JSONArray = JSONArray()
+    ): Triple<Long, Long, Long> {
         var openingTotal = 0L
         val excludedWallets = hashSetOf<String>()
+        val includedNormalWallets = hashSetOf<String>()
+        val includedPayableWallets = hashSetOf<String>()
         for (i in 0 until walletsArr.length()) {
             val w = walletsArr.optJSONObject(i) ?: continue
             val wName = w.optString("name", "").trim()
-            if (w.optBoolean("excluded", false)) {
-                if (wName.isNotEmpty()) excludedWallets.add(wName.lowercase(Locale.US))
+            val wKey = wName.lowercase(Locale.ROOT)
+            val excluded = w.optBoolean("excluded", false)
+            val payLater = w.optBoolean("payLaterEnabled", false)
+            if (excluded) {
+                if (wKey.isNotEmpty()) excludedWallets.add(wKey)
+            } else if (payLater) {
+                if (wKey.isNotEmpty()) includedPayableWallets.add(wKey)
             } else {
+                if (wKey.isNotEmpty()) includedNormalWallets.add(wKey)
                 openingTotal += w.optLong("openingMinor", 0L)
             }
         }
+
+        val payments = PayableManager.fromJsonArray(payableArr)
+        var paidFromNormal = 0L
+        payments.forEach { payment ->
+            payment.allocations.forEach { alloc ->
+                val aKey = alloc.wallet.trim().lowercase(Locale.ROOT)
+                if (aKey in includedNormalWallets || (aKey !in excludedWallets && aKey !in includedPayableWallets && includedNormalWallets.isEmpty())) {
+                    paidFromNormal += alloc.amountMinor
+                }
+            }
+        }
+
         var income = 0L
         var expense = 0L
-        var txNetBalance = 0L
+        var normalTxNetBalance = 0L
+        var outstandingPayables = 0L
+
         for (i in 0 until txArr.length()) {
             val t = txArr.optJSONObject(i) ?: continue
             val type = t.optString("type", "Expense")
             val amount = t.optLong("totalMinor", t.optLong("amount", 0L))
             val walletName = t.optString("wallet", "").trim()
-            val excluded = walletName.lowercase(Locale.US) in excludedWallets
+            val wKey = walletName.lowercase(Locale.ROOT)
+            val splitsRaw = t.optString("walletSplitsJson", "")
+            val explicitSplits = if (splitsRaw.isNotBlank() && splitsRaw != "[]") {
+                WalletSplitHelper.parseExplicitSplits(splitsRaw)
+            } else emptyList()
+
             if (type.equals("Income", ignoreCase = true)) {
                 income += amount
-                if (!excluded) txNetBalance += amount
+                if (explicitSplits.isNotEmpty()) {
+                    explicitSplits.forEach { split ->
+                        val sk = split.wallet.trim().lowercase(Locale.ROOT)
+                        if (sk !in excludedWallets && sk !in includedPayableWallets) {
+                            normalTxNetBalance += split.amountMinor
+                        }
+                    }
+                } else if (wKey !in excludedWallets && wKey !in includedPayableWallets) {
+                    normalTxNetBalance += amount
+                }
             } else if (type.equals("Expense", ignoreCase = true)) {
                 expense += amount
-                if (!excluded) txNetBalance -= amount
+                if (explicitSplits.isNotEmpty()) {
+                    explicitSplits.forEach { split ->
+                        val sk = split.wallet.trim().lowercase(Locale.ROOT)
+                        if (sk !in excludedWallets && sk !in includedPayableWallets) {
+                            normalTxNetBalance -= split.amountMinor
+                        }
+                    }
+                } else if (wKey in includedPayableWallets) {
+                    val txId = t.optLong("id", 0L)
+                    val ts = t.optLong("timestampMillis", 0L)
+                    val desc = t.optString("description", "")
+                    val memo = t.optString("memo", "")
+                    val ref = PayableManager.resolveTxRef(ts, amount, walletName, desc, memo)
+                    val sig = PayableManager.buildTxSignature(ts, amount, walletName, desc)
+                    val paidOnTx = payments.filter { p ->
+                        if (ref.startsWith("ref:") && p.payableTxRef.startsWith("ref:")) p.payableTxRef == ref
+                        else p.payableTxRef == ref ||
+                            (txId > 0L && p.payableTxId > 0L && p.payableTxId == txId) ||
+                            (sig.isNotBlank() && p.originalSignature == sig && !p.payableTxRef.startsWith("ref:"))
+                    }.sumOf { it.totalPaidMinor }.coerceAtMost(amount)
+                    outstandingPayables += (amount - paidOnTx).coerceAtLeast(0L)
+                } else if (wKey !in excludedWallets) {
+                    normalTxNetBalance -= amount
+                }
+            } else if (type.equals("Transfer", ignoreCase = true)) {
+                val arrowIdx = walletName.indexOf('→')
+                if (arrowIdx > 0 && walletName.indexOf('→', arrowIdx + 1) < 0) {
+                    val fromKey = walletName.substring(0, arrowIdx).trim().lowercase(Locale.ROOT)
+                    val toKey = walletName.substring(arrowIdx + 1).trim().lowercase(Locale.ROOT)
+                    if (fromKey !in excludedWallets && fromKey !in includedPayableWallets) normalTxNetBalance -= amount
+                    if (toKey !in excludedWallets && toKey !in includedPayableWallets) normalTxNetBalance += amount
+                }
             }
         }
-        return Triple(openingTotal + txNetBalance, income, expense)
+        return Triple(openingTotal + normalTxNetBalance - paidFromNormal - outstandingPayables, income, expense)
     }
 
     private fun resolveBookSnapshot(
@@ -951,6 +1036,7 @@ object AccountBookManager {
             "expenseMinor",
             "transactionTemplates",
             "debts",
+            "payablePayments",
             "recurring",
             "smartMemory",
             "categoryStyles",

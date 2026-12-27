@@ -86,6 +86,7 @@ object PinLockOverlay {
         val overlay = FrameLayout(context).apply {
             tag = "pin_lock_overlay_root"
             setBackgroundColor(Color.WHITE)
+            elevation = dpDesign(400f).toFloat().coerceAtLeast(1000f)
             isClickable = true
             isFocusable = true
         }
@@ -216,6 +217,7 @@ object PinLockOverlay {
             if (!allowBiometric || onBiometricAuthenticated == null || biometricPromptStarted) return
             val activity = context as? AppCompatActivity ?: return
             biometricPromptStarted = true
+            SecurityManager.isBiometricPromptShowing = true
             runCatching {
                 val prompt = BiometricPrompt(
                     activity,
@@ -224,6 +226,7 @@ object PinLockOverlay {
                         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                             super.onAuthenticationSucceeded(result)
                             biometricPromptStarted = false
+                            SecurityManager.isBiometricPromptShowing = false
                             root.removeView(overlay)
                             onBiometricAuthenticated()
                         }
@@ -238,6 +241,7 @@ object PinLockOverlay {
                         override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                             super.onAuthenticationError(errorCode, errString)
                             biometricPromptStarted = false
+                            SecurityManager.isBiometricPromptShowing = false
                             statusView.setTextColor(Color.BLACK)
                             statusView.text = when (errorCode) {
                                 BiometricPrompt.ERROR_NEGATIVE_BUTTON,
@@ -257,6 +261,7 @@ object PinLockOverlay {
                 )
             }.onFailure {
                 biometricPromptStarted = false
+                SecurityManager.isBiometricPromptShowing = false
                 statusView.text = "Fingerprint unavailable. Enter your PIN to unlock."
                 statusView.setTextColor(Color.BLACK)
             }
@@ -379,6 +384,7 @@ object PinLockOverlay {
         overlay.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
             override fun onViewDetachedFromWindow(v: View) {
+                SecurityManager.isBiometricPromptShowing = false
                 activeBiometricPrompt?.cancelAuthentication()
                 window?.let {
                     WindowInsetsControllerCompat(it, overlay).show(WindowInsetsCompat.Type.systemBars())
@@ -388,6 +394,7 @@ object PinLockOverlay {
         })
 
         root.addView(overlay, ViewGroup.LayoutParams(-1, -1))
+        overlay.bringToFront()
         if (allowBiometric && onBiometricAuthenticated != null) {
             overlay.post { triggerBiometricPrompt() }
         }

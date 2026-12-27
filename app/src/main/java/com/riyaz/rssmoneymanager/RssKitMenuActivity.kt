@@ -521,7 +521,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         val isDark = ThemeManager.isDarkActive(this)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            elevation = dp(1).toFloat()
+            elevation = 0f
             setPadding(dp(12), dp(12), dp(12), dp(12))
             background = GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
@@ -672,14 +672,14 @@ class RssKitMenuActivity : AppCompatActivity() {
                         )
                     }
                     if (isIconsMode) {
-                        row.elevation = dp(1).toFloat()
+                        row.elevation = 0f
                         row.findViewWithTag<View>("setting_row_icon")?.let { iconView ->
                             iconView.background = GradientDrawable().apply {
                                 shape = GradientDrawable.OVAL
                                 setColor(Color.WHITE)
                                 setStroke(dp(2), androidx.core.graphics.ColorUtils.setAlphaComponent(accentColor, 175))
                             }
-                            iconView.elevation = dp(1).toFloat()
+                            iconView.elevation = 0f
                             val iconLp = iconView.layoutParams
                             iconLp.width = dp(40)
                             iconLp.height = dp(40)

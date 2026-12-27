@@ -126,6 +126,9 @@ object BackupRestoreManager {
         val debtPrefs = context.getSharedPreferences("money_manager_debts", Context.MODE_PRIVATE)
         data.put("debts", JSONArray(debtPrefs.getString("debts_list", "[]")))
 
+        val payableManager = PayableManager.getInstance(context.applicationContext).also { it.reloadFromPrefs() }
+        data.put("payablePayments", payableManager.exportJsonArray())
+
         val recPrefs = context.getSharedPreferences("money_manager_recurring", Context.MODE_PRIVATE)
         data.put("recurring", JSONArray(recPrefs.getString("recurring_schedules", "[]")))
 
@@ -507,6 +510,9 @@ object BackupRestoreManager {
                 .edit().putString("debts_list", it.toString()).apply()
         }
 
+        val payableArr = data.optJSONArray("payablePayments") ?: JSONArray()
+        PayableManager.getInstance(context.applicationContext).replaceAllFromJsonArray(payableArr)
+
         data.optJSONArray("recurring")?.let {
             context.getSharedPreferences("money_manager_recurring", Context.MODE_PRIVATE)
                 .edit().putString("recurring_schedules", it.toString()).apply()
@@ -528,6 +534,7 @@ object BackupRestoreManager {
 
         AccountBookManager.saveActiveAccountSnapshot(context)
         runCatching { DebtManager.getInstance(context.applicationContext).reloadFromPrefs() }
+        runCatching { PayableManager.getInstance(context.applicationContext).reloadFromPrefs() }
         runCatching { RecurringTransactionManager.getInstance(context.applicationContext).reloadFromPrefs() }
         runCatching { SmartMemoryManager.getInstance(context.applicationContext).reloadFromPrefs() }
         runCatching { WidgetDataHelper.refreshAllWidgetsAsync(context) }
@@ -587,7 +594,7 @@ object BackupRestoreManager {
                 val unit = formatAmount(t.optLong("unitMinor", totalMinor), currency.symbol)
                 val total = formatAmount(totalMinor, currency.symbol)
                 val recurring = if (t.optBoolean("recurring", false)) "Yes" else "No"
-                val memo = escapeCsv(t.optString("memo"))
+                val memo = escapeCsv(WalletSplitHelper.displayableMemo(t.optString("memo")))
                 val itemsArray = t.optJSONArray("items")
                 val itemsSummary = if (itemsArray != null && itemsArray.length() > 0) {
                     val names = (0 until itemsArray.length()).map { itemsArray.getJSONObject(it).optString("name") }

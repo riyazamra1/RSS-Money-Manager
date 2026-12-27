@@ -1,6 +1,10 @@
 package com.riyaz.rssmoneymanager
 
 import android.content.Context
+import android.content.Intent
+import android.view.View
+import android.view.ViewGroup
+import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import java.security.MessageDigest
 
@@ -16,17 +20,22 @@ class SecurityManager(private val context: Context) {
     fun isPinLockSwitchOn(): Boolean = prefs.getBoolean(KEY_PIN_ENABLED, false)
 
     fun setPinLockEnabled(enabled: Boolean) {
+        if (!enabled) processSessionUnlocked = false
         prefs.edit().putBoolean(KEY_PIN_ENABLED, enabled).apply {
             if (!enabled) remove(KEY_SESSION_UNLOCKED)
         }.apply()
     }
 
     fun markSessionUnlocked() {
+        processSessionUnlocked = true
         prefs.edit().putBoolean(KEY_SESSION_UNLOCKED, true).apply()
     }
 
     fun hasUnlockedSession(): Boolean =
-        isPinEnabled() && prefs.getBoolean(KEY_SESSION_UNLOCKED, false)
+        isPinEnabled() && processSessionUnlocked
+
+    fun wasMinimizedLocked(): Boolean =
+        prefs.getBoolean(KEY_MINIMIZED_LOCKED, false)
 
     fun isPinEnabled(): Boolean = isPinLockSwitchOn() && hasPin()
 
@@ -43,6 +52,7 @@ class SecurityManager(private val context: Context) {
     fun setPin(pin: String, length: Int = getPinLength()): Boolean {
         if (length !in 4..6 || pin.length != length || pin.any { !it.isDigit() }) return false
         val hash = hashPin(pin)
+        processSessionUnlocked = true
         prefs.edit()
             .putString(KEY_PIN_HASH, hash)
             .putInt(KEY_PIN_LENGTH, length)
@@ -58,6 +68,7 @@ class SecurityManager(private val context: Context) {
     }
 
     fun disablePin(): Boolean {
+        processSessionUnlocked = false
         prefs.edit()
             .putBoolean(KEY_PIN_ENABLED, false)
             .putBoolean(KEY_BIOMETRIC_ENABLED, false)
@@ -108,10 +119,17 @@ class SecurityManager(private val context: Context) {
 
     fun markMinimized() {
         if (isPinEnabled()) {
+            val immediate = getLockIntervalMillis() == LOCK_INTERVAL_IMMEDIATELY
+            if (immediate) {
+                processSessionUnlocked = false
+            }
             prefs.edit()
                 .putBoolean(KEY_MINIMIZED_LOCKED, true)
                 .putLong(KEY_LAST_BACKGROUND_AT, System.currentTimeMillis())
-                .apply()
+                .apply {
+                    if (immediate) putBoolean(KEY_SESSION_UNLOCKED, false)
+                }
+                .commit()
         }
     }
 
@@ -167,6 +185,43 @@ class SecurityManager(private val context: Context) {
         const val LOCK_INTERVAL_IMMEDIATELY = 0L
         const val LOCK_INTERVAL_30_SECONDS = 30_000L
 
+        @Volatile
+        var processSessionUnlocked: Boolean = false
+            internal set
+
+        @Volatile
+        var isBiometricPromptShowing: Boolean = false
+
+        @Volatile
+        private var internalRecreatePending: Boolean = false
+
+        fun resetProcessSessionForColdStart(context: Context) {
+            processSessionUnlocked = false
+            isBiometricPromptShowing = false
+            internalRecreatePending = false
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_SESSION_UNLOCKED)
+                .apply()
+        }
+
+        fun markInternalRecreate() {
+            internalRecreatePending = true
+        }
+
+        fun isInternalRecreatePending(): Boolean = internalRecreatePending
+
+        fun clearInternalRecreate() {
+            internalRecreatePending = false
+        }
+
+        fun consumeInternalRecreate(): Boolean {
+            val pending = internalRecreatePending
+            internalRecreatePending = false
+            return pending
+        }
+
         val LOCK_INTERVAL_OPTIONS = listOf(
             LockIntervalOption(LOCK_INTERVAL_IMMEDIATELY, "Immediately"),
             LockIntervalOption(LOCK_INTERVAL_30_SECONDS, "After 30 seconds"),
@@ -182,5 +237,67 @@ class SecurityManager(private val context: Context) {
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: SecurityManager(context.applicationContext).also { INSTANCE = it }
             }
+    }
+}
+
+/**
+ * Enforces PIN/Biometric unlock on secondary activities when the app returns from
+ * background, recent apps, or screen lock while another screen was on top.
+ */
+object GlobalAppLockHelper {
+    private fun isExemptActivity(activity: AppCompatActivity): Boolean =
+        activity is SplashActivity ||
+            activity is AuthActivity ||
+            activity is OnboardingActivity ||
+            activity is FirstTimeSetupActivity ||
+            activity is MainActivity
+
+    fun enforceIfNeeded(activity: AppCompatActivity) {
+        if (isExemptActivity(activity) || activity.isFinishing || activity.isDestroyed) return
+        val security = SecurityManager.getInstance(activity)
+        if (!security.isPinEnabled()) return
+
+        if (security.shouldRequireUnlockOnResume(security.hasUnlockedSession())) {
+            val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+            val existing = root.findViewWithTag<View>("pin_lock_overlay_root")
+            if (existing != null) {
+                existing.bringToFront()
+                return
+            }
+            SecurityManager.processSessionUnlocked = false
+            PinLockOverlay.show(
+                context = activity,
+                root = root,
+                titleText = "Enter Password",
+                subtitleText = "",
+                cancellable = false,
+                allowBiometric = security.isBiometricEnabled(),
+                onBiometricAuthenticated = {
+                    security.markSessionUnlocked()
+                    security.clearMinimized()
+                    security.clearBackgroundTimestamp()
+                },
+                onForgotPin = {
+                    activity.startActivity(
+                        Intent(activity, MainActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            putExtra("open_forgot_pin_recovery", true)
+                        }
+                    )
+                },
+                onPinEntered = { pin, dismiss, showError ->
+                    if (security.verifyPin(pin)) {
+                        security.markSessionUnlocked()
+                        security.clearMinimized()
+                        security.clearBackgroundTimestamp()
+                        dismiss()
+                    } else {
+                        showError("Incorrect PIN. Please try again.")
+                    }
+                }
+            )
+        } else if (security.hasUnlockedSession()) {
+            security.clearMinimized()
+        }
     }
 }

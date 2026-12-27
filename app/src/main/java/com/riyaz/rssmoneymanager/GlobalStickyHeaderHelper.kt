@@ -582,6 +582,164 @@ object GlobalStickyHeaderHelper {
     }
 
     /**
+     * Flicker-free pinned sticky-header coordinator for any scrollable balance/summary screen.
+     * Both [normalCard] and [compactCard] sit inside an overlaid [stickyHeader] at Gravity.TOP
+     * over [scroll]. Un-scrolled [scrollContent] top padding stays synced to the expanded header
+     * height while scroll-time swaps mutate only GPU properties (visibility/alpha/translation/scale)
+     * with zero requestLayout() calls during scroll.
+     */
+    fun attachOverlayStickySwap(
+        scroll: ScrollView,
+        scrollContent: View,
+        stickyHeader: ViewGroup,
+        normalCard: View,
+        compactCard: View,
+        collapseRangeDp: Int = 88,
+        extraTopGapDp: Int = 6
+    ) {
+        val density = scroll.resources.displayMetrics.density
+        fun dp(value: Float): Int = (value * density).roundToInt()
+
+        val slidePx = dp(10f).toFloat()
+        val collapseStartPx = dp(8f).toFloat()
+        val collapseRangePx = dp(collapseRangeDp.toFloat()).toFloat().coerceAtLeast(1f)
+        val interpolator = androidx.interpolator.view.animation.FastOutSlowInInterpolator()
+
+        normalCard.pivotY = 0f
+        compactCard.pivotY = 0f
+        normalCard.visibility = View.VISIBLE
+        normalCard.alpha = 1f
+        normalCard.translationY = 0f
+        normalCard.scaleX = 1f
+        normalCard.scaleY = 1f
+        compactCard.visibility = View.GONE
+        compactCard.alpha = 0f
+        compactCard.translationY = 0f
+        compactCard.scaleX = 1f
+        compactCard.scaleY = 1f
+
+        var isSticky = false
+        var lastElevated = false
+        var lastHeaderHeight = 0
+
+        fun applyScroll(scrollY: Int) {
+            val progress = ((scrollY - collapseStartPx) / collapseRangePx).coerceIn(0f, 1f)
+            isSticky = progress >= 0.5f
+
+            if (progress <= 0.01f) {
+                if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
+                if (compactCard.visibility != View.GONE) compactCard.visibility = View.GONE
+                normalCard.alpha = 1f
+                normalCard.translationY = 0f
+                normalCard.scaleX = 1f
+                normalCard.scaleY = 1f
+                compactCard.alpha = 0f
+                compactCard.translationY = 0f
+                compactCard.scaleX = 1f
+                compactCard.scaleY = 1f
+            } else if (progress >= 0.99f) {
+                if (normalCard.visibility != View.GONE) normalCard.visibility = View.GONE
+                if (compactCard.visibility != View.VISIBLE) compactCard.visibility = View.VISIBLE
+                normalCard.alpha = 0f
+                normalCard.translationY = 0f
+                normalCard.scaleX = 1f
+                normalCard.scaleY = 1f
+                compactCard.alpha = 1f
+                compactCard.translationY = 0f
+                compactCard.scaleX = 1f
+                compactCard.scaleY = 1f
+            } else if (progress < 0.5f) {
+                val phase = (progress / 0.5f).coerceIn(0f, 1f)
+                if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
+                if (compactCard.visibility != View.GONE) compactCard.visibility = View.GONE
+                normalCard.alpha = 1f - phase
+                normalCard.translationY = -slidePx * phase
+                val s = 1f - 0.03f * phase
+                normalCard.scaleX = s
+                normalCard.scaleY = s
+                compactCard.alpha = 0f
+            } else {
+                val phase = ((progress - 0.5f) / 0.5f).coerceIn(0f, 1f)
+                if (normalCard.visibility != View.GONE) normalCard.visibility = View.GONE
+                if (compactCard.visibility != View.VISIBLE) compactCard.visibility = View.VISIBLE
+                compactCard.alpha = phase
+                compactCard.translationY = slidePx * (1f - phase)
+                val s = 0.97f + 0.03f * phase
+                compactCard.scaleX = s
+                compactCard.scaleY = s
+                normalCard.alpha = 0f
+            }
+
+            val elevated = scrollY > 4
+            if (elevated != lastElevated) {
+                lastElevated = elevated
+                stickyHeader.animate().cancel()
+                stickyHeader.animate()
+                    .translationZ(if (elevated) dp(2f).toFloat() else 0f)
+                    .setDuration(140L)
+                    .setInterpolator(interpolator)
+                    .start()
+            }
+        }
+
+        fun syncPadding() {
+            val h = stickyHeader.height
+            if (h <= 0) return
+            val targetPad = h + dp(extraTopGapDp.toFloat())
+            if (!isSticky && scroll.scrollY <= dp(12f) && targetPad != lastHeaderHeight) {
+                lastHeaderHeight = targetPad
+                scrollContent.setPadding(
+                    scrollContent.paddingLeft,
+                    targetPad,
+                    scrollContent.paddingRight,
+                    scrollContent.paddingBottom
+                )
+            }
+        }
+
+        stickyHeader.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncPadding() }
+        stickyHeader.post {
+            syncPadding()
+            applyScroll(scroll.scrollY)
+        }
+        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ -> applyScroll(scrollY) }
+    }
+
+    /**
+     * Reveals a compact sticky summary bar over [scroll] once the user scrolls past
+     * a tall hero/chart card (e.g. the Donut chart in Structure view).
+     */
+    fun attachScrollRevealStickyBar(
+        scroll: ScrollView,
+        stickyBar: View,
+        thresholdPxProvider: () -> Int
+    ) {
+        val density = scroll.resources.displayMetrics.density
+        val slidePx = (8f * density)
+        stickyBar.visibility = View.GONE
+        stickyBar.alpha = 0f
+        stickyBar.translationY = -slidePx
+
+        fun applyScroll(scrollY: Int) {
+            val threshold = thresholdPxProvider().coerceAtLeast((120f * density).roundToInt())
+            val progress = ((scrollY - threshold) / (36f * density)).coerceIn(0f, 1f)
+            if (progress <= 0.01f) {
+                if (stickyBar.visibility != View.GONE) stickyBar.visibility = View.GONE
+                stickyBar.alpha = 0f
+                stickyBar.translationY = -slidePx
+            } else {
+                if (stickyBar.visibility != View.VISIBLE) stickyBar.visibility = View.VISIBLE
+                val eased = smoothstep(progress)
+                stickyBar.alpha = eased
+                stickyBar.translationY = -slidePx * (1f - eased)
+            }
+        }
+
+        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ -> applyScroll(scrollY) }
+        stickyBar.post { applyScroll(scroll.scrollY) }
+    }
+
+    /**
      * Drawable that renders a rounded-corner card surface whose visual height and
      * top/bottom radii animate smoothly without mutating View bounds or LayoutParams.
      */

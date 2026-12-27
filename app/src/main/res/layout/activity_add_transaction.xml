@@ -769,6 +769,23 @@
                             android:paddingStart="16dp"
                             android:paddingEnd="14dp">
 
+                            <ImageView
+                                android:id="@+id/entry_wallet_icon_logo"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:layout_marginEnd="10dp"
+                                android:scaleType="centerInside"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/entry_wallet_icon_emoji"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:layout_marginEnd="10dp"
+                                android:gravity="center"
+                                android:textSize="14sp"
+                                android:visibility="gone" />
+
                             <TextView
                                 android:id="@+id/entry_wallet_selected_text"
                                 android:layout_width="0dp"
@@ -937,6 +954,23 @@
                             android:paddingStart="16dp"
                             android:paddingEnd="14dp">
 
+                            <ImageView
+                                android:id="@+id/entry_from_wallet_icon_logo"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:layout_marginEnd="10dp"
+                                android:scaleType="centerInside"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/entry_from_wallet_icon_emoji"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:layout_marginEnd="10dp"
+                                android:gravity="center"
+                                android:textSize="14sp"
+                                android:visibility="gone" />
+
                             <TextView
                                 android:id="@+id/entry_from_wallet_selected_text"
                                 android:layout_width="0dp"
@@ -1009,6 +1043,23 @@
                             android:orientation="horizontal"
                             android:paddingStart="16dp"
                             android:paddingEnd="14dp">
+
+                            <ImageView
+                                android:id="@+id/entry_to_wallet_icon_logo"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:layout_marginEnd="10dp"
+                                android:scaleType="centerInside"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/entry_to_wallet_icon_emoji"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:layout_marginEnd="10dp"
+                                android:gravity="center"
+                                android:textSize="14sp"
+                                android:visibility="gone" />
 
                             <TextView
                                 android:id="@+id/entry_to_wallet_selected_text"

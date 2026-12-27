@@ -23,7 +23,14 @@ import org.json.JSONArray
 
 /** Shared, data-backed selectors for categories and wallets. */
 object CategoryWalletPickerHelper {
-    private data class WalletOption(val name: String, val type: String, val icon: String, val color: Int)
+    private data class WalletOption(
+        val name: String,
+        val type: String,
+        val icon: String,
+        val color: Int,
+        val bankLogoId: String = "",
+        val payLaterEnabled: Boolean = false
+    )
     private data class PickerSurface(val content: LinearLayout, val dismiss: () -> Unit)
 
     private fun createSurface(
@@ -524,7 +531,7 @@ object CategoryWalletPickerHelper {
     }
 
     fun showWalletPicker(context: Context, root: ViewGroup, activeOverlays: MutableList<View>,
-        selected: String, walletLabel: ((String) -> String)? = null, onSplitMode: (() -> Unit)? = null, onManageWallet: (() -> Unit)? = null, anchor: View? = null, onSelected: (String) -> Unit) {
+        selected: String, walletLabel: ((String) -> String)? = null, excludePayLater: Boolean = false, onSplitMode: (() -> Unit)? = null, onManageWallet: (() -> Unit)? = null, anchor: View? = null, onSelected: (String) -> Unit) {
         val prefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
         // Keep the picker in sync with transaction entry: prefer the canonical JSON key,
         // but fall back to the legacy key whenever the preferred value is empty or invalid.
@@ -538,7 +545,8 @@ object CategoryWalletPickerHelper {
                 for (i in 0 until array.length()) {
                     val obj = array.optJSONObject(i) ?: continue
                     val name = obj.optString("name").trim()
-                    if (name.isNotEmpty()) {
+                    val payLaterEnabled = obj.optBoolean("payLaterEnabled", false)
+                    if (name.isNotEmpty() && (!excludePayLater || !payLaterEnabled)) {
                         val fallback = CategoryIconHelper.badgeForWallet(name)
                         // Legacy bank-wallet entries can contain ARGB 0, which is
                         // fully transparent and makes their icon badge appear missing.
@@ -548,7 +556,9 @@ object CategoryWalletPickerHelper {
                             name = name,
                             type = obj.optString("type").ifBlank { "Other" },
                             icon = savedIcon.ifBlank { fallback.emoji },
-                            color = savedColor.takeIf { it != Color.TRANSPARENT } ?: fallback.accentColor
+                            color = savedColor.takeIf { it != Color.TRANSPARENT } ?: fallback.accentColor,
+                            bankLogoId = obj.optString("bankLogoId", "").trim(),
+                            payLaterEnabled = payLaterEnabled
                         ))
                     }
                 }
@@ -619,25 +629,18 @@ object CategoryWalletPickerHelper {
                                 contentDescription = "Select ${wallet.name}, ${wallet.type}"
                                 setOnClickListener { surface.dismiss(); onSelected(wallet.name) }
                             }
-                            tile.addView(FrameLayout(context).apply {
-                                background = GradientDrawable().apply {
-                                    shape = GradientDrawable.OVAL
-                                    setColor(Color.WHITE)
-                                    setStroke(dp(context, 2), androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 180))
-                                }
-                                elevation = dp(context, 1).toFloat()
-                                layoutParams = LinearLayout.LayoutParams(dp(context, 42), dp(context, 42))
-                                addView(TextView(context).apply {
-                                    text = wallet.icon
-                                    textSize = 20f
-                                    gravity = Gravity.CENTER
-                                    layoutParams = FrameLayout.LayoutParams(
-                                        FrameLayout.LayoutParams.MATCH_PARENT,
-                                        FrameLayout.LayoutParams.MATCH_PARENT,
-                                        Gravity.CENTER
-                                    )
-                                })
-                            })
+                            tile.addView(
+                                WalletIconHelper.createWalletIconView(
+                                    context = context,
+                                    walletName = wallet.name,
+                                    walletType = wallet.type,
+                                    icon = wallet.icon,
+                                    color = wallet.color,
+                                    bankLogoId = wallet.bankLogoId,
+                                    sizeDp = 42,
+                                    forceWhiteCircle = true
+                                )
+                            )
                             tile.addView(TextView(context).apply {
                                 text = wallet.name
                                 textSize = 11.5f
@@ -669,16 +672,17 @@ object CategoryWalletPickerHelper {
                                 contentDescription = "Select ${wallet.name}, ${wallet.type}"
                                 setOnClickListener { surface.dismiss(); onSelected(wallet.name) }
                             }
-                            tile.addView(TextView(context).apply {
-                                text = wallet.icon
-                                textSize = 32f
-                                gravity = Gravity.CENTER
-                                background = GradientDrawable().apply {
-                                    shape = GradientDrawable.OVAL
-                                    setColor(wallet.color)
-                                }
-                                layoutParams = LinearLayout.LayoutParams(dp(context, 66), dp(context, 66))
-                            })
+                            tile.addView(
+                                WalletIconHelper.createWalletIconView(
+                                    context = context,
+                                    walletName = wallet.name,
+                                    walletType = wallet.type,
+                                    icon = wallet.icon,
+                                    color = wallet.color,
+                                    bankLogoId = wallet.bankLogoId,
+                                    sizeDp = 64
+                                )
+                            )
                             tile.addView(TextView(context).apply {
                                 text = wallet.name
                                 textSize = 15f
@@ -690,11 +694,14 @@ object CategoryWalletPickerHelper {
                                 setPadding(0, dp(context, 9), 0, 0)
                             })
                             tile.addView(TextView(context).apply {
-                                text = wallet.type
+                                text = if (wallet.payLaterEnabled) "${wallet.type} • Pay Later" else wallet.type
                                 textSize = 11f
                                 gravity = Gravity.CENTER
                                 maxLines = 1
-                                setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted))
+                                setTextColor(
+                                    if (wallet.payLaterEnabled) androidx.core.content.ContextCompat.getColor(context, R.color.rss_orange)
+                                    else androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted)
+                                )
                                 setPadding(0, dp(context, 3), 0, 0)
                             })
                             row.addView(tile)
@@ -730,13 +737,22 @@ object CategoryWalletPickerHelper {
                                 else setStroke(dp(context, 1), androidx.core.content.ContextCompat.getColor(context, R.color.rss_card_border))
                             }
                             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 8) }
+                            val iconView = WalletIconHelper.createWalletIconView(
+                                context = context,
+                                walletName = wallet.name,
+                                walletType = wallet.type,
+                                icon = wallet.icon,
+                                color = wallet.color,
+                                bankLogoId = wallet.bankLogoId,
+                                sizeDp = 52
+                            ).apply {
+                                (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = dp(context, 12)
+                            }
+                            addView(iconView)
                             addView(TextView(context).apply {
-                                text = wallet.icon; textSize = 27f; gravity = Gravity.CENTER
-                                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(wallet.color) }
-                                layoutParams = LinearLayout.LayoutParams(dp(context, 54), dp(context, 54)).apply { marginEnd = dp(context, 12) }
-                            })
-                            addView(TextView(context).apply {
-                                text = walletLabel?.invoke(wallet.name) ?: wallet.name; textSize = 15f
+                                val baseLabel = walletLabel?.invoke(wallet.name) ?: wallet.name
+                                text = if (wallet.payLaterEnabled) "$baseLabel  •  Pay Later" else baseLabel
+                                textSize = 15f
                                 setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL)
                                 setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.rss_text))
                                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)

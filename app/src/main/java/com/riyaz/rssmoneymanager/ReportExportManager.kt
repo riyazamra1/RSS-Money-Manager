@@ -70,7 +70,8 @@ object ReportExportManager {
             return listOf(listOf("Date", "Type", "Description", "Category", "Wallet", "Count", "Amount", "Currency", "Memo")) +
                 transactions.map { tx ->
                     listOf(fmt.format(Date(tx.date)), tx.type, tx.description, tx.category, tx.wallet,
-                        tx.count.toString(), formatMinor(tx.amount), tx.currencyCode.ifBlank { "LKR" }, tx.memo)
+                        tx.count.toString(), formatMinor(tx.amount), tx.currencyCode.ifBlank { "LKR" },
+                        WalletSplitHelper.displayableMemo(tx.memo))
                 }
         }
         if (type == "By Category") {
