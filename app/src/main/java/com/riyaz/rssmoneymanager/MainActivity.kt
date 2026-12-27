@@ -1704,14 +1704,41 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun applyScrollState(scrollY: Int) {
-            val isSticky = when {
-                isCalendarMode -> false
-                lastIsSticky -> scrollY > exitStickyThresholdPx
-                else -> scrollY > enterStickyThresholdPx
-            }
+            // Drive the header morph directly from scroll distance instead of starting a
+            // separate 260ms animation after a threshold. This keeps the balance card,
+            // branding and daily-summary row locked to the user's finger/fling position.
+            val collapseStartPx = dp(8).toFloat()
+            val collapseRangePx = dp(112).toFloat().coerceAtLeast(1f)
+            val progress = if (isCalendarMode) 0f else
+                ((scrollY - collapseStartPx) / collapseRangePx).coerceIn(0f, 1f)
+            val isSticky = progress > 0.02f
+
             if (isSticky != lastIsSticky) {
                 lastIsSticky = isSticky
-                animateStickyState(isSticky)
+                if (isSticky) updateScrolledDateSummary(force = true)
+            }
+
+            // Keep both layers laid out during the morph; only remove the outgoing
+            // normal layer and tab row once the compact state is fully reached.
+            if (progress > 0f) {
+                if (stickyCard.visibility != View.VISIBLE) stickyCard.visibility = View.VISIBLE
+                if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
+                if (viewSwitcher.visibility != View.VISIBLE) viewSwitcher.visibility = View.VISIBLE
+            }
+            applyTransitionProgress(progress)
+            if (progress >= 1f) {
+                viewSwitcher.visibility = View.GONE
+                normalCard.visibility = View.GONE
+                stickyCard.visibility = View.VISIBLE
+                stickyCard.alpha = 1f
+                stickyCard.translationY = 0f
+                stickyCard.scaleX = 1f
+                stickyCard.scaleY = 1f
+            } else if (progress <= 0f) {
+                viewSwitcher.visibility = View.VISIBLE
+                normalCard.visibility = View.VISIBLE
+                stickyCard.visibility = View.GONE
+                stickyCard.alpha = 0f
             }
 
             val blurEnabled = scrollY > 4
@@ -1726,7 +1753,7 @@ class MainActivity : AppCompatActivity() {
                     .start()
             }
             // A light tint preserves legibility without washing out the live backdrop blur.
-            val overlayAlpha = if (blurEnabled) 72 else 0
+            val overlayAlpha = if (blurEnabled) 48 else 0
             if (overlayAlpha != lastOverlayAlpha) {
                 lastOverlayAlpha = overlayAlpha
                 header.setOverlayColor(
