@@ -57,35 +57,38 @@
                                         <!-- One sticky parent contains navigation, balance card and daily summary. -->
                     
 
-                    <!-- MONTHLY CALENDAR CARD (Matches Screenshot 5: < Nov 2026 >, Income / Expense / Total, 7-Col Grid) -->
+                    <!-- MONTHLY CALENDAR (Edge-to-edge crisp grid matching reference layout) -->
                     <LinearLayout
                         android:id="@+id/home_calendar_card"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:background="@drawable/surface_card"
+                        android:layout_marginStart="-16dp"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginEnd="-16dp"
+                        android:background="@color/rss_surface"
                         android:orientation="vertical"
-                        android:padding="12dp"
                         android:visibility="gone">
 
-                        <!-- Month Selector Bar: < Nov 2026 > -->
+                        <!-- Month Selector Bar: < Dec 2026 > -->
                         <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="42dp"
+                            android:layout_height="44dp"
                             android:gravity="center_vertical"
-                            android:orientation="horizontal">
+                            android:orientation="horizontal"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp">
 
                             <TextView
                                 android:id="@+id/calendar_prev_month"
-                                android:layout_width="42dp"
-                                android:layout_height="42dp"
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:clickable="true"
                                 android:focusable="true"
                                 android:gravity="center"
                                 android:text="‹"
                                 android:textColor="@color/rss_text"
-                                android:textSize="26sp"
+                                android:textSize="28sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -96,30 +99,28 @@
                                 android:clickable="true"
                                 android:focusable="true"
                                 android:gravity="center"
-                                android:text="Nov 2026"
+                                android:text="Dec 2026"
                                 android:textColor="@color/rss_text"
                                 android:textSize="17sp"
                                 android:textStyle="bold" />
 
                             <TextView
                                 android:id="@+id/calendar_next_month"
-                                android:layout_width="42dp"
-                                android:layout_height="42dp"
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:clickable="true"
                                 android:focusable="true"
                                 android:gravity="center"
                                 android:text="›"
                                 android:textColor="@color/rss_text"
-                                android:textSize="26sp"
+                                android:textSize="28sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:layout_marginTop="4dp"
-                            android:layout_marginBottom="10dp"
                             android:background="@color/rss_card_border" />
 
                         <!-- 3-Column Summary Row: Income | Expense | Total -->
@@ -127,7 +128,10 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="horizontal"
-                            android:paddingBottom="10dp">
+                            android:paddingStart="8dp"
+                            android:paddingTop="12dp"
+                            android:paddingEnd="8dp"
+                            android:paddingBottom="12dp">
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -141,16 +145,18 @@
                                     android:layout_height="wrap_content"
                                     android:text="Income"
                                     android:textColor="@color/rss_muted"
-                                    android:textSize="12sp" />
+                                    android:textSize="12.5sp" />
 
                                 <TextView
                                     android:id="@+id/calendar_month_income"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:text="Rs 0.00"
-                                    android:textColor="#129A5A"
-                                    android:textSize="14sp"
+                                    android:layout_marginTop="3dp"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:text="Rs 0"
+                                    android:textColor="#16A34A"
+                                    android:textSize="14.5sp"
                                     android:textStyle="bold" />
                             </LinearLayout>
 
@@ -166,16 +172,18 @@
                                     android:layout_height="wrap_content"
                                     android:text="Expense"
                                     android:textColor="@color/rss_muted"
-                                    android:textSize="12sp" />
+                                    android:textSize="12.5sp" />
 
                                 <TextView
                                     android:id="@+id/calendar_month_expense"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:text="Rs 0.00"
-                                    android:textColor="#F5003D"
-                                    android:textSize="14sp"
+                                    android:layout_marginTop="3dp"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:text="-Rs 0"
+                                    android:textColor="#DC2626"
+                                    android:textSize="14.5sp"
                                     android:textStyle="bold" />
                             </LinearLayout>
 
@@ -191,16 +199,18 @@
                                     android:layout_height="wrap_content"
                                     android:text="Total"
                                     android:textColor="@color/rss_muted"
-                                    android:textSize="12sp" />
+                                    android:textSize="12.5sp" />
 
                                 <TextView
                                     android:id="@+id/calendar_month_total"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:text="Rs 0.00"
+                                    android:layout_marginTop="3dp"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:text="Rs 0"
                                     android:textColor="@color/rss_text"
-                                    android:textSize="14sp"
+                                    android:textSize="14.5sp"
                                     android:textStyle="bold" />
                             </LinearLayout>
                         </LinearLayout>
@@ -215,8 +225,14 @@
                             android:id="@+id/calendar_weekday_header_row"
                             android:layout_width="match_parent"
                             android:layout_height="30dp"
+                            android:background="@color/rss_surface_soft"
                             android:gravity="center_vertical"
                             android:orientation="horizontal" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="@color/rss_card_border" />
 
                         <!-- Dynamic 7-Column Calendar Weeks Container -->
                         <LinearLayout
@@ -229,8 +245,9 @@
                             android:id="@+id/calendar_selected_day_banner"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
+                            android:layout_marginTop="4dp"
                             android:gravity="center"
+                            android:paddingBottom="6dp"
                             android:text=""
                             android:textColor="@color/rss_muted"
                             android:textSize="12sp"

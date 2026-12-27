@@ -232,6 +232,12 @@ class AddTransactionActivity : AppCompatActivity() {
         intent.getStringExtra(EXTRA_INITIAL_TYPE)?.takeIf { it in listOf("Income", "Expense", "Transfer") }?.let {
             selectedType = it
         }
+        if (editTransactionId == 0L) {
+            val initialDateMillis = intent.getLongExtra(EXTRA_INITIAL_DATE_MILLIS, 0L)
+            if (initialDateMillis > 0L) {
+                selectedTimestampMillis = initialDateMillis
+            }
+        }
         val cur = CurrencyManager.getSelectedCurrency(this)
         binding.entryCurrencyPrefix.text = cur.symbol
         binding.entryFeeSummaryText.text = "${cur.symbol} 0"
@@ -3273,5 +3279,6 @@ class AddTransactionActivity : AppCompatActivity() {
         const val EXTRA_TRANSACTION_ID = "extra_transaction_id"
         const val EXTRA_INITIAL_TYPE = "extra_initial_type"
         const val EXTRA_STANDALONE_ENTRY = "extra_standalone_entry"
+        const val EXTRA_INITIAL_DATE_MILLIS = "extra_initial_date_millis"
     }
 }

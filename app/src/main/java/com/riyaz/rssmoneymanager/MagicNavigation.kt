@@ -23,25 +23,25 @@ object MagicNavigation {
         }
         if (target.visibility != View.VISIBLE) {
             target.animate().cancel()
-            target.alpha = 0.72f
-            target.translationY = 8f
+            target.alpha = 0.82f
+            target.translationY = 4f
             target.visibility = View.VISIBLE
             target.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setDuration(210L)
+                .setDuration(140L)
                 .setInterpolator(DecelerateInterpolator())
                 .start()
         }
     }
 
     fun crossFadeView(target: View) {
-        target.alpha = 0.72f
-        target.translationY = 8f
+        target.alpha = 0.82f
+        target.translationY = 4f
         target.animate()
             .alpha(1f)
             .translationY(0f)
-            .setDuration(90L)
+            .setDuration(80L)
             .setInterpolator(DecelerateInterpolator())
             .start()
     }

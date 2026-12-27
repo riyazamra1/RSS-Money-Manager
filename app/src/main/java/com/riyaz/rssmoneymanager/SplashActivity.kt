@@ -48,13 +48,17 @@ class SplashActivity : AppCompatActivity() {
         progressBar?.max = 100
         progressBar?.progress = 0
 
-        progressAnimator = ValueAnimator.ofInt(0, 100).apply {
-            duration = durationMs
-            interpolator = DecelerateInterpolator(1.25f)
-            addUpdateListener { anim ->
-                progressBar?.progress = anim.animatedValue as Int
+        if (isFirstInstallLaunch) {
+            progressAnimator = ValueAnimator.ofInt(0, 100).apply {
+                duration = durationMs
+                interpolator = DecelerateInterpolator(1.25f)
+                addUpdateListener { anim ->
+                    progressBar?.progress = anim.animatedValue as Int
+                }
+                start()
             }
-            start()
+        } else {
+            progressBar?.progress = 100
         }
 
         // Guarantee routing after the minimum display time even if animations are disabled.
@@ -94,17 +98,17 @@ class SplashActivity : AppCompatActivity() {
         }
         startActivity(nextIntent)
         @Suppress("DEPRECATION")
-        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        overridePendingTransition(0, 0)
         finish()
     }
 
     companion object {
         private const val SPLASH_PREFS = "rss_splash"
         private const val KEY_HAS_SEEN_SPLASH = "has_seen_splash"
-        // Minimum branded splash display time for returning users (with progress bar).
-        internal const val RETURNING_DURATION_MS = 1000L
-        // Longer welcome splash duration shown only on first launch for new users.
-        internal const val FIRST_INSTALL_DURATION_MS = 2600L
+        // Minimum splash display time for returning users (near-instant launch).
+        internal const val RETURNING_DURATION_MS = 120L
+        // Minimal branded welcome duration shown only on first launch for new users.
+        internal const val FIRST_INSTALL_DURATION_MS = 450L
         // Preserved constant synced to the longest launch duration for Robolectric tests.
         internal const val ENTRANCE_DURATION_MS = FIRST_INSTALL_DURATION_MS
     }

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 
 const SPLASH_STORAGE_KEY = 'rss_mm_has_seen_splash';
-const RETURNING_DURATION_MS = 1000;
-const NEW_USER_DURATION_MS = 2600;
+const RETURNING_DURATION_MS = 120;
+const NEW_USER_DURATION_MS = 450;
 
 interface SplashScreenProps {
   onFinish: () => void;
@@ -16,7 +16,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
       return false;
     }
   });
-  const [progress, setProgress] = useState<number>(0);
+  const [progress, setProgress] = useState<number>(() => (isNewUser ? 0 : 100));
   const [fading, setFading] = useState<boolean>(false);
 
   useEffect(() => {
@@ -24,6 +24,16 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
     const start = performance.now();
     let rafId = 0;
     let doneTimeout = 0;
+
+    if (!isNewUser) {
+      doneTimeout = window.setTimeout(() => {
+        setFading(true);
+        doneTimeout = window.setTimeout(onFinish, 100);
+      }, duration);
+      return () => {
+        window.clearTimeout(doneTimeout);
+      };
+    }
 
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
@@ -37,7 +47,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
           localStorage.setItem(SPLASH_STORAGE_KEY, 'true');
         } catch {}
         setFading(true);
-        doneTimeout = window.setTimeout(onFinish, 260);
+        doneTimeout = window.setTimeout(onFinish, 100);
       }
     };
 

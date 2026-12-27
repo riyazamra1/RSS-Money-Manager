@@ -4,6 +4,7 @@ import android.app.TimePickerDialog
 import android.content.Intent
 import android.net.Uri
 import java.io.File
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -18,7 +19,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.auth.api.signin.GoogleSignIn
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.widget.ImageViewCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.riyaz.rssmoneymanager.databinding.ActivityRssKitMenuBinding
@@ -222,6 +225,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         setupAboutPrivacyAndContactSection()
         buildRssSettingsSections()
         refreshAllSettingsValues()
+        applyActiveColorTheme()
 
         when (intent.getStringExtra(EXTRA_INITIAL_PAGE)) {
             "menu" -> showMenu()
@@ -230,6 +234,81 @@ class RssKitMenuActivity : AppCompatActivity() {
             "privacy" -> showPage(binding.privacyPage)
             "terms" -> showPage(binding.termsPage)
             else -> showPage(binding.settingsPage)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyActiveColorTheme()
+    }
+
+    private fun applyActiveColorTheme() {
+        val colorTheme = ThemeManager.getColorTheme(this)
+        val accent = colorTheme.accent
+        val isDark = ThemeManager.isDarkActive(this)
+
+        // FAB and Nav Add circle follow the active theme exactly like MainActivity
+        ThemeManager.applyFabTheme(binding.addTransactionFab, binding.addTransactionFabIcon)
+        binding.navAddCircle.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(accent)
+        }
+        ImageViewCompat.setImageTintList(binding.navAddIcon, ColorStateList.valueOf(colorTheme.onAccent))
+
+        // Bottom nav: preserve colorful vector icons and apply active oval badge on Settings tab
+        val activeText = ContextCompat.getColor(this, R.color.rss_text)
+        val mutedText = ContextCompat.getColor(this, R.color.rss_muted)
+        val navEntries = listOf(
+            Triple(binding.navHomeIcon, binding.navHomeLabel, false),
+            Triple(binding.navReportsIcon, binding.navReportsLabel, false),
+            Triple(binding.navAccountsIcon, binding.navAccountsLabel, false),
+            Triple(binding.navSettingsIcon, binding.navSettingsLabel, true)
+        )
+        navEntries.forEach { (icon, label, active) ->
+            ImageViewCompat.setImageTintList(icon, null)
+            icon.alpha = if (active) 1f else 0.78f
+            icon.background = if (active) {
+                GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(46, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                    setStroke(dp(1), accent)
+                }
+            } else null
+            icon.setPadding(dp(if (active) 3 else 1), dp(if (active) 3 else 1), dp(if (active) 3 else 1), dp(if (active) 3 else 1))
+            label.setTextColor(if (active) activeText else mutedText)
+            label.setTypeface(null, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        }
+
+        // Theme switches with active accent
+        val trackStates = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf(-android.R.attr.state_checked)),
+            intArrayOf(
+                Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent)),
+                if (isDark) Color.parseColor("#3B3F4A") else Color.parseColor("#CBD5E1")
+            )
+        )
+        val thumbStates = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf(-android.R.attr.state_checked)),
+            intArrayOf(accent, Color.WHITE)
+        )
+        listOf(
+            binding.cfgFloatingAddSwitch,
+            binding.cfgCarryOverSwitch,
+            binding.cfgIgnoreFutureSwitch,
+            binding.cfgAutoSyncSwitch,
+            binding.cfgAutoUpdateSwitch
+        ).forEach { sw ->
+            sw.thumbTintList = thumbStates
+            sw.trackTintList = trackStates
+        }
+
+        // Value text for Theme and color theme selector
+        binding.cfgThemeValue.text = colorTheme.displayName
+        binding.cfgThemeValue.setTextColor(accent)
+        binding.settingColorThemeSelector.background = GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(colorTheme.accentSoft(isDark))
+            setStroke(dp(1), Color.argb(95, Color.red(accent), Color.green(accent), Color.blue(accent)))
         }
     }
 
@@ -453,8 +532,8 @@ class RssKitMenuActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         header.addView(TextView(this).apply {
-            text = title
-            textSize = 14f
+            text = title.uppercase()
+            textSize = 16.5f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(getColor(R.color.rss_text))
             letterSpacing = 0.06f
@@ -605,7 +684,15 @@ class RssKitMenuActivity : AppCompatActivity() {
             view.maxLines = 2
             view.ellipsize = android.text.TextUtils.TruncateAt.END
             view.gravity = Gravity.CENTER_VERTICAL
-            view.textSize = minOf(view.textSize, 12.5f)
+            val isSubtitle = view.currentTextColor == getColor(R.color.rss_muted) ||
+                (view.id != View.NO_ID && resources.getResourceEntryName(view.id).contains("value", ignoreCase = true)) ||
+                (view.id != View.NO_ID && resources.getResourceEntryName(view.id).contains("subtitle", ignoreCase = true))
+            if (isSubtitle) {
+                view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+            } else {
+                view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15.5f)
+                view.setTypeface(view.typeface, android.graphics.Typeface.BOLD)
+            }
         }
         if (view is ViewGroup) for (i in 0 until view.childCount) constrainSettingsCardText(view.getChildAt(i))
     }
@@ -1655,6 +1742,7 @@ class RssKitMenuActivity : AppCompatActivity() {
         val page = ThemeStudioScreen.show(this) { view ->
             content.removeView(view)
             activeOverlays.remove(view)
+            applyActiveColorTheme()
             refreshAllSettingsValues()
         }
         content.addView(page, android.view.ViewGroup.LayoutParams(-1, -1))

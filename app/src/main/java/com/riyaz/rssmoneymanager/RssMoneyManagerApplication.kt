@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.util.Log
 import androidx.work.Configuration
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CountDownLatch
@@ -66,8 +67,10 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
         })
 
         CategoryIconHelper.init(this)
-        RssCoreSyncManager.scheduleOrCancelPeriodicAutoSync(this)
-        RssCoreSyncManager.registerNetworkAutoSyncCallback(this)
+        applicationScope.launch(Dispatchers.IO) {
+            runCatching { RssCoreSyncManager.scheduleOrCancelPeriodicAutoSync(applicationContext) }
+            runCatching { RssCoreSyncManager.registerNetworkAutoSyncCallback(applicationContext) }
+        }
 
         val prefs = getSharedPreferences("money_manager", MODE_PRIVATE)
         val dao = database.appStateDao()

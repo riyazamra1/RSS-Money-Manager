@@ -164,7 +164,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2">
           <span className="text-amber-500">{icon}</span>
-          <h2 className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+          <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 uppercase tracking-wide">
             {title}
           </h2>
         </div>
@@ -229,8 +229,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="space-y-3">
         <div className="bg-white dark:bg-slate-900 p-4.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-bold text-slate-900 dark:text-slate-100">Appearance Theme</div>
-            <div className="text-[11px] text-slate-400">Light, Dark, or System automated mode</div>
+            <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Appearance Theme</div>
+            <div className="text-xs text-slate-400">Light, Dark, or System automated mode</div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -281,7 +281,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="space-y-3 text-xs">
           <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
             <div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200">Ledger Data Management</div>
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Ledger Data Management</div>
               <div className="text-slate-400 text-[11px]">Clear all locally cached transactions, accounts, and budgets</div>
             </div>
             <button
@@ -302,7 +302,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Active Currency */}
           <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
             <div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200">Primary Ledger Currency</div>
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Primary Ledger Currency</div>
               <div className="text-slate-400 text-[11px]">Selected: {currency.code} ({currency.name})</div>
             </div>
             <select
@@ -321,7 +321,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* First day of week */}
           <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
             <div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200">First Day of Week</div>
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">First Day of Week</div>
               <div className="text-slate-400 text-[11px]">Used for weekly budget calculations</div>
             </div>
             <select
@@ -343,7 +343,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="space-y-3 text-xs">
           <div className="flex items-center justify-between py-2">
             <div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200">Universal CSV & JSON Backup</div>
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Universal CSV & JSON Backup</div>
               <div className="text-slate-400 text-[11px]">Export encrypted JSON (.rmm) with SHA-256 integrity or CSV</div>
             </div>
             <button
@@ -362,7 +362,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="space-y-3.5 text-xs">
           <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100 dark:border-slate-800">
             <div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200">Per-Transaction Auto Sync</div>
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Per-Transaction Auto Sync</div>
               <div className="text-slate-400 text-[11px]">
                 Automatically sync every single transaction & ledger edit on your schedule
               </div>
@@ -393,7 +393,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Sync Frequency Selector */}
           <div className="space-y-2 pb-2 border-b border-slate-100 dark:border-slate-800">
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-slate-800 dark:text-slate-200">Sync Interval</span>
+              <span className="text-sm font-bold text-slate-900 dark:text-slate-100">Sync Interval</span>
               <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
                 {
                   AUTO_SYNC_INTERVAL_OPTIONS.find(
@@ -535,7 +535,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="space-y-3 text-xs">
           <div className="flex items-center justify-between py-2">
             <div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200">Installed Version: v1.35 (Build 435)</div>
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Installed Version: v1.35 (Build 435)</div>
               <div className="text-slate-400 text-[11px]">{updateStatus || 'Latest production build installed.'}</div>
             </div>
             <button
@@ -569,7 +569,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="space-y-3 text-xs">
           <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
             <div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200">App PIN Protection</div>
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">App PIN Protection</div>
               <div className="text-slate-400 text-[11px]">
                 {settings.pinLockEnabled ? 'PIN lock active with SHA-256 hash' : 'PIN protection is disabled'}
               </div>
@@ -591,7 +591,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {/* Biometrics */}
               <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
                 <div>
-                  <div className="font-semibold text-slate-800 dark:text-slate-200">Biometric Authentication</div>
+                  <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Biometric Authentication</div>
                   <div className="text-slate-400 text-[11px]">Unlock using fingerprint or touch sensor</div>
                 </div>
                 <button
@@ -609,7 +609,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {/* Lock Interval */}
               <div className="flex items-center justify-between py-2">
                 <div>
-                  <div className="font-semibold text-slate-800 dark:text-slate-200">Auto-Lock Interval</div>
+                  <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Auto-Lock Interval</div>
                   <div className="text-slate-400 text-[11px]">Lock app after background inactivity</div>
                 </div>
                 <select

@@ -251,12 +251,7 @@ export const ThemeStudioPanel: React.FC<ThemeStudioPanelProps> = ({
   };
 
   const handleSaveTheme = () => {
-    const trimmed = themeName.trim();
-    if (!trimmed) {
-      setStatusMessage({ text: 'Enter a name for your theme before saving.', type: 'err' });
-      return;
-    }
-
+    const trimmed = themeName.trim() || `Custom ${draftColors.primaryAccent.toUpperCase()}`;
     const result = ThemeService.createOrAddTheme(trimmed, baseMode, draftColors);
     if (result.duplicate) {
       setStatusMessage({
