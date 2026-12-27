@@ -46,7 +46,7 @@ object PayableUiHelper {
         query: String = "",
         selectedOriginalDayMillis: Long? = null,
         currencyFormatter: (PayableTransactionState) -> String = {
-            CurrencyManager.formatMinor(it.originalMinor)
+            BigDecimal.valueOf(it.originalMinor, 2).stripTrailingZeros().toPlainString()
         }
     ): List<PayableTransactionState> {
         val dateFmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
@@ -610,7 +610,7 @@ object PayableUiHelper {
             add(SplitRowDraft(second, ""))
         }
 
-        lateinit var handle: OverlayScreenHandle
+        lateinit var handle: IconColorPickerHelper.FullScreenOverlayHandle
         lateinit var submitPayment: () -> Unit
 
         handle = IconColorPickerHelper.openFullScreenOverlay(
