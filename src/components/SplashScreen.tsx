@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 
 const SPLASH_STORAGE_KEY = 'rss_mm_has_seen_splash';
-const RETURNING_DURATION_MS = 120;
-const NEW_USER_DURATION_MS = 450;
+const RETURNING_DURATION_MS = 60;
+const NEW_USER_DURATION_MS = 350;
 
 interface SplashScreenProps {
   onFinish: () => void;
@@ -28,7 +28,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
     if (!isNewUser) {
       doneTimeout = window.setTimeout(() => {
         setFading(true);
-        doneTimeout = window.setTimeout(onFinish, 100);
+        doneTimeout = window.setTimeout(onFinish, 80);
       }, duration);
       return () => {
         window.clearTimeout(doneTimeout);
@@ -47,7 +47,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
           localStorage.setItem(SPLASH_STORAGE_KEY, 'true');
         } catch {}
         setFading(true);
-        doneTimeout = window.setTimeout(onFinish, 100);
+        doneTimeout = window.setTimeout(onFinish, 80);
       }
     };
 

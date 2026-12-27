@@ -175,11 +175,11 @@ object ExternalCsvImporter {
             return when (classifyCsvKind(cleanedText)) {
                 "categories" -> CsvPreviewResult(
                     false,
-                    "This file is a Categories CSV (it has no Date column). Select it together with your Transactions and Wallets CSV files to restore your complete backup. No data was restored."
+                    "This file is a Categories CSV (it has no Date column). Use category restore or select it with any other CSV files. No data was restored."
                 )
                 "wallets" -> CsvPreviewResult(
                     false,
-                    "This file is a Wallets CSV (it has no Date column). Select it together with your Transactions and Categories CSV files to restore your complete backup. No data was restored."
+                    "This file is a Wallets CSV (it has no Date column). Use wallet restore or select it with any other CSV files. No data was restored."
                 )
                 else -> CsvPreviewResult(false, "CSV backup must contain a Date column. No data was restored.")
             }
@@ -360,6 +360,152 @@ object ExternalCsvImporter {
         }
     }
 
+    /**
+     * Flexible multi-file CSV combiner with no file count limit.
+     * Supports 1 file or unlimited files of any combination of transactions, categories, and wallets.
+     */
+    fun combineCsvFiles(
+        transactionCsvs: List<String>,
+        categoryCsvs: List<String>,
+        walletCsvs: List<String>
+    ): CsvPreviewResult {
+        if (transactionCsvs.isEmpty() && categoryCsvs.isEmpty() && walletCsvs.isEmpty()) {
+            return CsvPreviewResult(false, "Select at least one valid CSV file to restore.")
+        }
+
+        fun readRowsFlexible(raw: String, label: String): List<List<String>> {
+            val clean = raw.removePrefix("\uFEFF")
+                .replace("\r\n", "\n").replace("\r", "\n").trim()
+            require(clean.isNotBlank()) { "$label CSV is empty." }
+            val delimiter = detectDelimiter(clean)
+            val parsed = parseCsvRows(clean, delimiter).filter { row -> row.any { it.isNotBlank() } }
+            val rows = stripLeadingBannerRows(parsed)
+            require(rows.size >= 2) { "$label CSV must contain a header and at least one data row." }
+            val width = rows.first().size
+            val bad = rows.drop(1).indexOfFirst { it.size != width }
+            require(bad < 0) { "$label CSV row ${bad + 2} has an inconsistent number of columns." }
+            return rows
+        }
+
+        fun findHeaderIdx(headers: List<String>, vararg aliases: String): Int {
+            val normalized = headers.map { it.trim().lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "") }
+            return aliases.firstNotNullOfOrNull { alias ->
+                normalized.indexOf(alias.lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "")).takeIf { it >= 0 }
+            } ?: -1
+        }
+
+        val allTransactions = mutableListOf<ParsedCsvTransaction>()
+        val allWalletNames = linkedSetOf<String>()
+        val allCategoryNames = linkedSetOf<String>()
+        val categoryDefinitions = linkedMapOf<String, ParsedCsvCategory>()
+        val walletDefinitions = linkedMapOf<String, ParsedCsvWallet>()
+        var lastDelimiter = ','
+
+        for ((idx, txCsv) in transactionCsvs.withIndex()) {
+            val preview = parseCsvContent(txCsv)
+            if (!preview.isValid) {
+                val prefix = if (transactionCsvs.size > 1) "Transactions CSV #${idx + 1}: " else ""
+                return preview.copy(message = "$prefix${preview.message}")
+            }
+            allTransactions.addAll(preview.transactions)
+            allWalletNames.addAll(preview.detectedWallets)
+            allCategoryNames.addAll(preview.detectedCategories)
+            lastDelimiter = preview.delimiter
+        }
+
+        try {
+            for ((idx, catCsv) in categoryCsvs.withIndex()) {
+                val label = if (categoryCsvs.size > 1) "Category CSV #${idx + 1}" else "Category"
+                val categoryRows = readRowsFlexible(catCsv, label)
+                val ch = categoryRows.first()
+                val categoryNameIdx = findHeaderIdx(ch, "Category", "Category Name", "Name", "Cat", "Group")
+                val categoryTypeIdx = findHeaderIdx(ch, "Type", "Category Type")
+                require(categoryNameIdx >= 0) {
+                    "$label CSV must contain a Category column."
+                }
+                categoryRows.drop(1).forEachIndexed { rowIndex, row ->
+                    val name = row[categoryNameIdx].trim()
+                    if (name.isBlank()) return@forEachIndexed
+                    val rawType = if (categoryTypeIdx >= 0) row[categoryTypeIdx].trim().lowercase(Locale.US) else "expense"
+                    val type = when (rawType) {
+                        "income", "inc" -> "Income"
+                        "expense", "exp", "" -> "Expense"
+                        else -> throw IllegalArgumentException("$label CSV row ${rowIndex + 2} has unsupported type '${row[categoryTypeIdx]}'.")
+                    }
+                    categoryDefinitions["${type.lowercase(Locale.US)}::${name.lowercase(Locale.US)}"] =
+                        ParsedCsvCategory(name, type)
+                    allCategoryNames.add(name)
+                }
+            }
+
+            for ((idx, walletCsv) in walletCsvs.withIndex()) {
+                val label = if (walletCsvs.size > 1) "Wallet CSV #${idx + 1}" else "Wallet"
+                val walletRows = readRowsFlexible(walletCsv, label)
+                val wh = walletRows.first()
+                val walletNameIdx = findHeaderIdx(wh, "Wallet", "Wallet Name", "Account", "Account Name", "Name")
+                val currencyIdx = findHeaderIdx(wh, "Currency", "Currency Code")
+                require(walletNameIdx >= 0) {
+                    "$label CSV must contain a Wallet or Account column."
+                }
+                walletRows.drop(1).forEach { row ->
+                    val name = row[walletNameIdx].trim()
+                    if (name.isBlank()) return@forEach
+                    val currency = if (currencyIdx >= 0) {
+                        row[currencyIdx].trim().uppercase(Locale.US).ifBlank { "LKR" }
+                    } else {
+                        "LKR"
+                    }
+                    val key = name.lowercase(Locale.US)
+                    val previous = walletDefinitions[key]
+                    if (previous != null && currencyIdx >= 0 && previous.currencyCode != currency) {
+                        throw IllegalArgumentException("Wallet '$name' has conflicting currencies in the selected Wallet CSV files.")
+                    }
+                    walletDefinitions[key] = ParsedCsvWallet(name, currency)
+                    allWalletNames.add(name)
+                }
+            }
+        } catch (error: Exception) {
+            return CsvPreviewResult(
+                isValid = false,
+                message = "Could not parse selected CSV files. Nothing was restored. ${error.localizedMessage ?: error.javaClass.simpleName}"
+            )
+        }
+
+        val categoryList = categoryDefinitions.values.toList()
+        val walletList = walletDefinitions.values.toList()
+        if (allTransactions.isEmpty() && categoryList.isEmpty() && walletList.isEmpty()) {
+            return CsvPreviewResult(false, "No valid transactions, categories, or wallets found in the selected CSV file(s).")
+        }
+
+        val parts = mutableListOf<String>()
+        if (allTransactions.isNotEmpty()) {
+            val expCount = allTransactions.count { it.type == "Expense" }
+            val incCount = allTransactions.count { it.type == "Income" }
+            val trCount = allTransactions.count { it.type == "Transfer" }
+            parts.add("${allTransactions.size} transactions ($expCount expense, $incCount income, $trCount transfer)")
+        }
+        if (categoryList.isNotEmpty()) {
+            parts.add("${categoryList.size} category entries")
+        }
+        if (walletList.isNotEmpty()) {
+            parts.add("${walletList.size} wallets")
+        } else if (allWalletNames.isNotEmpty()) {
+            parts.add("${allWalletNames.size} detected wallets")
+        }
+
+        return CsvPreviewResult(
+            isValid = true,
+            message = "Ready to restore ${parts.joinToString(", ")}.",
+            transactions = allTransactions,
+            detectedWallets = allWalletNames,
+            detectedCategories = allCategoryNames,
+            skippedRows = 0,
+            delimiter = lastDelimiter,
+            categoryDefinitions = categoryList,
+            walletDefinitions = walletList
+        )
+    }
+
     fun applyCsvImport(
         context: Context,
         preview: CsvPreviewResult,
@@ -375,8 +521,14 @@ object ExternalCsvImporter {
         preview: CsvPreviewResult,
         replaceExisting: Boolean
     ): ImportSummary {
-        require(preview.isValid && preview.transactions.isNotEmpty()) {
-            "No valid CSV/CVS transactions to import."
+        require(
+            preview.isValid && (
+                preview.transactions.isNotEmpty() ||
+                    preview.categoryDefinitions.isNotEmpty() ||
+                    preview.walletDefinitions.isNotEmpty()
+                )
+        ) {
+            "No valid CSV/CVS data to import."
         }
 
         // Save automatic emergency backup before modifying user data
@@ -398,8 +550,12 @@ object ExternalCsvImporter {
         val database = AppDatabase.getInstance(context.applicationContext)
         val dao = database.transactionDao()
 
+        val replaceTransactions = replaceExisting && preview.transactions.isNotEmpty()
+        val replaceWallets = replaceExisting && (preview.walletDefinitions.isNotEmpty() || preview.transactions.isNotEmpty())
+        val replaceCategories = replaceExisting && (preview.categoryDefinitions.isNotEmpty() || preview.transactions.isNotEmpty())
+
         // 1. Merge / Ensure Wallets exist
-        val existingWallets = if (replaceExisting) mutableListOf() else loadWalletsMap(prefs)
+        val existingWallets = if (replaceWallets) mutableListOf() else loadWalletsMap(prefs)
         var addedWallets = 0
         val importedWalletCurrencies = preview.walletDefinitions.associate {
             it.name.lowercase(Locale.US) to it.currencyCode
@@ -433,7 +589,7 @@ object ExternalCsvImporter {
         val existingCats = linkedSetOf<String>()
         val incomeCats = linkedSetOf<String>()
         val expenseCats = linkedSetOf<String>()
-        if (!replaceExisting) {
+        if (!replaceCategories) {
             runCatching {
                 val arr = JSONArray(prefs.getString("categories", "[]") ?: "[]")
                 for (i in 0 until arr.length()) {
@@ -507,22 +663,24 @@ object ExternalCsvImporter {
 
         // Keep mutation and verification inside one Room transaction. Any failure
         // before commit automatically restores the complete pre-import history.
-        val expectedTransactionCount = if (replaceExisting) {
+        val expectedTransactionCount = if (replaceTransactions) {
             importedEntities.size
         } else {
             existingTransactionCount + importedEntities.size
         }
-        var finalAll: List<Transaction> = emptyList()
-        database.withTransaction {
-            if (replaceExisting) dao.deleteAllTransactions()
-            importedEntities.chunked(500).forEach { batch -> dao.insertTransactions(batch) }
-            val actualCount = dao.getTransactionCount()
-            check(actualCount == expectedTransactionCount) {
-                "CSV restore verification failed: expected $expectedTransactionCount transactions, but Room contains $actualCount."
-            }
-            finalAll = dao.getAllTransactionsSnapshot()
-            check(finalAll.size == expectedTransactionCount) {
-                "CSV restore snapshot verification failed: expected $expectedTransactionCount transactions, but read ${finalAll.size}."
+        var finalAll: List<Transaction> = previousEntities
+        if (replaceTransactions || importedEntities.isNotEmpty()) {
+            database.withTransaction {
+                if (replaceTransactions) dao.deleteAllTransactions()
+                importedEntities.chunked(500).forEach { batch -> dao.insertTransactions(batch) }
+                val actualCount = dao.getTransactionCount()
+                check(actualCount == expectedTransactionCount) {
+                    "CSV restore verification failed: expected $expectedTransactionCount transactions, but Room contains $actualCount."
+                }
+                finalAll = dao.getAllTransactionsSnapshot()
+                check(finalAll.size == expectedTransactionCount) {
+                    "CSV restore snapshot verification failed: expected $expectedTransactionCount transactions, but read ${finalAll.size}."
+                }
             }
         }
         val txJsonArr = JSONArray()
@@ -623,7 +781,7 @@ object ExternalCsvImporter {
         // preferences have committed successfully. A Replace restore has no hierarchy
         // information in the source export, so clear stale parent links for imported
         // category/type pairs rather than accidentally reusing old relationships.
-        if (replaceExisting) {
+        if (replaceCategories) {
             preview.categoryDefinitions.forEach { definition ->
                 CategoryIconHelper.setParentCategory(context, definition.name, "", definition.type)
             }
@@ -654,7 +812,11 @@ object ExternalCsvImporter {
             importedTransactions = importedEntities.size,
             addedWallets = addedWallets,
             addedCategories = addedCategories,
-            mode = if (replaceExisting) "Replace ($existingTransactionCount replaced)" else "Merge"
+            mode = when {
+                replaceTransactions -> "Replace ($existingTransactionCount replaced)"
+                replaceExisting -> "Replace"
+                else -> "Merge"
+            }
         )
     }
 

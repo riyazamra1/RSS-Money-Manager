@@ -452,7 +452,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const groupedByDate = useMemo(() => {
     const groups = new Map<
       string,
-      { key: string; date: Date; dateStr: string; upperDateLabel: string; items: Transaction[]; dayIncome: number; dayExpense: number }
+      { key: string; date: Date; dateStr: string; upperDateLabel: string; items: Transaction[]; dayIncome: number; dayExpense: number; dayTransfer: number }
     >();
     const currentYear = new Date().getFullYear();
     const sorted = sortNewestFirst
@@ -474,13 +474,15 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           items: [],
           dayIncome: 0,
           dayExpense: 0,
+          dayTransfer: 0,
         };
         groups.set(key, g);
       }
 
       g.items.push(tx);
       if (tx.type === 'Income') g.dayIncome += tx.amount;
-      if (tx.type === 'Expense') g.dayExpense += tx.amount;
+      else if (tx.type === 'Expense') g.dayExpense += tx.amount;
+      else if (tx.type === 'Transfer') g.dayTransfer += tx.amount;
     }
 
     return Array.from(groups.values());
@@ -879,21 +881,26 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 data-date-expense={group.dayExpense}
                 className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs divide-y divide-slate-100 dark:divide-slate-800"
               >
-                {/* Date, income and expenses stay together at the top of this day's card */}
-                <div className="flex items-center justify-between px-3.5 py-2 bg-slate-50 dark:bg-slate-800/60 text-xs border-y border-slate-100/90 dark:border-slate-800/80">
-                  <span className="font-extrabold text-slate-800 dark:text-slate-200">
+                {/* Tiny single-line day header: Date left, Income / Expenses / Transfer right */}
+                <div className="flex items-center justify-between gap-2 px-3 py-1 bg-slate-50/90 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-[10.5px] font-bold text-slate-800 dark:text-slate-200 truncate">
                     {group.dateStr}
                   </span>
 
-                  <div className="flex items-center gap-3 font-semibold tabular-nums text-[11px]">
+                  <div className="flex items-center gap-2 font-bold tabular-nums text-[9.5px] shrink-0 whitespace-nowrap">
                     {group.dayIncome > 0 && (
                       <span className="text-emerald-600 dark:text-emerald-400">
-                        ↗ {formatMinor(group.dayIncome, currency)}
+                        ↗{formatMinor(group.dayIncome, currency)}
                       </span>
                     )}
                     {group.dayExpense > 0 && (
                       <span className="text-red-600 dark:text-red-400">
-                        ↙ {formatMinor(group.dayExpense, currency)}
+                        ↙{formatMinor(group.dayExpense, currency)}
+                      </span>
+                    )}
+                    {group.dayTransfer > 0 && (
+                      <span className="text-blue-600 dark:text-blue-400">
+                        ⇄{formatMinor(group.dayTransfer, currency)}
                       </span>
                     )}
                   </div>

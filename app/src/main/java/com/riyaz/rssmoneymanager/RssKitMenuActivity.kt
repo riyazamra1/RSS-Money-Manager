@@ -517,12 +517,14 @@ class RssKitMenuActivity : AppCompatActivity() {
         val surfaceColor = getColor(R.color.rss_surface)
         val borderColor = getColor(R.color.rss_card_border)
         val pillBg = getColor(R.color.rss_pill_bg)
+        val accentColor = ThemeManager.getColorTheme(this).accent
         val isDark = ThemeManager.isDarkActive(this)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(11), dp(12), dp(10))
+            elevation = dp(1).toFloat()
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             background = GradientDrawable().apply {
-                cornerRadius = dp(15).toFloat()
+                cornerRadius = dp(16).toFloat()
                 setColor(surfaceColor)
                 setStroke(dp(1), borderColor)
             }
@@ -530,14 +532,22 @@ class RssKitMenuActivity : AppCompatActivity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
         }
+        header.addView(View(this).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(2).toFloat()
+                setColor(accentColor)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(4), dp(18)).apply { marginEnd = dp(8) }
+        })
         header.addView(TextView(this).apply {
             text = title.uppercase()
-            textSize = 16.5f
+            textSize = 15.5f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(getColor(R.color.rss_text))
             letterSpacing = 0.06f
-            setPadding(dp(3), 0, dp(3), dp(7))
+            setPadding(0, 0, dp(4), 0)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -559,7 +569,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             val accent = Color.parseColor(modeColors[index])
             controls.addView(TextView(this).apply {
                 text = listOf("▦", "☰", "⠿")[index]
-                textSize = 19f
+                textSize = 18f
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, 0)
                 minWidth = 0
@@ -582,9 +592,9 @@ class RssKitMenuActivity : AppCompatActivity() {
                     renderRssSectionRows(host, rows, mode)
                     updateRssModeSelectors(controls, mode)
                 }
-            }, LinearLayout.LayoutParams(dp(40), dp(34)).apply { if (index > 0) marginStart = dp(2) })
+            }, LinearLayout.LayoutParams(dp(38), dp(32)).apply { if (index > 0) marginStart = dp(2) })
         }
-        header.addView(controls, LinearLayout.LayoutParams(dp(132), dp(40)))
+        header.addView(controls, LinearLayout.LayoutParams(dp(126), dp(38)))
         card.addView(header)
         card.addView(host)
         val saved = prefs.getString("settings_section_view_$key", "Grid") ?: "Grid"
@@ -612,9 +622,9 @@ class RssKitMenuActivity : AppCompatActivity() {
             val active = mode == selected
             view.background = GradientDrawable().apply {
                 cornerRadius = dp(9).toFloat()
-                val alpha = if (active) 42 else 18
+                val alpha = if (active) 56 else 14
                 setColor(Color.argb(alpha, Color.red(accent), Color.green(accent), Color.blue(accent)))
-                setStroke(dp(1), Color.argb(if (active) 150 else 75, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                setStroke(dp(1), Color.argb(if (active) 180 else 65, Color.red(accent), Color.green(accent), Color.blue(accent)))
             }
             // All three modes retain their own accent, including inactive controls.
             view.setTextColor(accent)
@@ -625,6 +635,9 @@ class RssKitMenuActivity : AppCompatActivity() {
 
     private fun renderRssSectionRows(host: LinearLayout, rows: List<View>, mode: String) {
         host.removeAllViews()
+        val isDark = ThemeManager.isDarkActive(this)
+        val rowBg = if (isDark) getColor(R.color.rss_surface_soft) else getColor(R.color.rss_surface)
+        val rowBorder = getColor(R.color.rss_card_border)
         rows.forEach { setIconOnlyTextVisibility(it, mode == "Icons") }
         when (mode) {
             "Grid", "Icons" -> {
@@ -637,18 +650,15 @@ class RssKitMenuActivity : AppCompatActivity() {
                         GridLayout.spec(GridLayout.UNDEFINED, 1f)
                     ).apply {
                         width = 0
-                        height = dp(if (mode == "Grid") 104 else 84)
-                        setMargins(dp(2), dp(2), dp(2), dp(2))
+                        height = dp(if (mode == "Grid") 98 else 82)
+                        setMargins(dp(3), dp(3), dp(3), dp(3))
                     })
-                    row.minimumHeight = dp(if (mode == "Grid") 96 else 78)
-                    row.setPadding(dp(6), dp(5), dp(6), dp(5))
+                    row.minimumHeight = dp(if (mode == "Grid") 92 else 76)
+                    row.setPadding(dp(8), dp(6), dp(8), dp(6))
                     if (mode == "Grid") constrainSettingsCardText(row)
                     (row as? LinearLayout)?.gravity = if (mode == "Icons") Gravity.CENTER else Gravity.CENTER_VERTICAL
-                    val isDark = ThemeManager.isDarkActive(this)
-                    val rowBg = if (isDark) getColor(R.color.rss_surface_soft) else getColor(R.color.rss_surface)
-                    val rowBorder = getColor(R.color.rss_card_border)
                     row.background = GradientDrawable().apply {
-                        cornerRadius = dp(12).toFloat()
+                        cornerRadius = dp(13).toFloat()
                         setColor(rowBg)
                         setStroke(dp(1), rowBorder)
                     }
@@ -657,18 +667,18 @@ class RssKitMenuActivity : AppCompatActivity() {
             }
             "List", "Tree" -> rows.forEachIndexed { index, row ->
                 (row.parent as? ViewGroup)?.removeView(row)
-                row.minimumHeight = 0
-                row.setPadding(dp(18), dp(7), dp(8), dp(7))
+                row.minimumHeight = dp(52)
+                row.setPadding(dp(14), dp(8), dp(10), dp(8))
                 (row as? LinearLayout)?.gravity = Gravity.CENTER_VERTICAL
-                val isDark = ThemeManager.isDarkActive(this)
                 row.background = GradientDrawable().apply {
-                    cornerRadius = dp(10).toFloat()
-                    setColor(if (isDark) getColor(R.color.rss_surface_soft) else getColor(R.color.rss_surface))
-                    setStroke(dp(1), getColor(R.color.rss_card_border))
+                    cornerRadius = dp(12).toFloat()
+                    setColor(rowBg)
+                    setStroke(dp(1), rowBorder)
                 }
                 host.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
-                    topMargin = if (index == 0) 0 else dp(5)
-                    marginStart = dp(8)
+                    topMargin = if (index == 0) 0 else dp(6)
+                    marginStart = dp(4)
+                    marginEnd = dp(4)
                 })
             }
             else -> rows.forEach { row ->
@@ -1367,7 +1377,7 @@ class RssKitMenuActivity : AppCompatActivity() {
     private fun openImportSettingsScreen() {
         showUtilityPage("Import") { body ->
             body.addView(TextView(this).apply {
-                text = "Restore a .rmm, .db, or your 3 CSV exports (transactions, categories, and wallets). You can multi-select files, select them from a folder with checkboxes, or pick them one by one."
+                text = "Restore a .rmm, .db, or one or more CSV files (transactions, categories, or wallets — no file count limit). Select one file, multi-select files, or choose from a folder with checkboxes."
                 textSize = 14f
                 setTextColor(getColor(R.color.rss_muted))
                 setPadding(dp(4), dp(4), dp(4), dp(16))
@@ -1376,7 +1386,7 @@ class RssKitMenuActivity : AppCompatActivity() {
                 pendingCsvRecoveryUris.clear()
                 launchImportBackupPicker()
             }
-            utilityAction(body, "SELECT 3 CSVs FROM FOLDER (CHECKBOXES)", "#0D8BFF") {
+            utilityAction(body, "SELECT BACKUP FILES FROM FOLDER (CHECKBOXES)", "#0D8BFF") {
                 launchImportFolderPicker()
             }
             utilityAction(body, "BROWSE LOCAL / SD CARD BACKUPS", "#10B981") { openSdCardScreen() }

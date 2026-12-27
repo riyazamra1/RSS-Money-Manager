@@ -285,7 +285,25 @@ class MainActivity : AppCompatActivity() {
         lastAdapterFormattingKey = currentAdapterFormattingKey()
         observeTransactionsFromDatabase()
         applyActiveColorTheme()
-        refreshAllScreens()
+
+        val openScreen = intent.getStringExtra("open_screen")
+        if (openScreen == "calendar") {
+            isCalendarMode = true
+        } else if (prefs.getString("cfg_startup_screen", "Transaction") == "Calendar" && savedInstanceState == null) {
+            isCalendarMode = true
+        }
+        updateHomeViewModeUi()
+
+        val isSecondaryFeature = openScreen in setOf("budgets", "backup", "categories", "goals", "debts", "recurring")
+        val initialTab = when {
+            isSecondaryFeature -> 0
+            openScreen == "reports" -> 1
+            openScreen == "accounts" -> 2
+            openScreen == "more" -> 3
+            else -> savedInstanceState?.getInt(KEY_CURRENT_TAB, -1)?.takeIf { it in 0..3 } ?: 0
+        }
+        selectTab(initialTab)
+        handleSecondaryOpenScreenAction(openScreen)
 
         // Defer non-essential startup work, update listener, network, and WorkManager checks off first frame
         binding.root.post {
@@ -308,25 +326,6 @@ class MainActivity : AppCompatActivity() {
                 refreshOnlineExchangeRates()
             }
         }
-
-        val openScreen = intent.getStringExtra("open_screen")
-        if (openScreen == "calendar") {
-            isCalendarMode = true
-        } else if (prefs.getString("cfg_startup_screen", "Transaction") == "Calendar" && savedInstanceState == null) {
-            isCalendarMode = true
-        }
-        updateHomeViewModeUi()
-
-        val isSecondaryFeature = openScreen in setOf("budgets", "backup", "categories", "goals", "debts", "recurring")
-        val initialTab = when {
-            isSecondaryFeature -> 0
-            openScreen == "reports" -> 1
-            openScreen == "accounts" -> 2
-            openScreen == "more" -> 3
-            else -> savedInstanceState?.getInt(KEY_CURRENT_TAB, -1)?.takeIf { it in 0..3 } ?: 0
-        }
-        selectTab(initialTab)
-        handleSecondaryOpenScreenAction(openScreen)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1475,11 +1474,10 @@ class MainActivity : AppCompatActivity() {
         val blurSurfaceColor = ContextCompat.getColor(this, R.color.rss_surface)
 
         header.setupWith(blurTarget)
-            .setBlurRadius(10f)
+            .setBlurRadius(8f)
             .setOverlayColor(androidx.core.graphics.ColorUtils.setAlphaComponent(blurSurfaceColor, 0))
-        // Render the actual scrolling content behind the pinned header.
-        // Keep the blur active only while the header is over the transaction list.
-        header.setBlurEnabled(true)
+        // Keep expensive real-time backdrop blur disabled during fast scroll to preserve 60/120fps.
+        header.setBlurEnabled(false)
         header.clipChildren = false
         header.clipToPadding = false
         normalCard.clipChildren = true
@@ -1609,25 +1607,24 @@ class MainActivity : AppCompatActivity() {
             val clamped = p.coerceIn(0f, 1f)
             stickyTransitionProgress = clamped
 
-            // 100% GPU-accelerated collapse of TRANSACTIONS | CALENDAR tabs, upward slide of
-            // sticky balance card right under top header, and smooth cross-fade/scale morph.
+            // Smooth 100% GPU-accelerated morph between the normal balance card (at top)
+            // and the compact sticky balance card (while scrolling).
             val inv = 1f - clamped
             viewSwitcher.alpha = inv
             viewSwitcher.translationY = -switcherFadeShiftPx * clamped
-            // Keep the balance group anchored; only fade the tab row and morph the card.
             stickyGroup.translationY = 0f
 
-            // Use one balance card only. The compact card already matches the required
-            // sticky-header layout (balance left, income/expenses right, brand and daily row).
-            // Cross-fading the larger card with this compact card caused visible double text.
-            normalCard.alpha = 0f
-            normalCard.translationY = 0f
-            normalCard.scaleX = 1f
-            normalCard.scaleY = 1f
-            stickyCard.alpha = 1f
-            stickyCard.translationY = 0f
-            stickyCard.scaleX = 1f
-            stickyCard.scaleY = 1f
+            normalCard.alpha = inv
+            normalCard.translationY = -slideDistancePx * clamped
+            val normalScale = 1f - 0.03f * clamped
+            normalCard.scaleX = normalScale
+            normalCard.scaleY = normalScale
+
+            stickyCard.alpha = clamped
+            stickyCard.translationY = slideDistancePx * inv
+            val stickyScale = 0.97f + 0.03f * clamped
+            stickyCard.scaleX = stickyScale
+            stickyCard.scaleY = stickyScale
         }
 
         fun setTransitionLayers(layerType: Int) {
@@ -1733,36 +1730,41 @@ class MainActivity : AppCompatActivity() {
 
             if (isSticky != lastIsSticky) {
                 lastIsSticky = isSticky
-                if (isSticky) updateScrolledDateSummary(force = true)
+                if (isSticky) {
+                    updateScrolledDateSummary(force = true)
+                } else {
+                    updateHomeDailySummary()
+                }
             }
 
-            // Keep both layers laid out during the morph. Change visibility only when
-            // crossing the fully-expanded / fully-collapsed endpoints, never on every scroll frame.
-            // Keep the compact reference card as the only balance card at every
-            // scroll position. Only the tabs collapse; no duplicate card is cross-faded.
-            normalCard.visibility = View.GONE
-            stickyCard.visibility = View.VISIBLE
-            stickyCard.alpha = 1f
-            if (progress >= 1f) {
+            // Show the full normal balance card cleanly at top (progress <= 0.01),
+            // cross-fade mid-scroll, and hide it completely once compact card is pinned.
+            if (progress <= 0.01f) {
+                if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
+                if (stickyCard.visibility != View.GONE) stickyCard.visibility = View.GONE
+                if (viewSwitcher.visibility != View.VISIBLE) viewSwitcher.visibility = View.VISIBLE
+            } else if (progress >= 0.99f) {
+                if (normalCard.visibility != View.GONE) normalCard.visibility = View.GONE
+                if (stickyCard.visibility != View.VISIBLE) stickyCard.visibility = View.VISIBLE
                 if (viewSwitcher.visibility != View.GONE) viewSwitcher.visibility = View.GONE
             } else {
+                if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
+                if (stickyCard.visibility != View.VISIBLE) stickyCard.visibility = View.VISIBLE
                 if (viewSwitcher.visibility != View.VISIBLE) viewSwitcher.visibility = View.VISIBLE
             }
             applyTransitionProgress(progress)
 
-            val blurEnabled = scrollY > 4
-            if (blurEnabled != lastBlurEnabled) {
-                lastBlurEnabled = blurEnabled
-                header.setBlurEnabled(blurEnabled)
+            val elevated = scrollY > 4
+            if (elevated != lastBlurEnabled) {
+                lastBlurEnabled = elevated
                 header.animate().cancel()
                 header.animate()
-                    .translationZ(if (blurEnabled) dp(2).toFloat() else 0f)
-                    .setDuration(180L)
+                    .translationZ(if (elevated) dp(2).toFloat() else 0f)
+                    .setDuration(140L)
                     .setInterpolator(interpolator)
                     .start()
             }
-            // A light tint preserves legibility without washing out the live backdrop blur.
-            val overlayAlpha = if (blurEnabled) 48 else 0
+            val overlayAlpha = if (elevated) 240 else 0
             if (overlayAlpha != lastOverlayAlpha) {
                 lastOverlayAlpha = overlayAlpha
                 header.setOverlayColor(
@@ -3947,7 +3949,12 @@ class MainActivity : AppCompatActivity() {
         return if (cur != null) CurrencyManager.formatMinorWithCurrency(this, minor, cur) else formatMinor(minor)
     }
 
-    private fun walletIconView(wallet: Wallet, badge: CategoryBadge, sizeDp: Int): View {
+    private fun walletIconView(
+        wallet: Wallet,
+        badge: CategoryBadge,
+        sizeDp: Int,
+        forceWhiteCircle: Boolean = false
+    ): View {
         val bank = if (WalletPolicy.supportsBankLogo(wallet.type)) SriLankanBankCatalog.find(wallet.bankLogoId) else null
         if (bank != null) {
             val frame = FrameLayout(this).apply {
@@ -3958,6 +3965,9 @@ class MainActivity : AppCompatActivity() {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(Color.WHITE)
+                    if (!forceWhiteCircle) {
+                        setStroke(dp(1), Color.argb(40, Color.red(badge.accentColor), Color.green(badge.accentColor), Color.blue(badge.accentColor)))
+                    }
                 }
             }
             if (bank.imageUrl.isNullOrBlank()) {
@@ -3974,7 +3984,7 @@ class MainActivity : AppCompatActivity() {
                 val logo = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_INSIDE
                     adjustViewBounds = true
-                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    setPadding(dp(7), dp(7), dp(7), dp(7))
                     layoutParams = FrameLayout.LayoutParams(-1, -1)
                     contentDescription = bank.name
                 }
@@ -3985,10 +3995,22 @@ class MainActivity : AppCompatActivity() {
         }
         return TextView(this).apply {
             text = badge.emoji
-            textSize = if (sizeDp >= 52) 24f else 20f
+            textSize = when {
+                sizeDp >= 52 -> 24f
+                sizeDp >= 40 -> 20f
+                sizeDp >= 34 -> 18f
+                else -> 15f
+            }
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
-            background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+            background = if (forceWhiteCircle) {
+                GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.WHITE)
+                }
+            } else {
+                CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
+            }
         }
     }
 
@@ -4042,33 +4064,62 @@ class MainActivity : AppCompatActivity() {
         binding.accountsStickyAssetsDebts.text = "Assets: ${displayMinor(assetsMinor)} • Debts: ${if (totalDebtsMinor > 0L) "-${displayMinor(totalDebtsMinor)}" else displayMinor(0L)}"
         binding.accountsStickyIncomeExpense.text = "↗ ${displayLkrMinor(allIncomeMinor)} • ↙ ${displayLkrMinor(allExpenseMinor)}"
 
+        val surfaceColor = ContextCompat.getColor(this, R.color.rss_surface)
+        val borderColor = ContextCompat.getColor(this, R.color.rss_card_border)
+        val textColor = ContextCompat.getColor(this, R.color.rss_text)
+        val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
+        val expenseColor = ContextCompat.getColor(this, R.color.rss_expense)
+        val greenTextColor = Color.parseColor("#16A34A")
+        val redTextColor = Color.parseColor("#DC2626")
+
         when (walletViewMode) {
             "tree", "list" -> {
                 val grouped = balances.groupBy { it.first.type.ifBlank { "Accounts" } }
                 grouped.forEach { (groupType, groupBalances) ->
                     val groupTotal = groupBalances.sumOf { it.second }
+                    val groupAccent = CategoryIconHelper.badgeForWallet(
+                        groupType,
+                        groupBalances.firstOrNull()?.first?.icon.orEmpty(),
+                        groupBalances.firstOrNull()?.first?.color ?: 0
+                    ).accentColor
                     val groupHeader = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        setBackgroundResource(R.drawable.surface_card)
-                        setPadding(dp(12), dp(6), dp(12), dp(6))
+                        background = GradientDrawable().apply {
+                            cornerRadius = dp(12).toFloat()
+                            setColor(androidx.core.graphics.ColorUtils.blendARGB(surfaceColor, groupAccent, 0.08f))
+                            setStroke(dp(1), androidx.core.graphics.ColorUtils.setAlphaComponent(groupAccent, 65))
+                        }
+                        setPadding(dp(12), dp(7), dp(12), dp(7))
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                            topMargin = dp(6)
-                            bottomMargin = dp(3)
+                            topMargin = dp(8)
+                            bottomMargin = dp(4)
                         }
                     }
+                    groupHeader.addView(View(this).apply {
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(groupAccent)
+                        }
+                        layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(8) }
+                    })
                     groupHeader.addView(TextView(this).apply {
                         text = groupType.uppercase()
-                        textSize = 12f
-                        setTypeface(typeface, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
-                        letterSpacing = 0.05f
-                    }, LinearLayout.LayoutParams(0, -2, 1f))
-                    groupHeader.addView(TextView(this).apply {
-                        text = "${groupBalances.size} account${if (groupBalances.size == 1) "" else "s"} • ${displayMinor(groupTotal)}"
                         textSize = 11.5f
                         setTypeface(typeface, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(this@MainActivity, if (groupTotal < 0L) R.color.rss_expense else R.color.rss_muted))
+                        setTextColor(textColor)
+                        letterSpacing = 0.07f
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    groupHeader.addView(TextView(this).apply {
+                        text = "${groupBalances.size} • ${displayMinor(groupTotal)}"
+                        textSize = 11f
+                        setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(if (groupTotal < 0L) expenseColor else textColor)
+                        setPadding(dp(8), dp(2), dp(8), dp(2))
+                        background = GradientDrawable().apply {
+                            cornerRadius = dp(999).toFloat()
+                            setColor(surfaceColor)
+                        }
                     })
                     binding.accountsContainer.addView(groupHeader)
 
@@ -4081,26 +4132,39 @@ class MainActivity : AppCompatActivity() {
                         val card = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
-                            setBackgroundResource(R.drawable.surface_card)
-                            setPadding(dp(10), dp(if (walletDensityMode == "compact") 4 else 7), dp(10), dp(if (walletDensityMode == "compact") 4 else 7))
+                            background = GradientDrawable().apply {
+                                cornerRadius = dp(14).toFloat()
+                                setColor(surfaceColor)
+                                setStroke(dp(1), borderColor)
+                            }
+                            elevation = dp(1).toFloat()
+                            setPadding(dp(10), dp(if (walletDensityMode == "compact") 6 else 8), dp(8), dp(if (walletDensityMode == "compact") 6 else 8))
                             isClickable = true
                             isFocusable = true
                             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                                 marginStart = dp(10)
-                                bottomMargin = dp(3)
+                                bottomMargin = dp(4)
                             }
                             setOnClickListener { showAccountHistory(wallet) }
-                            setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
+                            setOnLongClickListener { v ->
+                                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                startWalletReorderDrag(v, wallet)
+                                true
+                            }
+                            setOnDragListener { v, event -> handleWalletReorderDrop(event, wallet.name, v) }
                         }
-                        card.addView(TextView(this).apply {
-                            text = "└ "
-                            textSize = 12f
-                            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
-                            setPadding(0, 0, dp(4), 0)
+                        // Colored tree stem accent bar
+                        card.addView(View(this).apply {
+                            background = GradientDrawable().apply {
+                                cornerRadius = dp(3).toFloat()
+                                setColor(badge.accentColor)
+                            }
+                            layoutParams = LinearLayout.LayoutParams(dp(3), dp(26)).apply { marginEnd = dp(8) }
                         })
-                        val listIconSize = if (walletDensityMode == "compact") 28 else 34
-                        card.addView(walletIconView(wallet, badge, listIconSize).apply {
-                            layoutParams = LinearLayout.LayoutParams(dp(listIconSize), dp(listIconSize)).apply { marginEnd = dp(8) }
+                        val listIconSize = if (walletDensityMode == "compact") 32 else 36
+                        card.addView(walletIconView(wallet, badge, listIconSize, forceWhiteCircle = true).apply {
+                            elevation = dp(1).toFloat()
+                            layoutParams = LinearLayout.LayoutParams(dp(listIconSize), dp(listIconSize)).apply { marginEnd = dp(10) }
                         })
                         val info = LinearLayout(this).apply {
                             orientation = LinearLayout.VERTICAL
@@ -4112,25 +4176,36 @@ class MainActivity : AppCompatActivity() {
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                             setTypeface(typeface, Typeface.BOLD)
-                            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+                            setTextColor(textColor)
                         })
                         val inc = walletIncomeMap[wallet.name] ?: 0L
                         val exp = walletExpenseMap[wallet.name] ?: 0L
-                        info.addView(TextView(this).apply {
-                            val excl = if (wallet.excluded) " • Excluded" else ""
-                            text = "↗ ${formatWalletDisplayMinor(wallet, inc)} • ↙ ${formatWalletDisplayMinor(wallet, exp)}$excl"
-                            textSize = 10f
+                        val metricsRow = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                        metricsRow.addView(TextView(this).apply {
+                            text = "↗${formatWalletDisplayMinor(wallet, inc)}"
+                            textSize = 9.5f
+                            maxLines = 1
+                            setTextColor(greenTextColor)
+                        })
+                        metricsRow.addView(TextView(this).apply {
+                            text = "  ↙${formatWalletDisplayMinor(wallet, exp)}${if (wallet.excluded) " • Excl" else ""}"
+                            textSize = 9.5f
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
-                            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+                            setTextColor(redTextColor)
                         })
+                        info.addView(metricsRow)
                         card.addView(info)
                         card.addView(TextView(this).apply {
                             text = formatWalletDisplayMinor(wallet, bal)
                             textSize = 13.5f
                             maxLines = 1
                             setTypeface(typeface, Typeface.BOLD)
-                            setTextColor(ContextCompat.getColor(this@MainActivity, if (bal < 0L) R.color.rss_expense else R.color.rss_text))
+                            setTextColor(if (bal < 0L) expenseColor else textColor)
+                            setPadding(dp(6), 0, dp(4), 0)
                         })
                         card.addView(walletDragHandle(wallet))
                         binding.accountsContainer.addView(card)
@@ -4141,7 +4216,7 @@ class MainActivity : AppCompatActivity() {
                 balances.chunked(3).forEach { rowWallets ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }
                     }
                     rowWallets.forEachIndexed { colIdx, (wallet, bal) ->
                         val badge = CategoryIconHelper.badgeForWallet(
@@ -4152,74 +4227,102 @@ class MainActivity : AppCompatActivity() {
                         val tile = LinearLayout(this).apply {
                             orientation = LinearLayout.VERTICAL
                             gravity = Gravity.CENTER_HORIZONTAL
-                            setBackgroundResource(R.drawable.surface_card)
+                            background = GradientDrawable().apply {
+                                cornerRadius = dp(16).toFloat()
+                                setColor(androidx.core.graphics.ColorUtils.blendARGB(surfaceColor, badge.accentColor, 0.06f))
+                                setStroke(dp(1), androidx.core.graphics.ColorUtils.setAlphaComponent(badge.accentColor, 70))
+                            }
+                            elevation = dp(1).toFloat()
                             isClickable = true
                             isFocusable = true
-                            setPadding(dp(6), dp(if (walletDensityMode == "compact") 6 else 9), dp(6), dp(if (walletDensityMode == "compact") 6 else 8))
+                            setPadding(dp(6), dp(if (walletDensityMode == "compact") 6 else 8), dp(6), dp(if (walletDensityMode == "compact") 7 else 9))
                             layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
-                                if (colIdx > 0) marginStart = dp(6)
+                                if (colIdx > 0) marginStart = dp(7)
                             }
                             setOnClickListener { showAccountHistory(wallet) }
-                            setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
+                            setOnLongClickListener { v ->
+                                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                startWalletReorderDrag(v, wallet)
+                                true
+                            }
+                            setOnDragListener { v, event -> handleWalletReorderDrop(event, wallet.name, v) }
                         }
-                        val walletIconSize = if (walletDensityMode == "compact") 32 else 38
-                        tile.addView(walletDragHandle(wallet))
-                        tile.addView(walletIconView(wallet, badge, walletIconSize).apply {
-                            layoutParams = LinearLayout.LayoutParams(dp(walletIconSize), dp(walletIconSize))
+                        val topBar = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.END
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(14))
+                        }
+                        topBar.addView(walletDragHandle(wallet, sizeSp = 15f).apply {
+                            layoutParams = LinearLayout.LayoutParams(dp(18), dp(14))
                         })
+                        tile.addView(topBar)
+                        val walletIconSize = if (walletDensityMode == "compact") 36 else 40
+                        val iconRing = FrameLayout(this).apply {
+                            background = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(Color.WHITE)
+                                setStroke(dp(2), androidx.core.graphics.ColorUtils.setAlphaComponent(badge.accentColor, 180))
+                            }
+                            elevation = dp(1).toFloat()
+                            layoutParams = LinearLayout.LayoutParams(dp(walletIconSize), dp(walletIconSize))
+                        }
+                        iconRing.addView(walletIconView(wallet, badge, walletIconSize - 4, forceWhiteCircle = true).apply {
+                            layoutParams = FrameLayout.LayoutParams(dp(walletIconSize - 4), dp(walletIconSize - 4), Gravity.CENTER)
+                        })
+                        tile.addView(iconRing)
                         tile.addView(TextView(this).apply {
                             text = wallet.name
-                            textSize = 12f
+                            textSize = 11.5f
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                             gravity = Gravity.CENTER
                             setTypeface(null, Typeface.BOLD)
-                            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
-                            setPadding(0, dp(4), 0, 0)
+                            setTextColor(textColor)
+                            setPadding(0, dp(5), 0, 0)
                         })
                         tile.addView(TextView(this).apply {
                             text = formatWalletDisplayMinor(wallet, bal)
-                            textSize = 11f
+                            textSize = 10.5f
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                             gravity = Gravity.CENTER
                             setTypeface(null, Typeface.BOLD)
-                            setTextColor(ContextCompat.getColor(this@MainActivity, if (bal < 0L) R.color.rss_expense else R.color.rss_muted))
-                            setPadding(0, dp(2), 0, 0)
+                            setTextColor(if (bal < 0L) expenseColor else badge.accentColor)
+                            setPadding(0, dp(1), 0, 0)
                         })
                         val inc = walletIncomeMap[wallet.name] ?: 0L
                         val exp = walletExpenseMap[wallet.name] ?: 0L
                         tile.addView(TextView(this).apply {
                             text = "↗${formatWalletDisplayMinor(wallet, inc)} ↙${formatWalletDisplayMinor(wallet, exp)}"
-                            textSize = 8.5f
+                            textSize = 8f
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                             gravity = Gravity.CENTER
-                            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
-                            setPadding(0, dp(1), 0, 0)
+                            setTextColor(mutedColor)
+                            setPadding(0, dp(2), 0, 0)
                         })
                         row.addView(tile)
                     }
                     repeat(3 - rowWallets.size) {
                         row.addView(View(this).apply {
-                            layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(6) }
+                            layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(7) }
                         })
                     }
                     binding.accountsContainer.addView(row)
                 }
             }
             else -> {
-                // Default: Compact 2-Column Grid View (Top center icon, middle name, below amount, bottom left income, bottom right expenses)
+                // Default: Solid Color 2-Column Grid Cards with White Circle Icon Badge,
+                // click anywhere to open, drag grip + long-press drag-to-reorder anywhere.
                 val gridItems: List<Pair<Wallet, Long>?> = balances.map<Pair<Wallet, Long>, Pair<Wallet, Long>?> { it } + listOf(null)
-                val cardHeightDp = if (walletDensityMode == "compact") 116 else 124
+                val cardHeightDp = if (walletDensityMode == "compact") 122 else 132
                 gridItems.chunked(2).forEach { pairRow ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
-                        layoutParams = LinearLayout.LayoutParams(-1, dp(cardHeightDp)).apply { bottomMargin = dp(6) }
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(cardHeightDp)).apply { bottomMargin = dp(8) }
                     }
                     pairRow.forEachIndexed { colIdx, item ->
                         if (item == null) {
-                            // Dashed '+' Add Wallet Tile
                             val addCard = LinearLayout(this).apply {
                                 orientation = LinearLayout.VERTICAL
                                 gravity = Gravity.CENTER
@@ -4228,9 +4331,9 @@ class MainActivity : AppCompatActivity() {
                                 setPadding(dp(10), dp(10), dp(10), dp(10))
                                 background = GradientDrawable().apply {
                                     shape = GradientDrawable.RECTANGLE
-                                    cornerRadius = dp(16).toFloat()
-                                    setColor(Color.TRANSPARENT)
-                                    setStroke(dp(1), Color.parseColor("#0D8BFF"), dp(6).toFloat(), dp(4).toFloat())
+                                    cornerRadius = dp(18).toFloat()
+                                    setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(ThemeManager.getColorTheme(this@MainActivity).accent, 14))
+                                    setStroke(dp(1), ThemeManager.getColorTheme(this@MainActivity).accent, dp(6).toFloat(), dp(4).toFloat())
                                 }
                                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                                     if (colIdx > 0) marginStart = dp(8)
@@ -4239,15 +4342,15 @@ class MainActivity : AppCompatActivity() {
                             }
                             addCard.addView(TextView(this).apply {
                                 text = "+"
-                                textSize = 24f
+                                textSize = 26f
                                 setTypeface(null, Typeface.BOLD)
-                                setTextColor(Color.parseColor("#0D8BFF"))
+                                setTextColor(ThemeManager.getColorTheme(this@MainActivity).accent)
                             })
                             addCard.addView(TextView(this).apply {
                                 text = "Add Wallet"
-                                textSize = 11.5f
+                                textSize = 12f
                                 setTypeface(null, Typeface.BOLD)
-                                setTextColor(Color.parseColor("#0D8BFF"))
+                                setTextColor(ThemeManager.getColorTheme(this@MainActivity).accent)
                             })
                             row.addView(addCard)
                         } else {
@@ -4257,21 +4360,30 @@ class MainActivity : AppCompatActivity() {
                                 wallet.icon,
                                 wallet.color
                             )
+                            val darkerAccent = androidx.core.graphics.ColorUtils.blendARGB(badge.accentColor, Color.BLACK, 0.14f)
                             val card = LinearLayout(this).apply {
                                 orientation = LinearLayout.VERTICAL
                                 isClickable = true
                                 isFocusable = true
-                                setPadding(dp(8), dp(4), dp(8), dp(4))
-                                background = GradientDrawable().apply {
+                                elevation = dp(2).toFloat()
+                                setPadding(dp(10), dp(6), dp(10), dp(8))
+                                background = GradientDrawable(
+                                    GradientDrawable.Orientation.TL_BR,
+                                    intArrayOf(badge.accentColor, darkerAccent)
+                                ).apply {
                                     shape = GradientDrawable.RECTANGLE
-                                    cornerRadius = dp(16).toFloat()
-                                    setColor(badge.accentColor)
+                                    cornerRadius = dp(18).toFloat()
                                 }
                                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                                     if (colIdx > 0) marginStart = dp(8)
                                 }
                                 setOnClickListener { showAccountHistory(wallet) }
-                                setOnDragListener { _, event -> handleWalletReorderDrop(event, wallet.name) }
+                                setOnLongClickListener { v ->
+                                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                    startWalletReorderDrag(v, wallet)
+                                    true
+                                }
+                                setOnDragListener { v, event -> handleWalletReorderDrop(event, wallet.name, v) }
                             }
 
                             val topLine = LinearLayout(this).apply {
@@ -4279,8 +4391,8 @@ class MainActivity : AppCompatActivity() {
                                 gravity = Gravity.CENTER_VERTICAL
                                 layoutParams = LinearLayout.LayoutParams(-1, dp(18))
                             }
-                            topLine.addView(walletDragHandle(wallet).apply {
-                                layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
+                            topLine.addView(walletDragHandle(wallet, iconColor = Color.argb(190, 255, 255, 255), sizeSp = 17f).apply {
+                                layoutParams = LinearLayout.LayoutParams(dp(20), dp(18))
                             })
                             topLine.addView(View(this).apply {
                                 layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
@@ -4297,7 +4409,7 @@ class MainActivity : AppCompatActivity() {
                                     contentDescription = "Delete or manage ${wallet.name}"
                                     background = GradientDrawable().apply {
                                         shape = GradientDrawable.OVAL
-                                        setColor(Color.argb(65, 0, 0, 0))
+                                        setColor(Color.argb(75, 0, 0, 0))
                                     }
                                     layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
                                     setOnClickListener { confirmDeleteWallet(wallet) }
@@ -4305,9 +4417,10 @@ class MainActivity : AppCompatActivity() {
                             }
                             card.addView(topLine)
 
-                            // Top center wallet icon
-                            card.addView(walletIconView(wallet, badge, 34).apply {
-                                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                            // Top center wallet icon inside a crisp WHITE circle
+                            card.addView(walletIconView(wallet, badge, 40, forceWhiteCircle = true).apply {
+                                elevation = dp(2).toFloat()
+                                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply {
                                     gravity = Gravity.CENTER_HORIZONTAL
                                 }
                             })
@@ -4321,13 +4434,13 @@ class MainActivity : AppCompatActivity() {
                                 gravity = Gravity.CENTER
                                 setTypeface(null, Typeface.BOLD)
                                 setTextColor(Color.WHITE)
-                                setPadding(0, dp(2), 0, 0)
+                                setPadding(0, dp(4), 0, 0)
                             })
 
                             // Below name: Amount balance
                             card.addView(TextView(this).apply {
                                 text = formatWalletDisplayMinor(wallet, bal)
-                                textSize = 13f
+                                textSize = 13.5f
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
                                 gravity = Gravity.CENTER
@@ -4335,29 +4448,31 @@ class MainActivity : AppCompatActivity() {
                                 setTextColor(Color.WHITE)
                             })
 
-                            // Bottom row: bottom left income balance, bottom right expenses balance
+                            card.addView(View(this).apply {
+                                layoutParams = LinearLayout.LayoutParams(1, 0, 1f)
+                            })
+
+                            // Bottom row: income pill left, expenses pill right
                             val bottomRow = LinearLayout(this).apply {
                                 orientation = LinearLayout.HORIZONTAL
                                 gravity = Gravity.CENTER_VERTICAL
-                                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                                    topMargin = dp(2)
-                                }
+                                layoutParams = LinearLayout.LayoutParams(-1, -2)
                             }
                             val incBal = walletIncomeMap[wallet.name] ?: 0L
                             val expBal = walletExpenseMap[wallet.name] ?: 0L
                             bottomRow.addView(TextView(this).apply {
-                                text = "↗ " + formatWalletDisplayMinor(wallet, incBal)
-                                textSize = 9.5f
+                                text = "↗ ${formatWalletDisplayMinor(wallet, incBal)}"
+                                textSize = 9f
                                 setTypeface(null, Typeface.BOLD)
-                                setTextColor(Color.parseColor("#A7F3D0"))
+                                setTextColor(Color.parseColor("#D1FAE5"))
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
                             }, LinearLayout.LayoutParams(0, -2, 1f))
                             bottomRow.addView(TextView(this).apply {
-                                text = "↙ " + formatWalletDisplayMinor(wallet, expBal)
-                                textSize = 9.5f
+                                text = "↙ ${formatWalletDisplayMinor(wallet, expBal)}"
+                                textSize = 9f
                                 setTypeface(null, Typeface.BOLD)
-                                setTextColor(Color.parseColor("#FECACA"))
+                                setTextColor(Color.parseColor("#FEE2E2"))
                                 maxLines = 1
                                 ellipsize = TextUtils.TruncateAt.END
                                 gravity = Gravity.END
@@ -5282,12 +5397,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Dedicated grip: drag starts on movement, without a long-press delay. */
-    private fun walletDragHandle(wallet: Wallet): TextView {
+    private fun walletDragHandle(
+        wallet: Wallet,
+        iconColor: Int = ContextCompat.getColor(this@MainActivity, R.color.rss_muted),
+        sizeSp: Float = 20f
+    ): TextView {
         return TextView(this).apply {
             text = "⠿"
-            textSize = 22f
+            textSize = sizeSp
             gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+            setTextColor(iconColor)
             contentDescription = "Drag to reorder " + wallet.name
             isClickable = true
             isFocusable = true
@@ -5301,6 +5420,7 @@ class MainActivity : AppCompatActivity() {
                         downX = event.rawX
                         downY = event.rawY
                         dragging = false
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
                     }
                     android.view.MotionEvent.ACTION_MOVE -> {
                         if (!dragging && (kotlin.math.abs(event.rawX - downX) > touchSlop || kotlin.math.abs(event.rawY - downY) > touchSlop)) {
@@ -5308,7 +5428,10 @@ class MainActivity : AppCompatActivity() {
                             startWalletReorderDrag(view, wallet)
                         }
                     }
-                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> dragging = false
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                        dragging = false
+                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                    }
                 }
                 true
             }
@@ -5320,10 +5443,23 @@ class MainActivity : AppCompatActivity() {
         view.startDragAndDrop(clip, View.DragShadowBuilder(view), wallet.name, 0)
     }
 
-    private fun handleWalletReorderDrop(event: android.view.DragEvent, targetName: String): Boolean {
+    private fun handleWalletReorderDrop(
+        event: android.view.DragEvent,
+        targetName: String,
+        targetView: View? = null
+    ): Boolean {
         when (event.action) {
             android.view.DragEvent.ACTION_DRAG_STARTED -> return event.clipDescription?.label == "rss-wallet"
+            android.view.DragEvent.ACTION_DRAG_ENTERED -> {
+                targetView?.animate()?.scaleX(0.96f)?.scaleY(0.96f)?.alpha(0.85f)?.setDuration(100L)?.start()
+                return true
+            }
+            android.view.DragEvent.ACTION_DRAG_EXITED, android.view.DragEvent.ACTION_DRAG_ENDED -> {
+                targetView?.animate()?.scaleX(1f)?.scaleY(1f)?.alpha(1f)?.setDuration(100L)?.start()
+                return true
+            }
             android.view.DragEvent.ACTION_DROP -> {
+                targetView?.animate()?.scaleX(1f)?.scaleY(1f)?.alpha(1f)?.setDuration(80L)?.start()
                 val sourceName = event.localState as? String ?: return false
                 val from = wallets.indexOfFirst { it.name.equals(sourceName, true) }
                 val to = wallets.indexOfFirst { it.name.equals(targetName, true) }
@@ -5335,7 +5471,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 return true
             }
-            android.view.DragEvent.ACTION_DRAG_ENDED -> return true
         }
         return true
     }

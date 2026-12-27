@@ -619,6 +619,154 @@ export function combineRecoveryCsvFiles(
   }
 }
 
+export interface StagedCsvFileEntry {
+  id: string;
+  name: string;
+  kind: CsvBackupKind;
+  content: string;
+}
+
+/**
+ * Combines 1 or unlimited CSV files of any kind (transactions, categories, wallets).
+ * Never requires all 3 types or imposes a file count cap.
+ */
+export function combineMultipleCsvFiles(
+  files: StagedCsvFileEntry[],
+  defaultCurrencyCode = 'LKR'
+): CsvImportPreview {
+  if (files.length === 0) {
+    return {
+      isValid: false,
+      message: 'Select at least one valid CSV file to restore.',
+      transactions: [],
+      detectedWallets: [],
+      detectedCategories: [],
+      categoryDefinitions: [],
+      walletDefinitions: [],
+      skippedRows: 0,
+    };
+  }
+
+  const readRowsFlexible = (raw: string, label: string): string[][] => {
+    const cleaned = cleanCsvText(raw);
+    if (!cleaned) throw new Error(`${label} CSV is empty.`);
+    const delim = detectDelimiter(cleaned);
+    const rows = stripLeadingBannerRows(
+      parseCsvRows(cleaned, delim).filter((r) => r.some((cell) => cell.trim().length > 0))
+    );
+    if (rows.length < 2) throw new Error(`${label} CSV must contain a header and at least one data row.`);
+    return rows;
+  };
+
+  const allTransactions: Transaction[] = [];
+  const walletsSet = new Set<string>();
+  const categoriesSet = new Set<string>();
+  const categoryDefsMap = new Map<string, ParsedCsvCategory>();
+  const walletDefsMap = new Map<string, ParsedCsvWallet>();
+  let totalSkipped = 0;
+
+  try {
+    for (const file of files) {
+      if (file.kind === 'transactions') {
+        const txPreview = parseTransactionCsv(file.content, defaultCurrencyCode);
+        if (!txPreview.isValid) {
+          return {
+            ...txPreview,
+            message: `${file.name}: ${txPreview.message}`,
+          };
+        }
+        allTransactions.push(...txPreview.transactions);
+        txPreview.detectedWallets.forEach((w) => walletsSet.add(w));
+        txPreview.detectedCategories.forEach((c) => categoriesSet.add(c));
+        totalSkipped += txPreview.skippedRows;
+      } else if (file.kind === 'categories') {
+        const catRows = readRowsFlexible(file.content, file.name);
+        const ch = catRows[0];
+        const catNameIdx = findHeaderIndexCompact(ch, ['Category', 'Category Name', 'Name', 'Cat', 'Group']);
+        const catTypeIdx = findHeaderIndexCompact(ch, ['Type', 'Category Type']);
+        if (catNameIdx < 0) throw new Error(`${file.name} must contain a Category column.`);
+        for (let i = 1; i < catRows.length; i++) {
+          const row = catRows[i];
+          const name = (row[catNameIdx] || '').trim();
+          if (!name) continue;
+          const rawType = catTypeIdx >= 0 ? (row[catTypeIdx] || '').trim().toLowerCase() : 'expense';
+          const type: 'Expense' | 'Income' = rawType === 'income' || rawType === 'inc' ? 'Income' : 'Expense';
+          categoryDefsMap.set(`${type.toLowerCase()}::${name.toLowerCase()}`, { name, type });
+          categoriesSet.add(name);
+        }
+      } else if (file.kind === 'wallets') {
+        const walletRows = readRowsFlexible(file.content, file.name);
+        const wh = walletRows[0];
+        const walletNameIdx = findHeaderIndexCompact(wh, ['Wallet', 'Wallet Name', 'Account', 'Account Name', 'Name']);
+        const currencyIdx = findHeaderIndexCompact(wh, ['Currency', 'Currency Code']);
+        if (walletNameIdx < 0) throw new Error(`${file.name} must contain a Wallet or Account column.`);
+        for (let i = 1; i < walletRows.length; i++) {
+          const row = walletRows[i];
+          const name = (row[walletNameIdx] || '').trim();
+          if (!name) continue;
+          const currency = currencyIdx >= 0 ? (row[currencyIdx] || '').trim().toUpperCase() || defaultCurrencyCode : defaultCurrencyCode;
+          walletDefsMap.set(name.toLowerCase(), { name, currencyCode: currency });
+          walletsSet.add(name);
+        }
+      }
+    }
+  } catch (err: any) {
+    return {
+      isValid: false,
+      message: `Could not parse selected CSV files: ${err?.message || 'invalid format'}. Nothing was restored.`,
+      transactions: [],
+      detectedWallets: [],
+      detectedCategories: [],
+      categoryDefinitions: [],
+      walletDefinitions: [],
+      skippedRows: 0,
+    };
+  }
+
+  const categoryDefinitions = Array.from(categoryDefsMap.values());
+  const walletDefinitions = Array.from(walletDefsMap.values());
+
+  if (allTransactions.length === 0 && categoryDefinitions.length === 0 && walletDefinitions.length === 0) {
+    return {
+      isValid: false,
+      message: 'No valid transactions, categories, or wallets found in the selected CSV file(s).',
+      transactions: [],
+      detectedWallets: [],
+      detectedCategories: [],
+      categoryDefinitions: [],
+      walletDefinitions: [],
+      skippedRows: totalSkipped,
+    };
+  }
+
+  const parts: string[] = [];
+  if (allTransactions.length > 0) {
+    const expCount = allTransactions.filter((t) => t.type === 'Expense').length;
+    const incCount = allTransactions.filter((t) => t.type === 'Income').length;
+    const trCount = allTransactions.filter((t) => t.type === 'Transfer').length;
+    parts.push(`${allTransactions.length} transactions (${expCount} expense, ${incCount} income, ${trCount} transfer)`);
+  }
+  if (categoryDefinitions.length > 0) {
+    parts.push(`${categoryDefinitions.length} category entries`);
+  }
+  if (walletDefinitions.length > 0) {
+    parts.push(`${walletDefinitions.length} wallets`);
+  } else if (walletsSet.size > 0) {
+    parts.push(`${walletsSet.size} detected wallets`);
+  }
+
+  return {
+    isValid: true,
+    message: `Ready from ${files.length} file${files.length === 1 ? '' : 's'}: ${parts.join(', ')}.`,
+    transactions: allTransactions,
+    detectedWallets: Array.from(walletsSet),
+    detectedCategories: Array.from(categoriesSet),
+    categoryDefinitions,
+    walletDefinitions,
+    skippedRows: totalSkipped,
+  };
+}
+
 export function buildWalletEntities(
   preview: CsvImportPreview,
   existingWallets: Wallet[],

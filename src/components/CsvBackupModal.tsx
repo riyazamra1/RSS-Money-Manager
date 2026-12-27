@@ -5,11 +5,11 @@ import {
   buildCategoryEntities,
   buildWalletEntities,
   classifyCsvKind,
-  combineRecoveryCsvFiles,
+  combineMultipleCsvFiles,
   CsvBackupKind,
   CsvImportPreview,
   isJsonLikeFile,
-  parseTransactionCsv,
+  StagedCsvFileEntry,
 } from '../utils/csvBackupImporter';
 import {
   X,
@@ -20,6 +20,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Files,
+  Trash2,
 } from 'lucide-react';
 
 interface CsvBackupModalProps {
@@ -30,12 +31,6 @@ interface CsvBackupModalProps {
   categories: Category[];
   currency: CurrencyInfo;
   onDataRestored: () => void;
-}
-
-interface StagedCsvFiles {
-  transactions?: { name: string; content: string };
-  categories?: { name: string; content: string };
-  wallets?: { name: string; content: string };
 }
 
 export const CsvBackupModal: React.FC<CsvBackupModalProps> = ({
@@ -50,7 +45,7 @@ export const CsvBackupModal: React.FC<CsvBackupModalProps> = ({
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [statusType, setStatusType] = useState<'success' | 'error' | 'info'>('info');
   const [busy, setBusy] = useState<boolean>(false);
-  const [stagedCsv, setStagedCsv] = useState<StagedCsvFiles>({});
+  const [stagedFiles, setStagedFiles] = useState<StagedCsvFileEntry[]>([]);
   const [pendingPreview, setPendingPreview] = useState<CsvImportPreview | null>(null);
 
   if (!isOpen) return null;
@@ -75,8 +70,41 @@ export const CsvBackupModal: React.FC<CsvBackupModalProps> = ({
   };
 
   const resetCsvStaging = () => {
-    setStagedCsv({});
+    setStagedFiles([]);
     setPendingPreview(null);
+  };
+
+  const recomputePreview = (files: StagedCsvFileEntry[], skippedNames: string[] = []) => {
+    if (files.length === 0) {
+      setPendingPreview(null);
+      if (skippedNames.length > 0) {
+        setStatusType('error');
+        setStatusMessage(
+          `Could not recognize "${skippedNames.join(', ')}". Select a .rmm/.json backup or CSV exports for Transactions, Categories, or Wallets.`
+        );
+      } else {
+        setStatusMessage('');
+      }
+      return;
+    }
+
+    const combined = combineMultipleCsvFiles(files, currency.code);
+    if (!combined.isValid) {
+      setPendingPreview(null);
+      setStatusType('error');
+      setStatusMessage(combined.message);
+    } else {
+      setPendingPreview(combined);
+      setStatusType('info');
+      const skipSuffix = skippedNames.length > 0 ? ` (Skipped unrecognized: ${skippedNames.join(', ')})` : '';
+      setStatusMessage(`${combined.message}${skipSuffix}`);
+    }
+  };
+
+  const removeStagedFile = (id: string) => {
+    const next = stagedFiles.filter((f) => f.id !== id);
+    setStagedFiles(next);
+    recomputePreview(next);
   };
 
   const handleExportJson = async () => {
@@ -116,28 +144,37 @@ export const CsvBackupModal: React.FC<CsvBackupModalProps> = ({
       const existingWallets = AppStorage.getWallets();
       const existingCats = AppStorage.getCategories();
 
-      const finalTx = replaceExisting ? pendingPreview.transactions : [...pendingPreview.transactions, ...existingTx];
+      const replaceTransactions = replaceExisting && pendingPreview.transactions.length > 0;
+      const replaceWallets = replaceExisting && (pendingPreview.walletDefinitions.length > 0 || pendingPreview.transactions.length > 0);
+      const replaceCategories = replaceExisting && (pendingPreview.categoryDefinitions.length > 0 || pendingPreview.transactions.length > 0);
+
+      const finalTx = replaceTransactions
+        ? pendingPreview.transactions
+        : [...pendingPreview.transactions, ...existingTx];
       const { wallets: finalWallets, addedCount: addedWallets } = buildWalletEntities(
         pendingPreview,
         existingWallets,
-        replaceExisting,
+        replaceWallets,
         currency.code
       );
       const { categories: finalCategories, addedCount: addedCats } = buildCategoryEntities(
         pendingPreview,
         existingCats,
-        replaceExisting
+        replaceCategories
       );
 
       AppStorage.saveTransactions(finalTx);
       AppStorage.saveWallets(finalWallets);
       AppStorage.saveCategories(finalCategories);
 
+      const msgParts: string[] = [];
+      if (pendingPreview.transactions.length > 0) msgParts.push(`${pendingPreview.transactions.length} transactions`);
+      if (addedWallets > 0 || replaceWallets) msgParts.push(`${replaceWallets ? finalWallets.length : `+${addedWallets}`} wallets`);
+      if (addedCats > 0 || replaceCategories) msgParts.push(`${replaceCategories ? finalCategories.length : `+${addedCats}`} categories`);
+
       setStatusType('success');
       setStatusMessage(
-        replaceExisting
-          ? `Restored ${pendingPreview.transactions.length} transactions, ${finalWallets.length} wallets, and ${finalCategories.length} categories.`
-          : `Merged ${pendingPreview.transactions.length} transactions (+${addedWallets} wallets, +${addedCats} categories).`
+        `${replaceExisting ? 'Restored' : 'Merged'} ${msgParts.join(', ') || 'backup data'}.`
       );
       resetCsvStaging();
       onDataRestored();
@@ -180,86 +217,27 @@ export const CsvBackupModal: React.FC<CsvBackupModalProps> = ({
         }
       }
 
-      // Multi-file or single CSV restore (supports staging 1-by-1 or selecting all 3 at once)
-      const nextStaged: StagedCsvFiles = { ...stagedCsv };
+      // Multi-file or single CSV restore (no file count limit; supports any combination)
+      const nextStaged: StagedCsvFileEntry[] = [...stagedFiles];
       const unrecognized: string[] = [];
 
       for (const file of files) {
         const raw = await file.text();
         const kind: CsvBackupKind = classifyCsvKind(raw);
-        if (kind === 'transactions') {
-          nextStaged.transactions = { name: file.name, content: raw };
-        } else if (kind === 'categories') {
-          nextStaged.categories = { name: file.name, content: raw };
-        } else if (kind === 'wallets') {
-          nextStaged.wallets = { name: file.name, content: raw };
+        if (kind === 'transactions' || kind === 'categories' || kind === 'wallets') {
+          nextStaged.push({
+            id: `${Date.now()}_${nextStaged.length}_${Math.random().toString(36).slice(2, 7)}`,
+            name: file.name,
+            kind,
+            content: raw,
+          });
         } else {
           unrecognized.push(file.name);
         }
       }
 
-      setStagedCsv(nextStaged);
-
-      if (unrecognized.length > 0 && !nextStaged.transactions && !nextStaged.categories && !nextStaged.wallets) {
-        setPendingPreview(null);
-        setStatusType('error');
-        setStatusMessage(
-          `Could not recognize "${unrecognized.join(', ')}". Select a .rmm/.json backup or CSV exports for Transactions, Categories, and Wallets.`
-        );
-        return;
-      }
-
-      // All 3 CSV exports staged -> validate combined set!
-      if (nextStaged.transactions && nextStaged.categories && nextStaged.wallets) {
-        const combined = combineRecoveryCsvFiles(
-          nextStaged.transactions.content,
-          nextStaged.categories.content,
-          nextStaged.wallets.content,
-          currency.code
-        );
-        if (!combined.isValid) {
-          setPendingPreview(null);
-          setStatusType('error');
-          setStatusMessage(combined.message);
-        } else {
-          setPendingPreview(combined);
-          setStatusType('info');
-          setStatusMessage(combined.message);
-        }
-        return;
-      }
-
-      // Standalone Transactions CSV selected (allow 1-click import OR adding companion CSVs)
-      if (nextStaged.transactions) {
-        const txPreview = parseTransactionCsv(nextStaged.transactions.content, currency.code);
-        if (!txPreview.isValid) {
-          setPendingPreview(null);
-          setStatusType('error');
-          setStatusMessage(txPreview.message);
-        } else {
-          setPendingPreview(txPreview);
-          const missing: string[] = [];
-          if (!nextStaged.categories) missing.push('Categories');
-          if (!nextStaged.wallets) missing.push('Wallets');
-          setStatusType('info');
-          setStatusMessage(
-            `${txPreview.message} You can restore now, or also select ${missing.join(' and ')} CSV.`
-          );
-        }
-        return;
-      }
-
-      // Only Categories and/or Wallets selected so far
-      setPendingPreview(null);
-      const selected: string[] = [];
-      const missing: string[] = [];
-      if (nextStaged.transactions) selected.push('Transactions'); else missing.push('Transactions');
-      if (nextStaged.categories) selected.push('Categories'); else missing.push('Categories');
-      if (nextStaged.wallets) selected.push('Wallets'); else missing.push('Wallets');
-      setStatusType('info');
-      setStatusMessage(
-        `Added ${selected.join(' & ')} CSV (${selected.length}/3). Select the missing ${missing.join(' and ')} CSV file${missing.length > 1 ? 's' : ''}.`
-      );
+      setStagedFiles(nextStaged);
+      recomputePreview(nextStaged, unrecognized);
     } catch (err: any) {
       setStatusType('error');
       setStatusMessage(err?.message || 'Failed to read selected file(s).');
@@ -269,8 +247,9 @@ export const CsvBackupModal: React.FC<CsvBackupModalProps> = ({
     }
   };
 
-  const hasAnyStaged = Boolean(stagedCsv.transactions || stagedCsv.categories || stagedCsv.wallets);
-  const stagedCount = [stagedCsv.transactions, stagedCsv.categories, stagedCsv.wallets].filter(Boolean).length;
+  const hasAnyStaged = stagedFiles.length > 0;
+  const kindLabel = (kind: CsvBackupKind) =>
+    kind === 'transactions' ? 'Transactions' : kind === 'categories' ? 'Categories' : 'Wallets';
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 animate-in fade-in">
@@ -381,7 +360,7 @@ export const CsvBackupModal: React.FC<CsvBackupModalProps> = ({
                   <span>Restore From Backup</span>
                 </div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
-                  Select a .rmm/.json backup or up to 3 CSV files (Transactions, Categories, Wallets) together or one by one
+                  Select a .rmm/.json backup or one or more CSV files (Transactions, Categories, Wallets — no file count limit)
                 </div>
               </div>
               <label className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 dark:bg-slate-700 hover:opacity-90 text-white font-bold rounded-xl text-xs cursor-pointer shrink-0">
@@ -400,7 +379,7 @@ export const CsvBackupModal: React.FC<CsvBackupModalProps> = ({
             {hasAnyStaged && (
               <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  <span>CSV FILES SELECTED ({stagedCount}/3)</span>
+                  <span>CSV FILES SELECTED ({stagedFiles.length})</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -409,25 +388,27 @@ export const CsvBackupModal: React.FC<CsvBackupModalProps> = ({
                     }}
                     className="text-rose-500 hover:underline"
                   >
-                    Clear
+                    Clear All
                   </button>
                 </div>
-                <div className="grid grid-cols-1 gap-1.5 text-[11px]">
-                  {[
-                    { key: 'transactions', label: 'Transactions CSV', item: stagedCsv.transactions },
-                    { key: 'categories', label: 'Categories CSV', item: stagedCsv.categories },
-                    { key: 'wallets', label: 'Wallets CSV', item: stagedCsv.wallets },
-                  ].map((slot) => (
+                <div className="grid grid-cols-1 gap-1.5 text-[11px] max-h-40 overflow-y-auto pr-0.5">
+                  {stagedFiles.map((entry) => (
                     <div
-                      key={slot.key}
-                      className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border ${
-                        slot.item
-                          ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300'
-                          : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-400'
-                      }`}
+                      key={entry.id}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300"
                     >
-                      <span className="font-semibold">{slot.label}</span>
-                      <span className="truncate max-w-[190px]">{slot.item ? slot.item.name : 'Not selected'}</span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-bold shrink-0">{kindLabel(entry.kind)}</span>
+                        <span className="truncate">{entry.name}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeStagedFile(entry.id)}
+                        className="p-0.5 text-emerald-700/70 hover:text-rose-500 dark:text-emerald-300/70 dark:hover:text-rose-400 shrink-0"
+                        title="Remove file"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   ))}
                 </div>

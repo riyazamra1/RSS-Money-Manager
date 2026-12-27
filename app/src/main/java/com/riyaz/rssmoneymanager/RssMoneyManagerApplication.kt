@@ -73,11 +73,11 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
         }
 
         val prefs = getSharedPreferences("money_manager", MODE_PRIVATE)
-        val dao = database.appStateDao()
 
         executeDatabaseTask {
             try {
                 runCatching {
+                    val dao = database.appStateDao()
                     val roomState = retryDatabaseLocked { dao.getState() }
                     if (roomState != null) {
                         restoring.set(true)
@@ -105,7 +105,7 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
             if (!restoring.get() && key in PERSISTED_KEYS) {
                 executeDatabaseTask {
                     runCatching {
-                        migratePreferencesToRoom(sharedPreferences, dao, seedTransactionsIfEmpty = false)
+                        migratePreferencesToRoom(sharedPreferences, database.appStateDao(), seedTransactionsIfEmpty = false)
                     }
                 }
             }

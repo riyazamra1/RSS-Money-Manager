@@ -161,23 +161,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const currentMode = settings.sectionViewModes?.[sectionKey] || 'list';
 
     return (
-      <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-2">
-          <span className="text-amber-500">{icon}</span>
-          <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 uppercase tracking-wide">
+      <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-200/80 dark:border-slate-800">
+        <div className="flex items-center gap-2.5">
+          <span
+            className="w-1 h-5 rounded-full shrink-0"
+            style={{ backgroundColor: 'var(--rss-accent, #F59E0B)' }}
+          />
+          <span style={{ color: 'var(--rss-accent, #F59E0B)' }}>{icon}</span>
+          <h2 className="text-sm sm:text-[15px] font-extrabold text-slate-900 dark:text-slate-100 uppercase tracking-wider">
             {title}
           </h2>
         </div>
 
-        {/* 3-Mode Selector: Grid, List, Icon */}
-        <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg text-xs">
+        {/* 3-Mode Selector: List, Grid, Icon */}
+        <div className="flex items-center p-1 gap-0.5 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/70 dark:border-slate-700/70 text-xs">
           <button
             type="button"
             onClick={() => handleToggleSectionViewMode(sectionKey, 'list')}
             title="List mode"
-            className={`p-1 rounded-md transition-colors ${
+            className={`p-1.5 rounded-lg transition-all ${
               currentMode === 'list'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs font-bold'
+                ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs font-bold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
           >
@@ -187,9 +191,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             type="button"
             onClick={() => handleToggleSectionViewMode(sectionKey, 'grid')}
             title="Grid mode"
-            className={`p-1 rounded-md transition-colors ${
+            className={`p-1.5 rounded-lg transition-all ${
               currentMode === 'grid'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs font-bold'
+                ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-xs font-bold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
           >
@@ -199,9 +203,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             type="button"
             onClick={() => handleToggleSectionViewMode(sectionKey, 'icon')}
             title="Icon-only mode"
-            className={`p-1 rounded-md transition-colors ${
+            className={`p-1.5 rounded-lg transition-all ${
               currentMode === 'icon'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs font-bold'
+                ? 'bg-white dark:bg-slate-900 text-violet-600 dark:text-violet-400 shadow-xs font-bold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
           >

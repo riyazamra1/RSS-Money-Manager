@@ -348,6 +348,12 @@ export const App: React.FC = () => {
     triggerLedgerAutoSync();
   }, [triggerLedgerAutoSync]);
 
+  const handleReorderWallets = useCallback((orderedWallets: Wallet[]) => {
+    setWallets(orderedWallets);
+    AppStorage.saveWallets(orderedWallets);
+    triggerLedgerAutoSync();
+  }, [triggerLedgerAutoSync]);
+
   // Budget Handlers
   const handleSaveBudget = useCallback((budget: BudgetRecord) => {
     setBudgets((prev) => {
@@ -599,6 +605,7 @@ export const App: React.FC = () => {
           {activeTab === 'wallets' && (
             <WalletsView
               wallets={wallets}
+              transactions={transactions}
               walletBalances={walletBalances}
               totalBalanceMinor={totalBalanceMinor}
               totalIncomeMinor={totalIncomeMinor}
@@ -606,6 +613,7 @@ export const App: React.FC = () => {
               currency={currency}
               onSaveWallet={handleSaveWallet}
               onDeleteWallet={handleDeleteWallet}
+              onReorderWallets={handleReorderWallets}
               onOpenAddTransactionModal={handleOpenAddModal}
             />
           )}

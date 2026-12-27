@@ -30,13 +30,18 @@ class TransactionAdapter(
     private var cachedIncomeColor: Int = Color.parseColor("#16A34A")
     private var cachedExpenseColor: Int = Color.parseColor("#DC2626")
     private var cachedTransferColor: Int = 0
+    private var cachedSurfaceColor: Int = 0
     private var cachedLkrCurrency: CurrencyInfo? = null
+    private var cachesLoaded = false
+    private val sharedTimeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
+    private val reusableBindDate = Date()
 
-    private fun ensureAdapterCaches(context: android.content.Context) {
-        if (cachedLkrCurrency == null) {
-            cachedLkrCurrency = CurrencyManager.findByCode("LKR")
-            cachedTransferColor = ContextCompat.getColor(context, R.color.rss_blue)
-        }
+    private fun ensureAdapterCaches(context: android.content.Context, force: Boolean = false) {
+        if (cachesLoaded && !force) return
+        cachesLoaded = true
+        cachedLkrCurrency = CurrencyManager.findByCode("LKR")
+        cachedTransferColor = ContextCompat.getColor(context, R.color.rss_blue)
+        cachedSurfaceColor = ContextCompat.getColor(context, R.color.rss_surface)
         val prefs = context.getSharedPreferences("money_manager", android.content.Context.MODE_PRIVATE)
         val walletsRaw = prefs.getString("wallets", prefs.getString("wallets_json", "[]")) ?: "[]"
         if (walletsRaw != lastWalletsRaw) {
@@ -102,6 +107,7 @@ class TransactionAdapter(
     }
 
     fun refreshFormatting() {
+        cachesLoaded = false
         lastWalletsRaw = null
         lastColorSchemeKey = null
         notifyDataSetChanged()
@@ -113,8 +119,6 @@ class TransactionAdapter(
         private val binding: ItemTransactionBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        private val dateFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
-
         init {
             applyLayoutMode()
         }
@@ -122,11 +126,7 @@ class TransactionAdapter(
         fun bind(transaction: Transaction, isLastItem: Boolean = false) {
             val context = binding.root.context
             ensureAdapterCaches(context)
-            if (isLastItem) {
-                binding.root.setBackgroundResource(R.drawable.transaction_unified_row_last)
-            } else {
-                binding.root.setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
-            }
+            binding.root.setBackgroundColor(Color.TRANSPARENT)
             val badgeKey = if (transaction.type == "Transfer") "Transfer" else transaction.category
             val badge = CategoryIconHelper.badgeForCategory(badgeKey, context)
 
@@ -230,7 +230,8 @@ class TransactionAdapter(
                 transaction.amount else transaction.lkrAmountMinor
             binding.transactionAmount.text = "$sign${CurrencyManager.formatMinor(displayAmount, localCurrency)}"
 
-            binding.transactionDate.text = dateFormat.format(Date(transaction.date))
+            reusableBindDate.time = transaction.date
+            binding.transactionDate.text = sharedTimeFormat.format(reusableBindDate)
 
             binding.root.contentDescription =
                 "${binding.transactionDescription.text}, $subtitle, ${binding.transactionAmount.text}, ${binding.transactionDate.text}"

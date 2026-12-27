@@ -497,7 +497,7 @@ object BackupScreensHelper {
         heroPanel.addView(createBtn)
 
         val formatHint = TextView(activity).apply {
-            text = "Tap 📎 above and select all three CSV exports together (transactions, categories and wallets) for a complete legacy restore. Single .db and .rmm backups are also supported."
+            text = "Tap 📎 above to select 1 file or multiple CSV/backup files at once (no file count limit). Transactions, categories, wallets, .db, and .rmm backups are all supported."
             textSize = 12f
             setTextColor(ContextCompat.getColor(activity, R.color.rss_muted))
             gravity = Gravity.CENTER
@@ -571,7 +571,7 @@ object BackupScreensHelper {
                     setOnClickListener { onPickBackupFolder() }
                 }
                 folderRow.addView(TextView(activity).apply {
-                    text = "📂  Select 3 CSVs from Folder (Checkboxes)"
+                    text = "📂  Select Backup Files from Folder (Checkboxes)"
                     textSize = 14f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(Color.parseColor("#10B981"))
@@ -743,7 +743,7 @@ object BackupScreensHelper {
             if (files.isEmpty()) {
                 MaterialAlertDialogBuilder(activity)
                     .setTitle("No Backup Files Found")
-                    .setMessage("Choose the folder containing your transaction, category and wallet CSV files.")
+                    .setMessage("Choose a folder containing your .csv, .cvs, .rmm, or .db backup files.")
                     .setPositiveButton("OK", null)
                     .show()
                 return@launch
@@ -752,7 +752,7 @@ object BackupScreensHelper {
             val labels = files.map { it.name ?: "Backup file" }.toTypedArray()
             MaterialAlertDialogBuilder(activity)
                 .setTitle("Select Backup Files")
-                .setMessage("Tap the checkbox beside each file. Select the transaction, category and wallet CSV files together. No long-press is required.")
+                .setMessage("Tap the checkbox beside one or more files to restore (no file count limit). No long-press is required.")
                 .setMultiChoiceItems(labels, selected) { _, which, checked ->
                     selected[which] = checked
                 }
@@ -787,44 +787,57 @@ object BackupScreensHelper {
             }
             val kind = ExternalCsvImporter.classifyCsvKind(String(bytes, Charsets.UTF_8))
             if (kind == "unknown") {
-                collectedUris.clear()
-                handleImportedBackupUri(activity, uri, lifecycleScope, onRestored)
-                return@launch
-            }
-            val existingKinds = mutableSetOf<String>()
-            for (selectedUri in collectedUris) {
-                val selectedBytes = withContext(Dispatchers.IO) { BackupRestoreManager.readBytesFromUri(activity, selectedUri).getOrNull() }
-                if (selectedBytes != null) existingKinds.add(ExternalCsvImporter.classifyCsvKind(String(selectedBytes, Charsets.UTF_8)))
-            }
-            if (kind in existingKinds) {
-                val missing = (listOf("transactions", "categories", "wallets") - existingKinds).joinToString(" and ")
-                MaterialAlertDialogBuilder(activity).setTitle("CSV Already Selected")
-                    .setMessage("You already selected the $kind CSV. Choose the missing $missing CSV file.")
-                    .setPositiveButton("Select Again") { _, _ -> onPickNext() }
-                    .setNegativeButton("Cancel Recovery") { _, _ -> collectedUris.clear() }.show()
-                return@launch
-            }
-            collectedUris.add(uri)
-            if (collectedUris.size >= 3) {
-                val completeSet = collectedUris.toList()
-                collectedUris.clear()
-                handleImportedBackupUris(activity, completeSet, lifecycleScope, onRestored)
-                return@launch
-            }
-            val selectedKinds = existingKinds + kind
-            val missing = (listOf("transactions", "categories", "wallets") - selectedKinds).joinToString(" and ")
-            val builder = MaterialAlertDialogBuilder(activity).setTitle("CSV ${collectedUris.size} of 3 Selected")
-                .setMessage("Selected: ${selectedKinds.joinToString(", ")} CSV.\nNext, select the $missing CSV file.\n\nYou can also select the remaining files together if your file manager supports multi-select.\n\nYour existing data has not been changed.")
-                .setNegativeButton("Cancel Recovery") { _, _ -> collectedUris.clear() }
-                .setPositiveButton("Select Next CSV") { _, _ -> onPickNext() }
-                .setCancelable(false)
-            if (collectedUris.size == 1 && kind == "transactions") {
-                builder.setNeutralButton("Transactions Only") { _, _ ->
-                    collectedUris.clear()
+                if (collectedUris.isEmpty()) {
                     handleImportedBackupUri(activity, uri, lifecycleScope, onRestored)
+                } else {
+                    val fileName = resolveFileName(activity, uri)
+                    MaterialAlertDialogBuilder(activity).setTitle("Unsupported File Skipped")
+                        .setMessage("\"$fileName\" was not recognized as a Transactions, Categories, or Wallets CSV. Your ${collectedUris.size} selected file(s) are still staged.")
+                        .setPositiveButton("Restore Selected") { _, _ ->
+                            val batch = collectedUris.toList()
+                            collectedUris.clear()
+                            handleImportedBackupUris(activity, batch, lifecycleScope, onRestored)
+                        }
+                        .setNeutralButton("Add More") { _, _ -> onPickNext() }
+                        .setNegativeButton("Cancel") { _, _ -> collectedUris.clear() }
+                        .show()
+                }
+                return@launch
+            }
+
+            if (uri !in collectedUris) {
+                collectedUris.add(uri)
+            }
+
+            val kindCounts = linkedMapOf<String, Int>()
+            for (selectedUri in collectedUris) {
+                val selectedBytes = withContext(Dispatchers.IO) {
+                    BackupRestoreManager.readBytesFromUri(activity, selectedUri).getOrNull()
+                }
+                if (selectedBytes != null) {
+                    val k = ExternalCsvImporter.classifyCsvKind(String(selectedBytes, Charsets.UTF_8))
+                    if (k != "unknown") kindCounts[k] = (kindCounts[k] ?: 0) + 1
                 }
             }
-            builder.show()
+            val summaryText = kindCounts.entries.joinToString(", ") { (k, count) ->
+                if (count > 1) "$count $k" else k
+            }.ifBlank { "${collectedUris.size} file(s)" }
+
+            MaterialAlertDialogBuilder(activity)
+                .setTitle("${collectedUris.size} File${if (collectedUris.size == 1) "" else "s"} Selected")
+                .setMessage("Ready: $summaryText CSV.\n\nTap Restore Now to preview and import, or Add More Files to include additional CSV exports (no file limit).\n\nYour existing data has not been changed.")
+                .setNegativeButton("Cancel") { _, _ -> collectedUris.clear() }
+                .setNeutralButton("Add More Files") { _, _ -> onPickNext() }
+                .setPositiveButton("Restore Now") { _, _ ->
+                    val batch = collectedUris.toList()
+                    collectedUris.clear()
+                    if (batch.size == 1) {
+                        handleImportedBackupUri(activity, batch.first(), lifecycleScope, onRestored)
+                    } else {
+                        handleImportedBackupUris(activity, batch, lifecycleScope, onRestored)
+                    }
+                }
+                .show()
         }
     }
 
@@ -837,27 +850,36 @@ object BackupScreensHelper {
         onPickNext: (() -> Unit)? = null
     ) {
         if (uris.isEmpty()) return
-        if (uris.size == 1) {
+        val combinedUris = if (collectedUris != null && collectedUris.isNotEmpty()) {
+            val merged = collectedUris.toMutableList()
+            uris.forEach { if (it !in merged) merged.add(it) }
+            merged
+        } else {
+            uris.distinct()
+        }
+
+        if (combinedUris.size == 1) {
             if (collectedUris != null && onPickNext != null) {
-                handleImportedBackupOneByOne(activity, uris.first(), collectedUris, lifecycleScope, onPickNext, onRestored)
+                handleImportedBackupOneByOne(activity, combinedUris.first(), collectedUris, lifecycleScope, onPickNext, onRestored)
             } else {
-                handleImportedBackupUri(activity, uris.first(), lifecycleScope, onRestored)
+                handleImportedBackupUri(activity, combinedUris.first(), lifecycleScope, onRestored)
             }
             return
         }
+
         lifecycleScope.launch {
             val loaded = withContext(Dispatchers.IO) {
-                uris.mapNotNull { uri ->
+                combinedUris.mapNotNull { uri ->
                     val bytes = BackupRestoreManager.readBytesFromUri(activity, uri).getOrNull()
                         ?: return@mapNotNull null
                     val name = resolveFileName(activity, uri)
                     Triple(uri, name, String(bytes, Charsets.UTF_8))
                 }
             }
-            if (loaded.size != uris.size) {
+            if (loaded.isEmpty()) {
                 MaterialAlertDialogBuilder(activity)
-                    .setTitle("CSV Recovery Files Missing")
-                    .setMessage("One or more selected files could not be read. Select all three CSV files again.")
+                    .setTitle("Cannot Read Selected Files")
+                    .setMessage("None of the selected files could be read. Please select them again.")
                     .setPositiveButton("OK", null)
                     .show()
                 return@launch
@@ -871,79 +893,125 @@ object BackupScreensHelper {
             val walletFiles = classified.filter { it.second == "wallets" }
             val unknownFiles = classified.filter { it.second == "unknown" }
 
-            // If user picked 2 distinct valid CSVs (e.g., transactions + categories), keep them
-            // and let them pick the 3rd missing file instead of failing and losing progress.
-            if (
-                collectedUris != null &&
-                onPickNext != null &&
-                unknownFiles.isEmpty() &&
-                transactionFiles.size <= 1 &&
-                categoryFiles.size <= 1 &&
-                walletFiles.size <= 1 &&
-                classified.size == 2
-            ) {
-                collectedUris.clear()
-                classified.forEach { collectedUris.add(it.third.first) }
-                val selectedKinds = classified.map { it.second }.toSet()
-                val missing = (listOf("transactions", "categories", "wallets") - selectedKinds).joinToString(" and ")
+            if (transactionFiles.isEmpty() && categoryFiles.isEmpty() && walletFiles.isEmpty()) {
+                if (unknownFiles.size == 1) {
+                    collectedUris?.clear()
+                    handleImportedBackupUri(activity, unknownFiles.first().third.first, lifecycleScope, onRestored)
+                    return@launch
+                }
+                val details = classified.joinToString("\n") { "• ${it.first}" }
                 MaterialAlertDialogBuilder(activity)
-                    .setTitle("CSV 2 of 3 Selected")
-                    .setMessage("Selected: ${selectedKinds.joinToString(", ")} CSV.\nNext, select the missing $missing CSV file.\n\nYour existing data has not been changed.")
-                    .setNegativeButton("Cancel Recovery") { _, _ -> collectedUris.clear() }
-                    .setPositiveButton("Select Missing CSV") { _, _ -> onPickNext() }
-                    .setCancelable(false)
-                    .show()
-                return@launch
-            }
-
-            if (transactionFiles.size != 1 || categoryFiles.size != 1 || walletFiles.size != 1 || unknownFiles.isNotEmpty()) {
-                val details = classified.joinToString("\n") { "${it.first}: ${it.second}" }
-                MaterialAlertDialogBuilder(activity)
-                    .setTitle("Select the Three CSV Exports")
-                    .setMessage("Select exactly one transaction CSV, one category CSV and one wallet CSV together.\n\n$details")
+                    .setTitle("Unsupported Backup Files")
+                    .setMessage("Could not detect valid CSV backup columns in the selected files. Select .csv/.cvs, .rmm, or .db files.\n\n$details")
                     .setPositiveButton("OK", null)
                     .show()
                 return@launch
             }
 
-            collectedUris?.clear()
+            val validUris = (transactionFiles + categoryFiles + walletFiles).map { it.third.first }
             val preview = withContext(Dispatchers.IO) {
-                ExternalCsvImporter.combineRecoveryCsvFiles(
-                    transactionFiles.single().third.second,
-                    categoryFiles.single().third.second,
-                    walletFiles.single().third.second
+                ExternalCsvImporter.combineCsvFiles(
+                    transactionCsvs = transactionFiles.map { it.third.second },
+                    categoryCsvs = categoryFiles.map { it.third.second },
+                    walletCsvs = walletFiles.map { it.third.second }
                 )
             }
             if (!preview.isValid) {
                 MaterialAlertDialogBuilder(activity)
-                    .setTitle("CSV Recovery Validation Failed")
+                    .setTitle("CSV Restore Validation Failed")
                     .setMessage(preview.message)
                     .setPositiveButton("OK", null)
                     .show()
                 return@launch
             }
 
-            val categoryCount = preview.categoryDefinitions.size
-            val walletExportCount = preview.walletDefinitions.size
-            MaterialAlertDialogBuilder(activity)
-                .setTitle("Restore Complete CSV Set")
-                .setMessage(
-                    "${preview.transactions.size} transactions\n" +
-                        "${preview.transactions.count { it.type == "Expense" }} expenses • " +
-                        "${preview.transactions.count { it.type == "Income" }} income • " +
-                        "${preview.transactions.count { it.type == "Transfer" }} transfers\n\n" +
-                        "$categoryCount typed category entries (${preview.detectedCategories.size} unique names), " +
-                        "$walletExportCount exported wallets plus transaction-only transfer wallets.\n\n" +
-                        "All three files passed validation. An encrypted emergency backup will be saved before Replace All."
+            val totalValidCount = validUris.size
+            val summaryLines = mutableListOf<String>()
+            if (preview.transactions.isNotEmpty()) {
+                summaryLines.add(
+                    "${preview.transactions.size} transactions " +
+                        "(${preview.transactions.count { it.type == "Expense" }} expense, " +
+                        "${preview.transactions.count { it.type == "Income" }} income, " +
+                        "${preview.transactions.count { it.type == "Transfer" }} transfer)"
                 )
-                .setNegativeButton("Cancel", null)
+            }
+            if (preview.categoryDefinitions.isNotEmpty()) {
+                summaryLines.add("${preview.categoryDefinitions.size} category entries")
+            } else if (preview.detectedCategories.isNotEmpty()) {
+                summaryLines.add("${preview.detectedCategories.size} detected categories")
+            }
+            if (preview.walletDefinitions.isNotEmpty()) {
+                summaryLines.add("${preview.walletDefinitions.size} wallets")
+            } else if (preview.detectedWallets.isNotEmpty()) {
+                summaryLines.add("${preview.detectedWallets.size} detected wallets")
+            }
+
+            val breakdown = mutableListOf<String>()
+            if (transactionFiles.isNotEmpty()) breakdown.add("${transactionFiles.size} transactions")
+            if (categoryFiles.isNotEmpty()) breakdown.add("${categoryFiles.size} categories")
+            if (walletFiles.isNotEmpty()) breakdown.add("${walletFiles.size} wallets")
+
+            val skippedNotice = buildString {
+                val unreadableCount = combinedUris.size - loaded.size
+                if (unreadableCount > 0) append("\nNote: $unreadableCount unreadable file(s) skipped.")
+                if (unknownFiles.isNotEmpty()) {
+                    append("\nSkipped unrecognized: ${unknownFiles.joinToString(", ") { it.first }}")
+                }
+            }
+
+            val replaceHint = if (preview.transactions.isEmpty()) {
+                "Replace All only replaces the types included in these files."
+            } else {
+                "An encrypted emergency backup will be saved before Replace All."
+            }
+
+            val container = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(activity, 24), dp(activity, 8), dp(activity, 24), 0)
+            }
+            container.addView(TextView(activity).apply {
+                text = "Files: $totalValidCount (${breakdown.joinToString(", ")})\n\n" +
+                    summaryLines.joinToString("\n") +
+                    skippedNotice +
+                    "\n\n$replaceHint"
+                textSize = 14f
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            })
+
+            var dialogRef: androidx.appcompat.app.AlertDialog? = null
+            if (collectedUris != null && onPickNext != null) {
+                val addMoreLink = TextView(activity).apply {
+                    text = "＋ Add more files"
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#0D8BFF"))
+                    setPadding(0, dp(activity, 14), 0, dp(activity, 4))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        collectedUris.clear()
+                        collectedUris.addAll(validUris)
+                        dialogRef?.dismiss()
+                        onPickNext()
+                    }
+                }
+                container.addView(addMoreLink)
+            }
+
+            dialogRef = MaterialAlertDialogBuilder(activity)
+                .setTitle("Restore $totalValidCount CSV File${if (totalValidCount == 1) "" else "s"}")
+                .setView(container)
+                .setNegativeButton("Cancel") { _, _ -> collectedUris?.clear() }
                 .setNeutralButton("Merge") { _, _ ->
+                    collectedUris?.clear()
                     launchCsvRestore(activity, preview, replaceExisting = false, lifecycleScope, onRestored)
                 }
                 .setPositiveButton("Replace All") { _, _ ->
+                    collectedUris?.clear()
                     launchCsvRestore(activity, preview, replaceExisting = true, lifecycleScope, onRestored)
                 }
-                .show()
+                .create()
+            dialogRef.show()
         }
     }
 
@@ -1020,31 +1088,34 @@ object BackupScreensHelper {
             val fileName = resolveFileName(activity, uri)
             val text = String(bytes, Charsets.UTF_8)
             if (ExternalCsvImporter.isSupportedCsvExtension(fileName) || text.contains(",") || text.contains(";")) {
-                val preview = withContext(Dispatchers.IO) { ExternalCsvImporter.parseCsvContent(text) }
+                val detectedKind = ExternalCsvImporter.classifyCsvKind(text)
+                val preview = withContext(Dispatchers.IO) {
+                    when (detectedKind) {
+                        "categories" -> ExternalCsvImporter.combineCsvFiles(emptyList(), listOf(text), emptyList())
+                        "wallets" -> ExternalCsvImporter.combineCsvFiles(emptyList(), emptyList(), listOf(text))
+                        else -> ExternalCsvImporter.parseCsvContent(text)
+                    }
+                }
                 if (!preview.isValid) {
-                    val detectedKind = ExternalCsvImporter.classifyCsvKind(text)
-                    val title = when (detectedKind) {
-                        "categories" -> "Categories CSV Detected"
-                        "wallets" -> "Wallets CSV Detected"
-                        else -> "Unsupported Backup File"
-                    }
-                    val body = when (detectedKind) {
-                        "categories", "wallets" -> "\"$fileName\" is a valid $detectedKind export.\n\n${preview.message}"
-                        else -> "Could not restore \"$fileName\". Supported formats: .db (SQLite), .rmm, and .csv/.cvs.\n\nDetails: ${preview.message}"
-                    }
                     MaterialAlertDialogBuilder(activity)
-                        .setTitle(title)
-                        .setMessage(body)
+                        .setTitle("Unsupported Backup File")
+                        .setMessage("Could not restore \"$fileName\". Supported formats: .db (SQLite), .rmm, and .csv/.cvs.\n\nDetails: ${preview.message}")
                         .setPositiveButton("OK", null)
                         .show()
                 } else {
+                    val title = when (detectedKind) {
+                        "categories" -> "Restore Categories CSV"
+                        "wallets" -> "Restore Wallets CSV"
+                        else -> "Restore CSV/CVS Backup"
+                    }
+                    val detailLine = when (detectedKind) {
+                        "categories" -> "Detected ${preview.categoryDefinitions.size} categories.\nChoose Merge (keep existing) or Replace All (only replaces categories)."
+                        "wallets" -> "Detected ${preview.walletDefinitions.size} wallets.\nChoose Merge (keep existing) or Replace All (only replaces wallets)."
+                        else -> "Detected ${preview.detectedWallets.size} wallets and ${preview.detectedCategories.size} categories.\nChoose Merge (keep existing data) or Replace All (emergency backup is saved automatically)."
+                    }
                     MaterialAlertDialogBuilder(activity)
-                        .setTitle("Restore CSV/CVS Backup")
-                        .setMessage(
-                            "${preview.message}\n\n" +
-                                "Detected ${preview.detectedWallets.size} wallets and ${preview.detectedCategories.size} categories.\n" +
-                                "Choose Merge (keep existing data) or Replace All (emergency backup is saved automatically)."
-                        )
+                        .setTitle(title)
+                        .setMessage("${preview.message}\n\n$detailLine")
                         .setNegativeButton("Cancel", null)
                         .setNeutralButton("Merge") { _, _ ->
                             launchCsvRestore(activity, preview, replaceExisting = false, lifecycleScope, onRestored)
@@ -1072,10 +1143,15 @@ object BackupScreensHelper {
         lifecycleScope: LifecycleCoroutineScope,
         onRestored: () -> Unit
     ) {
+        val progressMessage = if (preview.transactions.isEmpty()) {
+            "Importing categories and wallets. Please keep the app open..."
+        } else {
+            "Importing ${preview.transactions.size} transactions. Please keep the app open..."
+        }
         val progress = ProgressDialog.show(
             activity,
-            if (replaceExisting) "Replacing transactions" else "Merging transactions",
-            "Importing ${preview.transactions.size} transactions. Please keep the app open...",
+            if (replaceExisting) "Restoring backup" else "Merging backup",
+            progressMessage,
             true,
             false
         )
@@ -1088,9 +1164,17 @@ object BackupScreensHelper {
                 onSuccess = { summary ->
                     onRestored()
                     val message = if (replaceExisting) {
-                        "Restored ${summary.importedTransactions} transactions, ${summary.addedWallets} wallets and ${summary.addedCategories} categories."
+                        if (summary.importedTransactions == 0) {
+                            "Restored ${summary.addedWallets} wallets and ${summary.addedCategories} categories."
+                        } else {
+                            "Restored ${summary.importedTransactions} transactions, ${summary.addedWallets} wallets and ${summary.addedCategories} categories."
+                        }
                     } else {
-                        "Merged ${summary.importedTransactions} transactions (+${summary.addedWallets} wallets, +${summary.addedCategories} categories)."
+                        if (summary.importedTransactions == 0) {
+                            "Merged +${summary.addedWallets} wallets and +${summary.addedCategories} categories."
+                        } else {
+                            "Merged ${summary.importedTransactions} transactions (+${summary.addedWallets} wallets, +${summary.addedCategories} categories)."
+                        }
                     }
                     Snackbar.make(activity.findViewById(android.R.id.content), message, Snackbar.LENGTH_LONG).show()
                 },

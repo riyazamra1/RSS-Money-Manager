@@ -106,9 +106,9 @@ class SplashActivity : AppCompatActivity() {
         private const val SPLASH_PREFS = "rss_splash"
         private const val KEY_HAS_SEEN_SPLASH = "has_seen_splash"
         // Minimum splash display time for returning users (near-instant launch).
-        internal const val RETURNING_DURATION_MS = 120L
+        internal const val RETURNING_DURATION_MS = 50L
         // Minimal branded welcome duration shown only on first launch for new users.
-        internal const val FIRST_INSTALL_DURATION_MS = 450L
+        internal const val FIRST_INSTALL_DURATION_MS = 350L
         // Preserved constant synced to the longest launch duration for Robolectric tests.
         internal const val ENTRANCE_DURATION_MS = FIRST_INSTALL_DURATION_MS
     }
