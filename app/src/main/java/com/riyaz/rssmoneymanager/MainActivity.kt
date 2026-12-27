@@ -4915,39 +4915,39 @@ class MainActivity : AppCompatActivity() {
                     } else if (tx.wallet.trim().lowercase(Locale.ROOT) in includedWalletNames) {
                         listOf(tx.totalMinor)
                     } else emptyList()
+                    var eligibleLkr = 0L
                     eligibleAmounts.forEach { amount ->
-                        val converted = runCatching {
-                            HistoricalCurrencyConversion.convertMinorToLkr(
-                                amount, tx.currencyCode, tx.exchangeRateToLkrScaled
-                            )
-                        }.getOrDefault(0L)
-                        movementLkr = Math.addExact(movementLkr, if (sign < 0L) -converted else converted)
+                        val converted = HistoricalCurrencyConversion.convertMinorToLkr(
+                            amount, tx.currencyCode, tx.exchangeRateToLkrScaled
+                        )
+                        eligibleLkr = Math.addExact(eligibleLkr, converted)
                     }
-                    if (tx.type == "Income") incomeTotal = Math.addExact(incomeTotal, tx.lkrAmountMinor)
-                    else expenseTotal = Math.addExact(expenseTotal, tx.lkrAmountMinor)
+                    movementLkr = Math.addExact(movementLkr, if (sign < 0L) -eligibleLkr else eligibleLkr)
+                    if (tx.type == "Income") incomeTotal = Math.addExact(incomeTotal, eligibleLkr)
+                    else expenseTotal = Math.addExact(expenseTotal, eligibleLkr)
                 }
                 "Transfer" -> {
                     val parts = tx.wallet.split("→").map { it.trim() }
                     if (parts.size == 2) {
-                        if (parts[0].lowercase(Locale.ROOT) in includedWalletNames) {
-                            val source = runCatching {
-                                HistoricalCurrencyConversion.convertMinorToLkr(
+                        val sourceIncluded = parts[0].lowercase(Locale.ROOT) in includedWalletNames
+                        val targetIncluded = parts[1].lowercase(Locale.ROOT) in includedWalletNames
+                        if (sourceIncluded || targetIncluded) {
+                            val details = WalletSplitHelper.parseTransferCurrencyDetails(tx.walletSplitsJson)
+                            if (sourceIncluded) {
+                                val source = HistoricalCurrencyConversion.convertMinorToLkr(
                                     tx.totalMinor, tx.currencyCode, tx.exchangeRateToLkrScaled
                                 )
-                            }.getOrDefault(0L)
-                            movementLkr = Math.addExact(movementLkr, -source)
-                        }
-                        else if (parts[1].lowercase(Locale.ROOT) in includedWalletNames) {
-                            val details = WalletSplitHelper.parseTransferCurrencyDetails(tx.walletSplitsJson)
-                            val targetAmount = details?.targetAmountMinor ?: tx.totalMinor
-                            val targetCurrency = details?.targetCurrencyCode ?: tx.currencyCode
-                            val targetRate = details?.targetExchangeRateToLkrScaled ?: tx.exchangeRateToLkrScaled
-                            val target = runCatching {
-                                HistoricalCurrencyConversion.convertMinorToLkr(
+                                movementLkr = Math.addExact(movementLkr, -source)
+                            }
+                            if (targetIncluded) {
+                                val targetAmount = details?.targetAmountMinor ?: tx.totalMinor
+                                val targetCurrency = details?.targetCurrencyCode ?: tx.currencyCode
+                                val targetRate = details?.targetExchangeRateToLkrScaled ?: tx.exchangeRateToLkrScaled
+                                val target = HistoricalCurrencyConversion.convertMinorToLkr(
                                     targetAmount, targetCurrency, targetRate
                                 )
-                            }.getOrDefault(0L)
-                            movementLkr = Math.addExact(movementLkr, target)
+                                movementLkr = Math.addExact(movementLkr, target)
+                            }
                         }
                     }
                 }
