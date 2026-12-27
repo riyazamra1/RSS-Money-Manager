@@ -1461,7 +1461,9 @@ class MainActivity : AppCompatActivity() {
         header.setupWith(blurTarget)
             .setBlurRadius(10f)
             .setOverlayColor(androidx.core.graphics.ColorUtils.setAlphaComponent(blurSurfaceColor, 0))
-        header.setBlurEnabled(false)
+        // Render the actual scrolling content behind the pinned header.
+        // Keep the blur active only while the header is over the transaction list.
+        header.setBlurEnabled(true)
         header.clipChildren = false
         header.clipToPadding = false
         normalCard.clipChildren = true
@@ -1723,7 +1725,8 @@ class MainActivity : AppCompatActivity() {
                     .setInterpolator(interpolator)
                     .start()
             }
-            val overlayAlpha = if (blurEnabled) 220 else 0
+            // A light tint preserves legibility without washing out the live backdrop blur.
+            val overlayAlpha = if (blurEnabled) 72 else 0
             if (overlayAlpha != lastOverlayAlpha) {
                 lastOverlayAlpha = overlayAlpha
                 header.setOverlayColor(
