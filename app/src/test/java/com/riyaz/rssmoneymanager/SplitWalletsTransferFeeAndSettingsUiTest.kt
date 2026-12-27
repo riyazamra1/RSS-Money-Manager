@@ -587,7 +587,7 @@ class SplitWalletsTransferFeeAndSettingsUiTest {
         assertEquals("Sticky mode must remove the tab-row gap and move the balance group to the top",
             summaryBefore[1] - viewSwitcher.height - (4 * display.density).toInt(), summaryAfter[1])
         assertEquals("Tab row must be removed from sticky layout", View.GONE, viewSwitcher.visibility)
-        assertEquals("Fixed balance card must not collapse", 1f, card.scaleY, 0.001f)
+        assertEquals("Balance card should reach the intended compact scroll scale", 0.955f, card.scaleY, 0.001f)
         assertEquals("Daily summary must not translate during scroll", 0f, dailySummary.translationY, 0.001f)
         assertEquals("Daily summary must not scale during scroll", 1f, dailySummary.scaleY, 0.001f)
 
