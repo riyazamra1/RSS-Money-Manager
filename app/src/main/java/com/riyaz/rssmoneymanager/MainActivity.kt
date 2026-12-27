@@ -1513,7 +1513,6 @@ class MainActivity : AppCompatActivity() {
         val enterStickyThresholdPx = dp(28)
         val exitStickyThresholdPx = dp(10)
         val slideDistancePx = dp(12).toFloat()
-        val dateShiftPx = dp(4).toFloat()
         val interpolator = FastOutSlowInInterpolator()
 
         fun rebuildDailyTotalsIfNeeded(list: List<Transaction>) {
@@ -1592,12 +1591,12 @@ class MainActivity : AppCompatActivity() {
             if (shouldAnimateChange && lastIsSticky) {
                 val row = binding.homeDailySummaryRow
                 row.animate().cancel()
-                row.alpha = 0.55f
-                row.translationY = dateShiftPx
+                row.translationY = 0f
+                row.scaleY = 1f
+                row.alpha = 0.65f
                 row.animate()
                     .alpha(1f)
-                    .translationY(0f)
-                    .setDuration(150L)
+                    .setDuration(140L)
                     .setInterpolator(interpolator)
                     .start()
             }
@@ -1743,16 +1742,24 @@ class MainActivity : AppCompatActivity() {
                 if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
                 if (stickyCard.visibility != View.GONE) stickyCard.visibility = View.GONE
                 if (viewSwitcher.visibility != View.VISIBLE) viewSwitcher.visibility = View.VISIBLE
+                applyTransitionProgress(0f)
+                stickyCard.translationY = 0f
+                stickyCard.scaleX = 1f
+                stickyCard.scaleY = 1f
             } else if (progress >= 0.99f) {
                 if (normalCard.visibility != View.GONE) normalCard.visibility = View.GONE
                 if (stickyCard.visibility != View.VISIBLE) stickyCard.visibility = View.VISIBLE
                 if (viewSwitcher.visibility != View.GONE) viewSwitcher.visibility = View.GONE
+                applyTransitionProgress(1f)
+                normalCard.translationY = 0f
+                normalCard.scaleX = 1f
+                normalCard.scaleY = 1f
             } else {
                 if (normalCard.visibility != View.VISIBLE) normalCard.visibility = View.VISIBLE
                 if (stickyCard.visibility != View.VISIBLE) stickyCard.visibility = View.VISIBLE
                 if (viewSwitcher.visibility != View.VISIBLE) viewSwitcher.visibility = View.VISIBLE
+                applyTransitionProgress(progress)
             }
-            applyTransitionProgress(progress)
 
             val elevated = scrollY > 4
             if (elevated != lastBlurEnabled) {

@@ -769,7 +769,7 @@
                             android:paddingTop="12dp"
                             android:paddingEnd="16dp"
                             android:paddingBottom="10dp"
-                            android:visibility="gone">
+                            android:visibility="visible">
 
                             <FrameLayout
                                 android:layout_width="match_parent"
@@ -944,7 +944,7 @@
                             android:paddingTop="7dp"
                             android:paddingEnd="14dp"
                             android:paddingBottom="6dp"
-                            android:visibility="visible">
+                            android:visibility="gone">
 
                             <!-- Row 1: Left Total Balance | Right stacked Income & Expenses -->
                             <LinearLayout
