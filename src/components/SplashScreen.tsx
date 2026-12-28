@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 
 const SPLASH_STORAGE_KEY = 'rss_mm_has_seen_splash';
-const RETURNING_DURATION_MS = 60;
-const NEW_USER_DURATION_MS = 350;
+const RETURNING_DURATION_MS = 0;
+const NEW_USER_DURATION_MS = 40;
 
 interface SplashScreenProps {
   onFinish: () => void;
@@ -93,7 +93,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
         </div>
 
         <span className="absolute bottom-2.5 left-0 right-0 text-center text-[10px] tracking-wide text-[#6C6854]">
-          Version 1.35 (Build 435)
+          Version 1.36 (Build 436)
         </span>
       </div>
     </div>

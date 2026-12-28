@@ -553,15 +553,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
             <div className="font-bold text-slate-800 dark:text-slate-200 text-[11px] uppercase tracking-wider">
-              What&apos;s New in v1.35
+              What&apos;s New in v1.36
             </div>
             <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300 list-disc pl-4">
-              <li>Separate normal Balance Card and compact Scroll Sticky Header with live scrolled date, income, and expense totals.</li>
-              <li>Smooth animated cross-fade and slide transition between normal and sticky balance cards.</li>
-              <li>Fixed transaction history bottom clipping and smoother scrolling/flinging across small and large lists.</li>
-              <li>Added the 5th home-screen widget (RSS Budget Summary).</li>
-              <li>Background APK downloads with &ldquo;Update Download Completed&rdquo; notification and RSS app logo.</li>
-              <li>Enhanced Search two-row summary, Theme Studio polish, and faster returning-user startup.</li>
+              <li>Global Sticky Balance Header active co-presence on Transactions and all views while scrolling.</li>
+              <li>Lightning-fast app startup co-optimized with instant splash execution.</li>
+              <li>Precise wallet balance calculations and live current balance indicators in wallet selection fields.</li>
+              <li>Clean initial ledger without demo amount inflation.</li>
             </ul>
           </div>
         </div>

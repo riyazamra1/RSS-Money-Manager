@@ -546,17 +546,15 @@ export const App: React.FC = () => {
         currency={currency}
       />
 
-      {/* Dedicated Compact Sticky Header Card (only visible when scrolled; shows live scrolled date totals) */}
-      {activeTab !== 'transactions' && (
-        <StickyBalanceHeader
-          totalBalanceMinor={totalBalanceMinor}
-          totalIncomeMinor={headerMeta.income}
-          totalExpenseMinor={headerMeta.expense}
-          currency={currency}
-          activeScrollDate={fallbackDailySummary}
-          isMasked={isBalanceMasked}
-        />
-      )}
+      {/* Dedicated Compact Sticky Header Card (visible when scrolled; shows live scrolled date totals) */}
+      <StickyBalanceHeader
+        totalBalanceMinor={totalBalanceMinor}
+        totalIncomeMinor={headerMeta.income}
+        totalExpenseMinor={headerMeta.expense}
+        currency={currency}
+        activeScrollDate={fallbackDailySummary}
+        isMasked={isBalanceMasked}
+      />
 
       {/* Main Viewport Content (supports horizontal swipe to switch tabs) */}
       <main
