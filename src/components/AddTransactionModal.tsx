@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { AppStorage } from '../services/storage';
 import {
   Transaction,
   Wallet,
@@ -226,6 +227,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     }
     setDismissedMemoryKey(entry.normalizedKey);
   };
+
+  const walletBalances = useMemo(() => {
+    return AppStorage.calculateDerivedBalances(wallets, AppStorage.getTransactions()).walletBalances;
+  }, [wallets]);
 
   const countNum = Math.max(1, parseInt(countInput, 10) || 1);
   const unitMinor = parseMinor(amountInput);
@@ -822,6 +827,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             <div className="max-h-28 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
               {wallets.map((w) => {
                 const selected = wallet === w.name;
+                const key = w.name.trim().toLowerCase();
+                const bal = walletBalances.get(key) ?? w.openingMinor;
                 return (
                   <button
                     key={w.id}
@@ -833,11 +840,13 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                         : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                     }`}
                   >
-                    <span className="flex items-center gap-2">
+                    <span className="flex items-center gap-2 min-w-0">
                       <span>{w.icon}</span>
-                      <span>{w.name}</span>
+                      <span className="truncate">{w.name}</span>
                     </span>
-                    {selected && <Check className="w-3.5 h-3.5 text-amber-500" />}
+                    <span className="shrink-0 font-bold tabular-nums text-slate-600 dark:text-slate-400 ml-2">
+                      {formatMinor(bal, currency)}
+                    </span>
                   </button>
                 );
               })}
@@ -850,6 +859,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               <div className="max-h-28 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
                 {wallets.map((w) => {
                   const selected = toWallet === w.name;
+                  const key = w.name.trim().toLowerCase();
+                  const bal = walletBalances.get(key) ?? w.openingMinor;
                   return (
                     <button
                       key={w.id}
@@ -861,11 +872,13 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                           : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                       }`}
                     >
-                      <span className="flex items-center gap-2">
+                      <span className="flex items-center gap-2 min-w-0">
                         <span>{w.icon}</span>
-                        <span>{w.name}</span>
+                        <span className="truncate">{w.name}</span>
                       </span>
-                      {selected && <Check className="w-3.5 h-3.5 text-blue-500" />}
+                      <span className="shrink-0 font-bold tabular-nums text-slate-600 dark:text-slate-400 ml-2">
+                        {formatMinor(bal, currency)}
+                      </span>
                     </button>
                   );
                 })}
