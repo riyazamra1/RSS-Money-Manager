@@ -544,27 +544,17 @@ class StickyHeaderPerformanceThemeDriveTest {
         val maxScroll = (scroll.getChildAt(0).height - scroll.height).coerceAtLeast(0)
         assertTrue(maxScroll > 0)
 
-        // Pin sticky header and scroll RecyclerView slightly down, then drag/release downward to top.
+        // Exercise the bounded list's sticky-header state without synthesizing a fling on
+        // RecyclerView. Robolectric's legacy scheduler repeatedly runs GapWorker after a
+        // synthetic RecyclerView fling and grows ShadowTrace's queue until the test OOMs.
         scroll.scrollTo(0, maxScroll)
-        rv.scrollBy(0, (48 * display.density).toInt())
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
 
         val stickyCard = activity.findViewById<View>(R.id.home_sticky_compact_card)
         val normalCard = activity.findViewById<View>(R.id.home_hero_balance_card)
         assertEquals(View.VISIBLE, stickyCard.visibility)
 
-        val t = SystemClock.uptimeMillis()
-        val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, width * 0.5f, height * 0.5f, 0)
-        val move = MotionEvent.obtain(t, t + 40L, MotionEvent.ACTION_MOVE, width * 0.5f, height * 0.5f + 90f * display.density, 0)
-        val up = MotionEvent.obtain(t, t + 80L, MotionEvent.ACTION_UP, width * 0.5f, height * 0.5f + 95f * display.density, 0)
-        rv.onInterceptTouchEvent(down)
-        rv.onTouchEvent(down)
-        rv.onTouchEvent(move)
-        rv.onTouchEvent(up)
-        down.recycle()
-        move.recycle()
-        up.recycle()
-
+        scroll.smoothScrollTo(0, 0)
         repeat(25) {
             org.robolectric.shadows.ShadowLooper.idleMainLooper(20L, java.util.concurrent.TimeUnit.MILLISECONDS)
             scroll.computeScroll()
