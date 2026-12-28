@@ -16,6 +16,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.gms.tasks.TaskCompletionSource
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -412,5 +413,80 @@ class StickyHeaderPerformanceThemeDriveTest {
 
         assertEquals(1, overlayTab)
         assertFalse("Top overlay swipe must not switch underlying MainActivity tab", activityTabChanged)
+    }
+
+    @Test
+    fun homeStickyCompactCardActivatesCleanlyForLargeBoundedTransactionList(): Unit = runBlocking {
+        assertTrue(
+            "Application Room setup must finish before seeding transactions",
+            (context.applicationContext as RssMoneyManagerApplication).awaitInitialDatabaseSetup()
+        )
+        val dao = AppDatabase.getInstance(context).transactionDao()
+        dao.deleteAllTransactions()
+        val now = System.currentTimeMillis()
+        dao.insertTransactions((0 until 120).map { index ->
+            Transaction(
+                amount = 1500L + index,
+                description = "Bounded item $index",
+                category = "Groceries",
+                date = now - index * 120_000L,
+                type = if (index % 5 == 0) "Income" else "Expense",
+                wallet = "Cash"
+            )
+        })
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val display = activity.resources.displayMetrics
+        val width = display.widthPixels
+        val height = display.heightPixels
+        val decor = activity.window.decorView
+
+        fun layoutPass() {
+            decor.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+            )
+            decor.layout(0, 0, width, height)
+        }
+
+        layoutPass()
+        val rv = activity.findViewById<RecyclerView>(R.id.transactions_recycler_view)
+        val deadline = System.currentTimeMillis() + 3000L
+        while (System.currentTimeMillis() < deadline && (rv.adapter?.itemCount ?: 0) < 120) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(25)
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        layoutPass()
+
+        val scroll = activity.findViewById<ScrollView>(R.id.home_screen)
+        val scrollContent = scroll.getChildAt(0)
+        val maxScroll = (scrollContent.height - scroll.height).coerceAtLeast(0)
+        assertTrue(
+            "Bounded (>100) home ScrollView must leave enough scroll travel to trigger sticky mode",
+            maxScroll >= (68 * display.density).toInt()
+        )
+
+        scroll.scrollTo(0, maxScroll)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        val stickyCard = activity.findViewById<View>(R.id.home_sticky_compact_card)
+        val normalCard = activity.findViewById<View>(R.id.home_hero_balance_card)
+        val viewSwitcher = activity.findViewById<View>(R.id.home_view_switcher_row)
+        val dailyDate = activity.findViewById<TextView>(R.id.home_daily_date)
+        val dailyIncome = activity.findViewById<TextView>(R.id.home_daily_income)
+        val dailyExpense = activity.findViewById<TextView>(R.id.home_daily_expense)
+
+        assertEquals(View.VISIBLE, stickyCard.visibility)
+        assertEquals(1f, stickyCard.alpha, 0.01f)
+        assertEquals(View.GONE, normalCard.visibility)
+        assertEquals(View.GONE, viewSwitcher.visibility)
+        assertTrue(dailyDate.text.isNotBlank())
+        assertTrue(dailyIncome.text.startsWith("↗ "))
+        assertTrue(dailyExpense.text.startsWith("↙ "))
+
+        controller.pause().stop().destroy()
+        dao.deleteAllTransactions()
     }
 }

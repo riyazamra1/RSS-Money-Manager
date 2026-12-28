@@ -10,6 +10,7 @@
     <meta property="og:description" content="Personal finance and money manager app with multi-currency, smart budgets, wallets, and reports" />
     <meta property="og:image" content="/assets/rss_money_manager_full_logo_transparent.png" />
     <link rel="preload" as="image" href="/assets/rss_money_manager_full_logo_transparent.png" />
+    <link rel="preload" as="image" href="/assets/aistudio/26_Dec_2026_d04d83f6.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -43,8 +44,12 @@
       })();
     </script>
   </head>
-  <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-amber-400 selection:text-slate-950 min-h-screen">
-    <div id="root"></div>
+  <body class="bg-[#F1EDD9] text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-amber-400 selection:text-slate-950 min-h-screen">
+    <div id="root">
+      <div style="position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:#F1EDD9;">
+        <img src="/assets/aistudio/26_Dec_2026_d04d83f6.png" alt="RSS Money Manager" decoding="sync" loading="eager" style="height:100%;width:auto;max-width:100%;object-fit:contain;" />
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

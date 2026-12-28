@@ -1160,41 +1160,128 @@ object MainAnalyticsAndDetailHelper {
         stage.addView(scroll)
 
         val stickyStructureBar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.surface_card)
             elevation = dp(context, 3).toFloat()
-            setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
+            setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 8))
             layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
                 setMargins(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 4))
             }
             visibility = View.GONE
         }
+        val stickyTopRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val stickyLeftCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, dp(context, 8), 0)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         val stickyTitleLabel = TextView(context).apply {
-            textSize = 11.5f
+            textSize = 10.5f
+            letterSpacing = 0.04f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(mutedColor)
-            maxLines = 1
-        }
-        val stickySubLabel = TextView(context).apply {
-            textSize = 12f
             setTextColor(textColor)
             maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        stickyLeftCol.addView(stickyTitleLabel)
-        stickyLeftCol.addView(stickySubLabel)
         val stickyTotalLabel = TextView(context).apply {
-            textSize = 17f
+            textSize = 19f
             setTypeface(null, Typeface.BOLD)
             maxLines = 1
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(context, 10) }
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 2) }
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this,
+                12,
+                19,
+                1,
+                android.util.TypedValue.COMPLEX_UNIT_SP
+            )
         }
-        stickyStructureBar.addView(stickyLeftCol)
-        stickyStructureBar.addView(stickyTotalLabel)
+        stickyLeftCol.addView(stickyTitleLabel)
+        stickyLeftCol.addView(stickyTotalLabel)
+
+        val stickyRightCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+        }
+        fun buildStickyStatRow(label: String): Pair<LinearLayout, TextView> {
+            val valView = TextView(context).apply {
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(textColor)
+                gravity = Gravity.END
+                maxLines = 1
+                minWidth = dp(context, 36)
+            }
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(context).apply {
+                    text = label
+                    textSize = 10f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(textColor)
+                    layoutParams = LinearLayout.LayoutParams(dp(context, 70), -2)
+                })
+                addView(valView)
+            }
+            return row to valView
+        }
+        val (stickyCatRow, stickyCategoryCountValue) = buildStickyStatRow("CATEGORIES")
+        val (stickyTxRow, stickyTxCountValue) = buildStickyStatRow("ENTRIES")
+        stickyTxRow.layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(context, 3) }
+        stickyRightCol.addView(stickyCatRow)
+        stickyRightCol.addView(stickyTxRow)
+
+        stickyTopRow.addView(stickyLeftCol)
+        stickyTopRow.addView(stickyRightCol)
+        stickyStructureBar.addView(stickyTopRow)
+        stickyStructureBar.addView(View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(context, 1)).apply {
+                topMargin = dp(context, 6)
+                bottomMargin = dp(context, 5)
+            }
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_card_border))
+        })
+        val stickyBrandRow = LinearLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(context, 15))
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.HORIZONTAL
+            addView(TextView(context).apply {
+                text = "RSS MONEY MANAGER"
+                textSize = 9.5f
+                letterSpacing = 0.04f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(textColor)
+            })
+            val bars = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-2, -1).apply { marginStart = dp(context, 6) }
+                listOf(
+                    3.5f to 12 to "#4CAF50",
+                    3.5f to 14 to "#E53935",
+                    4f to 9 to "#D4A017",
+                    3.5f to 13 to "#E91E63",
+                    3.5f to 10 to "#9C27B0",
+                    3.5f to 14 to "#1E40AF"
+                ).forEachIndexed { idx, spec ->
+                    val wPx = (spec.first.first * context.resources.displayMetrics.density).toInt()
+                    val hPx = dp(context, spec.first.second)
+                    addView(View(context).apply {
+                        setBackgroundColor(Color.parseColor(spec.second))
+                        layoutParams = LinearLayout.LayoutParams(wPx, hPx).apply {
+                            if (idx > 0) marginStart = dp(context, 1)
+                        }
+                    })
+                }
+            }
+            addView(bars)
+        }
+        stickyStructureBar.addView(stickyBrandRow)
         stage.addView(stickyStructureBar)
         outer.addView(stage)
 
@@ -1245,7 +1332,8 @@ object MainAnalyticsAndDetailHelper {
                     append(selectedWallet)
                 }
             }
-            stickySubLabel.text = "${grouped.size} categor${if (grouped.size == 1) "y" else "ies"} • ${filtered.size} tx"
+            stickyCategoryCountValue.text = grouped.size.toString()
+            stickyTxCountValue.text = filtered.size.toString()
             stickyTotalLabel.text = centerAmt
             stickyTotalLabel.setTextColor(
                 if (activeType == "Expense") Color.parseColor("#EF4444") else Color.parseColor("#129A5A")
@@ -2297,38 +2385,135 @@ object MainAnalyticsAndDetailHelper {
         summaryCard.addView(metricsRow)
 
         val compactSummaryCard = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.surface_card)
-            setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10))
+            elevation = dp(context, 2).toFloat()
+            setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 8))
             layoutParams = FrameLayout.LayoutParams(-1, -2)
             visibility = View.GONE
         }
+        val compactTopRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val compactLeftCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, dp(context, 8), 0)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         val compactHeaderLabel = TextView(context).apply {
             textSize = 10.5f
+            letterSpacing = 0.04f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(textColor)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val compactTotalText = TextView(context).apply {
+            textSize = 19f
+            setTypeface(null, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 2) }
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this,
+                12,
+                19,
+                1,
+                android.util.TypedValue.COMPLEX_UNIT_SP
+            )
+        }
+        compactLeftCol.addView(compactHeaderLabel)
+        compactLeftCol.addView(compactTotalText)
+
+        val compactRightCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+        }
+        fun buildCompactStatRow(label: String): Pair<LinearLayout, TextView> {
+            val valView = TextView(context).apply {
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(textColor)
+                gravity = Gravity.END
+                maxLines = 1
+                minWidth = dp(context, 48)
+            }
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(context).apply {
+                    text = label
+                    textSize = 10f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(textColor)
+                    layoutParams = LinearLayout.LayoutParams(dp(context, 54), -2)
+                })
+                addView(valView)
+            }
+            return row to valView
+        }
+        val (compactEntriesRow, compactTxCountText) = buildCompactStatRow("ENTRIES")
+        val (compactShareRow, compactShareText) = buildCompactStatRow("SHARE")
+        compactShareRow.layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(context, 3) }
+        compactRightCol.addView(compactEntriesRow)
+        compactRightCol.addView(compactShareRow)
+
+        compactTopRow.addView(compactLeftCol)
+        compactTopRow.addView(compactRightCol)
+        compactSummaryCard.addView(compactTopRow)
+        compactSummaryCard.addView(View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(context, 1)).apply {
+                topMargin = dp(context, 6)
+                bottomMargin = dp(context, 5)
+            }
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_card_border))
+        })
+        val compactAvgText = TextView(context).apply {
+            textSize = 9.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(mutedColor)
             maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        val compactMetaLabel = TextView(context).apply {
-            textSize = 12f
-            setTextColor(textColor)
-            maxLines = 1
+        val compactBrandRow = LinearLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(context, 15))
+            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.HORIZONTAL
+            addView(compactAvgText)
+            addView(TextView(context).apply {
+                text = "RSS MONEY MANAGER"
+                textSize = 9.5f
+                letterSpacing = 0.04f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(textColor)
+            })
+            val bars = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-2, -1).apply { marginStart = dp(context, 6) }
+                listOf(
+                    3.5f to 12 to "#4CAF50",
+                    3.5f to 14 to "#E53935",
+                    4f to 9 to "#D4A017",
+                    3.5f to 13 to "#E91E63",
+                    3.5f to 10 to "#9C27B0",
+                    3.5f to 14 to "#1E40AF"
+                ).forEachIndexed { idx, spec ->
+                    val wPx = (spec.first.first * context.resources.displayMetrics.density).toInt()
+                    val hPx = dp(context, spec.first.second)
+                    addView(View(context).apply {
+                        setBackgroundColor(Color.parseColor(spec.second))
+                        layoutParams = LinearLayout.LayoutParams(wPx, hPx).apply {
+                            if (idx > 0) marginStart = dp(context, 1)
+                        }
+                    })
+                }
+            }
+            addView(bars)
         }
-        compactLeftCol.addView(compactHeaderLabel)
-        compactLeftCol.addView(compactMetaLabel)
-        val compactTotalText = TextView(context).apply {
-            textSize = 17f
-            setTypeface(null, Typeface.BOLD)
-            maxLines = 1
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(context, 10) }
-        }
-        compactSummaryCard.addView(compactLeftCol)
-        compactSummaryCard.addView(compactTotalText)
+        compactSummaryCard.addView(compactBrandRow)
 
         stickyHeader.addView(summaryCard)
         stickyHeader.addView(compactSummaryCard)
@@ -2340,7 +2525,7 @@ object MainAnalyticsAndDetailHelper {
             stickyHeader = stickyHeader,
             normalCard = summaryCard,
             compactCard = compactSummaryCard,
-            collapseRangeDp = 80,
+            collapseRangeDp = 64,
             extraTopGapDp = 6
         )
 
@@ -2410,7 +2595,10 @@ object MainAnalyticsAndDetailHelper {
             avgValText.text = if (hideAmounts) "••••" else formatMinor(avgMinor)
 
             compactHeaderLabel.text = headerTitle
-            compactMetaLabel.text = "${matches.size} tx • $shareFormatted share"
+            compactTxCountText.text = matches.size.toString()
+            compactShareText.text = shareFormatted
+            compactShareText.setTextColor(typeColor)
+            compactAvgText.text = "Avg: ${if (hideAmounts) "••••" else formatMinor(avgMinor)}"
             compactTotalText.text = totalFormatted
             compactTotalText.setTextColor(typeColor)
 

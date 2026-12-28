@@ -96,6 +96,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [keypadTarget, setKeypadTarget] = useState<'amount' | 'count'>('amount');
   const [keypadExpr, setKeypadExpr] = useState<string>('');
   const modalCardRef = useRef<HTMLDivElement>(null);
+  const descriptionInputRef = useRef<HTMLInputElement>(null);
 
   useSwipeNavigation(modalCardRef, {
     tabs: ['Expense', 'Income', 'Transfer'] as const,
@@ -152,6 +153,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setToWallet(wallets[1]?.name || wallets[0]?.name || 'Savings');
       setMemo('');
       setPhotoPath('');
+      requestAnimationFrame(() => {
+        descriptionInputRef.current?.focus();
+        descriptionInputRef.current?.select();
+      });
     }
   }, [isOpen, editingTransaction, wallets, categories]);
 
@@ -681,6 +686,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               </button>
             </div>
             <input
+              ref={descriptionInputRef}
               type="text"
               placeholder="e.g. Eggs 🥚 or Coffee"
               value={description}

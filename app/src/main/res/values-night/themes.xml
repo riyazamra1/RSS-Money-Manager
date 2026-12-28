@@ -51,7 +51,7 @@
 
     <style name="SplashTheme" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#F1EDD9</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_inset_logo</item>
         <item name="postSplashScreenTheme">@style/FullSplashTheme</item>
     </style>
 </resources>

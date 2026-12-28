@@ -283,6 +283,25 @@ class AddTransactionActivity : AppCompatActivity() {
 
         if (editTransactionId > 0L) {
             loadExistingTransaction(editTransactionId)
+        } else {
+            focusDescriptionFieldOnStartup()
+        }
+    }
+
+    private fun focusDescriptionFieldOnStartup() {
+        binding.entryAmountInput.clearFocus()
+        binding.entryCountInput.clearFocus()
+        binding.entryKeypadContainer.visibility = View.GONE
+        binding.entryDescriptionInput.requestFocus()
+        binding.entryDescriptionInput.selectAll()
+        binding.entryDescriptionInput.post {
+            if (isFinishing || isDestroyed) return@post
+            if (!binding.entryDescriptionInput.hasFocus()) {
+                binding.entryDescriptionInput.requestFocus()
+                binding.entryDescriptionInput.selectAll()
+            }
+            val inputMethod = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+            inputMethod?.showSoftInput(binding.entryDescriptionInput, InputMethodManager.SHOW_IMPLICIT)
         }
     }
 

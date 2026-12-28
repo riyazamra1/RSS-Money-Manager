@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
 const SPLASH_STORAGE_KEY = 'rss_mm_has_seen_splash';
-const RETURNING_DURATION_MS = 0;
+const RETURNING_DURATION_MS = 1;
 const NEW_USER_DURATION_MS = 40;
 
 interface SplashScreenProps {
@@ -26,18 +26,16 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
     let doneTimeout = 0;
 
     if (!isNewUser) {
-      doneTimeout = window.setTimeout(() => {
-        setFading(true);
-        doneTimeout = window.setTimeout(onFinish, 80);
-      }, duration);
+      rafId = requestAnimationFrame(() => {
+        onFinish();
+      });
       return () => {
-        window.clearTimeout(doneTimeout);
+        cancelAnimationFrame(rafId);
       };
     }
 
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
-      // Smooth ease-out curve for the progress bar
       const eased = 1 - Math.pow(1 - t, 1.8);
       setProgress(Math.round(eased * 100));
       if (t < 1) {
@@ -47,7 +45,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
           localStorage.setItem(SPLASH_STORAGE_KEY, 'true');
         } catch {}
         setFading(true);
-        doneTimeout = window.setTimeout(onFinish, 80);
+        doneTimeout = window.setTimeout(onFinish, 30);
       }
     };
 
@@ -60,7 +58,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
 
   return (
     <div
-      className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#F1EDD9] transition-opacity duration-250 ${
+      className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#F1EDD9] transition-opacity duration-75 ${
         fading ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       role="status"
@@ -70,6 +68,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
         <img
           src="/assets/aistudio/26_Dec_2026_d04d83f6.png"
           alt="RSS Money Manager"
+          loading="eager"
+          decoding="sync"
           className="h-full w-auto max-w-full object-contain select-none"
           draggable={false}
         />

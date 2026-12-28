@@ -108,7 +108,7 @@ class SplashActivity : AppCompatActivity() {
         // Instant next-tick splash routing for returning users (> 0L preserved for tests).
         internal const val RETURNING_DURATION_MS = 1L
         // Minimal branded welcome duration shown only on first launch for new users.
-        internal const val FIRST_INSTALL_DURATION_MS = 250L
+        internal const val FIRST_INSTALL_DURATION_MS = 80L
         // Preserved constant synced to the longest launch duration for Robolectric tests.
         internal const val ENTRANCE_DURATION_MS = FIRST_INSTALL_DURATION_MS
     }

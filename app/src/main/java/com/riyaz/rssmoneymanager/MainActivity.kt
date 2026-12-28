@@ -701,20 +701,34 @@ class MainActivity : AppCompatActivity() {
             setPadding(paddingLeft, paddingTop, paddingRight, dp(12))
             availableViewportHeightProvider = {
                 val scrollH = binding.homeScreen.height
+                val stageW = binding.homeBalanceCardStage.width.takeIf { it > 0 }
+                    ?: (binding.homeScreen.width.takeIf { it > 0 }?.minus(dp(20))
+                        ?: (resources.displayMetrics.widthPixels - dp(20)))
                 val stickyCardH = binding.homeStickyCompactCard.height.takeIf { it > 0 }
+                    ?: run {
+                        if (stageW > 0) {
+                            binding.homeStickyCompactCard.measure(
+                                View.MeasureSpec.makeMeasureSpec(stageW, View.MeasureSpec.EXACTLY),
+                                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                            )
+                            binding.homeStickyCompactCard.measuredHeight.takeIf { it > 0 }
+                        } else null
+                    }
                     ?: binding.homeHeroBalanceCard.height
-                val switcherH = if (binding.homeViewSwitcherRow.visibility == View.VISIBLE && binding.homeViewSwitcherRow.height > 0) {
-                    binding.homeViewSwitcherRow.height + dp(8)
-                } else {
-                    0
-                }
+                val topHeaderH = binding.homeTopHeader.height.takeIf { it > 0 }
+                    ?: binding.homeTopHeader.measuredHeight.takeIf { it > 0 }
+                    ?: dp(46)
+                val stickyGroupTopMargin =
+                    (binding.homeStickyBalanceGroup.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: dp(6)
+                val headerPadBottom = binding.homeUnifiedStickyHeader.paddingBottom
+                val scrollPadBottom = (binding.homeScreen.getChildAt(0) as? View)?.paddingBottom ?: dp(8)
                 val stickyHeaderH = if (stickyCardH > 0) {
-                    binding.homeTopHeader.height + switcherH + dp(10) + stickyCardH
+                    topHeaderH + stickyGroupTopMargin + stickyCardH + headerPadBottom
                 } else {
                     binding.homeUnifiedStickyHeader.height
                 }
                 if (scrollH > 0 && stickyHeaderH > 0) {
-                    (scrollH - stickyHeaderH).coerceAtLeast(dp(300))
+                    (scrollH - stickyHeaderH - scrollPadBottom).coerceAtLeast(dp(300))
                 } else {
                     0
                 }
@@ -1844,10 +1858,26 @@ class MainActivity : AppCompatActivity() {
         fun applyScrollState(scrollY: Int) {
             // Drive the header morph directly from scroll distance with a single-card swap
             // so the normal and sticky balance cards never overlap on screen.
-            val collapseStartPx = dp(8).toFloat()
-            val collapseRangePx = dp(104).toFloat().coerceAtLeast(1f)
-            val progress = if (isCalendarMode) 0f else
-                ((scrollY - collapseStartPx) / collapseRangePx).coerceIn(0f, 1f)
+            val collapseStartPx = dp(4).toFloat()
+            val baseCollapseRangePx = dp(64).toFloat().coerceAtLeast(1f)
+            val scrollContent = scroll.getChildAt(0)
+            val maxScrollPx = if (scrollContent != null && scroll.height > 0 && scrollContent.height > 0) {
+                (scrollContent.height - scroll.height).coerceAtLeast(0)
+            } else {
+                0
+            }
+            val progress = when {
+                isCalendarMode -> 0f
+                maxScrollPx in 1 until dp(16) -> 0f
+                else -> {
+                    val effectiveRangePx = if (maxScrollPx in dp(16)..dp(68)) {
+                        (maxScrollPx - collapseStartPx).coerceAtLeast(dp(12).toFloat())
+                    } else {
+                        baseCollapseRangePx
+                    }
+                    ((scrollY - collapseStartPx) / effectiveRangePx).coerceIn(0f, 1f)
+                }
+            }
             val isSticky = progress >= 0.5f
 
             if (isSticky != lastIsSticky) {
@@ -2699,8 +2729,8 @@ class MainActivity : AppCompatActivity() {
         val normalCard = binding.reportsHeroBalanceCard
         val stickyCard = binding.reportsStickyCompactCard
         val slidePx = dp(10).toFloat()
-        val collapseStartPx = dp(8).toFloat()
-        val collapseRangePx = dp(96).toFloat().coerceAtLeast(1f)
+        val collapseStartPx = dp(4).toFloat()
+        val baseCollapseRangePx = dp(64).toFloat().coerceAtLeast(1f)
         val interpolator = FastOutSlowInInterpolator()
 
         normalCard.pivotY = 0f
@@ -2721,7 +2751,21 @@ class MainActivity : AppCompatActivity() {
         var lastHeaderHeight = 0
 
         fun applyScroll(scrollY: Int) {
-            val progress = ((scrollY - collapseStartPx) / collapseRangePx).coerceIn(0f, 1f)
+            val maxScrollPx = if (scroll.height > 0 && scrollContent.height > 0) {
+                (scrollContent.height - scroll.height).coerceAtLeast(0)
+            } else {
+                0
+            }
+            val progress = if (maxScrollPx in 1 until dp(16)) {
+                0f
+            } else {
+                val effectiveRangePx = if (maxScrollPx in dp(16)..dp(68)) {
+                    (maxScrollPx - collapseStartPx).coerceAtLeast(dp(12).toFloat())
+                } else {
+                    baseCollapseRangePx
+                }
+                ((scrollY - collapseStartPx) / effectiveRangePx).coerceIn(0f, 1f)
+            }
             isSticky = progress >= 0.5f
 
             if (progress <= 0.01f) {
@@ -2863,8 +2907,8 @@ class MainActivity : AppCompatActivity() {
         val normalCard = binding.accountsBalanceCard
         val stickyCard = binding.accountsStickyCompactCard
         val slidePx = dp(10).toFloat()
-        val collapseStartPx = dp(8).toFloat()
-        val collapseRangePx = dp(104).toFloat().coerceAtLeast(1f)
+        val collapseStartPx = dp(4).toFloat()
+        val baseCollapseRangePx = dp(64).toFloat().coerceAtLeast(1f)
         val interpolator = androidx.interpolator.view.animation.FastOutSlowInInterpolator()
 
         normalCard.pivotY = 0f
@@ -2885,7 +2929,21 @@ class MainActivity : AppCompatActivity() {
         var lastHeaderHeight = 0
 
         fun applyScroll(scrollY: Int) {
-            val progress = ((scrollY - collapseStartPx) / collapseRangePx).coerceIn(0f, 1f)
+            val maxScrollPx = if (scroll.height > 0 && scrollContent.height > 0) {
+                (scrollContent.height - scroll.height).coerceAtLeast(0)
+            } else {
+                0
+            }
+            val progress = if (maxScrollPx in 1 until dp(16)) {
+                0f
+            } else {
+                val effectiveRangePx = if (maxScrollPx in dp(16)..dp(68)) {
+                    (maxScrollPx - collapseStartPx).coerceAtLeast(dp(12).toFloat())
+                } else {
+                    baseCollapseRangePx
+                }
+                ((scrollY - collapseStartPx) / effectiveRangePx).coerceIn(0f, 1f)
+            }
             isSticky = progress >= 0.5f
 
             if (progress <= 0.01f) {
@@ -3779,19 +3837,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun formatStickyCompactAmount(minor: Long): String {
         if (hideAmounts) return "••••••"
-        val value = minor / 100.0
-        return String.format(Locale.US, "%,.2f", kotlin.math.abs(value))
+        val exactAmount = BigDecimal.valueOf(kotlin.math.abs(minor), 2)
+        val symbols = java.text.DecimalFormatSymbols(Locale.US)
+        return java.text.DecimalFormat("#,##0.00", symbols).format(exactAmount)
     }
 
     private fun updateHomeDailySummary() {
+        val visibleList = if (::transactionAdapter.isInitialized) transactionAdapter.currentList else emptyList()
         val day = Calendar.getInstance().apply {
             if (isCalendarMode && selectedCalendarDayOfMonth != null) {
                 set(Calendar.YEAR, calendarYear)
                 set(Calendar.MONTH, calendarMonth)
                 set(Calendar.DAY_OF_MONTH, selectedCalendarDayOfMonth!!)
-            } else if (::transactionAdapter.isInitialized) {
+            } else {
                 // Default to most recent visible transaction date if present
-                val firstTx = transactionAdapter.currentList.firstOrNull()
+                val firstTx = visibleList.firstOrNull()
                 if (firstTx != null) {
                     timeInMillis = firstTx.date
                 }
@@ -3807,15 +3867,25 @@ class MainActivity : AppCompatActivity() {
 
         var dailyIncome = 0L
         var dailyExpense = 0L
-        recentTransactions.forEach { tx ->
-            if (tx.timestampMillis !in startMillis..endMillis) return@forEach
-            when (tx.type) {
-                "Income" -> dailyIncome = Math.addExact(dailyIncome, tx.lkrAmountMinor)
-                "Expense" -> dailyExpense = Math.addExact(dailyExpense, tx.lkrAmountMinor)
+        if (!isCalendarMode && visibleList.isNotEmpty()) {
+            visibleList.forEach { tx ->
+                if (tx.date !in startMillis..endMillis) return@forEach
+                when (tx.type) {
+                    "Income" -> dailyIncome += tx.lkrAmountMinor
+                    "Expense" -> dailyExpense += tx.lkrAmountMinor
+                }
+            }
+        } else {
+            recentTransactions.forEach { tx ->
+                if (tx.timestampMillis !in startMillis..endMillis) return@forEach
+                when (tx.type) {
+                    "Income" -> dailyIncome += tx.lkrAmountMinor
+                    "Expense" -> dailyExpense += tx.lkrAmountMinor
+                }
             }
         }
 
-        binding.homeDailyDate.text = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(startMillis)).uppercase(Locale.getDefault())
+        binding.homeDailyDate.text = stickyDateFormat.format(Date(startMillis)).uppercase(Locale.getDefault())
         binding.homeDailyIncome.text = "↗ ${formatStickyCompactAmount(dailyIncome)}"
         binding.homeDailyExpense.text = "↙ ${formatStickyCompactAmount(dailyExpense)}"
     }

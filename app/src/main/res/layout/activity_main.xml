@@ -986,7 +986,11 @@
                                         android:text="Rs. 0.00"
                                         android:textColor="@color/rss_expense"
                                         android:textSize="19.5sp"
-                                        android:textStyle="bold" />
+                                        android:textStyle="bold"
+                                        app:autoSizeTextType="uniform"
+                                        app:autoSizeMinTextSize="12sp"
+                                        app:autoSizeMaxTextSize="20sp"
+                                        app:autoSizeStepGranularity="1sp" />
                                 </LinearLayout>
 
                                 <LinearLayout
@@ -1127,12 +1131,16 @@
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
                                     android:gravity="center"
-                                    android:singleLine="true"
+                                    android:maxLines="1"
                                     android:ellipsize="end"
                                     android:text="↗ 0.00"
                                     android:textColor="@color/rss_income"
                                     android:textSize="14sp"
-                                    android:textStyle="bold" />
+                                    android:textStyle="bold"
+                                    app:autoSizeTextType="uniform"
+                                    app:autoSizeMinTextSize="10sp"
+                                    app:autoSizeMaxTextSize="14sp"
+                                    app:autoSizeStepGranularity="1sp" />
 
                                 <TextView
                                     android:id="@+id/home_daily_expense"
@@ -1140,12 +1148,16 @@
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
                                     android:gravity="end"
-                                    android:singleLine="true"
+                                    android:maxLines="1"
                                     android:ellipsize="end"
                                     android:text="↙ 0.00"
                                     android:textColor="@color/rss_expense"
                                     android:textSize="14sp"
-                                    android:textStyle="bold" />
+                                    android:textStyle="bold"
+                                    app:autoSizeTextType="uniform"
+                                    app:autoSizeMinTextSize="10sp"
+                                    app:autoSizeMaxTextSize="14sp"
+                                    app:autoSizeStepGranularity="1sp" />
                             </LinearLayout>
                         </LinearLayout>
                         </FrameLayout>
@@ -1628,6 +1640,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
+                                    android:paddingEnd="8dp"
                                     android:orientation="vertical">
 
                                     <TextView
@@ -1641,7 +1654,7 @@
 
                                     <TextView
                                         android:id="@+id/reports_sticky_balance_text"
-                                        android:layout_width="wrap_content"
+                                        android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
                                         android:ellipsize="end"
@@ -1649,13 +1662,16 @@
                                         android:text="Rs. 0.00"
                                         android:textColor="@color/rss_text"
                                         android:textSize="19sp"
-                                        android:textStyle="bold" />
+                                        android:textStyle="bold"
+                                        app:autoSizeTextType="uniform"
+                                        app:autoSizeMinTextSize="12sp"
+                                        app:autoSizeMaxTextSize="19sp"
+                                        app:autoSizeStepGranularity="1sp" />
                                 </LinearLayout>
 
                                 <LinearLayout
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:gravity="end"
                                     android:orientation="vertical">
 
                                     <LinearLayout
@@ -1665,18 +1681,20 @@
                                         android:orientation="horizontal">
 
                                         <TextView
-                                            android:layout_width="wrap_content"
+                                            android:layout_width="60dp"
                                             android:layout_height="wrap_content"
-                                            android:layout_marginEnd="8dp"
+                                            android:gravity="start"
                                             android:text="INCOME"
                                             android:textColor="@color/rss_text"
-                                            android:textSize="9.5sp"
+                                            android:textSize="10sp"
                                             android:textStyle="bold" />
 
                                         <TextView
                                             android:id="@+id/reports_sticky_income_text"
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
+                                            android:minWidth="88dp"
+                                            android:gravity="end"
                                             android:maxLines="1"
                                             android:text="Rs. 0.00"
                                             android:textColor="@color/rss_income"
@@ -1692,18 +1710,20 @@
                                         android:orientation="horizontal">
 
                                         <TextView
-                                            android:layout_width="wrap_content"
+                                            android:layout_width="60dp"
                                             android:layout_height="wrap_content"
-                                            android:layout_marginEnd="8dp"
+                                            android:gravity="start"
                                             android:text="EXPENSES"
                                             android:textColor="@color/rss_text"
-                                            android:textSize="9.5sp"
+                                            android:textSize="10sp"
                                             android:textStyle="bold" />
 
                                         <TextView
                                             android:id="@+id/reports_sticky_expense_text"
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
+                                            android:minWidth="88dp"
+                                            android:gravity="end"
                                             android:maxLines="1"
                                             android:text="Rs. 0.00"
                                             android:textColor="@color/rss_expense"
@@ -2283,6 +2303,7 @@
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
                                         android:layout_weight="1"
+                                        android:paddingEnd="8dp"
                                         android:orientation="vertical">
 
                                         <TextView
@@ -2296,7 +2317,7 @@
 
                                         <TextView
                                             android:id="@+id/accounts_sticky_net_text"
-                                            android:layout_width="wrap_content"
+                                            android:layout_width="match_parent"
                                             android:layout_height="wrap_content"
                                             android:layout_marginTop="1dp"
                                             android:ellipsize="end"
@@ -2304,7 +2325,11 @@
                                             android:text="Rs 0.00"
                                             android:textColor="@color/rss_text"
                                             android:textSize="17sp"
-                                            android:textStyle="bold" />
+                                            android:textStyle="bold"
+                                            app:autoSizeTextType="uniform"
+                                            app:autoSizeMinTextSize="12sp"
+                                            app:autoSizeMaxTextSize="18sp"
+                                            app:autoSizeStepGranularity="1sp" />
                                     </LinearLayout>
 
                                     <LinearLayout
@@ -2334,6 +2359,44 @@
                                             android:textColor="@color/rss_income"
                                             android:textSize="10.5sp"
                                             android:textStyle="bold" />
+                                    </LinearLayout>
+                                </LinearLayout>
+
+                                <View
+                                    android:layout_width="match_parent"
+                                    android:layout_height="1dp"
+                                    android:layout_marginTop="6dp"
+                                    android:layout_marginBottom="4dp"
+                                    android:background="@color/rss_card_border" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="14dp"
+                                    android:gravity="end|center_vertical"
+                                    android:orientation="horizontal">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:letterSpacing="0.04"
+                                        android:text="RSS MONEY MANAGER"
+                                        android:textColor="@color/rss_text"
+                                        android:textSize="9.5sp"
+                                        android:textStyle="bold" />
+
+                                    <LinearLayout
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="match_parent"
+                                        android:layout_marginStart="6dp"
+                                        android:gravity="center_vertical"
+                                        android:orientation="horizontal">
+
+                                        <View android:layout_width="3dp" android:layout_height="12dp" android:background="#4CAF50" />
+                                        <View android:layout_width="3dp" android:layout_height="14dp" android:layout_marginStart="1dp" android:background="#E53935" />
+                                        <View android:layout_width="4dp" android:layout_height="9dp" android:layout_marginStart="1dp" android:background="#D4A017" />
+                                        <View android:layout_width="3dp" android:layout_height="13dp" android:layout_marginStart="1dp" android:background="#E91E63" />
+                                        <View android:layout_width="3dp" android:layout_height="10dp" android:layout_marginStart="1dp" android:background="#9C27B0" />
+                                        <View android:layout_width="3dp" android:layout_height="14dp" android:layout_marginStart="1dp" android:background="#1E40AF" />
                                     </LinearLayout>
                                 </LinearLayout>
                             </LinearLayout>

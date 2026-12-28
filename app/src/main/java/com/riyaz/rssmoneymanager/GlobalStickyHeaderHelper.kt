@@ -594,15 +594,15 @@ object GlobalStickyHeaderHelper {
         stickyHeader: ViewGroup,
         normalCard: View,
         compactCard: View,
-        collapseRangeDp: Int = 88,
+        collapseRangeDp: Int = 64,
         extraTopGapDp: Int = 6
     ) {
         val density = scroll.resources.displayMetrics.density
         fun dp(value: Float): Int = (value * density).roundToInt()
 
         val slidePx = dp(10f).toFloat()
-        val collapseStartPx = dp(8f).toFloat()
-        val collapseRangePx = dp(collapseRangeDp.toFloat()).toFloat().coerceAtLeast(1f)
+        val collapseStartPx = dp(4f).toFloat()
+        val baseCollapseRangePx = dp(collapseRangeDp.toFloat()).toFloat().coerceAtLeast(1f)
         val interpolator = androidx.interpolator.view.animation.FastOutSlowInInterpolator()
 
         normalCard.pivotY = 0f
@@ -623,7 +623,22 @@ object GlobalStickyHeaderHelper {
         var lastHeaderHeight = 0
 
         fun applyScroll(scrollY: Int) {
-            val progress = ((scrollY - collapseStartPx) / collapseRangePx).coerceIn(0f, 1f)
+            val maxScrollPx = if (scroll.height > 0 && scrollContent.height > 0) {
+                (scrollContent.height - scroll.height).coerceAtLeast(0)
+            } else {
+                0
+            }
+            val progress = if (maxScrollPx in 1 until dp(16f)) {
+                0f
+            } else {
+                val rangeCap = collapseStartPx + baseCollapseRangePx
+                val effectiveRangePx = if (maxScrollPx > 0 && maxScrollPx < rangeCap) {
+                    (maxScrollPx - collapseStartPx).coerceAtLeast(dp(12f).toFloat())
+                } else {
+                    baseCollapseRangePx
+                }
+                ((scrollY - collapseStartPx) / effectiveRangePx).coerceIn(0f, 1f)
+            }
             isSticky = progress >= 0.5f
 
             if (progress <= 0.01f) {
@@ -707,7 +722,8 @@ object GlobalStickyHeaderHelper {
 
     /**
      * Reveals a compact sticky summary bar over [scroll] once the user scrolls past
-     * a tall hero/chart card (e.g. the Donut chart in Structure view).
+     * a tall hero/chart card (e.g. the Donut chart in Structure view), while clamping the
+     * reveal threshold on shorter lists so the sticky card always completes its fade-in.
      */
     fun attachScrollRevealStickyBar(
         scroll: ScrollView,
@@ -721,8 +737,30 @@ object GlobalStickyHeaderHelper {
         stickyBar.translationY = -slidePx
 
         fun applyScroll(scrollY: Int) {
-            val threshold = thresholdPxProvider().coerceAtLeast((120f * density).roundToInt())
-            val progress = ((scrollY - threshold) / (36f * density)).coerceIn(0f, 1f)
+            val rawThreshold = thresholdPxProvider().coerceAtLeast((72f * density).roundToInt())
+            val content = scroll.getChildAt(0)
+            val maxScrollPx = if (content != null && scroll.height > 0 && content.height > 0) {
+                (content.height - scroll.height).coerceAtLeast(0)
+            } else {
+                0
+            }
+            if (maxScrollPx in 1 until (24f * density).roundToInt()) {
+                if (stickyBar.visibility != View.GONE) stickyBar.visibility = View.GONE
+                stickyBar.alpha = 0f
+                stickyBar.translationY = -slidePx
+                return
+            }
+            val threshold = if (maxScrollPx > (36f * density).roundToInt()) {
+                minOf(rawThreshold, maxOf((36f * density).roundToInt(), (maxScrollPx * 0.45f).roundToInt()))
+            } else {
+                rawThreshold
+            }
+            val fadeSpan = if (maxScrollPx > threshold) {
+                minOf(36f * density, maxOf(14f * density, (maxScrollPx - threshold).toFloat()))
+            } else {
+                36f * density
+            }
+            val progress = ((scrollY - threshold) / fadeSpan).coerceIn(0f, 1f)
             if (progress <= 0.01f) {
                 if (stickyBar.visibility != View.GONE) stickyBar.visibility = View.GONE
                 stickyBar.alpha = 0f
