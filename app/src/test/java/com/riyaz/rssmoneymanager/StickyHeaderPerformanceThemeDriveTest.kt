@@ -527,6 +527,11 @@ class StickyHeaderPerformanceThemeDriveTest {
 
         layoutPass()
         val rv = activity.findViewById<FastScrollRecyclerView>(R.id.transactions_recycler_view)
+        // Robolectric's legacy message queue can repeatedly reschedule RecyclerView's
+        // GapWorker while this test manually advances scroll animations. Prefetch is not
+        // part of the sticky-header behaviour under test, so disable it for deterministic,
+        // bounded test execution.
+        rv.layoutManager?.isItemPrefetchEnabled = false
         val deadline = System.currentTimeMillis() + 3000L
         while (System.currentTimeMillis() < deadline && (rv.adapter?.itemCount ?: 0) < 120) {
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
