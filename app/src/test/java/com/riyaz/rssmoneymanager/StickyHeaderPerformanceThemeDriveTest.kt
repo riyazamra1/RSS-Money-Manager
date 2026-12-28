@@ -593,6 +593,11 @@ class StickyHeaderPerformanceThemeDriveTest {
             )
         })
 
+        val walletsJson = """[{"name":"Cash","type":"Cash","openingMinor":0}]"""
+        context.getSharedPreferences("money_manager", Context.MODE_PRIVATE).edit()
+            .putString("wallets", walletsJson)
+            .putString("wallets_json", walletsJson)
+            .commit()
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         val rv = activity.findViewById<RecyclerView>(R.id.transactions_recycler_view)
@@ -603,7 +608,7 @@ class StickyHeaderPerformanceThemeDriveTest {
         }
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
 
-        val balanceBefore = activity.findViewById<TextView>(R.id.balance_amount).text.toString()
+        val balanceBefore = activity.findViewById<TextView>(R.id.balance_text).text.toString()
         val newSaved = Transaction(
             id = 999L,
             amount = 250_000L,
@@ -628,7 +633,7 @@ class StickyHeaderPerformanceThemeDriveTest {
         assertTrue(activity.applySavedTransactionPatchImmediately(consumed!!))
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
 
-        val balanceAfter = activity.findViewById<TextView>(R.id.balance_amount).text.toString()
+        val balanceAfter = activity.findViewById<TextView>(R.id.balance_text).text.toString()
         assertEquals(6, rv.adapter?.itemCount)
         assertNotEquals(balanceBefore, balanceAfter)
 
