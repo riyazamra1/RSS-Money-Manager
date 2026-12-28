@@ -231,7 +231,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* Theme / Appearance Strip */}
       <div className="space-y-3">
-        <div className="bg-white dark:bg-slate-900 p-4.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white dark:bg-slate-900 p-4.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-none flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Appearance Theme</div>
             <div className="text-xs text-slate-400">Light, Dark, or System automated mode</div>
@@ -245,7 +245,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onClick={() => handleToggleTheme(t)}
                   className={`px-3 py-1.5 rounded-lg capitalize transition-all ${
                     settings.theme === t && !settings.activeCustomThemeId
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-none'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
@@ -280,7 +280,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* 1. MANAGEMENT */}
-      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-none">
         {renderSectionHeader('1. Management', 'management', <Database className="w-4 h-4" />)}
         <div className="space-y-3 text-xs">
           <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
@@ -300,7 +300,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* 2. CONFIGURATION */}
-      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-none">
         {renderSectionHeader('2. Configuration', 'configuration', <Settings className="w-4 h-4" />)}
         <div className="space-y-3 text-xs">
           {/* Active Currency */}
@@ -342,7 +342,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* 3. BACKUP & RESTORE */}
-      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-none">
         {renderSectionHeader('3. Backup & Restore', 'backup', <Database className="w-4 h-4" />)}
         <div className="space-y-3 text-xs">
           <div className="flex items-center justify-between py-2">
@@ -352,7 +352,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <button
               onClick={onOpenBackupModal}
-              className="px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded-lg transition-colors shadow-xs"
+              className="px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded-lg transition-colors shadow-none"
             >
               Backup & Restore Center
             </button>
@@ -361,7 +361,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* 4. AUTO SYNC */}
-      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-none">
         {renderSectionHeader('4. Auto Sync', 'autosync', <Cloud className="w-4 h-4" />)}
         <div className="space-y-3.5 text-xs">
           <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100 dark:border-slate-800">
@@ -534,7 +534,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* 5. UPDATES */}
-      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-none">
         {renderSectionHeader('5. Updates & Releases', 'updates', <RefreshCw className="w-4 h-4" />)}
         <div className="space-y-3 text-xs">
           <div className="flex items-center justify-between py-2">
@@ -568,7 +568,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* 6. SECURITY */}
-      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-none">
         {renderSectionHeader('6. Security & PIN Lock', 'security', <Shield className="w-4 h-4" />)}
         <div className="space-y-3 text-xs">
           <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
@@ -583,7 +583,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-colors ${
                 settings.pinLockEnabled
                   ? 'bg-rose-500 hover:bg-rose-600 text-white'
-                  : 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-xs'
+                  : 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-none'
               }`}
             >
               {settings.pinLockEnabled ? 'Disable PIN' : 'Set Up PIN'}
@@ -634,7 +634,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* 7. ABOUT RSS MONEY MANAGER */}
-      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-none">
         {renderSectionHeader('7. About RSS Money Manager', 'about', <Info className="w-4 h-4" />)}
         <div className="space-y-3 text-xs">
           <div className="flex items-center gap-4 py-2">
@@ -661,7 +661,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* 8. PRIVACY */}
-      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-none">
         {renderSectionHeader('8. Privacy Policy', 'privacy', <FileText className="w-4 h-4" />)}
         <div className="text-xs text-slate-600 dark:text-slate-300 space-y-2">
           <p>
@@ -672,7 +672,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* 9. CONTACT & SUPPORT */}
-      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-none">
         {renderSectionHeader('9. Contact & Support', 'contact', <HelpCircle className="w-4 h-4" />)}
         <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
           <div>Email: <a href="mailto:support@rssapps.net" className="text-amber-600 dark:text-amber-400 font-semibold hover:underline">support@rssapps.net</a></div>
