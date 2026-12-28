@@ -489,4 +489,150 @@ class StickyHeaderPerformanceThemeDriveTest {
         controller.pause().stop().destroy()
         dao.deleteAllTransactions()
     }
+
+    @Test
+    fun boundedRecyclerViewAutoExpandsNormalBalanceCardWhenReturningToTop(): Unit = runBlocking {
+        assertTrue(
+            "Application Room setup must finish before seeding transactions",
+            (context.applicationContext as RssMoneyManagerApplication).awaitInitialDatabaseSetup()
+        )
+        val dao = AppDatabase.getInstance(context).transactionDao()
+        dao.deleteAllTransactions()
+        val now = System.currentTimeMillis()
+        dao.insertTransactions((0 until 120).map { index ->
+            Transaction(
+                amount = 2500L + index,
+                description = "ScrollBack item $index",
+                category = "Groceries",
+                date = now - index * 120_000L,
+                type = "Expense",
+                wallet = "Cash"
+            )
+        })
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val display = activity.resources.displayMetrics
+        val width = display.widthPixels
+        val height = display.heightPixels
+        val decor = activity.window.decorView
+
+        fun layoutPass() {
+            decor.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+            )
+            decor.layout(0, 0, width, height)
+        }
+
+        layoutPass()
+        val rv = activity.findViewById<FastScrollRecyclerView>(R.id.transactions_recycler_view)
+        val deadline = System.currentTimeMillis() + 3000L
+        while (System.currentTimeMillis() < deadline && (rv.adapter?.itemCount ?: 0) < 120) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(25)
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        layoutPass()
+
+        val scroll = activity.findViewById<ScrollView>(R.id.home_screen)
+        val maxScroll = (scroll.getChildAt(0).height - scroll.height).coerceAtLeast(0)
+        assertTrue(maxScroll > 0)
+
+        // Pin sticky header and scroll RecyclerView slightly down, then drag/release downward to top.
+        scroll.scrollTo(0, maxScroll)
+        rv.scrollBy(0, (48 * display.density).toInt())
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        val stickyCard = activity.findViewById<View>(R.id.home_sticky_compact_card)
+        val normalCard = activity.findViewById<View>(R.id.home_hero_balance_card)
+        assertEquals(View.VISIBLE, stickyCard.visibility)
+
+        val t = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, width * 0.5f, height * 0.5f, 0)
+        val move = MotionEvent.obtain(t, t + 40L, MotionEvent.ACTION_MOVE, width * 0.5f, height * 0.5f + 90f * display.density, 0)
+        val up = MotionEvent.obtain(t, t + 80L, MotionEvent.ACTION_UP, width * 0.5f, height * 0.5f + 95f * display.density, 0)
+        rv.onInterceptTouchEvent(down)
+        rv.onTouchEvent(down)
+        rv.onTouchEvent(move)
+        rv.onTouchEvent(up)
+        down.recycle()
+        move.recycle()
+        up.recycle()
+
+        repeat(25) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(20L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            scroll.computeScroll()
+        }
+
+        assertEquals(0, scroll.scrollY)
+        assertEquals(View.VISIBLE, normalCard.visibility)
+        assertEquals(View.GONE, stickyCard.visibility)
+
+        controller.pause().stop().destroy()
+        dao.deleteAllTransactions()
+    }
+
+    @Test
+    fun savedTransactionPatchUpdatesHomeListAndBalanceImmediately(): Unit = runBlocking {
+        assertTrue(
+            "Application Room setup must finish before seeding transactions",
+            (context.applicationContext as RssMoneyManagerApplication).awaitInitialDatabaseSetup()
+        )
+        val dao = AppDatabase.getInstance(context).transactionDao()
+        dao.deleteAllTransactions()
+        val now = System.currentTimeMillis()
+        dao.insertTransactions((0 until 5).map { index ->
+            Transaction(
+                amount = 10_000L,
+                description = "Seeded $index",
+                category = "Food",
+                date = now - (index + 1) * 60_000L,
+                type = "Expense",
+                wallet = "Cash"
+            )
+        })
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val rv = activity.findViewById<RecyclerView>(R.id.transactions_recycler_view)
+        val deadline = System.currentTimeMillis() + 3000L
+        while (System.currentTimeMillis() < deadline && (rv.adapter?.itemCount ?: 0) < 5) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(25)
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        val balanceBefore = activity.findViewById<TextView>(R.id.balance_amount).text.toString()
+        val newSaved = Transaction(
+            id = 999L,
+            amount = 250_000L,
+            description = "Instant Salary",
+            category = "Salary",
+            date = now,
+            type = "Income",
+            wallet = "Cash",
+            lkrAmountMinor = 250_000L
+        )
+        AddTransactionActivity.publishPendingSavedPatch(
+            AddTransactionActivity.Companion.PendingSavedPatch(
+                replacedIds = emptySet(),
+                savedTransactions = listOf(newSaved),
+                isEdit = false
+            )
+        )
+        val consumed = AddTransactionActivity.consumePendingSavedPatch()
+        assertNotNull(consumed)
+        assertNull(AddTransactionActivity.consumePendingSavedPatch())
+
+        assertTrue(activity.applySavedTransactionPatchImmediately(consumed!!))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        val balanceAfter = activity.findViewById<TextView>(R.id.balance_amount).text.toString()
+        assertEquals(6, rv.adapter?.itemCount)
+        assertNotEquals(balanceBefore, balanceAfter)
+
+        controller.pause().stop().destroy()
+        dao.deleteAllTransactions()
+    }
 }

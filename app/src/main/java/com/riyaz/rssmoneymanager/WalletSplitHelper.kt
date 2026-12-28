@@ -193,12 +193,15 @@ object WalletSplitHelper {
     ): Map<String, Long> {
         val deltasByLower = HashMap<String, Long>(wallets.size.coerceAtLeast(16))
         for (entry in entries) {
-            when (entry.type) {
-                "Transfer" -> {
+            when (entry.type.trim().lowercase()) {
+                "transfer" -> {
                     val arrowIdx = entry.wallet.indexOf('→')
                     if (arrowIdx >= 0 && entry.wallet.indexOf('→', arrowIdx + 1) < 0) {
                         val fromLower = entry.wallet.substring(0, arrowIdx).trim().lowercase()
                         val toLower = entry.wallet.substring(arrowIdx + 1).trim().lowercase()
+                        if (fromLower.isNotEmpty() && toLower.isNotEmpty() && fromLower == toLower) {
+                            continue
+                        }
                         if (fromLower.isNotEmpty()) {
                             deltasByLower[fromLower] = (deltasByLower[fromLower] ?: 0L) - entry.totalMinor
                         }
@@ -209,13 +212,15 @@ object WalletSplitHelper {
                         }
                     }
                 }
-                "Income", "Expense" -> {
-                    val sign = if (entry.type == "Income") 1L else -1L
+                "income", "expense" -> {
+                    val sign = if (entry.type.trim().equals("Income", ignoreCase = true)) 1L else -1L
                     val explicit = parseExplicitSplits(entry.walletSplitsJson)
                     if (explicit.isNotEmpty()) {
                         for (split in explicit) {
-                            val key = split.wallet.lowercase()
-                            deltasByLower[key] = (deltasByLower[key] ?: 0L) + sign * split.amountMinor
+                            val key = split.wallet.trim().lowercase()
+                            if (key.isNotEmpty()) {
+                                deltasByLower[key] = (deltasByLower[key] ?: 0L) + sign * split.amountMinor
+                            }
                         }
                     } else {
                         val key = entry.wallet.trim().lowercase()
@@ -242,13 +247,16 @@ object WalletSplitHelper {
         walletField: String,
         walletSplitsJson: String
     ): Long {
-        if (type == "Transfer") {
+        val normalizedTarget = targetWallet.trim()
+        if (normalizedTarget.isEmpty()) return 0L
+        if (type.trim().equals("Transfer", ignoreCase = true)) {
             val arrowIdx = walletField.indexOf('→')
             if (arrowIdx >= 0 && walletField.indexOf('→', arrowIdx + 1) < 0) {
                 val from = walletField.substring(0, arrowIdx).trim()
                 val to = walletField.substring(arrowIdx + 1).trim()
-                if (from.equals(targetWallet, ignoreCase = true)) return -totalMinor
-                if (to.equals(targetWallet, ignoreCase = true)) {
+                if (from.isNotEmpty() && from.equals(to, ignoreCase = true)) return 0L
+                if (from.equals(normalizedTarget, ignoreCase = true)) return -totalMinor
+                if (to.equals(normalizedTarget, ignoreCase = true)) {
                     return parseTransferCurrencyDetails(walletSplitsJson)?.targetAmountMinor ?: totalMinor
                 }
             }
@@ -256,16 +264,16 @@ object WalletSplitHelper {
         }
         val explicit = parseExplicitSplits(walletSplitsJson)
         val matchedAmt = if (explicit.isNotEmpty()) {
-            explicit.filter { it.wallet.equals(targetWallet, ignoreCase = true) }.sumOf { it.amountMinor }
-        } else if (walletField.equals(targetWallet, ignoreCase = true)) {
+            explicit.filter { it.wallet.trim().equals(normalizedTarget, ignoreCase = true) }.sumOf { it.amountMinor }
+        } else if (walletField.trim().equals(normalizedTarget, ignoreCase = true)) {
             totalMinor
         } else {
             0L
         }
         if (matchedAmt == 0L) return 0L
-        return when (type) {
-            "Income" -> matchedAmt
-            "Expense" -> -matchedAmt
+        return when {
+            type.trim().equals("Income", ignoreCase = true) -> matchedAmt
+            type.trim().equals("Expense", ignoreCase = true) -> -matchedAmt
             else -> 0L
         }
     }

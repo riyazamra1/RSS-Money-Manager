@@ -67,7 +67,7 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
                 val enteringForeground = activityReferences == 0 && !isActivityChangingConfigurations
                 activityReferences++
                 SecurityManager.clearInternalRecreate()
-                if (enteringForeground) {
+                if (enteringForeground && activity !is SplashActivity) {
                     RssCoreSyncManager.triggerForegroundSyncAsync(applicationContext)
                 }
                 if (activity is AppCompatActivity) {
@@ -108,37 +108,43 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
 
         val prefs = getSharedPreferences("money_manager", MODE_PRIVATE)
 
-        executeDatabaseTask {
-            try {
-                runCatching {
-                    val hasRoomRows = runBlocking(Dispatchers.IO) { transactionRepository.getCount() > 0 }
-                    if (hasRoomRows && prefs.contains("balanceMinor")) {
-                        // Returning user with Room already populated: skip rewriting multi-MB JSON into SharedPreferences.
-                        return@runCatching
-                    }
-                    val dao = database.appStateDao()
-                    val roomState = retryDatabaseLocked { dao.getState() }
-                    if (roomState != null) {
-                        restoring.set(true)
-                        try {
-                            prefs.edit()
-                                .putLong("balanceMinor", roomState.balanceMinor)
-                                .putLong("incomeMinor", roomState.incomeMinor)
-                                .putLong("expenseMinor", roomState.expenseMinor)
-                                .putString("transactions", roomState.transactionsJson)
-                                .apply()
-                        } finally {
-                            restoring.set(false)
+        if (prefs.getBoolean(KEY_ROOM_BOOTSTRAP_DONE, false) && prefs.contains("balanceMinor")) {
+            initialDatabaseSetup.countDown()
+        } else {
+            executeDatabaseTask {
+                try {
+                    runCatching {
+                        val hasRoomRows = runBlocking(Dispatchers.IO) { transactionRepository.getCount() > 0 }
+                        if (hasRoomRows && prefs.contains("balanceMinor")) {
+                            // Returning user with Room already populated: skip rewriting multi-MB JSON into SharedPreferences.
+                            prefs.edit().putBoolean(KEY_ROOM_BOOTSTRAP_DONE, true).apply()
+                            return@runCatching
                         }
-                        if (!hasRoomRows) {
-                            seedRoomTransactionsIfEmpty(roomState.transactionsJson)
+                        val dao = database.appStateDao()
+                        val roomState = retryDatabaseLocked { dao.getState() }
+                        if (roomState != null) {
+                            restoring.set(true)
+                            try {
+                                prefs.edit()
+                                    .putLong("balanceMinor", roomState.balanceMinor)
+                                    .putLong("incomeMinor", roomState.incomeMinor)
+                                    .putLong("expenseMinor", roomState.expenseMinor)
+                                    .putString("transactions", roomState.transactionsJson)
+                                    .apply()
+                            } finally {
+                                restoring.set(false)
+                            }
+                            if (!hasRoomRows) {
+                                seedRoomTransactionsIfEmpty(roomState.transactionsJson)
+                            }
+                        } else {
+                            migratePreferencesToRoom(prefs, dao, seedTransactionsIfEmpty = true)
                         }
-                    } else {
-                        migratePreferencesToRoom(prefs, dao, seedTransactionsIfEmpty = true)
+                        prefs.edit().putBoolean(KEY_ROOM_BOOTSTRAP_DONE, true).apply()
                     }
+                } finally {
+                    initialDatabaseSetup.countDown()
                 }
-            } finally {
-                initialDatabaseSetup.countDown()
             }
         }
 
@@ -216,12 +222,16 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
                         category = obj.optString("category", "Other"),
                         date = obj.optLong("timestampMillis", System.currentTimeMillis()),
                         type = obj.optString("type", "Expense"),
-                        count = obj.optLong("count", 1L),
+                        count = obj.optLong("count", 1L).coerceAtLeast(1L),
                         unitMinor = obj.optLong("unitMinor", totalMinor),
                         wallet = obj.optString("wallet", "Cash"),
                         memo = obj.optString("memo", ""),
                         recurring = obj.optBoolean("recurring", false),
-                        itemsJson = obj.optJSONArray("items")?.toString() ?: "[]"
+                        itemsJson = obj.optJSONArray("items")?.toString() ?: "[]",
+                        walletSplitsJson = obj.optString("walletSplitsJson", ""),
+                        currencyCode = obj.optString("currencyCode", "LKR").ifBlank { "LKR" },
+                        lkrAmountMinor = obj.optLong("lkrAmountMinor", totalMinor),
+                        exchangeRateToLkrScaled = obj.optLong("exchangeRateToLkrScaled", HistoricalCurrencyConversion.RATE_SCALE)
                     ))
                 }
             }
@@ -257,6 +267,7 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
     companion object {
         val applicationScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
         @Volatile var externalDocumentPickerActive: Boolean = false
+        private const val KEY_ROOM_BOOTSTRAP_DONE = "room_bootstrap_done"
         private val PERSISTED_KEYS = setOf("balanceMinor", "incomeMinor", "expenseMinor", "transactions")
     }
 }

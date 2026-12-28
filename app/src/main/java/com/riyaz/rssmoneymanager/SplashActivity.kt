@@ -27,7 +27,6 @@ class SplashActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_splash)
 
         val launchPrefs = getSharedPreferences(SPLASH_PREFS, MODE_PRIVATE)
         isFirstInstallLaunch = !launchPrefs.getBoolean(KEY_HAS_SEEN_SPLASH, false)
@@ -39,6 +38,7 @@ class SplashActivity : AppCompatActivity() {
         }
 
         if (isFirstInstallLaunch) {
+            setContentView(R.layout.activity_splash)
             findViewById<TextView>(R.id.splash_footer_version)?.text =
                 "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
             findViewById<TextView>(R.id.splash_status_text)?.visibility = View.VISIBLE
@@ -52,12 +52,6 @@ class SplashActivity : AppCompatActivity() {
                     progressBar?.progress = anim.animatedValue as Int
                 }
                 start()
-            }
-        } else {
-            findViewById<TextView>(R.id.splash_status_text)?.visibility = View.GONE
-            findViewById<ProgressBar>(R.id.splash_progress)?.apply {
-                max = 100
-                progress = 100
             }
         }
 

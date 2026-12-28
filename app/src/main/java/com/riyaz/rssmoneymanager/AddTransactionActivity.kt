@@ -90,6 +90,9 @@ class AddTransactionActivity : AppCompatActivity() {
     private var recurringSpec: RecurringSpec = RecurringSpec(frequency = "None")
     private var attachedPhotoPath: String = ""
     private var walletBalancesMinor: Map<String, Long> = emptyMap()
+    private var walletBalancesByLower: Map<String, Long> = emptyMap()
+    private var cachedWalletDefs: List<WalletBalanceHelper.WalletDefinition> = emptyList()
+    private var hasCompletedInitialResume: Boolean = false
     private var selectedFeeCategory: String = "Transfer Fee"
     private var existingPayableRefId: String = ""
     private var loadedExistingTx: Transaction? = null
@@ -164,6 +167,8 @@ class AddTransactionActivity : AppCompatActivity() {
     private var walletPickerTarget: String = "main"
     private val walletPickerLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val normalWallets = loadNormalWallets()
+            val allWallets = loadWallets()
             if (result.resultCode == RESULT_OK) {
                 val picked = result.data?.getStringExtra(AddWalletActivity.RESULT_WALLET_NAME).orEmpty()
                 if (picked.isNotBlank()) {
@@ -181,12 +186,28 @@ class AddTransactionActivity : AppCompatActivity() {
                             updateSplitModeUi()
                         }
                     }
-                    updateDropdownLabels()
-                    renderWalletChips()
-                    if (isSplitWalletMode) renderSplitWalletRows()
                 }
             }
+            if (selectedWallet.isBlank() || allWallets.none { it.equals(selectedWallet, true) }) {
+                selectedWallet = normalWallets.firstOrNull() ?: allWallets.firstOrNull().orEmpty()
+            }
+            loadWalletBalancesFromDb()
+            updateDropdownLabels()
+            renderWalletChips()
+            renderWalletGrid()
+            if (isSplitWalletMode) renderSplitWalletRows()
         }
+
+    override fun onResume() {
+        super.onResume()
+        if (!hasCompletedInitialResume) {
+            hasCompletedInitialResume = true
+            return
+        }
+        if (!isFinishing && !isDestroyed) {
+            loadWalletBalancesFromDb()
+        }
+    }
 
     private fun launchWalletManager(target: String) {
         walletPickerTarget = target
@@ -311,55 +332,43 @@ class AddTransactionActivity : AppCompatActivity() {
                 AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
             }
             smartMemory.backfillAmountsFromTransactionsOnce(allTx)
-            val payableManager = PayableManager.getInstance(applicationContext)
-            payableManager.reloadFromPrefs()
-            val payableWallets = WalletPolicy.loadPayableWalletNames(applicationContext)
-            val map = mutableMapOf<String, Long>()
-            loadWallets().forEach { map[it] = 0L }
-            val paidByNormal = payableManager.paidByNormalWallet()
-            allTx.forEach { tx ->
-                if (tx.type == "Transfer") {
-                    map.keys.toList().forEach { walletName ->
-                        if (walletName.lowercase() !in payableWallets) {
-                            map[walletName] = (map[walletName] ?: 0L) + WalletSplitHelper.signedDeltaForWallet(
-                                type = tx.type,
-                                targetWallet = walletName,
-                                totalMinor = tx.amount,
-                                walletField = tx.wallet,
-                                walletSplitsJson = tx.walletSplitsJson
-                            )
-                        }
-                    }
-                } else {
-                    val sign = if (tx.type == "Income") 1L else -1L
-                    val splits = WalletSplitHelper.parseSplits(tx.walletSplitsJson, tx.wallet, tx.amount)
-                    splits.forEach { sp ->
-                        if (sp.wallet.lowercase() !in payableWallets) {
-                            map[sp.wallet] = (map[sp.wallet] ?: 0L) + sign * sp.amountMinor
-                        }
-                    }
-                }
-            }
-            map.keys.toList().forEach { walletName ->
-                if (walletName.lowercase() in payableWallets) {
-                    map[walletName] = payableManager.totalOutstandingForWallet(walletName, allTx)
-                } else {
-                    val deducted = paidByNormal[walletName.lowercase()] ?: 0L
-                    map[walletName] = (map[walletName] ?: 0L) - deducted
-                }
-            }
-            walletBalancesMinor = map
+            val definitions = WalletBalanceHelper.loadWalletDefinitions(applicationContext)
+            val snapshot = WalletBalanceHelper.computeWalletBalancesSnapshot(
+                context = applicationContext,
+                transactions = allTx,
+                definitions = definitions
+            )
+            cachedWalletDefs = definitions
+            walletBalancesMinor = snapshot.byExactName
+            walletBalancesByLower = snapshot.byLowerName
             updateDropdownLabels()
+            updatePayableHelperUi()
+            if (isWalletDropdownExpanded) renderWalletGrid()
             if (isSplitWalletMode) renderSplitWalletRows()
         }
     }
 
+    private fun lookupWalletBalanceMinor(walletName: String): Long {
+        val key = walletName.trim().lowercase(Locale.ROOT)
+        if (key.isEmpty()) return 0L
+        return walletBalancesByLower[key]
+            ?: walletBalancesMinor[walletName]
+            ?: cachedWalletDefs.firstOrNull { it.name.equals(walletName.trim(), true) }?.openingMinor
+            ?: 0L
+    }
+
+    private fun formatWalletCurrencyAmount(walletName: String, minor: Long): String {
+        val defs = cachedWalletDefs.ifEmpty { WalletBalanceHelper.loadWalletDefinitions(this) }
+        return WalletBalanceHelper.formatWalletBalance(this, walletName, minor, defs)
+    }
+
     private fun formatWalletWithBalance(walletName: String): String {
-        val bal = walletBalancesMinor[walletName] ?: 0L
+        val bal = lookupWalletBalanceMinor(walletName)
+        val formatted = formatWalletCurrencyAmount(walletName, bal)
         return if (WalletPolicy.isPayableWallet(this, walletName)) {
-            "$walletName • Due ${CurrencyManager.formatMinor(this, bal)}"
+            "$walletName • Due $formatted"
         } else {
-            "$walletName • ${CurrencyManager.formatMinor(this, bal)}"
+            "$walletName • $formatted"
         }
     }
 
@@ -638,8 +647,8 @@ class AddTransactionActivity : AppCompatActivity() {
             val dropdownIndex = box.indexOfChild(binding.entryWalletDropdown)
             box.addView(this, if (dropdownIndex >= 0) dropdownIndex + 1 else box.childCount)
         }
-        val dueMinor = walletBalancesMinor[selectedWallet] ?: 0L
-        banner.text = "⏳ Pay Later Account — Records an obligation without deducting Cash or Bank wallets (Current due: ${CurrencyManager.formatMinor(this, dueMinor)})."
+        val dueMinor = lookupWalletBalanceMinor(selectedWallet)
+        banner.text = "⏳ Pay Later Account — Records an obligation without deducting Cash or Bank wallets (Current due: ${formatWalletCurrencyAmount(selectedWallet, dueMinor)})."
         banner.visibility = View.VISIBLE
     }
 
@@ -2162,10 +2171,28 @@ class AddTransactionActivity : AppCompatActivity() {
                             metaMap = walletMetaMap
                         )
                     )
+                    val balMinor = lookupWalletBalanceMinor(name)
+                    val isPayLater = WalletPolicy.isPayableWallet(this, name)
+                    val formattedBal = formatWalletCurrencyAmount(name, balMinor)
                     cell.addView(TextView(this).apply {
                         text = name; textSize = 12f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                         gravity = Gravity.CENTER; setTextColor(textColor)
-                        setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL); setPadding(0, dp(5), 0, 0)
+                        setTypeface(null, if (chosen) Typeface.BOLD else Typeface.NORMAL); setPadding(0, dp(4), 0, 0)
+                    })
+                    cell.addView(TextView(this).apply {
+                        text = if (isPayLater) "Due $formattedBal" else formattedBal
+                        textSize = 10f
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER
+                        setTextColor(
+                            if (balMinor < 0L || (isPayLater && balMinor > 0L)) {
+                                ContextCompat.getColor(this@AddTransactionActivity, R.color.rss_expense)
+                            } else {
+                                mutedColor
+                            }
+                        )
+                        setPadding(0, dp(2), 0, 0)
                     })
                     row.addView(cell)
                 }
@@ -2866,26 +2893,22 @@ class AddTransactionActivity : AppCompatActivity() {
         }
     }
 
+    private fun activeAmountCurrency(): CurrencyInfo {
+        val code = if (selectedType == "Transfer") walletCurrencyCode(selectedFromWallet)
+        else walletCurrencyCode(selectedWallet)
+        return CurrencyManager.findByCode(code) ?: CurrencyManager.getSelectedCurrency(this)
+    }
+
     private fun recalculateTotal() {
         val total = calculateCurrentTotalMinor()
-        binding.entryTotalValue.text = if (total == Long.MAX_VALUE) "—" else CurrencyManager.formatMinor(this, total)
-        val hasValidAmount = CurrencyManager.parseMinor(binding.entryAmountInput.text.toString()) > 0L
+        binding.entryTotalValue.text = if (total == Long.MAX_VALUE) "—" else {
+            CurrencyManager.formatMinorWithCurrency(this, total, activeAmountCurrency())
+        }
         updateSplitSummary()
     }
 
-    private fun walletCurrencyCode(walletName: String): String {
-        val raw = prefs.getString("wallets", prefs.getString("wallets_json", "[]")) ?: "[]"
-        val wallets = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
-        for (i in 0 until wallets.length()) {
-            val item = wallets.optJSONObject(i) ?: continue
-            if (item.optString("name").equals(walletName, ignoreCase = true)) {
-                return item.optString("currencyCode", CurrencyManager.getSelectedCurrency(this).code)
-                    .ifBlank { CurrencyManager.getSelectedCurrency(this).code }
-                    .uppercase(Locale.ROOT)
-            }
-        }
-        return CurrencyManager.getSelectedCurrency(this).code
-    }
+    private fun walletCurrencyCode(walletName: String): String =
+        WalletBalanceHelper.walletCurrencyCode(this, walletName)
 
     private fun currencyRatePreferenceKey(code: String, timestamp: Long): String {
         val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(timestamp))
@@ -3169,18 +3192,19 @@ class AddTransactionActivity : AppCompatActivity() {
     ) {
         binding.entrySaveButton.isEnabled = false
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                val savedTransferId = if (editTransactionId > 0L && !isDuplicate) {
-                    transactionRepository.update(entity.copy(id = editTransactionId))
-                    editTransactionId
+            val isEditOperation = editTransactionId > 0L && !isDuplicate
+            val patch = withContext(Dispatchers.IO) {
+                val savedEntity = if (isEditOperation) {
+                    val updated = entity.copy(id = editTransactionId)
+                    transactionRepository.update(updated)
+                    updated
                 } else {
-                    transactionRepository.insert(entity.copy(id = 0L))
+                    val insertedId = transactionRepository.insert(entity.copy(id = 0L))
+                    entity.copy(id = insertedId)
                 }
+                val savedTransferId = savedEntity.id
 
-                if (entity.type != "Transfer") {
-                    smartMemory.learnTransaction(entity)
-                }
-                if (entity.type == "Transfer") {
+                val linkedFee = if (entity.type == "Transfer") {
                     val feeDescription = if (rawDesc.isNotBlank()) "$rawDesc (Transfer Fee)" else "Bank transfer commission"
                     transactionRepository.syncLinkedTransferFee(
                         transferId = savedTransferId,
@@ -3193,8 +3217,11 @@ class AddTransactionActivity : AppCompatActivity() {
                         currencyCode = entity.currencyCode,
                         exchangeRateToLkrScaled = entity.exchangeRateToLkrScaled
                     )
-                } else if (editTransactionId > 0L && !isDuplicate) {
-                    transactionRepository.deleteLinkedTransferFee(editTransactionId)
+                } else {
+                    if (isEditOperation) {
+                        transactionRepository.deleteLinkedTransferFee(editTransactionId)
+                    }
+                    null
                 }
 
                 if (entity.recurring && entity.type != "Transfer" && (editTransactionId == 0L || isDuplicate)) {
@@ -3222,8 +3249,24 @@ class AddTransactionActivity : AppCompatActivity() {
                         )
                     )
                 }
+
+                val savedList = if (linkedFee != null) listOf(savedEntity, linkedFee) else listOf(savedEntity)
+                val replacedIds = buildSet {
+                    if (isEditOperation) add(editTransactionId)
+                    if (linkedFee != null && linkedFee.id > 0L) add(linkedFee.id)
+                }
+                val patchResult = PendingSavedPatch(
+                    replacedIds = replacedIds,
+                    savedTransactions = savedList,
+                    isEdit = isEditOperation,
+                    removedTransferParentId = if (isEditOperation && linkedFee == null) editTransactionId else 0L
+                )
+
                 val appContext = applicationContext
-                RssMoneyManagerApplication.applicationScope.launch {
+                RssMoneyManagerApplication.applicationScope.launch(Dispatchers.IO) {
+                    if (entity.type != "Transfer") {
+                        smartMemory.learnTransaction(savedEntity)
+                    }
                     val snapshot = WidgetDataHelper.computeLiveSnapshot(appContext)
                     RssMoneyWidgetProvider.updateWithSnapshot(appContext, snapshot)
                     QuickAddWidgetProvider.updateWithSnapshot(appContext, snapshot)
@@ -3232,7 +3275,9 @@ class AddTransactionActivity : AppCompatActivity() {
                     WalletsWidgetProvider.updateWithSnapshot(appContext, snapshot)
                     RssCoreSyncManager.markLocalDataChanged(appContext, triggerPush = true)
                 }
+                patchResult
             }
+            publishPendingSavedPatch(patch)
             if (isStandaloneEntry) {
                 android.widget.Toast.makeText(this@AddTransactionActivity, "Transaction saved!", android.widget.Toast.LENGTH_SHORT).show()
             }
@@ -3257,22 +3302,21 @@ class AddTransactionActivity : AppCompatActivity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Duplicate") { _, _ ->
                 lifecycleScope.launch {
-                    withContext(Dispatchers.IO) {
+                    val insertedCopy = withContext(Dispatchers.IO) {
                         val original = transactionRepository.getById(editTransactionId)
                         if (original != null) {
                             val cleanMemo = WalletSplitHelper.stripPayableRef(original.memo)
                             val dupMemo = if (original.type == "Expense" && WalletPolicy.isPayableWallet(applicationContext, original.wallet)) {
                                 WalletSplitHelper.attachPayableRef(cleanMemo, UUID.randomUUID().toString())
                             } else cleanMemo
-                            transactionRepository.insert(
-                                original.copy(
-                                    id = 0L,
-                                    date = System.currentTimeMillis(),
-                                    memo = dupMemo
-                                )
+                            val copyUnsaved = original.copy(
+                                id = 0L,
+                                date = System.currentTimeMillis(),
+                                memo = dupMemo
                             )
+                            val newId = transactionRepository.insert(copyUnsaved)
                             val appContext = applicationContext
-                            RssMoneyManagerApplication.applicationScope.launch {
+                            RssMoneyManagerApplication.applicationScope.launch(Dispatchers.IO) {
                                 val snapshot = WidgetDataHelper.computeLiveSnapshot(appContext)
                                 RssMoneyWidgetProvider.updateWithSnapshot(appContext, snapshot)
                                 QuickAddWidgetProvider.updateWithSnapshot(appContext, snapshot)
@@ -3281,7 +3325,19 @@ class AddTransactionActivity : AppCompatActivity() {
                                 WalletsWidgetProvider.updateWithSnapshot(appContext, snapshot)
                                 RssCoreSyncManager.markLocalDataChanged(appContext, triggerPush = true)
                             }
+                            copyUnsaved.copy(id = newId)
+                        } else {
+                            null
                         }
+                    }
+                    if (insertedCopy != null) {
+                        publishPendingSavedPatch(
+                            PendingSavedPatch(
+                                replacedIds = emptySet(),
+                                savedTransactions = listOf(insertedCopy),
+                                isEdit = false
+                            )
+                        )
                     }
                     setResult(RESULT_OK)
                     finish()
@@ -3308,14 +3364,15 @@ class AddTransactionActivity : AppCompatActivity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Delete") { _, _ ->
                 lifecycleScope.launch {
+                    val deletedId = editTransactionId
                     withContext(Dispatchers.IO) {
-                        val toDelete = existingTx ?: transactionRepository.getById(editTransactionId)
+                        val toDelete = existingTx ?: transactionRepository.getById(deletedId)
                         if (toDelete != null) {
                             PayableManager.getInstance(applicationContext).deletePaymentsForTransaction(toDelete)
                         }
-                        transactionRepository.deleteById(editTransactionId)
+                        transactionRepository.deleteById(deletedId)
                         val appContext = applicationContext
-                        RssMoneyManagerApplication.applicationScope.launch {
+                        RssMoneyManagerApplication.applicationScope.launch(Dispatchers.IO) {
                             val snapshot = WidgetDataHelper.computeLiveSnapshot(appContext)
                             RssMoneyWidgetProvider.updateWithSnapshot(appContext, snapshot)
                             QuickAddWidgetProvider.updateWithSnapshot(appContext, snapshot)
@@ -3325,6 +3382,14 @@ class AddTransactionActivity : AppCompatActivity() {
                             RssCoreSyncManager.markLocalDataChanged(appContext, triggerPush = true)
                         }
                     }
+                    publishPendingSavedPatch(
+                        PendingSavedPatch(
+                            replacedIds = setOf(deletedId),
+                            savedTransactions = emptyList(),
+                            isEdit = true,
+                            removedTransferParentId = deletedId
+                        )
+                    )
                     setResult(RESULT_OK)
                     finish()
                 }
@@ -3360,40 +3425,15 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private fun loadCategories(): List<String> = CategoryIconHelper.loadOrderedCategories(this, selectedType)
 
-    private fun isBankWallet(walletName: String): Boolean {
-        val raw = prefs.getString("wallets", prefs.getString("wallets_json", null)) ?: return false
-        return runCatching {
-            val wallets = JSONArray(raw)
-            (0 until wallets.length()).any { index ->
-                val wallet = wallets.getJSONObject(index)
-                wallet.optString("name").equals(walletName, ignoreCase = true) &&
-                    wallet.optString("type").equals("Bank", ignoreCase = true)
-            }
-        }.getOrDefault(false)
-    }
+    private fun isBankWallet(walletName: String): Boolean =
+        WalletBalanceHelper.loadWalletDefinitions(this)
+            .any { it.name.equals(walletName, ignoreCase = true) && it.type.equals("Bank", ignoreCase = true) }
 
     private fun loadNormalWallets(): List<String> =
         WalletPolicy.filterNormalWalletNames(this, loadWallets())
 
-    private fun loadWallets(): List<String> {
-        // Some installations still have both preference keys. Never let an empty/stale
-        // canonical value hide valid wallets stored under the legacy key.
-        val candidates = listOf(prefs.getString("wallets_json", null), prefs.getString("wallets", null))
-        for (raw in candidates) {
-            if (raw.isNullOrBlank()) continue
-            val parsed = runCatching {
-                val arr = JSONArray(raw)
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val name = arr.optJSONObject(i)?.optString("name")?.trim().orEmpty()
-                        if (name.isNotEmpty()) add(name)
-                    }
-                }
-            }.getOrDefault(emptyList())
-            if (parsed.isNotEmpty()) return parsed.distinctBy { it.lowercase() }
-        }
-        return emptyList()
-    }
+    private fun loadWallets(): List<String> =
+        WalletBalanceHelper.loadWalletDefinitions(this).map { it.name }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -3484,5 +3524,25 @@ class AddTransactionActivity : AppCompatActivity() {
         const val EXTRA_INITIAL_TYPE = "extra_initial_type"
         const val EXTRA_STANDALONE_ENTRY = "extra_standalone_entry"
         const val EXTRA_INITIAL_DATE_MILLIS = "extra_initial_date_millis"
+
+        data class PendingSavedPatch(
+            val replacedIds: Set<Long>,
+            val savedTransactions: List<Transaction>,
+            val isEdit: Boolean,
+            val removedTransferParentId: Long = 0L
+        )
+
+        @Volatile
+        private var pendingSavedPatch: PendingSavedPatch? = null
+
+        fun publishPendingSavedPatch(patch: PendingSavedPatch) {
+            pendingSavedPatch = patch
+        }
+
+        fun consumePendingSavedPatch(): PendingSavedPatch? {
+            val current = pendingSavedPatch
+            pendingSavedPatch = null
+            return current
+        }
     }
 }

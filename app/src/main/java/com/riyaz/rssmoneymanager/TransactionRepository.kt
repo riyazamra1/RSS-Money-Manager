@@ -48,13 +48,13 @@ class TransactionRepository(private val transactionDao: TransactionDao) {
         feeCategory: String = "Bank Commission",
         currencyCode: String = "LKR",
         exchangeRateToLkrScaled: Long = HistoricalCurrencyConversion.RATE_SCALE
-    ) {
-        if (transferId <= 0L) return
+    ): Transaction? {
+        if (transferId <= 0L) return null
         val marker = transferFeeMarker(transferId)
         val existing = transactionDao.getTransactionWithMemoMarker(marker)
         if (amountMinor <= 0L) {
             if (existing != null) transactionDao.deleteTransactionById(existing.id)
-            return
+            return null
         }
         val fee = Transaction(
             id = existing?.id ?: 0L,
@@ -78,8 +78,18 @@ class TransactionRepository(private val transactionDao: TransactionDao) {
             exchangeRateToLkrScaled = if (currencyCode.equals("LKR", true))
                 HistoricalCurrencyConversion.RATE_SCALE else exchangeRateToLkrScaled
         )
-        if (existing == null) transactionDao.insertTransaction(fee)
-        else transactionDao.updateTransaction(fee)
+        return if (existing == null) {
+            val insertedId = transactionDao.insertTransaction(fee)
+            fee.copy(id = insertedId)
+        } else {
+            transactionDao.updateTransaction(fee)
+            fee
+        }
+    }
+
+    suspend fun getLinkedTransferFee(transferId: Long): Transaction? {
+        if (transferId <= 0L) return null
+        return transactionDao.getTransactionWithMemoMarker(transferFeeMarker(transferId))
     }
 
     suspend fun deleteLinkedTransferFee(transferId: Long) {

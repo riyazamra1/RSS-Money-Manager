@@ -54,80 +54,72 @@ object WidgetDataHelper {
         val nowMs = System.currentTimeMillis()
         val eligibleTransactions = if (ignoreFuture) transactions.filter { it.date <= nowMs } else transactions
 
-        // Parse wallets (name, type, openingMinor, excluded, icon, payLaterEnabled)
-        data class WalletDef(
-            val name: String,
-            val type: String,
-            val openingMinor: Long,
-            val excluded: Boolean = false,
-            val icon: String = "",
-            val payLaterEnabled: Boolean = false
+        val walletDefs = WalletBalanceHelper.loadWalletDefinitions(appContext, fallbackDefaults = true)
+        val balanceSnapshot = WalletBalanceHelper.computeWalletBalancesSnapshot(
+            context = appContext,
+            transactions = eligibleTransactions,
+            definitions = walletDefs,
+            ignoreFuture = false,
+            nowMs = nowMs
         )
-        val walletDefs = mutableListOf<WalletDef>()
-        val rawWallets = listOf(prefs.getString("wallets_json", null), prefs.getString("wallets", null))
-            .firstOrNull { candidate ->
-                !candidate.isNullOrBlank() && runCatching { JSONArray(candidate).length() > 0 }.getOrDefault(false)
-            }
-        if (!rawWallets.isNullOrBlank()) {
-            runCatching {
-                val arr = JSONArray(rawWallets)
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    val wName = obj.optString("name").trim()
-                    if (wName.isNotEmpty()) {
-                        val payLater = obj.optBoolean("payLaterEnabled", false)
-                        walletDefs.add(
-                            WalletDef(
-                                name = wName,
-                                type = obj.optString("type", "Cash"),
-                                openingMinor = if (payLater) 0L else obj.optLong("openingMinor", 0L),
-                                excluded = obj.optBoolean("excluded", false),
-                                icon = obj.optString("icon", "").trim(),
-                                payLaterEnabled = payLater
-                            )
-                        )
-                    }
-                }
-            }
-        }
-        if (walletDefs.isEmpty()) {
-            walletDefs.addAll(
-                listOf(
-                    WalletDef("Cash", "Cash", 0L, false),
-                    WalletDef("Bank card", "Bank", 0L, false),
-                    WalletDef("Savings", "Savings", 0L, false),
-                    WalletDef("Credit card", "Card", 0L, false)
-                )
-            )
-        }
-
-        val paidByNormal = payableManager.paidByNormalWallet()
-        // Calculate exact individual wallet balances (supporting split-wallet transactions & Pay Later liabilities)
         val walletBalances = walletDefs.map { w ->
-            if (w.payLaterEnabled) {
-                val due = payableManager.totalOutstandingForWallet(w.name, eligibleTransactions)
-                WalletLiveBalance(w.name, w.type, due, w.icon, payLaterEnabled = true)
-            } else {
-                var bal = w.openingMinor
-                eligibleTransactions.forEach { tx ->
-                    bal += WalletSplitHelper.signedDeltaForWallet(
-                        type = tx.type,
-                        targetWallet = w.name,
-                        totalMinor = tx.amount,
-                        walletField = tx.wallet,
-                        walletSplitsJson = tx.walletSplitsJson
-                    )
-                }
-                bal -= (paidByNormal[w.name.trim().lowercase(java.util.Locale.ROOT)] ?: 0L)
-                WalletLiveBalance(w.name, w.type, bal, w.icon, payLaterEnabled = false)
-            }
+            val bal = balanceSnapshot.balanceFor(w.name) ?: if (w.payLaterEnabled) 0L else w.openingMinor
+            WalletLiveBalance(w.name, w.type, bal, w.icon, payLaterEnabled = w.payLaterEnabled)
         }
 
-        val totalIncome = eligibleTransactions.filter { it.type == "Income" }.sumOf { it.amount }
-        val totalExpense = eligibleTransactions.filter { it.type == "Expense" }.sumOf { it.amount }
-        // Net balance = non-excluded normal wallet cash balances minus non-excluded Payable liabilities
-        val netBalance = walletBalances.filterIndexed { index, _ -> !walletDefs[index].excluded }
-            .sumOf { w -> if (w.payLaterEnabled) -w.balanceMinor else w.balanceMinor }
+        val includedLower = walletDefs.asSequence()
+            .filter { !it.excluded }
+            .map { it.name.trim().lowercase(java.util.Locale.ROOT) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+        var totalIncome = 0L
+        var totalExpense = 0L
+        for (tx in eligibleTransactions) {
+            if (tx.type != "Income" && tx.type != "Expense") continue
+            val txLkr = if (tx.currencyCode.equals("LKR", true)) tx.lkrAmountMinor else {
+                runCatching {
+                    HistoricalCurrencyConversion.convertMinorToLkr(tx.amount, tx.currencyCode, tx.exchangeRateToLkrScaled)
+                }.getOrDefault(tx.lkrAmountMinor)
+            }
+            val eligibleAmt = if (includedLower.isEmpty()) txLkr else {
+                val splits = WalletSplitHelper.parseSplits(tx.walletSplitsJson, tx.wallet, tx.amount)
+                if (splits.isEmpty()) txLkr else {
+                    val matchedMinor = splits.filter { it.wallet.trim().lowercase(java.util.Locale.ROOT) in includedLower }.sumOf { it.amountMinor }
+                    if (matchedMinor <= 0L) 0L
+                    else if (matchedMinor == tx.amount) txLkr
+                    else runCatching {
+                        HistoricalCurrencyConversion.convertMinorToLkr(matchedMinor, tx.currencyCode, tx.exchangeRateToLkrScaled)
+                    }.getOrDefault(matchedMinor)
+                }
+            }
+            if (tx.type == "Income") totalIncome += eligibleAmt
+            else totalExpense += eligibleAmt
+        }
+
+        val selectedCode = CurrencyManager.getSelectedCurrency(appContext).code
+        val distinctIncludedCurrencies = walletDefs.asSequence()
+            .filter { !it.excluded }
+            .map { it.currencyCode.ifBlank { selectedCode }.uppercase(java.util.Locale.ROOT) }
+            .toSet()
+        val hasMixedCurrencies = distinctIncludedCurrencies.size > 1 ||
+            (distinctIncludedCurrencies.size == 1 && !distinctIncludedCurrencies.first().equals("LKR", true) &&
+                WalletBalanceHelper.resolveRateToLkrScaled(appContext, distinctIncludedCurrencies.first(), eligibleTransactions) > 0L)
+
+        // Net balance = non-excluded normal wallet balances minus non-excluded Payable liabilities
+        val netBalance = walletDefs.indices
+            .filter { !walletDefs[it].excluded }
+            .sumOf { idx ->
+                val wDef = walletDefs[idx]
+                val bal = walletBalances[idx].balanceMinor
+                val signed = if (wDef.payLaterEnabled) -bal else bal
+                if (hasMixedCurrencies) {
+                    val code = wDef.currencyCode.ifBlank { selectedCode }
+                    WalletBalanceHelper.convertSignedMinorToLkr(appContext, signed, code, eligibleTransactions)
+                } else {
+                    signed
+                }
+            }
 
         val now = Calendar.getInstance()
         val nowYear = now.get(Calendar.YEAR)
@@ -148,16 +140,16 @@ object WidgetDataHelper {
             val sameDay = sameYear && txCal.get(Calendar.DAY_OF_YEAR) == nowDay
 
             if (sameMonth) {
-                if (tx.type == "Income") monthIncome += tx.amount
+                if (tx.type == "Income") monthIncome += tx.lkrAmountMinor
                 else if (tx.type == "Expense") {
-                    monthExpense += tx.amount
+                    monthExpense += tx.lkrAmountMinor
                     val cat = tx.category.ifBlank { "Other" }
-                    monthExpenseByCat[cat] = (monthExpenseByCat[cat] ?: 0L) + tx.amount
+                    monthExpenseByCat[cat] = (monthExpenseByCat[cat] ?: 0L) + tx.lkrAmountMinor
                 }
             }
             if (sameDay) {
-                if (tx.type == "Income") todayIncome += tx.amount
-                else if (tx.type == "Expense") todayExpense += tx.amount
+                if (tx.type == "Income") todayIncome += tx.lkrAmountMinor
+                else if (tx.type == "Expense") todayExpense += tx.lkrAmountMinor
             }
         }
 

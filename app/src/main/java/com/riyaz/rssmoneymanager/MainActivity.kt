@@ -235,14 +235,33 @@ class MainActivity : AppCompatActivity() {
         Snackbar.make(binding.root, "Connected Google Drive: ${account.email}", Snackbar.LENGTH_LONG).show()
     }
 
+    private var hasLoadedInitialRoomSnapshot = false
+
+    private val roomSortComparator = Comparator<Transaction> { left, right ->
+        val dateCmp = right.date.compareTo(left.date)
+        if (dateCmp != 0) return@Comparator dateCmp
+        val leftFee = if (WalletSplitHelper.isLinkedTransferFeeMemo(left.memo)) 1 else 0
+        val rightFee = if (WalletSplitHelper.isLinkedTransferFeeMemo(right.memo)) 1 else 0
+        val feeCmp = leftFee.compareTo(rightFee)
+        if (feeCmp != 0) return@Comparator feeCmp
+        right.id.compareTo(left.id)
+    }
+
     private val addTransactionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) {
+    ) { result ->
+        if (result.resultCode != RESULT_OK) {
+            return@registerForActivityResult
+        }
         skipNextResumeReload = true
-        pendingScrollToNewestOnAdd = true
         CategoryIconHelper.reloadFromPrefs(this)
         PayableManager.getInstance(this).reloadFromPrefs()
         loadPersistedState(forceReloadTransactionsFromPrefs = false)
+        val patch = AddTransactionActivity.consumePendingSavedPatch()
+        if (patch != null && applySavedTransactionPatchImmediately(patch)) {
+            return@registerForActivityResult
+        }
+        pendingScrollToNewestOnAdd = true
         reloadTransactionsFromRoomImmediately()
     }
 
@@ -290,6 +309,9 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
 
         loadPersistedState()
+        if (prefs.contains("balanceMinor")) {
+            renderDashboard()
+        }
         lastAdapterFormattingKey = currentAdapterFormattingKey()
         observeTransactionsFromDatabase()
         applyActiveColorTheme()
@@ -1391,10 +1413,9 @@ class MainActivity : AppCompatActivity() {
                     it.totalMinor == transaction.amount)
         }
         PayableManager.getInstance(applicationContext).deletePaymentsForTransaction(transaction)
-        // Persist the visible deletion first, but do not start cloud sync until Room has
-        // committed the delete. Otherwise an in-flight snapshot can still contain the row.
-        persistState(triggerSync = false)
+        // Recalculate totals before persisting snapshot, and keep cloud sync off until Room delete finishes.
         refreshAllScreens()
+        persistState(triggerSync = false)
         lifecycleScope.launch(Dispatchers.IO) {
             if (transaction.id > 0L) {
                 transactionRepository.deleteById(transaction.id)
@@ -1423,6 +1444,9 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 transactionRepository.allTransactions.collect { transactions ->
+                    if (hasLoadedInitialRoomSnapshot && transactions == dbTransactions) {
+                        return@collect
+                    }
                     val mapped = withContext(Dispatchers.Default) {
                         transactions.map { it.toUiTransaction() }
                     }
@@ -1437,17 +1461,69 @@ class MainActivity : AppCompatActivity() {
             val pair = withContext(Dispatchers.IO) {
                 runCatching {
                     val latest = transactionRepository.getAllSnapshot()
-                    latest to latest.map { it.toUiTransaction() }
+                    if (hasLoadedInitialRoomSnapshot && latest == dbTransactions) {
+                        null
+                    } else {
+                        latest to latest.map { it.toUiTransaction() }
+                    }
                 }.getOrNull()
             } ?: return@launch
             applyRoomTransactions(pair.first, pair.second)
         }
     }
 
+    internal fun applySavedTransactionPatchImmediately(
+        patch: AddTransactionActivity.Companion.PendingSavedPatch
+    ): Boolean {
+        if (patch.savedTransactions.any { it.id <= 0L }) return false
+        val removedFeeMarker = if (patch.removedTransferParentId > 0L) {
+            "[[RSS_TRANSFER_FEE_FOR:${patch.removedTransferParentId}]]"
+        } else ""
+        val alignedUi = dbTransactions.size == recentTransactions.size
+        val mergedDb = ArrayList<Transaction>(dbTransactions.size + patch.savedTransactions.size)
+        val mergedUi = if (alignedUi) ArrayList<UiTransaction>(recentTransactions.size + patch.savedTransactions.size) else null
+
+        for (i in dbTransactions.indices) {
+            val existing = dbTransactions[i]
+            if (existing.id in patch.replacedIds) continue
+            if (removedFeeMarker.isNotEmpty() && existing.memo.contains(removedFeeMarker)) continue
+            mergedDb.add(existing)
+            if (mergedUi != null) {
+                mergedUi.add(recentTransactions[i])
+            }
+        }
+        for (saved in patch.savedTransactions) {
+            var insertAt = mergedDb.binarySearch(saved, roomSortComparator)
+            if (insertAt < 0) insertAt = -(insertAt + 1)
+            mergedDb.add(insertAt, saved)
+            if (mergedUi != null) {
+                mergedUi.add(insertAt, saved.toUiTransaction())
+            }
+        }
+
+        hasLoadedInitialRoomSnapshot = true
+        pendingScrollToNewestOnAdd = !patch.isEdit
+        dbTransactions = mergedDb
+        recentTransactions.clear()
+        if (mergedUi != null) {
+            recentTransactions.addAll(mergedUi)
+        } else {
+            for (i in mergedDb.indices) {
+                recentTransactions.add(mergedDb[i].toUiTransaction())
+            }
+        }
+        refreshAllScreens()
+        return true
+    }
+
     private fun applyRoomTransactions(
         transactions: List<Transaction>,
         preMapped: List<UiTransaction>? = null
     ) {
+        if (hasLoadedInitialRoomSnapshot && transactions == dbTransactions) {
+            return
+        }
+        hasLoadedInitialRoomSnapshot = true
         dbTransactions = transactions
         recentTransactions.clear()
         recentTransactions.addAll(preMapped ?: transactions.map { it.toUiTransaction() })
@@ -3770,25 +3846,37 @@ class MainActivity : AppCompatActivity() {
         val range = periodFilterState.dateRangeMillis()
         val endMs = range?.second ?: nowMs
 
+        val (includedAllWallets, includedNormalWallets, payableExclusionsLower) = includedWalletSets()
         var periodIncome = 0L
         var periodExpense = 0L
-        var upToIncome = 0L
-        var upToExpense = 0L
+        var upToNormalMovementLkr = 0L
 
         for (tx in recentTransactions) {
             if (ignoreFuture && tx.timestampMillis > nowMs) continue
             val ts = tx.timestampMillis
             val inPeriod = range == null || ts in range.first..range.second
-            if (inPeriod) {
-                when (tx.type) {
-                    "Income" -> periodIncome += tx.lkrAmountMinor
-                    "Expense" -> periodExpense += tx.lkrAmountMinor
+            val inUpToEnd = carryOver && periodFilterState.mode != PeriodMode.ALL && ts <= endMs
+            if (!inPeriod && !inUpToEnd) continue
+
+            when {
+                tx.type.equals("Income", ignoreCase = true) || tx.type.equals("Expense", ignoreCase = true) -> {
+                    val isIncome = tx.type.equals("Income", ignoreCase = true)
+                    val (eligibleLkr, normalLkr) = eligibleLkrForTx(tx, includedAllWallets, includedNormalWallets)
+                    if (inPeriod && eligibleLkr != 0L) {
+                        if (isIncome) periodIncome = Math.addExact(periodIncome, eligibleLkr)
+                        else periodExpense = Math.addExact(periodExpense, eligibleLkr)
+                    }
+                    if (inUpToEnd && normalLkr != 0L) {
+                        upToNormalMovementLkr = Math.addExact(upToNormalMovementLkr, if (isIncome) normalLkr else -normalLkr)
+                    }
                 }
-            }
-            if (carryOver && ts <= endMs) {
-                when (tx.type) {
-                    "Income" -> upToIncome += tx.lkrAmountMinor
-                    "Expense" -> upToExpense += tx.lkrAmountMinor
+                tx.type.equals("Transfer", ignoreCase = true) -> {
+                    if (inUpToEnd) {
+                        val delta = eligibleTransferNormalLkr(tx, includedNormalWallets)
+                        if (delta != 0L) {
+                            upToNormalMovementLkr = Math.addExact(upToNormalMovementLkr, delta)
+                        }
+                    }
                 }
             }
         }
@@ -3796,8 +3884,23 @@ class MainActivity : AppCompatActivity() {
         val netBalance = when {
             periodFilterState.mode == PeriodMode.ALL -> balanceMinor
             carryOver -> {
-                val includedOpening = wallets.filter { !it.excluded }.sumOf { walletOpeningBalanceLkr(it) }
-                includedOpening + upToIncome - upToExpense
+                val includedOpening = wallets
+                    .filter { !it.excluded && !it.payLaterEnabled }
+                    .sumOf { walletOpeningBalanceLkr(it) }
+                val payableManager = PayableManager.getInstance(this).also { it.reloadFromPrefs() }
+                val needsPayables = payableExclusionsLower.isNotEmpty() || payableManager.getAllPayments().isNotEmpty()
+                val upToEntities = if (needsPayables) {
+                    recentTransactions
+                        .filter { !(ignoreFuture && it.timestampMillis > nowMs) && it.timestampMillis <= endMs }
+                        .map { it.toEntity() }
+                } else emptyList()
+                val paidFromNormalLkr = if (needsPayables) {
+                    payableManager.paidFromIncludedNormalWalletsLkr(includedNormalWallets, upToEntities)
+                } else 0L
+                val outstandingPayablesLkr = if (payableExclusionsLower.isNotEmpty()) {
+                    payableManager.totalOutstandingLiabilityLkr(payableExclusionsLower, upToEntities)
+                } else 0L
+                includedOpening + upToNormalMovementLkr - paidFromNormalLkr - outstandingPayablesLkr
             }
             else -> periodIncome - periodExpense
         }
@@ -3957,7 +4060,7 @@ class MainActivity : AppCompatActivity() {
             if (pendingScrollToNewestOnAdd) {
                 pendingScrollToNewestOnAdd = false
                 binding.transactionsRecyclerView.scrollToPosition(0)
-                binding.homeScreen.smoothScrollTo(0, 0)
+                binding.homeScreen.scrollTo(0, 0)
             }
             binding.transactionsRecyclerView.post {
                 refreshStickyDateCallback?.invoke() ?: updateHomeDailySummary()
@@ -3987,6 +4090,11 @@ class MainActivity : AppCompatActivity() {
         val descending = historySortDescending
         val generation = ++renderTransactionsGeneration
 
+        if (activeRange == null && query.isEmpty() && descending && upcomingPreviews.isEmpty() && dbTransactions.isNotEmpty()) {
+            applyRenderedTransactionsList(persistedSource)
+            return
+        }
+
         if (source.size <= 150) {
             val sorted = filterAndSortTransactions(source, activeRange, query, descending)
             applyRenderedTransactionsList(sorted)
@@ -4013,6 +4121,7 @@ class MainActivity : AppCompatActivity() {
         val range = periodFilterState.dateRangeMillis()
         val rangeStart = range?.first
 
+        val (includedAllWallets, includedNormalWallets, _) = includedWalletSets()
         var priorFlow = 0L
         var periodIncome = 0L
         var periodExpense = 0L
@@ -4021,24 +4130,39 @@ class MainActivity : AppCompatActivity() {
         for (tx in recentTransactions) {
             if (ignoreFuture && tx.timestampMillis > nowMs) continue
             val ts = tx.timestampMillis
-            if (rangeStart != null && ts < rangeStart) {
-                when (tx.type) {
-                    "Income" -> priorFlow += tx.totalMinor
-                    "Expense" -> priorFlow -= tx.totalMinor
-                }
-            }
-            if (range == null || ts in range.first..range.second) {
+            val inPrior = rangeStart != null && ts < rangeStart
+            val inPeriod = range == null || ts in range.first..range.second
+            if (inPeriod) {
                 periodTx.add(tx)
-                when (tx.type) {
-                    "Income" -> periodIncome += tx.totalMinor
-                    "Expense" -> periodExpense += tx.totalMinor
+            }
+            if (!inPrior && !inPeriod) continue
+            when {
+                tx.type.equals("Income", ignoreCase = true) || tx.type.equals("Expense", ignoreCase = true) -> {
+                    val isIncome = tx.type.equals("Income", ignoreCase = true)
+                    val (eligibleLkr, _) = eligibleLkrForTx(tx, includedAllWallets, includedNormalWallets)
+                    if (inPrior && eligibleLkr != 0L) {
+                        priorFlow = Math.addExact(priorFlow, if (isIncome) eligibleLkr else -eligibleLkr)
+                    }
+                    if (inPeriod && eligibleLkr != 0L) {
+                        if (isIncome) periodIncome = Math.addExact(periodIncome, eligibleLkr)
+                        else periodExpense = Math.addExact(periodExpense, eligibleLkr)
+                    }
+                }
+                tx.type.equals("Transfer", ignoreCase = true) -> {
+                    if (inPrior) {
+                        val delta = eligibleTransferNormalLkr(tx, includedNormalWallets)
+                        if (delta != 0L) {
+                            priorFlow = Math.addExact(priorFlow, delta)
+                        }
+                    }
                 }
             }
         }
 
-        val balanceByWallet = computeAllWalletBalances(ignoreFuture, nowMs)
+        val balanceSnapshot = computeWalletBalancesSnapshot(ignoreFuture, nowMs)
         // Statistic Tab Balance / Overview / Expense Structure Preview Cards (Screenshot 003248)
         val walletSnapshots = wallets.map { w ->
+            val fallback = if (w.payLaterEnabled) 0L else w.openingMinor
             WalletSnapshot(
                 name = w.name,
                 type = w.type,
@@ -4047,11 +4171,12 @@ class MainActivity : AppCompatActivity() {
                 currencyCode = w.currencyCode,
                 icon = w.icon,
                 color = w.color,
-                currentBalanceMinor = balanceByWallet[w.name] ?: w.openingMinor,
-                bankLogoId = w.bankLogoId
+                currentBalanceMinor = balanceSnapshot.balanceFor(w.name) ?: fallback,
+                bankLogoId = w.bankLogoId,
+                payLaterEnabled = w.payLaterEnabled
             )
         }
-        val includedOpening = wallets.filter { !it.excluded }.sumOf { it.openingMinor }
+        val includedOpening = wallets.filter { !it.excluded && !it.payLaterEnabled }.sumOf { walletOpeningBalanceLkr(it) }
         val openingPeriodMinor = includedOpening + priorFlow
         val endingPeriodMinor = openingPeriodMinor + periodIncome - periodExpense
         val netFlow = periodIncome - periodExpense
@@ -4418,54 +4543,93 @@ class MainActivity : AppCompatActivity() {
         val eligibleEntities = recentTransactions
             .filter { !(ignoreFuture && it.timestampMillis > nowMs) }
             .map { it.toEntity() }
-        val balanceByWallet = computeAllWalletBalances(ignoreFuture, nowMs)
-        val balances = wallets.map { it to (balanceByWallet[it.name] ?: if (it.payLaterEnabled) 0L else it.openingMinor) }
-        val includedNormalBalances = balances.filter { !it.first.excluded && !it.first.payLaterEnabled }
-        val includedPayableBalances = balances.filter { !it.first.excluded && it.first.payLaterEnabled }
-        val assetsMinor = includedNormalBalances.filter { it.second >= 0L }.sumOf { it.second }
-        val negativeWalletMinor = includedNormalBalances.filter { it.second < 0L }.sumOf { -it.second }
-        val payablesLiabilityMinor = includedPayableBalances.filter { it.second > 0L }.sumOf { it.second }
+        val balanceSnapshot = computeWalletBalancesSnapshot(ignoreFuture, nowMs)
+        val balances = wallets.map { w ->
+            val fallback = if (w.payLaterEnabled) 0L else w.openingMinor
+            w to (balanceSnapshot.balanceFor(w.name) ?: fallback)
+        }
+        val includedWallets = balances.filter { !it.first.excluded }
+        val summaryCurrencyCodes = includedWallets.map {
+            effectiveWalletCurrencyCode(it.first)
+        }.toSet()
+        val singleSummaryCurrency = summaryCurrencyCodes.singleOrNull()
+        fun aggregateBalanceMinor(rawBalance: Long, wallet: Wallet): Long {
+            return if (singleSummaryCurrency != null) {
+                rawBalance
+            } else {
+                WalletBalanceHelper.convertSignedMinorToLkr(
+                    context = this,
+                    signedMinor = rawBalance,
+                    currencyCode = effectiveWalletCurrencyCode(wallet),
+                    transactions = eligibleEntities
+                )
+            }
+        }
+        fun formatSummaryAmount(minor: Long): String = formatSingleOrLkrMinor(minor, singleSummaryCurrency)
+
+        val includedNormalBalances = includedWallets.filter { !it.first.payLaterEnabled }
+        val includedPayableBalances = includedWallets.filter { it.first.payLaterEnabled }
+        val assetsMinor = includedNormalBalances.sumOf { (wallet, bal) ->
+            val converted = aggregateBalanceMinor(bal, wallet)
+            if (converted >= 0L) converted else 0L
+        }
+        val negativeWalletMinor = includedNormalBalances.sumOf { (wallet, bal) ->
+            val converted = aggregateBalanceMinor(bal, wallet)
+            if (converted < 0L) -converted else 0L
+        }
+        val payablesLiabilityMinor = includedPayableBalances.sumOf { (wallet, bal) ->
+            val converted = aggregateBalanceMinor(bal, wallet)
+            if (converted > 0L) converted else 0L
+        }
         val borrowedDebtsMinor = DebtManager.getInstance(this).getTotalBorrowedMinor()
         val totalDebtsMinor = negativeWalletMinor + borrowedDebtsMinor + payablesLiabilityMinor
         val netAssetsMinor = assetsMinor - totalDebtsMinor
 
-        binding.netAssetsText.text = displayMinor(netAssetsMinor)
+        binding.netAssetsText.text = formatSummaryAmount(netAssetsMinor)
         binding.netAssetsText.setTextColor(ContextCompat.getColor(this, if (netAssetsMinor < 0L) R.color.rss_expense else R.color.rss_text))
         binding.accountsBalanceSubtitle.text = if (payablesLiabilityMinor > 0L) {
-            "${wallets.size} accounts connected • Payables: ${displayMinor(payablesLiabilityMinor)}"
+            "${wallets.size} accounts connected • Payables: ${formatSummaryAmount(payablesLiabilityMinor)}"
         } else {
             "${wallets.size} accounts connected"
         }
 
-        // Keep the AI Studio balance metrics in the sticky Wallet header.
+        // Keep the AI Studio balance metrics in the sticky Wallet header consistent with Home.
+        val (includedAllWallets, includedNormalWallets, _) = includedWalletSets()
         var allIncomeMinor = 0L
         var allExpenseMinor = 0L
         val walletIncomeMap = HashMap<String, Long>()
         val walletExpenseMap = HashMap<String, Long>()
         for (tx in recentTransactions) {
-            when (tx.type) {
-                "Income" -> allIncomeMinor += tx.lkrAmountMinor
-                "Expense" -> allExpenseMinor += tx.lkrAmountMinor
-            }
             if (ignoreFuture && tx.timestampMillis > nowMs) continue
+            val isIncome = tx.type.equals("Income", ignoreCase = true)
+            val isExpense = tx.type.equals("Expense", ignoreCase = true)
+            if (!isIncome && !isExpense) continue
+            val (eligibleLkr, _) = eligibleLkrForTx(tx, includedAllWallets, includedNormalWallets)
+            if (eligibleLkr != 0L) {
+                if (isIncome) allIncomeMinor = Math.addExact(allIncomeMinor, eligibleLkr)
+                else allExpenseMinor = Math.addExact(allExpenseMinor, eligibleLkr)
+            }
             val splits = WalletSplitHelper.parseSplits(tx.walletSplitsJson, tx.wallet, tx.totalMinor)
             for (split in splits) {
-                when (tx.type) {
-                    "Income" -> walletIncomeMap[split.wallet] = (walletIncomeMap[split.wallet] ?: 0L) + split.amountMinor
-                    "Expense" -> walletExpenseMap[split.wallet] = (walletExpenseMap[split.wallet] ?: 0L) + split.amountMinor
+                val splitKey = split.wallet.trim().lowercase(Locale.ROOT)
+                if (splitKey.isEmpty()) continue
+                if (isIncome) {
+                    walletIncomeMap[splitKey] = (walletIncomeMap[splitKey] ?: 0L) + split.amountMinor
+                } else {
+                    walletExpenseMap[splitKey] = (walletExpenseMap[splitKey] ?: 0L) + split.amountMinor
                 }
             }
         }
         binding.accountsIncomeText.text = displayLkrMinor(allIncomeMinor)
         binding.accountsExpenseText.text = displayLkrMinor(allExpenseMinor)
 
-        binding.assetsTotalText.text = displayMinor(assetsMinor)
-        binding.debtsTotalText.text = if (totalDebtsMinor > 0L) "-${displayMinor(totalDebtsMinor)}" else displayMinor(0L)
+        binding.assetsTotalText.text = formatSummaryAmount(assetsMinor)
+        binding.debtsTotalText.text = if (totalDebtsMinor > 0L) "-${formatSummaryAmount(totalDebtsMinor)}" else formatSummaryAmount(0L)
 
         // Sync sticky compact card with identical wallet balance metrics
-        binding.accountsStickyNetText.text = displayMinor(netAssetsMinor)
+        binding.accountsStickyNetText.text = formatSummaryAmount(netAssetsMinor)
         binding.accountsStickyNetText.setTextColor(ContextCompat.getColor(this, if (netAssetsMinor < 0L) R.color.rss_expense else R.color.rss_text))
-        binding.accountsStickyAssetsDebts.text = "Assets: ${displayMinor(assetsMinor)} • Debts: ${if (totalDebtsMinor > 0L) "-${displayMinor(totalDebtsMinor)}" else displayMinor(0L)}"
+        binding.accountsStickyAssetsDebts.text = "Assets: ${formatSummaryAmount(assetsMinor)} • Debts: ${if (totalDebtsMinor > 0L) "-${formatSummaryAmount(totalDebtsMinor)}" else formatSummaryAmount(0L)}"
         binding.accountsStickyIncomeExpense.text = "↗ ${displayLkrMinor(allIncomeMinor)} • ↙ ${displayLkrMinor(allExpenseMinor)}"
 
         val surfaceColor = ContextCompat.getColor(this, R.color.rss_surface)
@@ -4480,7 +4644,20 @@ class MainActivity : AppCompatActivity() {
             "tree", "list" -> {
                 val grouped = balances.groupBy { it.first.type.ifBlank { "Accounts" } }
                 grouped.forEach { (groupType, groupBalances) ->
-                    val groupTotal = groupBalances.sumOf { it.second }
+                    val groupCurrencies = groupBalances.map { effectiveWalletCurrencyCode(it.first) }.toSet()
+                    val singleGroupCurrency = groupCurrencies.singleOrNull()
+                    val groupTotal = if (singleGroupCurrency != null) {
+                        groupBalances.sumOf { it.second }
+                    } else {
+                        groupBalances.sumOf { (w, bal) ->
+                            WalletBalanceHelper.convertSignedMinorToLkr(
+                                context = this,
+                                signedMinor = bal,
+                                currencyCode = effectiveWalletCurrencyCode(w),
+                                transactions = eligibleEntities
+                            )
+                        }
+                    }
                     val groupAccent = CategoryIconHelper.badgeForWallet(
                         groupType,
                         groupBalances.firstOrNull()?.first?.icon.orEmpty(),
@@ -4515,7 +4692,7 @@ class MainActivity : AppCompatActivity() {
                         letterSpacing = 0.07f
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                     groupHeader.addView(TextView(this).apply {
-                        text = "${groupBalances.size} • ${displayMinor(groupTotal)}"
+                        text = "${groupBalances.size} • ${formatSingleOrLkrMinor(groupTotal, singleGroupCurrency)}"
                         textSize = 11f
                         setTypeface(typeface, Typeface.BOLD)
                         setTextColor(if (groupTotal < 0L) expenseColor else textColor)
@@ -4592,8 +4769,9 @@ class MainActivity : AppCompatActivity() {
                                 setTextColor(mutedColor)
                             })
                         } else {
-                            val inc = walletIncomeMap[wallet.name] ?: 0L
-                            val exp = walletExpenseMap[wallet.name] ?: 0L
+                            val wKey = wallet.name.trim().lowercase(Locale.ROOT)
+                            val inc = walletIncomeMap[wKey] ?: 0L
+                            val exp = walletExpenseMap[wKey] ?: 0L
                             val metricsRow = LinearLayout(this).apply {
                                 orientation = LinearLayout.HORIZONTAL
                                 gravity = Gravity.CENTER_VERTICAL
@@ -4717,8 +4895,9 @@ class MainActivity : AppCompatActivity() {
                                 setPadding(0, dp(2), 0, 0)
                             })
                         } else {
-                            val inc = walletIncomeMap[wallet.name] ?: 0L
-                            val exp = walletExpenseMap[wallet.name] ?: 0L
+                            val wKey = wallet.name.trim().lowercase(Locale.ROOT)
+                            val inc = walletIncomeMap[wKey] ?: 0L
+                            val exp = walletExpenseMap[wKey] ?: 0L
                             tile.addView(TextView(this).apply {
                                 text = "↗${formatWalletDisplayMinor(wallet, inc)} ↙${formatWalletDisplayMinor(wallet, exp)}"
                                 textSize = 8f
@@ -4931,8 +5110,9 @@ class MainActivity : AppCompatActivity() {
                                     gravity = Gravity.END
                                 }, LinearLayout.LayoutParams(0, -2, 1f))
                             } else {
-                                val incBal = walletIncomeMap[wallet.name] ?: 0L
-                                val expBal = walletExpenseMap[wallet.name] ?: 0L
+                                val wKey = wallet.name.trim().lowercase(Locale.ROOT)
+                                val incBal = walletIncomeMap[wKey] ?: 0L
+                                val expBal = walletExpenseMap[wKey] ?: 0L
                                 bottomPill.addView(TextView(this).apply {
                                     text = "↗ ${formatWalletDisplayMinor(wallet, incBal)}"
                                     textSize = 8.8f
@@ -5308,13 +5488,22 @@ class MainActivity : AppCompatActivity() {
                         )
                         wallet.openingMinor = updatedInitial
                     }
-                    persistState()
                     refreshAllScreens()
+                    persistState()
                     Snackbar.make(binding.root, "Initial amount updated. Existing transactions were preserved.", Snackbar.LENGTH_LONG).show()
                 } else {
                     val diff = targetMinor - currentBalanceMinor
                     if (diff != 0L) {
                         val adjAmt = kotlin.math.abs(diff)
+                        val walletCurrency = effectiveWalletCurrencyCode(wallet)
+                        val rateScaled = WalletBalanceHelper.resolveRateToLkrScaled(
+                            context = this@MainActivity,
+                            currencyCode = walletCurrency,
+                            transactions = recentTransactions.map { it.toEntity() }
+                        ).let { if (it > 0L) it else HistoricalCurrencyConversion.RATE_SCALE }
+                        val adjLkrAmt = if (walletCurrency == "LKR") adjAmt else runCatching {
+                            HistoricalCurrencyConversion.convertMinorToLkr(adjAmt, walletCurrency, rateScaled)
+                        }.getOrDefault(adjAmt)
                         val adjTx = UiTransaction(
                             type = if (diff > 0L) "Income" else "Expense",
                             count = 1L,
@@ -5326,12 +5515,15 @@ class MainActivity : AppCompatActivity() {
                             memo = "Manual wallet balance adjustment",
                             items = emptyList(),
                             recurring = false,
-                            timestampMillis = System.currentTimeMillis()
+                            timestampMillis = System.currentTimeMillis(),
+                            currencyCode = walletCurrency,
+                            lkrAmountMinor = adjLkrAmt,
+                            exchangeRateToLkrScaled = rateScaled
                         )
                         recentTransactions.add(0, adjTx)
                         lifecycleScope.launch(Dispatchers.IO) { transactionRepository.insert(adjTx.toEntity()) }
-                        persistState()
                         refreshAllScreens()
+                        persistState()
                         Snackbar.make(binding.root, "Updated ${wallet.name} balance with a transaction.", Snackbar.LENGTH_SHORT).show()
                     }
                 }
@@ -5962,8 +6154,8 @@ class MainActivity : AppCompatActivity() {
                 if (from >= 0 && to >= 0 && from != to) {
                     val moved = wallets.removeAt(from)
                     wallets.add(to, moved)
-                    persistState()
                     refreshAllScreens()
+                    persistState()
                 }
                 return true
             }
@@ -6024,7 +6216,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     syncTransactionsToDatabase()
                 }
-                persistState(); refreshAllScreens(); dialog.dismiss()
+                refreshAllScreens(); persistState(); dialog.dismiss()
             }
         }
         dialog.show()
@@ -6088,74 +6280,178 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun computeAllWalletBalances(ignoreFuture: Boolean, nowMs: Long): Map<String, Long> {
-        val payableManager = PayableManager.getInstance(this).also { it.reloadFromPrefs() }
-        val normalWallets = mutableListOf<Pair<String, Long>>()
-        val payableWallets = mutableListOf<String>()
-        wallets.forEach { w ->
-            if (w.payLaterEnabled) payableWallets.add(w.name)
-            else normalWallets.add(w.name to w.openingMinor)
-        }
-        val entries = ArrayList<WalletBalanceEntry>(recentTransactions.size)
-        val entities = ArrayList<Transaction>(recentTransactions.size)
-        for (tx in recentTransactions) {
-            if (ignoreFuture && tx.timestampMillis > nowMs) continue
-            entries.add(WalletBalanceEntry(tx.type, tx.totalMinor, tx.wallet, tx.walletSplitsJson))
-            entities.add(tx.toEntity())
-        }
-        val result = WalletSplitHelper.computeWalletBalances(
-            wallets = normalWallets,
-            entries = entries,
-            extraDeductionsByLower = payableManager.paidByNormalWallet()
-        ).toMutableMap()
-        payableWallets.forEach { pName ->
-            result[pName] = payableManager.totalOutstandingForWallet(pName, entities)
-        }
-        return result
+    private fun walletDefinitions(): List<WalletBalanceHelper.WalletDefinition> = wallets.map { w ->
+        WalletBalanceHelper.WalletDefinition(
+            name = w.name,
+            type = w.type,
+            openingMinor = if (w.payLaterEnabled) 0L else w.openingMinor,
+            icon = w.icon,
+            color = w.color,
+            excluded = w.excluded,
+            currencyCode = w.currencyCode,
+            bankLogoId = w.bankLogoId,
+            payLaterEnabled = w.payLaterEnabled
+        )
     }
 
+    private fun effectiveWalletCurrencyCode(wallet: Wallet): String {
+        val configured = wallet.currencyCode.trim()
+        if (configured.isNotEmpty()) return configured.uppercase(Locale.ROOT)
+        return CurrencyManager.getSelectedCurrency(this).code.uppercase(Locale.ROOT)
+    }
+
+    private fun formatSingleOrLkrMinor(minor: Long, singleCurrencyCode: String?): String {
+        if (hideAmounts) return "••••••"
+        val code = singleCurrencyCode?.trim()?.uppercase(Locale.ROOT)
+        if (!code.isNullOrEmpty()) {
+            val cur = CurrencyManager.findByCode(code)
+            if (cur != null) return CurrencyManager.formatMinorWithCurrency(this, minor, cur)
+        }
+        return formatLkrMinor(minor)
+    }
+
+    private fun includedWalletSets(): Triple<HashSet<String>, HashSet<String>, HashMap<String, Boolean>> {
+        val includedNormalWallets = HashSet<String>(wallets.size * 2)
+        val includedAllWallets = HashSet<String>(wallets.size * 2)
+        val payableExclusionsLower = HashMap<String, Boolean>()
+        for (i in wallets.indices) {
+            val w = wallets[i]
+            val key = w.name.trim().lowercase(Locale.ROOT)
+            if (key.isEmpty()) continue
+            if (!w.excluded) {
+                includedAllWallets.add(key)
+                if (!w.payLaterEnabled) includedNormalWallets.add(key)
+            }
+            if (w.payLaterEnabled) {
+                payableExclusionsLower[key] = w.excluded
+            }
+        }
+        return Triple(includedAllWallets, includedNormalWallets, payableExclusionsLower)
+    }
+
+    private fun txMinorToLkr(amountMinor: Long, tx: UiTransaction): Long {
+        if (amountMinor == 0L) return 0L
+        val code = tx.currencyCode.trim().uppercase(Locale.ROOT).ifBlank { "LKR" }
+        if (code == "LKR") return amountMinor
+        val rate = tx.exchangeRateToLkrScaled.takeIf { it > 0L }
+            ?: OnlineExchangeRateManager.cachedRateToLkr(this, code, allowStale = true).takeIf { it > 0L }
+            ?: 0L
+        if (rate <= 0L) return amountMinor
+        return runCatching {
+            HistoricalCurrencyConversion.convertMinorToLkr(amountMinor, code, rate)
+        }.getOrDefault(amountMinor)
+    }
+
+    private fun eligibleLkrForTx(
+        tx: UiTransaction,
+        includedAllWallets: Set<String>,
+        includedNormalWallets: Set<String>
+    ): Pair<Long, Long> {
+        val splitsRaw = tx.walletSplitsJson
+        if (splitsRaw.isEmpty() || splitsRaw == "[]") {
+            val wKey = tx.wallet.trim().lowercase(Locale.ROOT)
+            if (wKey !in includedAllWallets) return 0L to 0L
+            val lkrAmt = txMinorToLkr(tx.totalMinor, tx)
+            val normalAmt = if (wKey in includedNormalWallets) lkrAmt else 0L
+            return lkrAmt to normalAmt
+        }
+        val explicit = WalletSplitHelper.parseExplicitSplits(splitsRaw)
+        if (explicit.isEmpty()) {
+            val wKey = tx.wallet.trim().lowercase(Locale.ROOT)
+            if (wKey !in includedAllWallets) return 0L to 0L
+            val lkrAmt = txMinorToLkr(tx.totalMinor, tx)
+            val normalAmt = if (wKey in includedNormalWallets) lkrAmt else 0L
+            return lkrAmt to normalAmt
+        }
+        var totalEligibleLkr = 0L
+        var normalEligibleLkr = 0L
+        for (j in explicit.indices) {
+            val split = explicit[j]
+            val sKey = split.wallet.trim().lowercase(Locale.ROOT)
+            if (sKey in includedAllWallets) {
+                val lkrAmt = txMinorToLkr(split.amountMinor, tx)
+                totalEligibleLkr = Math.addExact(totalEligibleLkr, lkrAmt)
+                if (sKey in includedNormalWallets) {
+                    normalEligibleLkr = Math.addExact(normalEligibleLkr, lkrAmt)
+                }
+            }
+        }
+        return totalEligibleLkr to normalEligibleLkr
+    }
+
+    private fun eligibleTransferNormalLkr(tx: UiTransaction, includedNormalWallets: Set<String>): Long {
+        val arrowIdx = tx.wallet.indexOf('→')
+        if (arrowIdx <= 0 || tx.wallet.indexOf('→', arrowIdx + 1) >= 0) return 0L
+        val sourceName = tx.wallet.substring(0, arrowIdx).trim().lowercase(Locale.ROOT)
+        val targetName = tx.wallet.substring(arrowIdx + 1).trim().lowercase(Locale.ROOT)
+        if (sourceName == targetName) return 0L
+        val sourceIncluded = sourceName in includedNormalWallets
+        val targetIncluded = targetName in includedNormalWallets
+        if (!sourceIncluded && !targetIncluded) return 0L
+        val splitsRaw = tx.walletSplitsJson
+        val details = if (splitsRaw.isEmpty() || splitsRaw == "[]") null
+            else WalletSplitHelper.parseTransferCurrencyDetails(splitsRaw)
+        var delta = 0L
+        if (sourceIncluded) {
+            val source = txMinorToLkr(tx.totalMinor, tx)
+            delta = Math.addExact(delta, -source)
+        }
+        if (targetIncluded) {
+            val targetAmount = details?.targetAmountMinor ?: tx.totalMinor
+            val targetCurrency = (details?.targetCurrencyCode ?: tx.currencyCode).trim().uppercase(Locale.ROOT).ifBlank { "LKR" }
+            val targetRate = (details?.targetExchangeRateToLkrScaled ?: tx.exchangeRateToLkrScaled).takeIf { it > 0L }
+                ?: OnlineExchangeRateManager.cachedRateToLkr(this, targetCurrency, allowStale = true).takeIf { it > 0L }
+                ?: 0L
+            val target = if (targetCurrency == "LKR" || targetRate <= 0L) {
+                targetAmount
+            } else {
+                runCatching {
+                    HistoricalCurrencyConversion.convertMinorToLkr(targetAmount, targetCurrency, targetRate)
+                }.getOrDefault(targetAmount)
+            }
+            delta = Math.addExact(delta, target)
+        }
+        return delta
+    }
+
+    private fun computeWalletBalancesSnapshot(
+        ignoreFuture: Boolean = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false),
+        nowMs: Long = System.currentTimeMillis()
+    ): WalletBalanceHelper.WalletBalanceSnapshot = WalletBalanceHelper.computeWalletBalancesSnapshot(
+        context = this,
+        transactions = recentTransactions.map { it.toEntity() },
+        definitions = walletDefinitions(),
+        ignoreFuture = ignoreFuture,
+        nowMs = nowMs
+    )
+
+    private fun computeAllWalletBalances(ignoreFuture: Boolean, nowMs: Long): Map<String, Long> =
+        computeWalletBalancesSnapshot(ignoreFuture, nowMs).byExactName
+
     private fun walletBalance(wallet: Wallet): Long {
-        val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
-        val nowMs = System.currentTimeMillis()
-        val payableManager = PayableManager.getInstance(this).also { it.reloadFromPrefs() }
-        if (wallet.payLaterEnabled) {
-            val entities = recentTransactions
-                .filter { !(ignoreFuture && it.timestampMillis > nowMs) }
-                .map { it.toEntity() }
-            return payableManager.totalOutstandingForWallet(wallet.name, entities)
-        }
-        var balance = wallet.openingMinor
-        recentTransactions.forEach { tx ->
-            if (ignoreFuture && tx.timestampMillis > nowMs) return@forEach
-            balance += WalletSplitHelper.signedDeltaForWallet(
-                type = tx.type,
-                targetWallet = wallet.name,
-                totalMinor = tx.totalMinor,
-                walletField = tx.wallet,
-                walletSplitsJson = tx.walletSplitsJson
-            )
-        }
-        balance -= payableManager.paidAmountForNormalWallet(wallet.name)
-        return balance
+        val fallback = if (wallet.payLaterEnabled) 0L else wallet.openingMinor
+        return computeWalletBalancesSnapshot().balanceFor(wallet.name) ?: fallback
     }
 
     private fun walletOpeningBalanceLkr(wallet: Wallet): Long {
-        val code = wallet.currencyCode.ifBlank { CurrencyManager.getSelectedCurrency(this).code }
+        val code = effectiveWalletCurrencyCode(wallet)
         val rate = if (code.equals("LKR", true)) HistoricalCurrencyConversion.RATE_SCALE else {
-            OnlineExchangeRateManager.cachedRateToLkr(this, code).takeIf { it > 0L }
-                ?: recentTransactions.firstOrNull { it.currencyCode.equals(code, true) }
-                    ?.exchangeRateToLkrScaled?.takeIf { it > 0L }
+            OnlineExchangeRateManager.cachedRateToLkr(this, code, allowStale = true).takeIf { it > 0L }
+                ?: recentTransactions.firstOrNull { it.currencyCode.equals(code, true) && it.exchangeRateToLkrScaled > 0L }
+                    ?.exchangeRateToLkrScaled
                 ?: recentTransactions.asSequence()
                     .mapNotNull { WalletSplitHelper.parseTransferCurrencyDetails(it.walletSplitsJson) }
-                    .firstOrNull { it.targetCurrencyCode.equals(code, true) }
+                    .firstOrNull { it.targetCurrencyCode.equals(code, true) && it.targetExchangeRateToLkrScaled > 0L }
                     ?.targetExchangeRateToLkrScaled
-                    ?.takeIf { it > 0L }
                 ?: 0L
         }
         if (rate <= 0L) return 0L
-        return runCatching {
-            HistoricalCurrencyConversion.convertMinorToLkr(wallet.openingMinor, code, rate)
+        if (wallet.openingMinor == 0L) return 0L
+        val absOpening = if (wallet.openingMinor == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(wallet.openingMinor)
+        val absLkr = runCatching {
+            HistoricalCurrencyConversion.convertMinorToLkr(absOpening, code, rate)
         }.getOrDefault(0L)
+        return if (wallet.openingMinor < 0L) -absLkr else absLkr
     }
 
     private fun refreshOnlineExchangeRates() {
@@ -6192,11 +6488,22 @@ class MainActivity : AppCompatActivity() {
         }
         val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
         val nowMs = System.currentTimeMillis()
-        val eligibleEntities = recentTransactions
-            .filter { !(ignoreFuture && it.timestampMillis > nowMs) }
-            .map { it.toEntity() }
-        val paidFromNormalLkr = payableManager.paidFromIncludedNormalWalletsLkr(includedNormalWallets, eligibleEntities)
-        val outstandingPayablesLkr = payableManager.totalOutstandingLiabilityLkr(payableExclusionsLower, eligibleEntities)
+        val needsPayableCalculation = payableExclusionsLower.isNotEmpty() || payableManager.getAllPayments().isNotEmpty()
+        val eligibleEntities = if (!needsPayableCalculation) {
+            emptyList()
+        } else if (dbTransactions.size == recentTransactions.size) {
+            if (ignoreFuture) dbTransactions.filter { it.date <= nowMs } else dbTransactions
+        } else {
+            recentTransactions
+                .filter { !(ignoreFuture && it.timestampMillis > nowMs) }
+                .map { it.toEntity() }
+        }
+        val paidFromNormalLkr = if (needsPayableCalculation) {
+            payableManager.paidFromIncludedNormalWalletsLkr(includedNormalWallets, eligibleEntities)
+        } else 0L
+        val outstandingPayablesLkr = if (payableExclusionsLower.isNotEmpty()) {
+            payableManager.totalOutstandingLiabilityLkr(payableExclusionsLower, eligibleEntities)
+        } else 0L
 
         if (recentTransactions.isEmpty()) {
             balanceMinor = openingLkr - paidFromNormalLkr
@@ -6408,8 +6715,7 @@ class MainActivity : AppCompatActivity() {
         if (categories.isEmpty()) categories.addAll(defaultCategories)
 
         wallets.clear()
-        val rawWallets = listOf(prefs.getString("wallets", null), prefs.getString("wallets_json", null))
-            .firstOrNull { !it.isNullOrBlank() && runCatching { JSONArray(it).length() > 0 }.getOrDefault(false) }
+        val rawWallets = WalletBalanceHelper.loadWalletsRawJson(this)
         rawWallets?.let { raw ->
             try {
                 val a = JSONArray(raw)

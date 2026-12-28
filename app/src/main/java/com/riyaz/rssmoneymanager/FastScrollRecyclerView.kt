@@ -33,6 +33,7 @@ class FastScrollRecyclerView @JvmOverloads constructor(
     private var touchStartedInScreenEdge = false
     private var draggingParent = false
     private var sentCancelToSuper = false
+    private var lastDragOrScrollDy = 0
     private var velocityTracker: VelocityTracker? = null
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val minFlingVelocity = ViewConfiguration.get(context).scaledMinimumFlingVelocity
@@ -47,6 +48,27 @@ class FastScrollRecyclerView @JvmOverloads constructor(
 
     private var lastBoundedMode: Boolean? = null
 
+    init {
+        addOnScrollListener(object : OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (dy != 0) {
+                    lastDragOrScrollDy = dy
+                    if (isBoundedMode() && dy < 0 && scrollState == SCROLL_STATE_SETTLING && !canScrollVertically(-1)) {
+                        stopScroll()
+                        expandParentToTopIfNeeded()
+                    }
+                }
+            }
+
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (isBoundedMode() && newState == SCROLL_STATE_IDLE && lastDragOrScrollDy < 0 && !draggingParent && !canScrollVertically(-1)) {
+                    expandParentToTopIfNeeded()
+                    lastDragOrScrollDy = 0
+                }
+            }
+        })
+    }
+
     private fun findParentScrollView(): ScrollView? {
         var current = parent
         while (current is View) {
@@ -54,6 +76,13 @@ class FastScrollRecyclerView @JvmOverloads constructor(
             current = current.parent
         }
         return null
+    }
+
+    private fun expandParentToTopIfNeeded() {
+        val parentScroll = findParentScrollView() ?: return
+        if (parentScroll.scrollY > 0 && !canScrollVertically(-1)) {
+            parentScroll.smoothScrollTo(0, 0)
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -136,6 +165,7 @@ class FastScrollRecyclerView @JvmOverloads constructor(
                 touchStartedInScreenEdge = SwipeTabNavigator.isEdgeTouch(this, event.rawX)
                 draggingParent = false
                 sentCancelToSuper = false
+                lastDragOrScrollDy = 0
                 if (bounded) {
                     // Immediately stop lingering inertia so touch feels instantaneous.
                     stopScroll()
@@ -202,6 +232,7 @@ class FastScrollRecyclerView @JvmOverloads constructor(
                 pendingDyRemainder = 0f
                 draggingParent = false
                 sentCancelToSuper = false
+                lastDragOrScrollDy = 0
                 if (!touchStartedInScreenEdge) {
                     parent?.requestDisallowInterceptTouchEvent(true)
                 }
@@ -214,6 +245,7 @@ class FastScrollRecyclerView @JvmOverloads constructor(
                 pendingDyRemainder = rawDy - dy
 
                 if (dy == 0) return true
+                lastDragOrScrollDy = dy
 
                 val parentMax = maxScrollOf(parentScroll)
                 val parentRemainingDown = (parentMax - parentScroll.scrollY).coerceAtLeast(0)
@@ -267,6 +299,7 @@ class FastScrollRecyclerView @JvmOverloads constructor(
                     vy = vt.yVelocity
                 }
                 val wasDraggingParent = draggingParent || sentCancelToSuper
+                val wasReturningToTop = lastDragOrScrollDy < 0 || vy > 0f
                 val parentMax = maxScrollOf(parentScroll)
                 val parentRemainingDown = (parentMax - parentScroll.scrollY).coerceAtLeast(0)
                 resetGestureState()
@@ -297,15 +330,21 @@ class FastScrollRecyclerView @JvmOverloads constructor(
                             if (canScrollVertically(-1)) {
                                 fling(0, (-vy).toInt())
                             } else if (parentScroll.scrollY > 0) {
-                                parentScroll.fling((-vy).toInt())
+                                parentScroll.smoothScrollTo(0, 0)
                             } else {
                                 onPullDownAtTop?.invoke()
                             }
                         }
+                    } else if (wasReturningToTop && !canScrollVertically(-1) && parentScroll.scrollY > 0) {
+                        parentScroll.smoothScrollTo(0, 0)
                     }
                     return true
                 }
-                return super.onTouchEvent(event)
+                val handled = super.onTouchEvent(event)
+                if (scrollState != SCROLL_STATE_SETTLING && wasReturningToTop && !canScrollVertically(-1) && parentScroll.scrollY > 0) {
+                    parentScroll.smoothScrollTo(0, 0)
+                }
+                return handled
             }
             MotionEvent.ACTION_CANCEL -> {
                 resetGestureState()

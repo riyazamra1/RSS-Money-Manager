@@ -638,6 +638,15 @@ object BackupRestoreManager {
                 if (tx.walletSplitsJson.isNotBlank()) {
                     put("walletSplitsJson", tx.walletSplitsJson)
                 }
+                if (!tx.currencyCode.equals("LKR", true) && tx.currencyCode.isNotBlank()) {
+                    put("currencyCode", tx.currencyCode)
+                }
+                if (tx.lkrAmountMinor != tx.amount) {
+                    put("lkrAmountMinor", tx.lkrAmountMinor)
+                }
+                if (tx.exchangeRateToLkrScaled != HistoricalCurrencyConversion.RATE_SCALE) {
+                    put("exchangeRateToLkrScaled", tx.exchangeRateToLkrScaled)
+                }
             })
         }
         arr
@@ -703,6 +712,12 @@ object BackupRestoreManager {
             }
             val dateMillis = if (rawDate in 1L..99_999_999_999L) rawDate * 1000L else rawDate
             require(dateMillis > 0L) { "Transaction row " + (i + 1) + " has no valid original date." }
+            val currencyCode = obj.optString("currencyCode", "LKR").trim().uppercase().ifBlank { "LKR" }
+            val rateScaled = obj.optLong(
+                "exchangeRateToLkrScaled",
+                HistoricalCurrencyConversion.RATE_SCALE
+            ).let { if (it > 0L) it else HistoricalCurrencyConversion.RATE_SCALE }
+            val lkrAmountMinor = obj.optLong("lkrAmountMinor", totalMinor)
             entities += Transaction(
                 id = 0L,
                 amount = totalMinor,
@@ -717,7 +732,10 @@ object BackupRestoreManager {
                 recurring = obj.optBoolean("recurring", false),
                 itemsJson = itemsArr.toString(),
                 walletSplitsJson = rawSplitsJson,
-                photoPath = restoreReceiptPhoto(context, obj.optString("photoDataBase64"))
+                photoPath = restoreReceiptPhoto(context, obj.optString("photoDataBase64")),
+                currencyCode = currencyCode,
+                lkrAmountMinor = lkrAmountMinor,
+                exchangeRateToLkrScaled = rateScaled
             )
         }
         val database = AppDatabase.getInstance(context.applicationContext)

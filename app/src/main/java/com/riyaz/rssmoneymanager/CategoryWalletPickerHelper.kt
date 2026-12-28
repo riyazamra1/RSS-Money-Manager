@@ -606,6 +606,14 @@ object CategoryWalletPickerHelper {
                     chunk.forEachIndexed { colIdx, wallet ->
                         val chosen = wallet.name.equals(selected, true)
                         val accent = if (wallet.color != Color.TRANSPARENT) wallet.color else theme.accent
+                        val rawCustomLabel = walletLabel?.invoke(wallet.name)?.trim().orEmpty()
+                        val balanceSubtitle = when {
+                            rawCustomLabel.isEmpty() -> ""
+                            rawCustomLabel.equals(wallet.name, ignoreCase = true) -> ""
+                            rawCustomLabel.startsWith(wallet.name, ignoreCase = true) ->
+                                rawCustomLabel.substring(wallet.name.length).trim().trimStart('•', '·', '-', ':', ' ')
+                            else -> rawCustomLabel
+                        }
                         if (isIconMode) {
                             val tile = LinearLayout(context).apply {
                                 orientation = LinearLayout.VERTICAL
@@ -651,13 +659,30 @@ object CategoryWalletPickerHelper {
                                 setTextColor(if (chosen) theme.accent else textColor)
                                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 5) }
                             })
+                            if (balanceSubtitle.isNotEmpty()) {
+                                val isNegOrDue = balanceSubtitle.contains("Due", ignoreCase = true) || balanceSubtitle.contains("-")
+                                tile.addView(TextView(context).apply {
+                                    text = balanceSubtitle
+                                    textSize = 9.5f
+                                    gravity = Gravity.CENTER
+                                    maxLines = 1
+                                    ellipsize = android.text.TextUtils.TruncateAt.END
+                                    setTypeface(null, Typeface.BOLD)
+                                    setTextColor(
+                                        if (isNegOrDue) androidx.core.content.ContextCompat.getColor(context, R.color.rss_expense)
+                                        else androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted)
+                                    )
+                                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 2) }
+                                })
+                            }
                             row.addView(tile)
                         } else {
                             val tile = LinearLayout(context).apply {
                                 orientation = LinearLayout.VERTICAL
                                 gravity = Gravity.CENTER
+                                minimumHeight = dp(context, 162)
                                 setPadding(dp(context, 10), dp(context, 12), dp(context, 10), dp(context, 12))
-                                layoutParams = LinearLayout.LayoutParams(0, dp(context, 154), 1f).apply {
+                                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
                                     setMargins(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4))
                                 }
                                 background = GradientDrawable().apply {
@@ -680,7 +705,7 @@ object CategoryWalletPickerHelper {
                                     icon = wallet.icon,
                                     color = wallet.color,
                                     bankLogoId = wallet.bankLogoId,
-                                    sizeDp = 64
+                                    sizeDp = 60
                                 )
                             )
                             tile.addView(TextView(context).apply {
@@ -691,18 +716,34 @@ object CategoryWalletPickerHelper {
                                 ellipsize = android.text.TextUtils.TruncateAt.END
                                 setTypeface(if (chosen) Typeface.DEFAULT_BOLD else Typeface.create("sans-serif-medium", Typeface.NORMAL))
                                 setTextColor(if (chosen) theme.accent else textColor)
-                                setPadding(0, dp(context, 9), 0, 0)
+                                setPadding(0, dp(context, 8), 0, 0)
                             })
+                            if (balanceSubtitle.isNotEmpty()) {
+                                val isNegOrDue = balanceSubtitle.contains("Due", ignoreCase = true) || balanceSubtitle.contains("-")
+                                tile.addView(TextView(context).apply {
+                                    text = balanceSubtitle
+                                    textSize = 12f
+                                    gravity = Gravity.CENTER
+                                    maxLines = 1
+                                    ellipsize = android.text.TextUtils.TruncateAt.END
+                                    setTypeface(null, Typeface.BOLD)
+                                    setTextColor(
+                                        if (isNegOrDue) androidx.core.content.ContextCompat.getColor(context, R.color.rss_expense)
+                                        else textColor
+                                    )
+                                    setPadding(0, dp(context, 3), 0, 0)
+                                })
+                            }
                             tile.addView(TextView(context).apply {
                                 text = if (wallet.payLaterEnabled) "${wallet.type} • Pay Later" else wallet.type
-                                textSize = 11f
+                                textSize = 10.5f
                                 gravity = Gravity.CENTER
                                 maxLines = 1
                                 setTextColor(
                                     if (wallet.payLaterEnabled) androidx.core.content.ContextCompat.getColor(context, R.color.rss_orange)
                                     else androidx.core.content.ContextCompat.getColor(context, R.color.rss_muted)
                                 )
-                                setPadding(0, dp(context, 3), 0, 0)
+                                setPadding(0, dp(context, 2), 0, 0)
                             })
                             row.addView(tile)
                         }

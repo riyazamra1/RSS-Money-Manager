@@ -580,41 +580,19 @@ class PayableManager private constructor(private val appContext: Context) {
             nowMs: Long = System.currentTimeMillis()
         ): Map<String, Long> {
             val appCtx = context.applicationContext ?: context
-            val prefs = appCtx.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-            val rawWallets = listOf(prefs.getString("wallets_json", null), prefs.getString("wallets", null))
-                .firstOrNull { !it.isNullOrBlank() && runCatching { JSONArray(it).length() > 0 }.getOrDefault(false) }
-
-            val normalWallets = mutableListOf<Pair<String, Long>>()
-            val payableNamesLower = HashSet<String>()
-            if (!rawWallets.isNullOrBlank()) {
-                runCatching {
-                    val arr = JSONArray(rawWallets)
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val name = obj.optString("name").trim()
-                        if (name.isEmpty()) continue
-                        if (obj.optBoolean("payLaterEnabled", false)) {
-                            payableNamesLower.add(name.lowercase(Locale.ROOT))
-                        } else {
-                            normalWallets.add(name to obj.optLong("openingMinor", 0L))
-                        }
-                    }
-                }
+            val defs = WalletBalanceHelper.loadWalletDefinitions(appCtx).ifEmpty {
+                listOf(WalletBalanceHelper.WalletDefinition("Cash", "Cash", 0L))
             }
-            if (normalWallets.isEmpty() && payableNamesLower.isEmpty()) {
-                normalWallets.add("Cash" to 0L)
-            }
-
-            val eligible = if (ignoreFuture) transactions.filter { it.date <= nowMs } else transactions
-            val entries = eligible.filter { it.id >= 0L }.map {
-                WalletBalanceEntry(it.type, it.amount, it.wallet, it.walletSplitsJson)
-            }
-            val paidByNormal = getInstance(appCtx).paidByNormalWallet()
-            return WalletSplitHelper.computeWalletBalances(
-                wallets = normalWallets,
-                entries = entries,
-                extraDeductionsByLower = paidByNormal
+            val normalDefs = defs.filter { !it.payLaterEnabled }
+            if (normalDefs.isEmpty()) return emptyMap()
+            val snapshot = WalletBalanceHelper.computeWalletBalancesSnapshot(
+                context = appCtx,
+                transactions = transactions,
+                definitions = normalDefs,
+                ignoreFuture = ignoreFuture,
+                nowMs = nowMs
             )
+            return snapshot.byExactName
         }
 
         fun toJsonArray(list: List<PayablePayment>): JSONArray = JSONArray().apply {
