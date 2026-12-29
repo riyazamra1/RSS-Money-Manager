@@ -162,6 +162,34 @@ object WalletBalanceHelper {
         return WalletBalanceSnapshot(byExactName = exactMap, byLowerName = lowerMap)
     }
 
+    /**
+     * Canonical app-wide net balance: included normal wallet assets minus included Pay Later
+     * liabilities. Every wallet is converted independently using its own currency and the
+     * historical rates stored with its transactions.
+     */
+    fun computeNetBalanceLkr(
+        context: Context,
+        snapshot: WalletBalanceSnapshot,
+        definitions: List<WalletDefinition>,
+        transactions: List<Transaction>
+    ): Long {
+        var totalLkr = 0L
+        for (wallet in definitions) {
+            if (wallet.excluded) continue
+            val rawBalance = snapshot.balanceFor(wallet.name)
+                ?: if (wallet.payLaterEnabled) 0L else wallet.openingMinor
+            val signedBalance = if (wallet.payLaterEnabled) -rawBalance else rawBalance
+            val converted = convertSignedMinorToLkr(
+                context = context,
+                signedMinor = signedBalance,
+                currencyCode = walletCurrencyCode(context, wallet.name, definitions),
+                transactions = transactions
+            )
+            totalLkr = Math.addExact(totalLkr, converted)
+        }
+        return totalLkr
+    }
+
     fun resolveRateToLkrScaled(
         context: Context,
         currencyCode: String,

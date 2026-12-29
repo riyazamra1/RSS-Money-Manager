@@ -734,4 +734,55 @@ class PayableWalletSystemTest {
         assertEquals(880_000L, availableBalances()["Cash"])
         assertEquals(420_000L, availableBalances()["Bank"])
     }
+    @Test
+    fun canonicalNetBalanceMatchesAllWalletsAfterIncomeExpenseSplitAndTransfer() {
+        seedWallets(cashOpeningMinor = 1_000_000L, bankOpeningMinor = 800_000L)
+        val definitions = WalletBalanceHelper.loadWalletDefinitions(appContext).map {
+            it.copy(currencyCode = "LKR")
+        }
+        val transactions = listOf(
+            Transaction(
+                id = 101L, amount = 200_000L, description = "Salary", category = "Income",
+                type = "Income", wallet = "Cash", currencyCode = "LKR",
+                lkrAmountMinor = 200_000L
+            ),
+            Transaction(
+                id = 102L, amount = 50_000L, description = "Supplies", category = "Expense",
+                type = "Expense", wallet = "Cash + Bank",
+                walletSplitsJson = WalletSplitHelper.encodeSplits(
+                    listOf(WalletSplit("Cash", 20_000L), WalletSplit("Bank", 30_000L))
+                ),
+                currencyCode = "LKR", lkrAmountMinor = 50_000L
+            ),
+            Transaction(
+                id = 103L, amount = 100_000L, description = "Cash to Bank", category = "Transfer",
+                type = "Transfer", wallet = "Cash → Bank", currencyCode = "LKR",
+                lkrAmountMinor = 100_000L
+            ),
+            Transaction(
+                id = 104L, amount = 300_000L, description = "Supplier invoice", category = "Supplies",
+                type = "Expense", wallet = "Supplier Payable", currencyCode = "LKR",
+                lkrAmountMinor = 300_000L
+            )
+        )
+
+        val snapshot = WalletBalanceHelper.computeWalletBalancesSnapshot(
+            context = appContext,
+            transactions = transactions,
+            definitions = definitions,
+            ignoreFuture = false
+        )
+        assertEquals(1_080_000L, snapshot.balanceFor("Cash"))
+        assertEquals(870_000L, snapshot.balanceFor("Bank"))
+        assertEquals(300_000L, snapshot.balanceFor("Supplier Payable"))
+
+        val net = WalletBalanceHelper.computeNetBalanceLkr(
+            context = appContext,
+            snapshot = snapshot,
+            definitions = definitions,
+            transactions = transactions
+        )
+        assertEquals("Net balance must equal Cash + Bank - Payable liability", 1_650_000L, net)
+    }
+
 }

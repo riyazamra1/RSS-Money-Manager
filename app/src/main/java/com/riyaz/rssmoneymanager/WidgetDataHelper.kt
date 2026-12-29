@@ -97,29 +97,13 @@ object WidgetDataHelper {
             else totalExpense += eligibleAmt
         }
 
-        val selectedCode = CurrencyManager.getSelectedCurrency(appContext).code
-        val distinctIncludedCurrencies = walletDefs.asSequence()
-            .filter { !it.excluded }
-            .map { it.currencyCode.ifBlank { selectedCode }.uppercase(java.util.Locale.ROOT) }
-            .toSet()
-        val hasMixedCurrencies = distinctIncludedCurrencies.size > 1 ||
-            (distinctIncludedCurrencies.size == 1 && !distinctIncludedCurrencies.first().equals("LKR", true) &&
-                WalletBalanceHelper.resolveRateToLkrScaled(appContext, distinctIncludedCurrencies.first(), eligibleTransactions) > 0L)
-
-        // Net balance = non-excluded normal wallet balances minus non-excluded Payable liabilities
-        val netBalance = walletDefs.indices
-            .filter { !walletDefs[it].excluded }
-            .sumOf { idx ->
-                val wDef = walletDefs[idx]
-                val bal = walletBalances[idx].balanceMinor
-                val signed = if (wDef.payLaterEnabled) -bal else bal
-                if (hasMixedCurrencies) {
-                    val code = wDef.currencyCode.ifBlank { selectedCode }
-                    WalletBalanceHelper.convertSignedMinorToLkr(appContext, signed, code, eligibleTransactions)
-                } else {
-                    signed
-                }
-            }
+        // Use the same canonical calculation as Home and Accounts.
+        val netBalance = WalletBalanceHelper.computeNetBalanceLkr(
+            context = appContext,
+            snapshot = balanceSnapshot,
+            definitions = walletDefs,
+            transactions = eligibleTransactions
+        )
 
         val now = Calendar.getInstance()
         val nowYear = now.get(Calendar.YEAR)

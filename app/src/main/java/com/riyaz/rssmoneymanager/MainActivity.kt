@@ -6472,142 +6472,48 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun recalculateFinancialState() {
-        val payableManager = PayableManager.getInstance(this).also { it.reloadFromPrefs() }
-        val openingLkr = wallets.asSequence()
-            .filterNot { it.excluded || it.payLaterEnabled }
-            .sumOf { walletOpeningBalanceLkr(it) }
-        val includedNormalWallets = HashSet<String>(wallets.size * 2)
-        val includedAllWallets = HashSet<String>(wallets.size * 2)
-        val payableExclusionsLower = HashMap<String, Boolean>()
-        for (i in wallets.indices) {
-            val w = wallets[i]
-            val key = w.name.trim().lowercase(Locale.ROOT)
-            if (key.isEmpty()) continue
-            if (!w.excluded) {
-                includedAllWallets.add(key)
-                if (!w.payLaterEnabled) includedNormalWallets.add(key)
-            }
-            if (w.payLaterEnabled) {
-                payableExclusionsLower[key] = w.excluded
-            }
-        }
         val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
         val nowMs = System.currentTimeMillis()
-        val needsPayableCalculation = payableExclusionsLower.isNotEmpty() || payableManager.getAllPayments().isNotEmpty()
-        val eligibleEntities = if (!needsPayableCalculation) {
-            emptyList()
-        } else if (dbTransactions.size == recentTransactions.size) {
-            if (ignoreFuture) dbTransactions.filter { it.date <= nowMs } else dbTransactions
-        } else {
-            recentTransactions
-                .filter { !(ignoreFuture && it.timestampMillis > nowMs) }
-                .map { it.toEntity() }
-        }
-        val paidFromNormalLkr = if (needsPayableCalculation) {
-            payableManager.paidFromIncludedNormalWalletsLkr(includedNormalWallets, eligibleEntities)
-        } else 0L
-        val outstandingPayablesLkr = if (payableExclusionsLower.isNotEmpty()) {
-            payableManager.totalOutstandingLiabilityLkr(payableExclusionsLower, eligibleEntities)
-        } else 0L
+        val entities = recentTransactions.map { it.toEntity() }
+        val definitions = walletDefinitions()
+        val snapshot = WalletBalanceHelper.computeWalletBalancesSnapshot(
+            context = this,
+            transactions = entities,
+            definitions = definitions,
+            ignoreFuture = ignoreFuture,
+            nowMs = nowMs
+        )
 
-        if (recentTransactions.isEmpty()) {
-            balanceMinor = openingLkr - paidFromNormalLkr
-            incomeMinor = 0L
-            expenseMinor = 0L
-            return
-        }
+        // Home balance now uses the exact same per-wallet snapshot as Accounts and widgets.
+        // This removes the former second, separately-maintained balance calculation.
+        balanceMinor = WalletBalanceHelper.computeNetBalanceLkr(
+            context = this,
+            snapshot = snapshot,
+            definitions = definitions,
+            transactions = entities.filter { !(ignoreFuture && it.date > nowMs) }
+        )
 
-        var normalMovementLkr = 0L
+        val (includedAllWallets, _, _) = includedWalletSets()
         var incomeTotal = 0L
         var expenseTotal = 0L
-        for (i in recentTransactions.indices) {
-            val tx = recentTransactions[i]
+        for (tx in recentTransactions) {
             if (ignoreFuture && tx.timestampMillis > nowMs) continue
+            if (!tx.type.equals("Income", ignoreCase = true) &&
+                !tx.type.equals("Expense", ignoreCase = true)
+            ) continue
 
-            when (tx.type) {
-                "Income", "Expense" -> {
-                    val isIncome = tx.type == "Income"
-                    val splitsRaw = tx.walletSplitsJson
-                    var normalEligibleLkr = 0L
-                    var totalEligibleLkr = 0L
-                    if (splitsRaw.isEmpty() || splitsRaw == "[]") {
-                        // Fast zero-allocation path for standard single-wallet transactions (>98% of rows).
-                        val wKey = tx.wallet.trim().lowercase(Locale.ROOT)
-                        if (wKey in includedAllWallets) {
-                            val lkrAmt = HistoricalCurrencyConversion.convertMinorToLkr(
-                                tx.totalMinor, tx.currencyCode, tx.exchangeRateToLkrScaled
-                            )
-                            totalEligibleLkr = lkrAmt
-                            if (wKey in includedNormalWallets) normalEligibleLkr = lkrAmt
-                        }
-                    } else {
-                        val explicit = WalletSplitHelper.parseExplicitSplits(splitsRaw)
-                        if (explicit.isNotEmpty()) {
-                            for (j in explicit.indices) {
-                                val split = explicit[j]
-                                val sKey = split.wallet.trim().lowercase(Locale.ROOT)
-                                if (sKey in includedAllWallets) {
-                                    val lkrAmt = HistoricalCurrencyConversion.convertMinorToLkr(
-                                        split.amountMinor, tx.currencyCode, tx.exchangeRateToLkrScaled
-                                    )
-                                    totalEligibleLkr = Math.addExact(totalEligibleLkr, lkrAmt)
-                                    if (sKey in includedNormalWallets) {
-                                        normalEligibleLkr = Math.addExact(normalEligibleLkr, lkrAmt)
-                                    }
-                                }
-                            }
-                        } else {
-                            val wKey = tx.wallet.trim().lowercase(Locale.ROOT)
-                            if (wKey in includedAllWallets) {
-                                val lkrAmt = HistoricalCurrencyConversion.convertMinorToLkr(
-                                    tx.totalMinor, tx.currencyCode, tx.exchangeRateToLkrScaled
-                                )
-                                totalEligibleLkr = lkrAmt
-                                if (wKey in includedNormalWallets) normalEligibleLkr = lkrAmt
-                            }
-                        }
-                    }
-                    if (normalEligibleLkr != 0L) {
-                        normalMovementLkr = Math.addExact(normalMovementLkr, if (isIncome) normalEligibleLkr else -normalEligibleLkr)
-                    }
-                    if (totalEligibleLkr != 0L) {
-                        if (isIncome) incomeTotal = Math.addExact(incomeTotal, totalEligibleLkr)
-                        else expenseTotal = Math.addExact(expenseTotal, totalEligibleLkr)
-                    }
-                }
-                "Transfer" -> {
-                    val arrowIdx = tx.wallet.indexOf('→')
-                    if (arrowIdx > 0 && tx.wallet.indexOf('→', arrowIdx + 1) < 0) {
-                        val sourceName = tx.wallet.substring(0, arrowIdx).trim().lowercase(Locale.ROOT)
-                        val targetName = tx.wallet.substring(arrowIdx + 1).trim().lowercase(Locale.ROOT)
-                        val sourceIncluded = sourceName in includedNormalWallets
-                        val targetIncluded = targetName in includedNormalWallets
-                        if (sourceIncluded || targetIncluded) {
-                            val splitsRaw = tx.walletSplitsJson
-                            val details = if (splitsRaw.isEmpty() || splitsRaw == "[]") null
-                                else WalletSplitHelper.parseTransferCurrencyDetails(splitsRaw)
-                            if (sourceIncluded) {
-                                val source = HistoricalCurrencyConversion.convertMinorToLkr(
-                                    tx.totalMinor, tx.currencyCode, tx.exchangeRateToLkrScaled
-                                )
-                                normalMovementLkr = Math.addExact(normalMovementLkr, -source)
-                            }
-                            if (targetIncluded) {
-                                val targetAmount = details?.targetAmountMinor ?: tx.totalMinor
-                                val targetCurrency = details?.targetCurrencyCode ?: tx.currencyCode
-                                val targetRate = details?.targetExchangeRateToLkrScaled ?: tx.exchangeRateToLkrScaled
-                                val target = HistoricalCurrencyConversion.convertMinorToLkr(
-                                    targetAmount, targetCurrency, targetRate
-                                )
-                                normalMovementLkr = Math.addExact(normalMovementLkr, target)
-                            }
-                        }
-                    }
-                }
+            val (eligibleLkr, _) = eligibleLkrForTx(
+                tx = tx,
+                includedAllWallets = includedAllWallets,
+                includedNormalWallets = emptySet()
+            )
+            if (eligibleLkr == 0L) continue
+            if (tx.type.equals("Income", ignoreCase = true)) {
+                incomeTotal = Math.addExact(incomeTotal, eligibleLkr)
+            } else {
+                expenseTotal = Math.addExact(expenseTotal, eligibleLkr)
             }
         }
-        val spendableCashLkr = openingLkr + normalMovementLkr - paidFromNormalLkr
-        balanceMinor = spendableCashLkr - outstandingPayablesLkr
         incomeMinor = incomeTotal
         expenseMinor = expenseTotal
     }
