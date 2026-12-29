@@ -3,6 +3,7 @@ package com.riyaz.rssmoneymanager
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
@@ -16,21 +17,23 @@ import android.widget.TextView
 import java.util.Collections
 import java.util.WeakHashMap
 
-/**
- * Shared RSS numeric keypad. It only attaches to EditTexts whose inputType is numeric;
- * ordinary text, email and password inputs retain the Android keyboard.
- */
+/** Shared numeric keypad for numeric fields outside the dedicated transaction editor. */
 object RssNumberKeypad {
-    private data class Host(val panel: LinearLayout, var target: EditText? = null)
+    private data class Host(val panel: LinearLayout, val preview: TextView, var target: EditText? = null)
     private val hosts = WeakHashMap<ViewGroup, Host>()
     private val attached = Collections.newSetFromMap(WeakHashMap<EditText, Boolean>())
+    private val observedRoots = Collections.newSetFromMap(WeakHashMap<ViewGroup, Boolean>())
 
     fun install(activity: Activity) {
         if (activity is AddTransactionActivity || activity.isFinishing || activity.isDestroyed) return
         val decor = activity.window?.decorView as? ViewGroup ?: return
-        decor.post {
-            if (!activity.isFinishing && !activity.isDestroyed) scan(decor)
+        if (observedRoots.add(decor)) {
+            decor.viewTreeObserver.addOnGlobalFocusChangeListener { _, newFocus ->
+                val focused = newFocus as? EditText
+                if (focused == null || !isNumeric(focused)) hide(decor)
+            }
         }
+        decor.post { if (!activity.isFinishing && !activity.isDestroyed) scan(decor) }
         decor.viewTreeObserver.addOnGlobalLayoutListener {
             if (!activity.isFinishing && !activity.isDestroyed) scan(decor)
         }
@@ -41,17 +44,22 @@ object RssNumberKeypad {
         if (!isNumeric(field) || !attached.add(field)) return
         field.showSoftInputOnFocus = false
         field.setOnFocusChangeListener { view, hasFocus ->
-            if (hasFocus) show(view as EditText)
+            if (hasFocus) {
+                show(view as EditText)
+            } else {
+                view.post {
+                    val decor = view.rootView as? ViewGroup ?: return@post
+                    val host = hosts[decor]
+                    if (host?.target === view && !view.hasFocus()) hide(decor)
+                }
+            }
         }
         field.setOnClickListener { show(field) }
     }
 
     private fun scan(view: View) {
-        if (view is EditText) {
-            attach(view)
-        } else if (view is ViewGroup) {
-            for (index in 0 until view.childCount) scan(view.getChildAt(index))
-        }
+        if (view is EditText) attach(view)
+        else if (view is ViewGroup) for (index in 0 until view.childCount) scan(view.getChildAt(index))
     }
 
     private fun isNumeric(field: EditText): Boolean =
@@ -65,119 +73,140 @@ object RssNumberKeypad {
         (field.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
             ?.hideSoftInputFromWindow(field.windowToken, 0)
         if (!field.hasFocus()) field.requestFocus()
+        refreshPreview(host, field)
         host.panel.visibility = View.VISIBLE
         host.panel.bringToFront()
     }
 
     private fun createHost(context: Context, decor: ViewGroup): Host {
+        val theme = ThemeManager.getColorTheme(context)
+        val dark = ThemeManager.isDarkActive(context)
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 10))
+            setPadding(dp(context, 7), dp(context, 7), dp(context, 7), dp(context, 5))
             background = GradientDrawable().apply {
-                setColor(Color.rgb(25, 31, 43))
-                cornerRadius = dp(context, 18).toFloat()
+                cornerRadius = dp(context, 20).toFloat()
+                setColor(if (dark) Color.rgb(31, 36, 47) else Color.rgb(242, 246, 252))
+                setStroke(dp(context, 1), Color.argb(45, Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent)))
             }
             elevation = dp(context, 18).toFloat()
             visibility = View.GONE
             isClickable = true
-            isFocusable = true
+            isFocusable = false
         }
-        val header = TextView(context).apply {
-            text = "RSS NUMBER KEYPAD"
-            setTextColor(Color.rgb(190, 200, 215))
-            textSize = 10f
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(context, 5))
+        val preview = TextView(context).apply {
+            text = "AMOUNT  •  0"
+            textSize = 12.5f
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(if (dark) Color.LTGRAY else Color.DKGRAY)
+            setPadding(dp(context, 8), 0, dp(context, 8), dp(context, 5))
+            maxLines = 1
         }
-        panel.addView(header, LinearLayout.LayoutParams(-1, dp(context, 20)))
-        val rows = listOf(
-            listOf("1", "2", "3", "⌫"),
-            listOf("4", "5", "6", "−"),
-            listOf("7", "8", "9", "."),
-            listOf("Done", "0", "00", "✓")
-        )
+        panel.addView(preview, LinearLayout.LayoutParams(-1, dp(context, 32)))
+        val rows = listOf(listOf("7", "8", "9"), listOf("4", "5", "6"), listOf("1", "2", "3"), listOf(".", "0", "⌫"))
         rows.forEach { labels ->
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-1, dp(context, 46)).apply { bottomMargin = dp(context, 5) }
             }
-            labels.forEach { label ->
+            labels.forEachIndexed { index, label ->
+                val delete = label == "⌫"
                 val key = TextView(context).apply {
                     text = label
+                    textSize = if (delete) 21f else 20f
+                    setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
                     gravity = Gravity.CENTER
-                    textSize = if (label == "Done" || label == "✓") 13f else 18f
-                    setTextColor(if (label == "Done" || label == "✓") Color.rgb(25, 31, 43) else Color.WHITE)
+                    setTextColor(if (delete) theme.accent else if (dark) Color.WHITE else Color.DKGRAY)
                     background = GradientDrawable().apply {
-                        cornerRadius = dp(context, 9).toFloat()
-                        setColor(if (label == "Done" || label == "✓") Color.rgb(255, 205, 55) else Color.rgb(53, 63, 80))
+                        cornerRadius = dp(context, 14).toFloat()
+                        setColor(when { delete -> theme.accentSoft(dark); dark -> Color.rgb(45, 51, 64); else -> Color.WHITE })
+                        setStroke(dp(context, 1), Color.argb(28, Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent)))
                     }
                     isClickable = true
                     isFocusable = false
+                    contentDescription = if (delete) "Delete last digit" else if (label == ".") "Decimal point" else label
+                    layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { if (index > 0) marginStart = dp(context, 7) }
                     setOnClickListener {
                         val target = hosts[decor]?.target ?: return@setOnClickListener
                         when (label) {
-                            "Done", "✓" -> hide(decor)
-                            "⌫" -> deleteBeforeCursor(target)
-                            "−" -> toggleMinus(target)
+                            "⌫" -> deleteAtCursor(target)
                             "." -> if (allowsDecimal(target) && !target.text.toString().contains('.')) insert(target, ".")
                             else -> insert(target, label)
                         }
+                        hosts[decor]?.let { refreshPreview(it, target) }
                     }
                 }
-                val lp = LinearLayout.LayoutParams(0, dp(context, 43), 1f).apply {
-                    marginStart = dp(context, 3); marginEnd = dp(context, 3)
-                    topMargin = dp(context, 3); bottomMargin = dp(context, 3)
-                }
-                row.addView(key, lp)
+                row.addView(key)
             }
-            panel.addView(row, LinearLayout.LayoutParams(-1, -2))
+            panel.addView(row)
         }
-        val params = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-            leftMargin = dp(context, 8); rightMargin = dp(context, 8)
-            bottomMargin = dp(context, 8)
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, dp(context, 40))
         }
-        decor.addView(panel, params)
-        return Host(panel)
+        fun actionButton(label: String, primary: Boolean, action: () -> Unit) = TextView(context).apply {
+            text = label
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(if (primary) theme.onAccent else theme.accent)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(context, 12).toFloat()
+                setColor(if (primary) theme.accent else theme.accentSoft(dark))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { if (!primary) marginEnd = dp(context, 7) }
+            isClickable = true
+            setOnClickListener(action)
+        }
+        actions.addView(actionButton("Clear", false) {
+            hosts[decor]?.target?.let { target ->
+                target.text?.clear()
+                refreshPreview(hosts[decor]!!, target)
+            }
+        })
+        actions.addView(actionButton("Done", true) { hide(decor) })
+        panel.addView(actions)
+        decor.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+            leftMargin = dp(context, 8); rightMargin = dp(context, 8); bottomMargin = dp(context, 8)
+        })
+        return Host(panel, preview)
     }
 
-    private fun allowsDecimal(field: EditText): Boolean =
+    private fun refreshPreview(host: Host, field: EditText) {
+        val label = field.hint?.toString()?.takeIf { it.isNotBlank() }
+            ?: field.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+            ?: "AMOUNT"
+        host.preview.text = "$label  •  ${field.text?.toString()?.ifBlank { "0" } ?: "0"}"
+    }
+
+    private fun allowsDecimal(field: EditText) =
         (field.inputType and InputType.TYPE_NUMBER_FLAG_DECIMAL) != 0
 
     private fun insert(field: EditText, value: String) {
-        val start = field.selectionStart.coerceAtLeast(0)
-        val end = field.selectionEnd.coerceAtLeast(start)
+        val length = field.text?.length ?: 0
+        val start = field.selectionStart.coerceIn(0, length)
+        val end = field.selectionEnd.coerceIn(start, length)
         field.text?.replace(start, end, value)
         field.setSelection((start + value.length).coerceAtMost(field.text?.length ?: 0))
     }
 
-    private fun deleteBeforeCursor(field: EditText) {
-        val start = field.selectionStart.coerceAtLeast(0)
-        val end = field.selectionEnd.coerceAtLeast(start)
-        if (start != end) {
-            field.text?.delete(start, end)
-            field.setSelection(start)
-        } else if (start > 0) {
-            field.text?.delete(start - 1, start)
-            field.setSelection(start - 1)
+    private fun deleteAtCursor(field: EditText) {
+        val length = field.text?.length ?: 0
+        val start = field.selectionStart.coerceIn(0, length)
+        val end = field.selectionEnd.coerceIn(start, length)
+        when {
+            start != end -> field.text?.delete(start, end)
+            start > 0 -> field.text?.delete(start - 1, start)
         }
-    }
-
-    private fun toggleMinus(field: EditText) {
-        if ((field.inputType and InputType.TYPE_NUMBER_FLAG_SIGNED) == 0) return
-        val current = field.text?.toString().orEmpty()
-        if (current.startsWith("-")) {
-            field.text?.delete(0, 1)
-            field.setSelection(field.text?.length ?: 0)
-        } else {
-            field.text?.insert(0, "-")
-            field.setSelection(field.text?.length ?: 0)
-        }
+        field.setSelection(if (start != end) start else (start - 1).coerceAtLeast(0))
     }
 
     private fun hide(decor: ViewGroup) {
         hosts[decor]?.panel?.visibility = View.GONE
     }
 
-    private fun dp(context: Context, value: Int): Int =
+    private fun dp(context: Context, value: Int) =
         (value * context.resources.displayMetrics.density).toInt()
 }
