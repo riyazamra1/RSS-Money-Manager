@@ -7,6 +7,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.Window
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -23,10 +25,37 @@ object RssNumberKeypad {
     private val hosts = WeakHashMap<ViewGroup, Host>()
     private val attached = Collections.newSetFromMap(WeakHashMap<EditText, Boolean>())
     private val observedRoots = Collections.newSetFromMap(WeakHashMap<ViewGroup, Boolean>())
+    private val wrappedWindows = Collections.newSetFromMap(WeakHashMap<Window, Boolean>())
 
     fun install(activity: Activity) {
         if (activity is AddTransactionActivity || activity.isFinishing || activity.isDestroyed) return
-        val decor = activity.window?.decorView as? ViewGroup ?: return
+        val window = activity.window ?: return
+        val decor = window.decorView as? ViewGroup ?: return
+        if (wrappedWindows.add(window)) {
+            val original = window.callback
+            if (original != null) {
+                window.callback = object : Window.Callback by original {
+                    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                            val host = hosts[decor]
+                            val target = host?.target
+                            if (host?.panel?.visibility == View.VISIBLE && target != null) {
+                                val panelBounds = android.graphics.Rect()
+                                val targetBounds = android.graphics.Rect()
+                                host.panel.getGlobalVisibleRect(panelBounds)
+                                target.getGlobalVisibleRect(targetBounds)
+                                val x = event.rawX.toInt()
+                                val y = event.rawY.toInt()
+                                if (!panelBounds.contains(x, y) && !targetBounds.contains(x, y)) {
+                                    hide(decor)
+                                }
+                            }
+                        }
+                        return original.dispatchTouchEvent(event)
+                    }
+                }
+            }
+        }
         if (observedRoots.add(decor)) {
             decor.viewTreeObserver.addOnGlobalFocusChangeListener { _, newFocus ->
                 val focused = newFocus as? EditText
