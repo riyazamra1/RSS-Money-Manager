@@ -43,7 +43,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="false"
-            android:theme="@style/AppTheme" />
+            android:theme="@style/AppLaunchTheme" />
 
         <activity
             android:name=".AddTransactionActivity"

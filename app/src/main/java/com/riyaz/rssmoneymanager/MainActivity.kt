@@ -126,6 +126,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var trendChartView: TrendLineChartView
     private lateinit var pieChartView: CategoryPieChartView
+    private var chartsInitialized = false
     private lateinit var appUpdateController: AppUpdateController
     private val activeOverlays = mutableListOf<View>()
 
@@ -297,7 +298,6 @@ class MainActivity : AppCompatActivity() {
 
         observeRssCoreSyncEvents()
 
-        setupCharts()
         setupTransactionsRecyclerView()
         setupBottomNavigation()
         setupSlideDrawer()
@@ -1536,6 +1536,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupCharts() {
+        if (chartsInitialized) return
+        chartsInitialized = true
         trendChartView = TrendLineChartView(this)
         binding.reportsLineChartHost.addView(trendChartView, FrameLayout.LayoutParams(-1, -1))
         pieChartView = CategoryPieChartView(this)
@@ -3235,8 +3237,10 @@ class MainActivity : AppCompatActivity() {
         updateHomeViewModeUi()
         renderThemeSwatches()
         updateBottomNavAccent(colorTheme)
-        trendChartView.invalidate()
-        pieChartView.invalidate()
+        if (chartsInitialized) {
+            trendChartView.invalidate()
+            pieChartView.invalidate()
+        }
     }
 
     private fun updateBottomNavAccent(colorTheme: AppColorTheme) {
@@ -4115,6 +4119,7 @@ class MainActivity : AppCompatActivity() {
         periodFilterState.matches(timestampMillis)
 
     private fun renderReports() {
+        setupCharts()
         updatePeriodHeaderLabels()
         val ignoreFuture = prefs.getBoolean(RssKitMenuActivity.KEY_IGNORE_FUTURE, false)
         val nowMs = System.currentTimeMillis()

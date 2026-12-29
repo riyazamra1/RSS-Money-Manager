@@ -41,12 +41,19 @@
 
     <style name="AppTheme" parent="Base.AppTheme" />
 
+    <!-- Show the existing branded artwork while MainActivity is inflating its first frame. -->
+    <style name="AppLaunchTheme" parent="AppTheme">
+        <item name="android:windowBackground">@drawable/splash_screen_art</item>
+        <item name="android:statusBarColor">#F1EDD9</item>
+        <item name="android:navigationBarColor">#F1EDD9</item>
+    </style>
+
     <!-- Splash screen always uses the exact artwork cream background so the RSS logo is crisp -->
     <style name="FullSplashTheme" parent="Theme.Material3.Light.NoActionBar">
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">#F1EDD9</item>
         <item name="android:navigationBarColor">#F1EDD9</item>
-        <item name="android:windowBackground">#F1EDD9</item>
+        <item name="android:windowBackground">@drawable/splash_screen_art</item>
     </style>
 
     <style name="SplashTheme" parent="Theme.SplashScreen">

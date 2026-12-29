@@ -37,12 +37,17 @@ class SplashActivity : AppCompatActivity() {
             RETURNING_DURATION_MS
         }
 
+        // Keep the branded artwork in the Activity window on every launch. The
+        // returning-user route is intentionally immediate, but must never expose
+        // the plain post-system-splash theme as an empty page.
+        setContentView(R.layout.activity_splash)
+        findViewById<TextView>(R.id.splash_footer_version)?.text =
+            "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+        val progressBar = findViewById<ProgressBar>(R.id.splash_progress)
+        val statusText = findViewById<TextView>(R.id.splash_status_text)
         if (isFirstInstallLaunch) {
-            setContentView(R.layout.activity_splash)
-            findViewById<TextView>(R.id.splash_footer_version)?.text =
-                "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
-            findViewById<TextView>(R.id.splash_status_text)?.visibility = View.VISIBLE
-            val progressBar = findViewById<ProgressBar>(R.id.splash_progress)
+            statusText?.visibility = View.VISIBLE
+            progressBar?.visibility = View.VISIBLE
             progressBar?.max = 100
             progressBar?.progress = 0
             progressAnimator = ValueAnimator.ofInt(0, 100).apply {
@@ -53,6 +58,9 @@ class SplashActivity : AppCompatActivity() {
                 }
                 start()
             }
+        } else {
+            statusText?.visibility = View.GONE
+            progressBar?.visibility = View.GONE
         }
 
         // Guarantee routing after the minimum display time even if animations are disabled.
