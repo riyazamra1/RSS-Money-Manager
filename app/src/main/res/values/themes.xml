@@ -15,7 +15,6 @@
         <item name="android:colorAccent">@color/rss_blue</item>
         <item name="colorSecondary">@color/rss_blue</item>
     </style>
-
     <style name="RssAlertDialogTheme" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="colorPrimary">@color/rss_blue</item>
         <item name="colorOnPrimary">@color/rss_surface</item>
@@ -23,7 +22,6 @@
         <item name="android:textColorPrimary">@color/rss_text</item>
         <item name="android:textColorSecondary">@color/rss_muted</item>
     </style>
-
     <style name="RssExportTheme" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/rss_blue</item>
         <item name="colorOnPrimary">@color/rss_surface</item>
@@ -38,26 +36,22 @@
         <item name="colorControlActivated">@color/rss_blue</item>
         <item name="android:windowBackground">@color/rss_surface</item>
     </style>
-
     <style name="AppTheme" parent="Base.AppTheme" />
-
-    <!-- Show the existing branded artwork while MainActivity is inflating its first frame. -->
     <style name="AppLaunchTheme" parent="AppTheme">
         <item name="android:windowBackground">@drawable/splash_screen_art</item>
         <item name="android:statusBarColor">#F1EDD9</item>
         <item name="android:navigationBarColor">#F1EDD9</item>
     </style>
-
     <style name="FullSplashTheme" parent="Theme.Material3.Light.NoActionBar">
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">#F1EDD9</item>
         <item name="android:navigationBarColor">#F1EDD9</item>
         <item name="android:windowBackground">@drawable/splash_screen_art</item>
     </style>
-
     <style name="SplashTheme" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#F1EDD9</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_inset_logo</item>
+        <!-- Keep Android's required launch transition, but hide its duplicate round app-logo icon. -->
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
         <item name="postSplashScreenTheme">@style/FullSplashTheme</item>
     </style>
 </resources>
