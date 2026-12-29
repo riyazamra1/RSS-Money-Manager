@@ -187,7 +187,7 @@ object RssNumberKeypad {
             }
             layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { if (!primary) marginEnd = dp(context, 7) }
             isClickable = true
-            setOnClickListener(action)
+            setOnClickListener { action() }
         }
         actions.addView(actionButton("Clear", false) {
             hosts[decor]?.target?.let { target ->
