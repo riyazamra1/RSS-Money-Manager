@@ -208,6 +208,8 @@ object RecurringPickerBottomSheet {
         val scroll = ScrollView(context).apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
+        RssNumberKeypad.attach(timesEdit)
+
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(10))
@@ -257,6 +259,8 @@ object RecurringPickerBottomSheet {
                 marginEnd = dp(10)
             }
         }
+
+        RssNumberKeypad.attach(intervalEdit)
 
         val timesEdit = EditText(context).apply {
             setText(chosenTimes.toString())

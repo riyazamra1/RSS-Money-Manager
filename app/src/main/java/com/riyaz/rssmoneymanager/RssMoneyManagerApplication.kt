@@ -77,6 +77,7 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
             override fun onActivityResumed(activity: Activity) {
                 if (activity is AppCompatActivity) {
                     GlobalAppLockHelper.enforceIfNeeded(activity)
+                    RssNumberKeypad.install(activity)
                 }
             }
             override fun onActivityPaused(activity: Activity) {}
