@@ -523,6 +523,45 @@ object FeatureScreensOverlay {
                 }
                 detailCard.addView(withdrawBtn)
 
+                val goalWalletSwitchRow = Switch(context).apply {
+                    text = "Update Wallet & Transactions: ${if (g.updateWalletAndTransactions) "ON" else "OFF"}"
+                    textSize = 13.5f
+                    setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                    isChecked = g.updateWalletAndTransactions
+                    layoutParams = LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) }
+                    setOnCheckedChangeListener { _, checked ->
+                        val curGoal = goals.getOrNull(realIndex) ?: g
+                        if (checked && WalletIntegrationHelper.resolveRealWallet(context, curGoal.walletName) == null) {
+                            WalletIntegrationHelper.promptWalletSelection(
+                                context = context,
+                                root = root,
+                                activeOverlays = activeOverlays,
+                                assignedWallet = curGoal.walletName,
+                                title = "Select Wallet for \"${curGoal.name}\"",
+                                onSelected = { picked ->
+                                    curGoal.walletName = picked
+                                    curGoal.updateWalletAndTransactions = true
+                                    text = "Update Wallet & Transactions: ON"
+                                    onGoalsChanged()
+                                    refreshDetail()
+                                    refreshList()
+                                },
+                                onCanceled = {
+                                    isChecked = false
+                                    text = "Update Wallet & Transactions: OFF"
+                                }
+                            )
+                        } else {
+                            curGoal.updateWalletAndTransactions = checked
+                            text = "Update Wallet & Transactions: ${if (checked) "ON" else "OFF"}"
+                            onGoalsChanged()
+                            refreshDetail()
+                            refreshList()
+                        }
+                    }
+                }
+                detailCard.addView(goalWalletSwitchRow)
+
                 val compactDetailCard = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -758,17 +797,16 @@ object FeatureScreensOverlay {
                                     InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
                                 )
                                 val noteInput = IconColorPickerHelper.styledEditText(context, "Note (optional)", dep.note)
-                                val editorWrap = LinearLayout(context).apply {
-                                    orientation = LinearLayout.VERTICAL
-                                    setPadding(dp(20), dp(12), dp(20), dp(4))
-                                    addView(amountInput)
-                                    addView(noteInput)
-                                }
-                                MaterialAlertDialogBuilder(context)
-                                    .setTitle("Edit Goal Deposit")
-                                    .setView(editorWrap)
-                                    .setNegativeButton("Cancel", null)
-                                    .setPositiveButton("Save") { _, _ ->
+                                lateinit var editOverlay: IconColorPickerHelper.FullScreenOverlayHandle
+                                editOverlay = IconColorPickerHelper.openFullScreenOverlay(
+                                    context = context,
+                                    root = root,
+                                    activeOverlays = activeOverlays,
+                                    title = "Edit Goal Deposit",
+                                    screenTag = "goal_deposit_edit_fullscreen",
+                                    elevationDp = 42f,
+                                    bottomButtonLabel = "Save Deposit",
+                                    onBottomButton = {
                                         val newAmount = parseMinor(amountInput.text.toString())
                                         val allowedMax = (curGoal.targetMinor - curGoal.currentMinor + dep.amountMinor).coerceAtLeast(dep.amountMinor)
                                         val depositIndex = curGoal.deposits.indexOfFirst { it.id == dep.id }
@@ -790,6 +828,7 @@ object FeatureScreensOverlay {
                                                 onGoalsChanged()
                                                 refreshDetail()
                                                 refreshList()
+                                                editOverlay.dismiss()
                                             }
                                             if (dep.linkedTxMarker.isNotBlank() && dep.walletName.isNotBlank()) {
                                                 integrationScope.launch {
@@ -814,7 +853,17 @@ object FeatureScreensOverlay {
                                             }
                                         }
                                     }
-                                    .show()
+                                )
+                                val card = LinearLayout(context).apply {
+                                    orientation = LinearLayout.VERTICAL
+                                    setBackgroundResource(R.drawable.surface_card)
+                                    setPadding(dp(16), dp(14), dp(16), dp(14))
+                                    addView(IconColorPickerHelper.sectionLabel(context, "Deposit Amount"))
+                                    addView(amountInput)
+                                    addView(IconColorPickerHelper.sectionLabel(context, "Note (optional)"))
+                                    addView(noteInput)
+                                }
+                                editOverlay.content.addView(card)
                             })
                             depositActions.addView(depositActionChip("Duplicate", "#059669") {
                                 IconColorPickerHelper.showActionConfirm(
@@ -931,18 +980,16 @@ object FeatureScreensOverlay {
                         InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
                     )
                     val noteInput = IconColorPickerHelper.styledEditText(context, "Note (optional)", "")
-                    val wrap = LinearLayout(context).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(20), dp(12), dp(20), 0)
-                        addView(amtInput)
-                        addView(noteInput)
-                    }
-                    MaterialAlertDialogBuilder(context)
-                        .setTitle("Withdraw from ${g.name}")
-                        .setMessage("Available goal balance: ${formatGoalMinor(g, g.currentMinor)}")
-                        .setView(wrap)
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Withdraw") { _, _ ->
+                    lateinit var withdrawOverlay: IconColorPickerHelper.FullScreenOverlayHandle
+                    withdrawOverlay = IconColorPickerHelper.openFullScreenOverlay(
+                        context = context,
+                        root = root,
+                        activeOverlays = activeOverlays,
+                        title = "Withdraw from ${g.name}",
+                        screenTag = "goal_withdraw_fullscreen",
+                        elevationDp = 42f,
+                        bottomButtonLabel = "Withdraw",
+                        onBottomButton = {
                             val amount = parseMinor(amtInput.text.toString())
                             val curGoal = goals.getOrNull(realIndex) ?: g
                             val note = noteInput.text.toString().trim()
@@ -970,6 +1017,7 @@ object FeatureScreensOverlay {
                                     onGoalsChanged()
                                     refreshDetail()
                                     refreshList()
+                                    withdrawOverlay.dismiss()
                                 }
                                 if (curGoal.updateWalletAndTransactions) {
                                     WalletIntegrationHelper.promptWalletSelection(
@@ -1002,7 +1050,22 @@ object FeatureScreensOverlay {
                                 }
                             }
                         }
-                        .show()
+                    )
+                    withdrawOverlay.content.addView(LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setBackgroundResource(R.drawable.surface_card)
+                        setPadding(dp(16), dp(14), dp(16), dp(14))
+                        addView(TextView(context).apply {
+                            text = "Available goal balance: ${formatGoalMinor(g, g.currentMinor)}"
+                            textSize = 13.5f
+                            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                            setPadding(0, 0, 0, dp(8))
+                        })
+                        addView(IconColorPickerHelper.sectionLabel(context, "Withdrawal Amount"))
+                        addView(amtInput)
+                        addView(IconColorPickerHelper.sectionLabel(context, "Note (optional)"))
+                        addView(noteInput)
+                    })
                 }
 
                 depositBtn.setOnClickListener {
@@ -1013,17 +1076,16 @@ object FeatureScreensOverlay {
                     val noteInput = IconColorPickerHelper.styledEditText(
                         context, "Note (optional)", ""
                     )
-                    val wrap = LinearLayout(context).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(20), dp(12), dp(20), 0)
-                        addView(amtInput)
-                        addView(noteInput)
-                    }
-                    MaterialAlertDialogBuilder(context)
-                        .setTitle("Deposit to ${g.name}")
-                        .setView(wrap)
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Deposit") { _, _ ->
+                    lateinit var depositOverlay: IconColorPickerHelper.FullScreenOverlayHandle
+                    depositOverlay = IconColorPickerHelper.openFullScreenOverlay(
+                        context = context,
+                        root = root,
+                        activeOverlays = activeOverlays,
+                        title = "Deposit to ${g.name}",
+                        screenTag = "goal_deposit_fullscreen",
+                        elevationDp = 42f,
+                        bottomButtonLabel = "Deposit",
+                        onBottomButton = {
                             val curGoal = goals.getOrNull(realIndex) ?: g
                             val add = parseMinor(amtInput.text.toString())
                             val note = noteInput.text.toString().trim()
@@ -1060,6 +1122,7 @@ object FeatureScreensOverlay {
                                     onGoalsChanged()
                                     refreshDetail()
                                     refreshList()
+                                    depositOverlay.dismiss()
                                 }
                                 if (curGoal.updateWalletAndTransactions) {
                                     WalletIntegrationHelper.promptWalletSelection(
@@ -1098,7 +1161,16 @@ object FeatureScreensOverlay {
                                 }
                             }
                         }
-                        .show()
+                    )
+                    depositOverlay.content.addView(LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setBackgroundResource(R.drawable.surface_card)
+                        setPadding(dp(16), dp(14), dp(16), dp(14))
+                        addView(IconColorPickerHelper.sectionLabel(context, "Deposit Amount"))
+                        addView(amtInput)
+                        addView(IconColorPickerHelper.sectionLabel(context, "Note (optional)"))
+                        addView(noteInput)
+                    })
                 }
 
                 refreshDetail()
@@ -1207,17 +1279,22 @@ object FeatureScreensOverlay {
                 isClickable = true
                 setOnClickListener {
                     val all = CurrencyManager.SUPPORTED_CURRENCIES
-                    val labels = all.map { "${it.code} (${it.symbol}) — ${it.name}" }.toTypedArray()
+                    val labels = all.map { "${it.code} (${it.symbol}) — ${it.name}" }
                     val idx = all.indexOfFirst { it.code.equals(chosenCurrency, true) }.coerceAtLeast(0)
-                    MaterialAlertDialogBuilder(context)
-                        .setTitle("Goal Currency")
-                        .setSingleChoiceItems(labels, idx) { d, which ->
+                    IconColorPickerHelper.openSingleChoiceOverlay(
+                        context = context,
+                        root = root,
+                        activeOverlays = activeOverlays,
+                        title = "Goal Currency",
+                        items = labels,
+                        selectedIndex = idx,
+                        onSelected = { which ->
                             val picked = all[which]
                             chosenCurrency = picked.code
                             text = "${picked.code} - ${picked.symbol} ▾"
                             refreshPreview()
-                            d.dismiss()
-                        }.show()
+                        }
+                    )
                 }
             }
             formCard.addView(currencySelector)
@@ -1410,26 +1487,29 @@ object FeatureScreensOverlay {
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
                         setOnClickListener { openGoalDetail(realIdx) }
                         setOnLongClickListener {
-                            com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
-                                .setTitle(g.name)
-                                .setItems(arrayOf("View", "Edit", "Duplicate", "Delete")) { _, which ->
-                                    when (which) {
-                                        0 -> openGoalDetail(realIdx)
-                                        1 -> openGoalEditor(g, realIdx)
-                                        2 -> {
-                                            var copyName = "${g.name} (Copy)"
-                                            var copyNumber = 2
-                                            while (goals.any { it.name.equals(copyName, true) }) {
-                                                copyName = "${g.name} (Copy $copyNumber)"
-                                                copyNumber++
-                                            }
-                                            goals.add(0, g.copy(id = java.util.UUID.randomUUID().toString(), name = copyName, currentMinor = 0L, achievedDate = "", deposits = mutableListOf()))
-                                            selectedTab = "ONGOING"
-                                            styleTabs()
-                                            onGoalsChanged()
-                                            refreshList()
+                            IconColorPickerHelper.openOptionsOverlay(
+                                context = context,
+                                root = root,
+                                activeOverlays = activeOverlays,
+                                title = g.name,
+                                options = listOf(
+                                    "View" to { openGoalDetail(realIdx) },
+                                    "Edit" to { openGoalEditor(g, realIdx) },
+                                    "Duplicate" to {
+                                        var copyName = "${g.name} (Copy)"
+                                        var copyNumber = 2
+                                        while (goals.any { it.name.equals(copyName, true) }) {
+                                            copyName = "${g.name} (Copy $copyNumber)"
+                                            copyNumber++
                                         }
-                                        3 -> IconColorPickerHelper.showActionConfirm(
+                                        goals.add(0, g.copy(id = java.util.UUID.randomUUID().toString(), name = copyName, currentMinor = 0L, achievedDate = "", deposits = mutableListOf()))
+                                        selectedTab = "ONGOING"
+                                        styleTabs()
+                                        onGoalsChanged()
+                                        refreshList()
+                                    },
+                                    "Delete" to {
+                                        IconColorPickerHelper.showActionConfirm(
                                             context, "🗑️", "Delete Goal?",
                                             "“${g.name}” and its saved progress will be removed.",
                                             "Delete", danger = true
@@ -1440,7 +1520,8 @@ object FeatureScreensOverlay {
                                             refreshList()
                                         }
                                     }
-                                }.show()
+                                )
+                            )
                             true
                         }
                     }
@@ -1811,11 +1892,12 @@ object FeatureScreensOverlay {
 
             var chosenWallet = existing?.walletName.orEmpty()
             var dontUseWallet = existing?.dontUseWallet ?: true
-            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Wallet"))
-            val dontUseWalletSwitch = Switch(context).apply {
-                text = "Don't Use Wallet"; textSize = 14f
+            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Wallet Integration"))
+            val updateWalletSwitch = Switch(context).apply {
+                text = "Update Wallet & Transactions: ${if (!dontUseWallet) "ON" else "OFF"}"
+                textSize = 14f
                 setTextColor(ContextCompat.getColor(context, R.color.rss_text))
-                isChecked = dontUseWallet
+                isChecked = !dontUseWallet
                 layoutParams = LinearLayout.LayoutParams(-1, dp(48))
             }
             val walletSelector = TextView(context).apply {
@@ -1833,12 +1915,19 @@ object FeatureScreensOverlay {
                 }
             }
             walletSelector.visibility = if (dontUseWallet) View.GONE else View.VISIBLE
-            dontUseWalletSwitch.setOnCheckedChangeListener { _, checked ->
-                dontUseWallet = checked
-                walletSelector.visibility = if (checked) View.GONE else View.VISIBLE
+            updateWalletSwitch.setOnCheckedChangeListener { _, checked ->
+                dontUseWallet = !checked
+                updateWalletSwitch.text = "Update Wallet & Transactions: ${if (checked) "ON" else "OFF"}"
+                walletSelector.visibility = if (checked) View.VISIBLE else View.GONE
             }
-            formCard.addView(dontUseWalletSwitch)
+            formCard.addView(updateWalletSwitch)
             formCard.addView(walletSelector)
+            formCard.addView(TextView(context).apply {
+                text = "When ON, Borrowed/Lent entries and repayments automatically update the selected wallet balance and transaction history."
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                setPadding(0, dp(2), 0, dp(6))
+            })
 
             formCard.addView(IconColorPickerHelper.sectionLabel(context, "Person / Entity Name"))
             val personInput = IconColorPickerHelper.styledEditText(
@@ -2087,6 +2176,148 @@ object FeatureScreensOverlay {
                         ((paidMinor.toDouble() / debt.initialMinor.toDouble()) * 100.0).toInt().coerceIn(0, 100)
                     } else 100
 
+                    val openDebtDetail: () -> Unit = {
+                        lateinit var detailHandle: IconColorPickerHelper.FullScreenOverlayHandle
+                        detailHandle = IconColorPickerHelper.openFullScreenOverlay(
+                            context = context,
+                            root = root,
+                            activeOverlays = activeOverlays,
+                            title = if (debt.type.equals("Lent", true)) "Lent" else "Debt",
+                            screenTag = "debt_detail_fullscreen",
+                            elevationDp = 38f,
+                            rightIconActions = listOf(
+                                Triple(R.drawable.ic_action_edit, "Edit") {
+                                    detailHandle.dismiss()
+                                    openDebtEditor(debt)
+                                },
+                                Triple(R.drawable.ic_action_delete, "Delete") {
+                                    IconColorPickerHelper.showActionConfirm(
+                                        context, "🗑️", "Delete Debt?",
+                                        "Delete record for \"${debt.personName}\"? This cannot be undone.",
+                                        "Delete", danger = true
+                                    ) {
+                                        integrationScope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                WalletIntegrationHelper.deleteDebtLinkedTransactions(
+                                                    AppDatabase.getInstance(context.applicationContext).transactionDao(),
+                                                    debt
+                                                )
+                                            }
+                                            debtManager.deleteDebt(debt.id)
+                                            onDebtsChanged()
+                                            detailHandle.dismiss()
+                                            refreshList()
+                                        }
+                                    }
+                                }
+                            )
+                        )
+                        detailHandle.content.setPadding(0, 0, 0, dp(24))
+                        val cardSurface = LinearLayout(context).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+                            setPadding(dp(18), dp(20), dp(18), dp(20))
+                            layoutParams = LinearLayout.LayoutParams(-1, -2)
+                        }
+                        val topInfoRow = LinearLayout(context).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) }
+                        }
+                        topInfoRow.addView(TextView(context).apply {
+                            text = emoji
+                            textSize = 24f
+                            gravity = Gravity.CENTER
+                            background = IconColorPickerHelper.badgeDrawable(accent)
+                            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(14) }
+                        })
+                        topInfoRow.addView(TextView(context).apply {
+                            text = debt.personName
+                            textSize = 22f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                        })
+                        cardSurface.addView(topInfoRow)
+                        cardSurface.addView(IconColorPickerHelper.buildDetailRow(context, "Type", if (debt.type.equals("Lent", true)) "Receivable • Lent" else "Payable • Borrowed"))
+                        cardSurface.addView(IconColorPickerHelper.buildDetailRow(context, "Original", formatMinor(debt.initialMinor), ContextCompat.getColor(context, if (debt.type.equals("Lent", true)) R.color.rss_income else R.color.rss_expense)))
+                        cardSurface.addView(IconColorPickerHelper.buildDetailRow(context, "Remaining", if (debt.isSettled) "SETTLED" else formatMinor(debt.remainingMinor)))
+                        cardSurface.addView(IconColorPickerHelper.buildDetailRow(context, "Due Date", debt.dueDate.ifBlank { "Not set" }))
+                        cardSurface.addView(IconColorPickerHelper.buildDetailRow(context, "Wallet", if (debt.dontUseWallet) "Not linked" else debt.walletName.ifBlank { "Not selected" }))
+                        if (debt.notes.isNotBlank()) {
+                            cardSurface.addView(IconColorPickerHelper.buildDetailRow(context, "Notes", debt.notes))
+                        }
+                        cardSurface.addView(View(context).apply {
+                            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_card_border))
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
+                                topMargin = dp(12); bottomMargin = dp(8)
+                            }
+                        })
+                        val detailWalletSwitch = Switch(context).apply {
+                            text = "Update Wallet & Transactions: ${if (!debt.dontUseWallet) "ON" else "OFF"}"
+                            textSize = 14f
+                            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                            isChecked = !debt.dontUseWallet
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+                            setOnCheckedChangeListener { _, checked ->
+                                if (checked && WalletIntegrationHelper.resolveRealWallet(context, debt.walletName) == null) {
+                                    WalletIntegrationHelper.promptWalletSelection(
+                                        context = context,
+                                        root = root,
+                                        activeOverlays = activeOverlays,
+                                        assignedWallet = debt.walletName,
+                                        title = "Select Wallet for \"${debt.personName}\"",
+                                        onSelected = { picked ->
+                                            debt.walletName = picked
+                                            debt.dontUseWallet = false
+                                            debtManager.updateDebt(debt)
+                                            text = "Update Wallet & Transactions: ON"
+                                            onDebtsChanged()
+                                            refreshList()
+                                        },
+                                        onCanceled = {
+                                            isChecked = false
+                                            text = "Update Wallet & Transactions: OFF"
+                                        }
+                                    )
+                                } else {
+                                    debt.dontUseWallet = !checked
+                                    debtManager.updateDebt(debt)
+                                    text = "Update Wallet & Transactions: ${if (checked) "ON" else "OFF"}"
+                                    onDebtsChanged()
+                                    refreshList()
+                                }
+                            }
+                        }
+                        cardSurface.addView(detailWalletSwitch)
+                        detailHandle.content.addView(cardSurface)
+                        val historyCard = LinearLayout(context).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+                            setPadding(dp(18), dp(14), dp(18), dp(16))
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
+                        }
+                        historyCard.addView(TextView(context).apply {
+                            text = "Repayment History"
+                            textSize = 13f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                            setPadding(0, 0, 0, dp(8))
+                        })
+                        val historyText = debt.repayments.sortedByDescending { it.timestampMillis }.joinToString("\n") { repayment ->
+                            val date = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(repayment.timestampMillis))
+                            val wInfo = if (repayment.walletName.isNotBlank()) " • ${repayment.walletName}" else ""
+                            "• $date — ${formatMinor(repayment.amountMinor)}$wInfo${repayment.note.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
+                        }.ifBlank { "No repayments recorded" }
+                        historyCard.addView(TextView(context).apply {
+                            text = historyText
+                            textSize = 14.5f
+                            setLineSpacing(dp(4).toFloat(), 1.15f)
+                            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                        })
+                        detailHandle.content.addView(historyCard)
+                    }
+
                     val card = LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         setBackgroundResource(R.drawable.surface_card)
@@ -2094,42 +2325,37 @@ object FeatureScreensOverlay {
                         isClickable = true
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
-                        setOnClickListener {
-                            val historyText = debt.repayments.sortedByDescending { it.timestampMillis }.joinToString("\n") { repayment ->
-                                val date = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(repayment.timestampMillis))
-                                val wInfo = if (repayment.walletName.isNotBlank()) " • ${repayment.walletName}" else ""
-                                "• $date — ${formatMinor(repayment.amountMinor)}$wInfo${repayment.note.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
-                            }.ifBlank { "No repayments recorded" }
-                            val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\nWallet: ${if (debt.dontUseWallet) "Not used" else debt.walletName.ifBlank { "Not selected" }}\n\nRepayment history:\n$historyText\n\n${debt.notes.ifBlank { "No notes" }}"
-                            IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
-                        }
+                        setOnClickListener { openDebtDetail() }
                         setOnLongClickListener {
-                            com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
-                                .setTitle(debt.personName)
-                                .setItems(arrayOf("View", "Edit", "Duplicate", "Delete")) { _, which ->
-                                    when (which) {
-                                        0 -> performClick()
-                                        1 -> openDebtEditor(debt)
-                                        2 -> {
-                                            var copyName = "${debt.personName} (Copy)"
-                                            var suffix = 2
-                                            while (debtManager.getAllDebts().any { it.personName.equals(copyName, true) }) {
-                                                copyName = "${debt.personName} (Copy $suffix)"
-                                                suffix++
-                                            }
-                                            debtManager.addDebt(debt.copy(
-                                                id = java.util.UUID.randomUUID().toString(),
-                                                personName = copyName,
-                                                remainingMinor = debt.initialMinor,
-                                                isSettled = false,
-                                                timestampMillis = System.currentTimeMillis(),
-                                                repayments = emptyList(),
-                                                linkedTxMarker = ""
-                                            ))
-                                            onDebtsChanged()
-                                            refreshList()
+                            IconColorPickerHelper.openOptionsOverlay(
+                                context = context,
+                                root = root,
+                                activeOverlays = activeOverlays,
+                                title = debt.personName,
+                                options = listOf(
+                                    "View" to { openDebtDetail() },
+                                    "Edit" to { openDebtEditor(debt) },
+                                    "Duplicate" to {
+                                        var copyName = "${debt.personName} (Copy)"
+                                        var suffix = 2
+                                        while (debtManager.getAllDebts().any { it.personName.equals(copyName, true) }) {
+                                            copyName = "${debt.personName} (Copy $suffix)"
+                                            suffix++
                                         }
-                                        3 -> IconColorPickerHelper.showActionConfirm(
+                                        debtManager.addDebt(debt.copy(
+                                            id = java.util.UUID.randomUUID().toString(),
+                                            personName = copyName,
+                                            remainingMinor = debt.initialMinor,
+                                            isSettled = false,
+                                            timestampMillis = System.currentTimeMillis(),
+                                            repayments = emptyList(),
+                                            linkedTxMarker = ""
+                                        ))
+                                        onDebtsChanged()
+                                        refreshList()
+                                    },
+                                    "Delete" to {
+                                        IconColorPickerHelper.showActionConfirm(
                                             context, "🗑️", "Delete Debt?",
                                             "Delete record for \"${debt.personName}\"? This cannot be undone.",
                                             "Delete", danger = true
@@ -2147,7 +2373,8 @@ object FeatureScreensOverlay {
                                             }
                                         }
                                     }
-                                }.show()
+                                )
+                            )
                             true
                         }
                     }
@@ -2219,27 +2446,27 @@ object FeatureScreensOverlay {
                                 val repayNoteInput = IconColorPickerHelper.styledEditText(
                                     context, "Note (optional)", "", InputType.TYPE_CLASS_TEXT
                                 )
-                                val wrap = LinearLayout(context).apply {
-                                    orientation = LinearLayout.VERTICAL
-                                    setPadding(dp(20), dp(12), dp(20), 0)
-                                    addView(repayInput)
-                                    addView(repayNoteInput)
-                                }
-                                MaterialAlertDialogBuilder(context)
-                                    .setTitle("Record Repayment")
-                                    .setView(wrap)
-                                    .setNegativeButton("Cancel", null)
-                                    .setPositiveButton("Record") { _, _ ->
+                                lateinit var repayOverlay: IconColorPickerHelper.FullScreenOverlayHandle
+                                repayOverlay = IconColorPickerHelper.openFullScreenOverlay(
+                                    context = context,
+                                    root = root,
+                                    activeOverlays = activeOverlays,
+                                    title = "Record Repayment",
+                                    screenTag = "debt_repayment_fullscreen",
+                                    elevationDp = 42f,
+                                    bottomButtonLabel = "Record Repayment",
+                                    onBottomButton = {
                                         val amt = parseMinor(repayInput.text.toString())
                                         val note = repayNoteInput.text.toString().trim()
                                         if (amt <= 0L || amt > debt.remainingMinor) {
-                                            Snackbar.make(handle.content, "Repayment must be greater than zero and cannot exceed the remaining balance.", Snackbar.LENGTH_LONG).show()
+                                            Snackbar.make(repayOverlay.content, "Repayment must be greater than zero and cannot exceed the remaining balance.", Snackbar.LENGTH_LONG).show()
                                         } else if (debt.dontUseWallet) {
                                             if (debtManager.recordRepayment(debt.id, amt, note)) {
                                                 onDebtsChanged()
+                                                repayOverlay.dismiss()
                                                 refreshList()
                                             } else {
-                                                Snackbar.make(handle.content, "Repayment must be greater than zero and cannot exceed the remaining balance.", Snackbar.LENGTH_LONG).show()
+                                                Snackbar.make(repayOverlay.content, "Repayment must be greater than zero and cannot exceed the remaining balance.", Snackbar.LENGTH_LONG).show()
                                             }
                                         } else {
                                             WalletIntegrationHelper.promptWalletSelection(
@@ -2288,9 +2515,10 @@ object FeatureScreensOverlay {
                                                                     repMarker
                                                                 )
                                                             }
-                                                            Snackbar.make(handle.content, "Repayment could not be recorded.", Snackbar.LENGTH_LONG).show()
+                                                            Snackbar.make(repayOverlay.content, "Repayment could not be recorded.", Snackbar.LENGTH_LONG).show()
                                                         } else {
                                                             onDebtsChanged()
+                                                            repayOverlay.dismiss()
                                                             refreshList()
                                                         }
                                                     }
@@ -2298,7 +2526,22 @@ object FeatureScreensOverlay {
                                             )
                                         }
                                     }
-                                    .show()
+                                )
+                                repayOverlay.content.addView(LinearLayout(context).apply {
+                                    orientation = LinearLayout.VERTICAL
+                                    setBackgroundResource(R.drawable.surface_card)
+                                    setPadding(dp(16), dp(14), dp(16), dp(14))
+                                    addView(TextView(context).apply {
+                                        text = "${debt.personName} • Remaining: ${formatMinor(debt.remainingMinor)}"
+                                        textSize = 13.5f
+                                        setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                                        setPadding(0, 0, 0, dp(8))
+                                    })
+                                    addView(IconColorPickerHelper.sectionLabel(context, "Repayment Amount"))
+                                    addView(repayInput)
+                                    addView(IconColorPickerHelper.sectionLabel(context, "Note (optional)"))
+                                    addView(repayNoteInput)
+                                })
                             }
                         })
                     }
@@ -2327,13 +2570,7 @@ object FeatureScreensOverlay {
                             setOnClickListener { callback() }
                         }
                     actionRow.addView(actionChip("View", String.format(Locale.US, "#%06X", 0xFFFFFF and ThemeManager.getColorTheme(context).accent)) {
-                        val historyText = debt.repayments.sortedByDescending { it.timestampMillis }.joinToString("\n") { repayment ->
-                            val date = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(repayment.timestampMillis))
-                            val wInfo = if (repayment.walletName.isNotBlank()) " • ${repayment.walletName}" else ""
-                            "• $date — ${formatMinor(repayment.amountMinor)}$wInfo${repayment.note.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
-                        }.ifBlank { "No repayments recorded" }
-                        val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\nWallet: ${if (debt.dontUseWallet) "Not used" else debt.walletName.ifBlank { "Not selected" }}\n\nRepayment history:\n$historyText\n\n${debt.notes.ifBlank { "No notes" }}"
-                        IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
+                        openDebtDetail()
                     })
                     actionRow.addView(actionChip("Edit", "#7C3AED") { openDebtEditor(debt) })
                     actionRow.addView(actionChip("Duplicate", "#059669") {
@@ -2785,6 +3022,178 @@ object FeatureScreensOverlay {
                         s.icon, s.color, catBadge.emoji, catBadge.accentColor
                     )
 
+                    val openRecurringDetail: () -> Unit = {
+                        lateinit var detailHandle: IconColorPickerHelper.FullScreenOverlayHandle
+                        detailHandle = IconColorPickerHelper.openFullScreenOverlay(
+                            context = context,
+                            root = root,
+                            activeOverlays = activeOverlays,
+                            title = "Recurring",
+                            screenTag = "recurring_detail_fullscreen",
+                            elevationDp = 38f,
+                            rightIconActions = listOf(
+                                Triple(R.drawable.ic_action_edit, "Edit") {
+                                    detailHandle.dismiss()
+                                    openRecurringEditor(s)
+                                },
+                                Triple(R.drawable.ic_action_delete, "Delete") {
+                                    IconColorPickerHelper.showActionConfirm(
+                                        context, "🗑️", "Delete Schedule?",
+                                        "Remove “${s.description}” from your recurring schedules?",
+                                        "Delete", danger = true
+                                    ) {
+                                        recManager.delete(s.id)
+                                        refreshList()
+                                        onScheduleChanged()
+                                        detailHandle.dismiss()
+                                    }
+                                }
+                            )
+                        )
+                        detailHandle.content.setPadding(0, 0, 0, dp(24))
+                        // Subtle top hairline divider below toolbar matching screenshot
+                        detailHandle.content.addView(View(context).apply {
+                            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_card_border))
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(8) }
+                        })
+                        val detailCard = LinearLayout(context).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+                            setPadding(dp(20), dp(20), dp(20), dp(22))
+                            layoutParams = LinearLayout.LayoutParams(-1, -2)
+                        }
+                        val headerRow = LinearLayout(context).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) }
+                        }
+                        headerRow.addView(TextView(context).apply {
+                            text = emoji
+                            textSize = 24f
+                            gravity = Gravity.CENTER
+                            background = IconColorPickerHelper.badgeDrawable(accent)
+                            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(14) }
+                        })
+                        headerRow.addView(TextView(context).apply {
+                            text = s.description
+                            textSize = 22f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                        })
+                        detailCard.addView(headerRow)
+
+                        val isIncome = s.type.equals("Income", ignoreCase = true)
+                        val signedAmount = (if (isIncome) "+" else "-") + formatMinor(s.totalMinor)
+                        val amountColor = ContextCompat.getColor(
+                            context,
+                            if (isIncome) R.color.rss_income else R.color.rss_expense
+                        )
+                        detailCard.addView(IconColorPickerHelper.buildDetailRow(context, "Category", s.category))
+                        detailCard.addView(IconColorPickerHelper.buildDetailRow(context, "Amount", signedAmount, amountColor))
+                        detailCard.addView(IconColorPickerHelper.buildDetailRow(context, "Wallet", s.wallet))
+                        detailCard.addView(IconColorPickerHelper.buildDetailRow(context, "Type", s.type))
+                        detailCard.addView(IconColorPickerHelper.buildDetailRow(context, "Repeat", s.formatRepeatSentence()))
+                        detailCard.addView(IconColorPickerHelper.buildDetailRow(context, "Next Due", "${dateFmt.format(Date(s.nextDueDateMillis))} • ${if (s.isActive) "Active" else "Paused"}"))
+                        if (s.memo.isNotBlank()) {
+                            detailCard.addView(IconColorPickerHelper.buildDetailRow(context, "Memo", s.memo))
+                        }
+
+                        detailCard.addView(View(context).apply {
+                            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_card_border))
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
+                                topMargin = dp(14); bottomMargin = dp(8)
+                            }
+                        })
+                        val detailAutoSwitch = Switch(context).apply {
+                            text = "Update Wallet & Transactions: ${if (s.autoUpdateWallet) "ON" else "OFF"}"
+                            textSize = 14f
+                            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                            isChecked = s.autoUpdateWallet
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+                            setOnCheckedChangeListener { _, checked ->
+                                if (checked && WalletIntegrationHelper.resolveRealWallet(context, s.wallet) == null) {
+                                    WalletIntegrationHelper.promptWalletSelection(
+                                        context = context,
+                                        root = root,
+                                        activeOverlays = activeOverlays,
+                                        assignedWallet = s.wallet,
+                                        title = "Select Wallet for \"${s.description}\"",
+                                        onSelected = { resolved ->
+                                            s.wallet = resolved
+                                            s.autoUpdateWallet = true
+                                            recManager.update(s)
+                                            text = "Update Wallet & Transactions: ON"
+                                            refreshList()
+                                            onScheduleChanged()
+                                        },
+                                        onCanceled = {
+                                            isChecked = false
+                                            text = "Update Wallet & Transactions: OFF"
+                                        }
+                                    )
+                                } else {
+                                    s.autoUpdateWallet = checked
+                                    recManager.update(s)
+                                    text = "Update Wallet & Transactions: ${if (checked) "ON" else "OFF"}"
+                                    refreshList()
+                                    onScheduleChanged()
+                                }
+                            }
+                        }
+                        detailCard.addView(detailAutoSwitch)
+                        detailCard.addView(TextView(context).apply {
+                            text = "When ON, due and overdue occurrences automatically create transactions and update the selected wallet without duplicates."
+                            textSize = 12f
+                            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                            setPadding(0, dp(2), 0, dp(14))
+                        })
+
+                        val btnRow = LinearLayout(context).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                        btnRow.addView(TextView(context).apply {
+                            text = "Execute Now"
+                            textSize = 13.5f
+                            setTypeface(null, Typeface.BOLD)
+                            ThemeManager.applyAccentPill(this)
+                            gravity = Gravity.CENTER
+                            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) }
+                            isClickable = true
+                            setOnClickListener {
+                                onExecuteSchedule(s) {
+                                    refreshList()
+                                    onScheduleChanged()
+                                    detailHandle.dismiss()
+                                }
+                            }
+                        })
+                        btnRow.addView(TextView(context).apply {
+                            text = if (s.isActive) "Pause" else "Resume"
+                            textSize = 13.5f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                            gravity = Gravity.CENTER
+                            background = GradientDrawable().apply {
+                                cornerRadius = dp(22).toFloat()
+                                setColor(ContextCompat.getColor(context, R.color.rss_surface_soft))
+                                setStroke(dp(1), ContextCompat.getColor(context, R.color.rss_card_border))
+                            }
+                            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+                            isClickable = true
+                            setOnClickListener {
+                                recManager.toggleActive(s.id)
+                                s.isActive = !s.isActive
+                                text = if (s.isActive) "Pause" else "Resume"
+                                refreshList()
+                                onScheduleChanged()
+                            }
+                        })
+                        detailCard.addView(btnRow)
+                        detailHandle.content.addView(detailCard)
+                    }
+
                     val card = LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         setBackgroundResource(R.drawable.surface_card)
@@ -2792,29 +3201,29 @@ object FeatureScreensOverlay {
                         isClickable = true
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
-                        setOnClickListener {
-                            val detail = "${s.type} • ${formatMinor(s.totalMinor)}\n${s.frequency} • ${s.category}\nWallet: ${s.wallet}\nNext due: ${dateFmt.format(Date(s.nextDueDateMillis))}\nStatus: ${if (s.isActive) "Active" else "Paused"}\n\n${s.memo.ifBlank { "No memo" }}"
-                            IconColorPickerHelper.showActionInfo(context, emoji, s.description, detail)
-                        }
+                        setOnClickListener { openRecurringDetail() }
                         setOnLongClickListener {
-                            com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
-                                .setTitle(s.description)
-                                .setItems(arrayOf("View", "Edit", "Duplicate", "Delete")) { _, which ->
-                                    when (which) {
-                                        0 -> performClick()
-                                        1 -> openRecurringEditor(s)
-                                        2 -> {
-                                            var copyDescription = "${s.description} (Copy)"
-                                            var copyNumber = 2
-                                            while (recManager.getAll().any { it.description.equals(copyDescription, true) }) {
-                                                copyDescription = "${s.description} (Copy $copyNumber)"
-                                                copyNumber++
-                                            }
-                                            recManager.add(s.copy(id = java.util.UUID.randomUUID().toString(), description = copyDescription, isActive = true))
-                                            refreshList()
-                                            onScheduleChanged()
+                            IconColorPickerHelper.openOptionsOverlay(
+                                context = context,
+                                root = root,
+                                activeOverlays = activeOverlays,
+                                title = s.description,
+                                options = listOf(
+                                    "View" to { openRecurringDetail() },
+                                    "Edit" to { openRecurringEditor(s) },
+                                    "Duplicate" to {
+                                        var copyDescription = "${s.description} (Copy)"
+                                        var copyNumber = 2
+                                        while (recManager.getAll().any { it.description.equals(copyDescription, true) }) {
+                                            copyDescription = "${s.description} (Copy $copyNumber)"
+                                            copyNumber++
                                         }
-                                        3 -> IconColorPickerHelper.showActionConfirm(
+                                        recManager.add(s.copy(id = java.util.UUID.randomUUID().toString(), description = copyDescription, isActive = true))
+                                        refreshList()
+                                        onScheduleChanged()
+                                    },
+                                    "Delete" to {
+                                        IconColorPickerHelper.showActionConfirm(
                                             context, "🗑️", "Delete Schedule?",
                                             "Remove “${s.description}” from your recurring schedules?",
                                             "Delete", danger = true
@@ -2824,7 +3233,8 @@ object FeatureScreensOverlay {
                                             onScheduleChanged()
                                         }
                                     }
-                                }.show()
+                                )
+                            )
                             true
                         }
                     }
@@ -2930,8 +3340,7 @@ object FeatureScreensOverlay {
                             setOnClickListener { callback() }
                         }
                     actionRow.addView(actionChip("View", String.format(Locale.US, "#%06X", 0xFFFFFF and ThemeManager.getColorTheme(context).accent)) {
-                        val detail = "${s.type} • ${formatMinor(s.totalMinor)}\n${s.frequency} • ${s.category}\nWallet: ${s.wallet}\nNext due: ${dateFmt.format(Date(s.nextDueDateMillis))}\nStatus: ${if (s.isActive) "Active" else "Paused"}\n\n${s.memo.ifBlank { "No memo" }}"
-                        IconColorPickerHelper.showActionInfo(context, emoji, s.description, detail)
+                        openRecurringDetail()
                     })
                     actionRow.addView(actionChip("Edit", "#7C3AED") { openRecurringEditor(s) })
                     actionRow.addView(actionChip("Duplicate", "#059669") {

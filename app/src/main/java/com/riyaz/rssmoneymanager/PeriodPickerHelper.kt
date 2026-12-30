@@ -10,7 +10,11 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import android.app.Activity
+import android.app.Dialog
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ScrollView
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -152,22 +156,71 @@ object PeriodPickerBottomSheet {
 
         val textColor = ContextCompat.getColor(context, R.color.rss_text)
         val surfaceColor = ContextCompat.getColor(context, R.color.rss_surface)
-        val accentBlue = Color.parseColor("#0D8BFF")
+        val bgColor = ContextCompat.getColor(context, R.color.rss_surface_soft)
+        val borderColor = ContextCompat.getColor(context, R.color.rss_card_border)
+        val accentBlue = ThemeManager.getColorTheme(context).accent
 
-        val dialog = BottomSheetDialog(context)
+        val activityRoot = (context as? Activity)?.findViewById<ViewGroup>(android.R.id.content)
+        val fallbackDialog = if (activityRoot == null) {
+            Dialog(context, android.R.style.Theme_DeviceDefault_NoActionBar)
+        } else null
+        lateinit var dismissPicker: () -> Unit
+
+        val overlayRoot = LinearLayout(context).apply {
+            tag = "period_picker_fullscreen"
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bgColor)
+            elevation = dp(44).toFloat()
+            isClickable = true
+            isFocusable = true
+        }
+        dismissPicker = {
+            if (activityRoot != null) activityRoot.removeView(overlayRoot)
+            else fallbackDialog?.dismiss()
+        }
+
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(surfaceColor)
+            setPadding(dp(8), dp(10), dp(16), dp(10))
+            elevation = dp(2).toFloat()
+        }
+        header.addView(TextView(context).apply {
+            text = "‹"
+            textSize = 30f
+            setTextColor(textColor)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Back"
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            setOnClickListener { dismissPicker() }
+        })
+        header.addView(TextView(context).apply {
+            text = "Select Period"
+            textSize = 18f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(textColor)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) }
+        })
+        overlayRoot.addView(header)
+        overlayRoot.addView(android.view.View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(1))
+            setBackgroundColor(borderColor)
+        })
+
+        val scroll = ScrollView(context).apply {
+            isFillViewport = true
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadii = floatArrayOf(
-                    dp(20).toFloat(), dp(20).toFloat(),
-                    dp(20).toFloat(), dp(20).toFloat(),
-                    0f, 0f, 0f, 0f
-                )
-                setColor(surfaceColor)
-            }
-            setPadding(dp(20), dp(14), dp(20), dp(20))
+            setBackgroundColor(surfaceColor)
+            setPadding(dp(20), dp(12), dp(20), dp(24))
         }
+        scroll.addView(root)
+        overlayRoot.addView(scroll)
 
         PeriodMode.entries.forEach { mode ->
             val isSelected = currentState.mode == mode
@@ -179,7 +232,7 @@ object PeriodPickerBottomSheet {
                 setPadding(dp(4), dp(12), dp(4), dp(12))
                 setOnClickListener {
                     if (mode == PeriodMode.CUSTOM) {
-                        dialog.dismiss()
+                        dismissPicker()
                         val calStart = Calendar.getInstance().apply { timeInMillis = currentState.customStartMillis }
                         DatePickerDialog(
                             context,
@@ -210,7 +263,7 @@ object PeriodPickerBottomSheet {
                         ).apply { setTitle("Select Start Date") }.show()
                     } else {
                         onSelected(currentState.copy(mode = mode, offset = 0))
-                        dialog.dismiss()
+                        dismissPicker()
                     }
                 }
             }
@@ -264,7 +317,11 @@ object PeriodPickerBottomSheet {
             root.addView(row)
         }
 
-        dialog.setContentView(root)
-        dialog.show()
+        if (activityRoot != null) {
+            activityRoot.addView(overlayRoot, FrameLayout.LayoutParams(-1, -1))
+        } else {
+            fallbackDialog?.setContentView(overlayRoot)
+            fallbackDialog?.show()
+        }
     }
 }

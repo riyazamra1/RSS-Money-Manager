@@ -1,6 +1,8 @@
 package com.riyaz.rssmoneymanager
 
+import android.app.Activity
 import android.app.DatePickerDialog
+import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -10,11 +12,11 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -133,10 +135,16 @@ object RecurringPickerBottomSheet {
         val textColor = ContextCompat.getColor(context, R.color.rss_text)
         val mutedColor = ContextCompat.getColor(context, R.color.rss_muted)
         val surfaceColor = ContextCompat.getColor(context, R.color.rss_surface)
+        val bgColor = ContextCompat.getColor(context, R.color.rss_surface_soft)
         val borderColor = ContextCompat.getColor(context, R.color.rss_card_border)
-        val accentBlue = Color.parseColor("#0D8BFF")
+        val accentBlue = ThemeManager.getColorTheme(context).accent
 
-        val dialog = BottomSheetDialog(context)
+        val activityRoot = (context as? Activity)?.findViewById<ViewGroup>(android.R.id.content)
+        val fallbackDialog = if (activityRoot == null) {
+            Dialog(context, android.R.style.Theme_DeviceDefault_NoActionBar)
+        } else null
+        lateinit var dismissPicker: () -> Unit
+
         val anchorCal = Calendar.getInstance().apply { timeInMillis = anchorDateMillis }
         var chosenFreq = initialSpec.frequency
         var chosenInterval = initialSpec.interval.coerceAtLeast(1)
@@ -149,44 +157,48 @@ object RecurringPickerBottomSheet {
         var chosenTimes = initialSpec.timesCount.coerceAtLeast(1)
 
         val root = LinearLayout(context).apply {
+            tag = "recurring_rule_fullscreen"
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadii = floatArrayOf(
-                    dp(20).toFloat(), dp(20).toFloat(),
-                    dp(20).toFloat(), dp(20).toFloat(),
-                    0f, 0f, 0f, 0f
-                )
-                setColor(surfaceColor)
-            }
-            setPadding(0, dp(10), 0, dp(18))
+            setBackgroundColor(bgColor)
+            elevation = dp(46).toFloat()
+            isClickable = true
+            isFocusable = true
         }
 
-        // Drag handle pill
-        root.addView(View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(8)
+        dismissPicker = {
+            RssNumberKeypad.hide(root)
+            if (activityRoot != null) {
+                activityRoot.removeView(root)
+            } else {
+                fallbackDialog?.dismiss()
             }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(2).toFloat()
-                setColor(borderColor)
-            }
-        })
+        }
 
-        // Header: Repeat + DONE
+        // Full-screen Header: Back + Repeat + DONE
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20), dp(6), dp(20), dp(12))
+            setBackgroundColor(surfaceColor)
+            setPadding(dp(8), dp(10), dp(16), dp(10))
+            elevation = dp(2).toFloat()
         }
+        header.addView(TextView(context).apply {
+            text = "‹"
+            textSize = 30f
+            setTextColor(textColor)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Back"
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            setOnClickListener { dismissPicker() }
+        })
         header.addView(TextView(context).apply {
             text = "Repeat"
             textSize = 19f
             setTypeface(null, Typeface.BOLD)
             setTextColor(textColor)
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) }
         })
         val doneBtn = TextView(context).apply {
             text = "DONE"
@@ -195,7 +207,7 @@ object RecurringPickerBottomSheet {
             setTextColor(accentBlue)
             isClickable = true
             isFocusable = true
-            setPadding(dp(12), dp(8), dp(4), dp(8))
+            setPadding(dp(12), dp(8), dp(8), dp(8))
         }
         header.addView(doneBtn)
         root.addView(header)
@@ -206,11 +218,13 @@ object RecurringPickerBottomSheet {
         })
 
         val scroll = ScrollView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
+            isFillViewport = true
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
         }
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(10))
+            setBackgroundColor(surfaceColor)
+            setPadding(dp(20), dp(14), dp(20), dp(24))
         }
         scroll.addView(body)
         root.addView(scroll)
@@ -278,6 +292,7 @@ object RecurringPickerBottomSheet {
                 marginEnd = dp(10)
             }
         }
+        RssNumberKeypad.attach(timesEdit)
 
         lateinit var renderContent: () -> Unit
 
@@ -548,11 +563,15 @@ object RecurringPickerBottomSheet {
                 futureRecurring = chosenFreq != "None" && initialSpec.futureRecurring
             )
             onSelected(finalSpec)
-            dialog.dismiss()
+            dismissPicker()
         }
 
         renderContent()
-        dialog.setContentView(root)
-        dialog.show()
+        if (activityRoot != null) {
+            activityRoot.addView(root, FrameLayout.LayoutParams(-1, -1))
+        } else {
+            fallbackDialog?.setContentView(root)
+            fallbackDialog?.show()
+        }
     }
 }

@@ -474,14 +474,19 @@ object SmartBudgetsOverlay {
                 isClickable = true
                 setOnClickListener {
                     val idx = periodOptions.indexOfFirst { it.equals(chosenPeriod, true) }.coerceAtLeast(0)
-                    MaterialAlertDialogBuilder(context)
-                        .setTitle("Budget Period")
-                        .setSingleChoiceItems(periodOptions, idx) { d, which ->
+                    IconColorPickerHelper.openSingleChoiceOverlay(
+                        context = context,
+                        root = root,
+                        activeOverlays = activeOverlays,
+                        title = "Budget Period",
+                        items = periodOptions.toList(),
+                        selectedIndex = idx,
+                        onSelected = { which ->
                             chosenPeriod = periodOptions[which]
                             text = "$chosenPeriod ▾"
                             refreshPreview()
-                            d.dismiss()
-                        }.show()
+                        }
+                    )
                 }
             }
             periodCol.addView(periodPicker)
@@ -505,14 +510,19 @@ object SmartBudgetsOverlay {
                 isClickable = true
                 setOnClickListener {
                     val idx = (chosenDay - 1).coerceIn(0, dayNumbers.size - 1)
-                    MaterialAlertDialogBuilder(context)
-                        .setTitle("Start day of budget's period")
-                        .setSingleChoiceItems(dayLabels, idx) { d, which ->
+                    IconColorPickerHelper.openSingleChoiceOverlay(
+                        context = context,
+                        root = root,
+                        activeOverlays = activeOverlays,
+                        title = "Start day of budget's period",
+                        items = dayLabels.toList(),
+                        selectedIndex = idx,
+                        onSelected = { which ->
                             chosenDay = dayNumbers[which]
                             text = "${ordinalDay(chosenDay)} ▾"
                             refreshPreview()
-                            d.dismiss()
-                        }.show()
+                        }
+                    )
                 }
             }
             dayCol.addView(dayPicker)
@@ -650,27 +660,32 @@ object SmartBudgetsOverlay {
                         setOnLongClickListener {
                             val used = expenseForCategory(budget.category)
                             val remaining = budget.limitMinor - used
-                            MaterialAlertDialogBuilder(context)
-                                .setTitle(budget.name.ifBlank { budget.category })
-                                .setItems(arrayOf("View", "Edit", "Duplicate", "Delete")) { _, which ->
-                                    when (which) {
-                                        0 -> IconColorPickerHelper.showActionInfo(
+                            IconColorPickerHelper.openOptionsOverlay(
+                                context = context,
+                                root = root,
+                                activeOverlays = activeOverlays,
+                                title = budget.name.ifBlank { budget.category },
+                                options = listOf(
+                                    "View" to {
+                                        IconColorPickerHelper.showActionInfo(
                                             context, emoji, budget.name.ifBlank { budget.category },
                                             "Category: ${budget.category}\nBudget: ${CurrencyManager.formatMinor(context, budget.limitMinor)}\nSpent: ${CurrencyManager.formatMinor(context, used)}\nRemaining: ${CurrencyManager.formatMinor(context, remaining)}\nPeriod: ${budget.period}"
                                         )
-                                        1 -> openBudgetEditor(budget, realIndex)
-                                        2 -> {
-                                            var copyName = "${budget.name.ifBlank { budget.category }} (Copy)"
-                                            var suffix = 2
-                                            while (budgets.any { it.name.equals(copyName, true) }) {
-                                                copyName = "${budget.name.ifBlank { budget.category }} (Copy $suffix)"
-                                                suffix++
-                                            }
-                                            budgets.add((realIndex + 1).coerceIn(0, budgets.size), budget.copy(name = copyName))
-                                            onBudgetsChanged()
-                                            refresh()
+                                    },
+                                    "Edit" to { openBudgetEditor(budget, realIndex) },
+                                    "Duplicate" to {
+                                        var copyName = "${budget.name.ifBlank { budget.category }} (Copy)"
+                                        var suffix = 2
+                                        while (budgets.any { it.name.equals(copyName, true) }) {
+                                            copyName = "${budget.name.ifBlank { budget.category }} (Copy $suffix)"
+                                            suffix++
                                         }
-                                        3 -> IconColorPickerHelper.showActionConfirm(
+                                        budgets.add((realIndex + 1).coerceIn(0, budgets.size), budget.copy(name = copyName))
+                                        onBudgetsChanged()
+                                        refresh()
+                                    },
+                                    "Delete" to {
+                                        IconColorPickerHelper.showActionConfirm(
                                             context, "🗑️", "Delete Budget?",
                                             "Delete the budget for \"${budget.category}\"?",
                                             "Delete", danger = true
@@ -681,7 +696,8 @@ object SmartBudgetsOverlay {
                                             refresh()
                                         }
                                     }
-                                }.show()
+                                )
+                            )
                             true
                         }
                     }

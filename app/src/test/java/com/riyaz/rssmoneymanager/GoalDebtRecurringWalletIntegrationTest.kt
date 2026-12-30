@@ -484,4 +484,51 @@ class GoalDebtRecurringWalletIntegrationTest {
         assertEquals(-2_500L, WalletSplitHelper.signedDeltaForWallet("Loan Given", "Bank", 2_500L, "Bank", ""))
         assertEquals(1_000L, WalletSplitHelper.signedDeltaForWallet("Loan Received", "Bank", 1_000L, "Bank", ""))
     }
+
+    @Test
+    fun recurringFormatRepeatSentenceMatchesDetailView() {
+        val start = dateMillis(2026, Calendar.AUGUST, 17, 10, 0)
+        val until = dateMillis(2027, Calendar.JANUARY, 17, 10, 0)
+        val monthlyUntil = RecurringSchedule(
+            id = "rec-fmt-monthly",
+            description = "Moose Pant - Koko Payment",
+            type = "Expense",
+            count = 1L,
+            unitMinor = 34_133L,
+            totalMinor = 34_133L,
+            category = "Clothing",
+            wallet = "Commercial Bank",
+            frequency = "Monthly",
+            nextDueDateMillis = start,
+            isActive = true,
+            interval = 1,
+            monthlyMode = RecurringSpec.MONTHLY_SAME_DAY,
+            endType = RecurringSpec.END_UNTIL,
+            untilMillis = until,
+            autoUpdateWallet = true
+        )
+        assertEquals("Every month on the day 17. Until Jan 17, 2027.", monthlyUntil.formatRepeatSentence())
+
+        val monthlyLastDay = monthlyUntil.copy(
+            interval = 2,
+            monthlyMode = RecurringSpec.MONTHLY_END_OF_MONTH,
+            endType = RecurringSpec.END_FOR_TIMES,
+            timesCount = 6
+        )
+        assertEquals("Every 2 months on the last day. For 6 time(s).", monthlyLastDay.formatRepeatSentence())
+
+        val daily = monthlyUntil.copy(frequency = "Daily", interval = 1, endType = RecurringSpec.END_NEVER)
+        assertEquals("Every day.", daily.formatRepeatSentence())
+
+        val weekly = monthlyUntil.copy(
+            frequency = "Weekly",
+            interval = 1,
+            weeklyDaysCsv = "${Calendar.MONDAY},${Calendar.FRIDAY}",
+            endType = RecurringSpec.END_NEVER
+        )
+        assertEquals("Every week on Mon, Fri.", weekly.formatRepeatSentence())
+
+        val yearly = monthlyUntil.copy(frequency = "Yearly", interval = 1, endType = RecurringSpec.END_NEVER)
+        assertEquals("Every year on Aug 17.", yearly.formatRepeatSentence())
+    }
 }

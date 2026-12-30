@@ -1643,27 +1643,49 @@ object MainAnalyticsAndDetailHelper {
         }
 
         val showAdjustBalanceDialog: () -> Unit = {
-            val input = EditText(context).apply {
+            lateinit var overlayHandle: IconColorPickerHelper.FullScreenOverlayHandle
+            val input = IconColorPickerHelper.styledEditText(
+                context = context,
+                hintText = "Enter current actual balance",
+                initialValue = BigDecimal.valueOf(wallet.currentBalanceMinor, 2).stripTrailingZeros().toPlainString(),
                 inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
-                hint = "Enter current actual balance"
-                setText(BigDecimal.valueOf(wallet.currentBalanceMinor, 2).stripTrailingZeros().toPlainString())
-            }
-            val box = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(context, 20), dp(context, 10), dp(context, 20), 0)
-                addView(input)
-            }
-            MaterialAlertDialogBuilder(context)
-                .setTitle("Adjust Balance (${wallet.name})")
-                .setMessage("Current balance: ${dispWallet(wallet.currentBalanceMinor)}\nEnter the new target balance:")
-                .setView(box)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Update") { _, _ ->
+            )
+            overlayHandle = IconColorPickerHelper.openFullScreenOverlay(
+                context = context,
+                root = root,
+                activeOverlays = activeOverlays,
+                title = "Adjust Balance (${wallet.name})",
+                screenTag = "adjust_balance_fullscreen",
+                bottomButtonLabel = "Update Balance",
+                onBottomButton = {
                     val target = parseMinor(input.text.toString())
+                    overlayHandle.dismiss()
                     dismiss()
                     onAdjustBalance(target)
-                }
-                .show()
+                },
+                elevationDp = 44f
+            )
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.surface_card)
+                setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 16))
+            }
+            card.addView(TextView(context).apply {
+                text = "Current balance: ${dispWallet(wallet.currentBalanceMinor)}"
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(textColor)
+                setPadding(0, 0, 0, dp(context, 6))
+            })
+            card.addView(TextView(context).apply {
+                text = "Enter the new target balance:"
+                textSize = 13.5f
+                setTextColor(mutedColor)
+                setPadding(0, 0, 0, dp(context, 12))
+            })
+            card.addView(input)
+            overlayHandle.content.addView(card)
+            input.requestFocus()
         }
 
         val stickyHeader = FrameLayout(context).apply {

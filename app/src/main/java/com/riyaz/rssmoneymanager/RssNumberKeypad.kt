@@ -6,7 +6,9 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.Window
 import android.view.View
@@ -16,12 +18,18 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import java.util.Collections
 import java.util.WeakHashMap
 
-/** Shared numeric keypad for numeric fields outside the dedicated transaction editor. */
+/** Shared numeric keypad matching the New Transaction keypad across the entire app. */
 object RssNumberKeypad {
-    private data class Host(val panel: LinearLayout, val preview: TextView, var target: EditText? = null)
+    private data class Host(
+        val panel: LinearLayout,
+        val preview: TextView,
+        val signButton: TextView,
+        var target: EditText? = null
+    )
     private val hosts = WeakHashMap<ViewGroup, Host>()
     private val attached = Collections.newSetFromMap(WeakHashMap<EditText, Boolean>())
     private val observedRoots = Collections.newSetFromMap(WeakHashMap<ViewGroup, Boolean>())
@@ -61,14 +69,14 @@ object RssNumberKeypad {
                 val focused = newFocus as? EditText
                 if (focused == null || !isNumeric(focused)) hide(decor)
             }
+            decor.viewTreeObserver.addOnGlobalLayoutListener {
+                if (!activity.isFinishing && !activity.isDestroyed) scan(decor)
+            }
         }
         decor.post { if (!activity.isFinishing && !activity.isDestroyed) scan(decor) }
-        decor.viewTreeObserver.addOnGlobalLayoutListener {
-            if (!activity.isFinishing && !activity.isDestroyed) scan(decor)
-        }
     }
 
-    /** Explicit hook for numeric inputs created inside dialogs or bottom sheets. */
+    /** Explicit hook for numeric inputs created inside full-screen overlays, forms, or editors. */
     fun attach(field: EditText) {
         if (!isNumeric(field) || !attached.add(field)) return
         field.showSoftInputOnFocus = false
@@ -84,6 +92,12 @@ object RssNumberKeypad {
             }
         }
         field.setOnClickListener { show(field) }
+    }
+
+    fun hide(view: View?) {
+        val decor = (view?.rootView as? ViewGroup) ?: return
+        hosts[decor]?.panel?.visibility = View.GONE
+        hosts[decor]?.target = null
     }
 
     private fun scan(view: View) {
@@ -111,6 +125,7 @@ object RssNumberKeypad {
         val theme = ThemeManager.getColorTheme(context)
         val dark = ThemeManager.isDarkActive(context)
         val panel = LinearLayout(context).apply {
+            tag = "rss_shared_number_keypad"
             orientation = LinearLayout.VERTICAL
             setPadding(dp(context, 7), dp(context, 7), dp(context, 7), dp(context, 5))
             background = GradientDrawable().apply {
@@ -118,7 +133,7 @@ object RssNumberKeypad {
                 setColor(if (dark) Color.rgb(31, 36, 47) else Color.rgb(242, 246, 252))
                 setStroke(dp(context, 1), Color.argb(45, Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent)))
             }
-            elevation = dp(context, 18).toFloat()
+            elevation = dp(context, 60).toFloat()
             visibility = View.GONE
             isClickable = true
             isFocusable = false
@@ -128,11 +143,52 @@ object RssNumberKeypad {
             textSize = 12.5f
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(if (dark) Color.LTGRAY else Color.DKGRAY)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
             setPadding(dp(context, 8), 0, dp(context, 8), dp(context, 5))
             maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
-        panel.addView(preview, LinearLayout.LayoutParams(-1, dp(context, 32)))
+        val signButton = TextView(context).apply {
+            text = "±"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(theme.accent)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(context, 10).toFloat()
+                setColor(theme.accentSoft(dark))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(context, 38), dp(context, 28)).apply {
+                marginEnd = dp(context, 6)
+            }
+            isClickable = true
+            isFocusable = false
+            visibility = View.GONE
+            contentDescription = "Toggle negative sign"
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                val target = hosts[decor]?.target ?: return@setOnClickListener
+                if (!allowsSigned(target)) return@setOnClickListener
+                val current = target.text?.toString().orEmpty()
+                if (current.startsWith("-")) {
+                    target.setText(current.removePrefix("-"))
+                } else {
+                    target.setText("-$current")
+                }
+                target.setSelection(target.text?.length ?: 0)
+                hosts[decor]?.let { refreshPreview(it, target) }
+            }
+        }
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, dp(context, 34)).apply {
+                bottomMargin = dp(context, 5)
+            }
+            addView(signButton)
+            addView(preview, LinearLayout.LayoutParams(0, dp(context, 32), 1f))
+        }
+        panel.addView(header)
         val rows = listOf(listOf("7", "8", "9"), listOf("4", "5", "6"), listOf("1", "2", "3"), listOf(".", "0", "⌫"))
         rows.forEach { labels ->
             val row = LinearLayout(context).apply {
@@ -147,7 +203,10 @@ object RssNumberKeypad {
                     textSize = if (delete) 21f else 20f
                     setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
                     gravity = Gravity.CENTER
-                    setTextColor(if (delete) theme.accent else if (dark) Color.WHITE else Color.DKGRAY)
+                    setTextColor(
+                        if (delete) theme.accent
+                        else ContextCompat.getColor(context, R.color.rss_text)
+                    )
                     background = GradientDrawable().apply {
                         cornerRadius = dp(context, 14).toFloat()
                         setColor(when { delete -> theme.accentSoft(dark); dark -> Color.rgb(45, 51, 64); else -> Color.WHITE })
@@ -158,6 +217,11 @@ object RssNumberKeypad {
                     contentDescription = if (delete) "Delete last digit" else if (label == ".") "Decimal point" else label
                     layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { if (index > 0) marginStart = dp(context, 7) }
                     setOnClickListener {
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        animate().cancel()
+                        scaleX = 0.96f
+                        scaleY = 0.96f
+                        animate().scaleX(1f).scaleY(1f).setDuration(105L).start()
                         val target = hosts[decor]?.target ?: return@setOnClickListener
                         when (label) {
                             "⌫" -> deleteAtCursor(target)
@@ -187,7 +251,11 @@ object RssNumberKeypad {
             }
             layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { if (!primary) marginEnd = dp(context, 7) }
             isClickable = true
-            setOnClickListener { action() }
+            isFocusable = false
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                action()
+            }
         }
         actions.addView(actionButton("Clear", false) {
             hosts[decor]?.target?.let { target ->
@@ -195,23 +263,39 @@ object RssNumberKeypad {
                 refreshPreview(hosts[decor]!!, target)
             }
         })
-        actions.addView(actionButton("Done", true) { hide(decor) })
+        actions.addView(actionButton("Done", true) {
+            val target = hosts[decor]?.target
+            hide(decor)
+            target?.clearFocus()
+        })
         panel.addView(actions)
         decor.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
             leftMargin = dp(context, 8); rightMargin = dp(context, 8); bottomMargin = dp(context, 8)
         })
-        return Host(panel, preview)
+        return Host(panel, preview, signButton)
     }
 
     private fun refreshPreview(host: Host, field: EditText) {
         val label = field.hint?.toString()?.takeIf { it.isNotBlank() }
             ?: field.contentDescription?.toString()?.takeIf { it.isNotBlank() }
             ?: "AMOUNT"
-        host.preview.text = "$label  •  ${field.text?.toString()?.ifBlank { "0" } ?: "0"}"
+        val raw = field.text?.toString().orEmpty()
+        val display = when {
+            isPassword(field) -> if (raw.isEmpty()) "••••" else "•".repeat(raw.length)
+            else -> raw.ifBlank { "0" }
+        }
+        host.signButton.visibility = if (allowsSigned(field)) View.VISIBLE else View.GONE
+        host.preview.text = "${label.uppercase()}  •  $display"
     }
 
     private fun allowsDecimal(field: EditText) =
         (field.inputType and InputType.TYPE_NUMBER_FLAG_DECIMAL) != 0
+
+    private fun allowsSigned(field: EditText) =
+        (field.inputType and InputType.TYPE_NUMBER_FLAG_SIGNED) != 0
+
+    private fun isPassword(field: EditText) =
+        (field.inputType and InputType.TYPE_MASK_VARIATION) == InputType.TYPE_NUMBER_VARIATION_PASSWORD
 
     private fun insert(field: EditText, value: String) {
         val length = field.text?.length ?: 0
@@ -234,6 +318,7 @@ object RssNumberKeypad {
 
     private fun hide(decor: ViewGroup) {
         hosts[decor]?.panel?.visibility = View.GONE
+        hosts[decor]?.target = null
     }
 
     private fun dp(context: Context, value: Int) =

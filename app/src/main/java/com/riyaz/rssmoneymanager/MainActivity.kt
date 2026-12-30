@@ -49,8 +49,6 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.riyaz.rssmoneymanager.databinding.ActivityMainBinding
@@ -848,7 +846,34 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTransactionActionSheet(transaction: Transaction, showActions: Boolean = true) {
-        val sheet = BottomSheetDialog(this)
+        val rootGroup = binding.root as? ViewGroup ?: return
+        lateinit var overlayHandle: IconColorPickerHelper.FullScreenOverlayHandle
+        val rightIcons = if (showActions && transaction.id > 0L) {
+            listOf(
+                Triple(R.drawable.ic_action_edit, "Edit") {
+                    overlayHandle.dismiss()
+                    confirmEditTransaction(transaction)
+                },
+                Triple(R.drawable.ic_action_delete, "Delete") {
+                    overlayHandle.dismiss()
+                    confirmDeleteTransactionDirect(transaction)
+                }
+            )
+        } else {
+            emptyList()
+        }
+        overlayHandle = IconColorPickerHelper.openFullScreenOverlay(
+            context = this,
+            root = rootGroup,
+            activeOverlays = activeOverlays,
+            title = "Transaction",
+            screenTag = "transaction_detail_fullscreen",
+            rightIconActions = rightIcons,
+            elevationDp = 38f
+        )
+        overlayHandle.content.setPadding(0, 0, 0, dp(28))
+        val closeOverlay: () -> Unit = { overlayHandle.dismiss() }
+
         val label = transaction.description.ifBlank { transaction.category.ifBlank { transaction.type } }
         val amountLabel = formatTransactionAmountInLkr(transaction)
         val badgeKey = if (transaction.type == "Transfer") "Transfer" else transaction.category
@@ -857,34 +882,28 @@ class MainActivity : AppCompatActivity() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.rss_surface))
-            setPadding(dp(20), dp(14), dp(20), dp(12))
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
 
-        // Top drag handle
-        container.addView(View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(16)
-            }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(2).toFloat()
-                setColor(ContextCompat.getColor(this@MainActivity, R.color.rss_card_border))
-            }
+        // Divider under toolbar matching the clean full-screen detail layout
+        overlayHandle.content.addView(View(this).apply {
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.rss_card_border))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(1))
         })
 
         // Transaction Summary Header
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) }
         }
         headerRow.addView(TextView(this).apply {
             text = badge.emoji
             textSize = 22f
             gravity = Gravity.CENTER
             background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) }
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(14) }
         })
         val headerMeta = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -892,7 +911,7 @@ class MainActivity : AppCompatActivity() {
         }
         headerMeta.addView(TextView(this).apply {
             text = label
-            textSize = 17f
+            textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
         })
@@ -900,8 +919,8 @@ class MainActivity : AppCompatActivity() {
         val catLabel = CategoryIconHelper.formatCategoryWithParent(this, transaction.category)
         val walletLabel = WalletSplitHelper.detailedWalletSummary(this, transaction.walletSplitsJson, transaction.wallet, maskAmounts = false)
         headerMeta.addView(TextView(this).apply {
-            text = "$catLabel • $walletLabel • $dateStr"
-            textSize = 12f
+            text = "$catLabel • $walletLabel"
+            textSize = 13f
             setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
             setPadding(0, dp(2), 0, 0)
         })
@@ -917,17 +936,6 @@ class MainActivity : AppCompatActivity() {
                 else -> R.color.rss_blue
             }
             setTextColor(ContextCompat.getColor(this@MainActivity, colorRes))
-        })
-        headerRow.addView(TextView(this).apply {
-            text = "×"
-            textSize = 26f
-            gravity = Gravity.CENTER
-            contentDescription = "Close transaction details"
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(44)).apply { marginStart = dp(8) }
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { sheet.dismiss() }
         })
         container.addView(headerRow)
 
@@ -1022,6 +1030,7 @@ class MainActivity : AppCompatActivity() {
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
+                    lateinit var receiptOverlay: IconColorPickerHelper.FullScreenOverlayHandle
                     val image = ImageView(this@MainActivity).apply {
                         adjustViewBounds = true
                         scaleType = ImageView.ScaleType.FIT_CENTER
@@ -1031,23 +1040,34 @@ class MainActivity : AppCompatActivity() {
                         while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
                         val options = BitmapFactory.Options().apply { inSampleSize = sample }
                         setImageBitmap(BitmapFactory.decodeFile(receiptFile.absolutePath, options))
-                        layoutParams = LinearLayout.LayoutParams(-1, dp(360))
+                        layoutParams = LinearLayout.LayoutParams(-1, -2)
                     }
-                    MaterialAlertDialogBuilder(this@MainActivity)
-                        .setTitle("Receipt photo")
-                        .setView(image)
-                        .setNegativeButton("Delete image") { _, _ ->
-                            MaterialAlertDialogBuilder(this@MainActivity)
-                                .setTitle("Delete attached image?")
-                                .setMessage("This removes only the receipt image. The transaction remains unchanged.")
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Delete") { _, _ ->
+                    receiptOverlay = IconColorPickerHelper.openFullScreenOverlay(
+                        context = this@MainActivity,
+                        root = rootGroup,
+                        activeOverlays = activeOverlays,
+                        title = "Receipt photo",
+                        screenTag = "receipt_photo_fullscreen",
+                        rightIconActions = listOf(
+                            Triple(R.drawable.ic_action_delete, "Delete image") {
+                                IconColorPickerHelper.showActionConfirm(
+                                    context = this@MainActivity,
+                                    icon = "🗑️",
+                                    title = "Delete attached image?",
+                                    message = "This removes only the receipt image. The transaction remains unchanged.",
+                                    confirmLabel = "Delete",
+                                    danger = true
+                                ) {
+                                    receiptOverlay.dismiss()
                                     deleteTransactionAttachment(transaction, receiptFile)
                                 }
-                                .show()
-                        }
-                        .setPositiveButton("Close", null)
-                        .show()
+                            }
+                        ),
+                        bottomButtonLabel = "Close",
+                        onBottomButton = { receiptOverlay.dismiss() },
+                        elevationDp = 46f
+                    )
+                    receiptOverlay.content.addView(image)
                 }
             })
         }
@@ -1057,7 +1077,6 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        lateinit var detailScroll: ScrollView
 
         fun buildActionTile(
             title: String,
@@ -1098,7 +1117,7 @@ class MainActivity : AppCompatActivity() {
                     setPadding(0, dp(6), 0, 0)
                 })
                 setOnClickListener {
-                    if (!keepSheetOpen) sheet.dismiss()
+                    if (!keepSheetOpen) closeOverlay()
                     onClick()
                 }
             }
@@ -1181,11 +1200,11 @@ class MainActivity : AppCompatActivity() {
                     isClickable = true
                     isFocusable = true
                     setOnClickListener {
-                        sheet.dismiss()
-                        val rootGroup = binding.root as? ViewGroup ?: return@setOnClickListener
+                        closeOverlay()
+                        val rootHost = binding.root as? ViewGroup ?: return@setOnClickListener
                         PayableUiHelper.showPayNowScreen(
                             context = this@MainActivity,
-                            root = rootGroup,
+                            root = rootHost,
                             activeOverlays = activeOverlays,
                             payableState = payableState,
                             allAnalyticsTransactions = recentTransactions.map { it.toAnalyticsSnapshot() },
@@ -1215,45 +1234,11 @@ class MainActivity : AppCompatActivity() {
                     setColor(ContextCompat.getColor(this@MainActivity, R.color.rss_surface_soft))
                 }
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
-                setOnClickListener { sheet.dismiss() }
+                setOnClickListener { closeOverlay() }
             }
             container.addView(closeButton)
         }
-        // Keep transaction details anchored to the bottom as a large,
-        // scrollable bottom sheet. Leave the upper part of the current screen visible.
-        detailScroll = ScrollView(this).apply {
-            // Keep short transaction details compact instead of stretching the
-            // content to fill the entire bottom-sheet viewport.
-            isFillViewport = false
-            clipToPadding = false
-            addView(container, ViewGroup.LayoutParams(-1, -2))
-        }
-        sheet.setContentView(detailScroll)
-
-        // Size the sheet to its actual content when it is short. Longer records
-        // remain scrollable and are capped at 78% of the available screen height.
-        val maxSheetHeight = (resources.displayMetrics.heightPixels * 0.78f).toInt()
-        container.measure(
-            View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        val sheetHeight = container.measuredHeight.coerceAtMost(maxSheetHeight)
-        sheet.behavior.apply {
-            isFitToContents = true
-            skipCollapsed = true
-            peekHeight = sheetHeight
-            state = BottomSheetBehavior.STATE_EXPANDED
-        }
-        sheet.setOnShowListener {
-            sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)?.let { bottomSheet ->
-                bottomSheet.layoutParams = bottomSheet.layoutParams.apply {
-                    height = sheetHeight
-                }
-                bottomSheet.requestLayout()
-            }
-            sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        }
-        sheet.show()
+        overlayHandle.content.addView(container)
     }
 
     private fun deleteTransactionAttachment(transaction: Transaction, receiptFile: File) {
@@ -2469,11 +2454,11 @@ class MainActivity : AppCompatActivity() {
      * icons, wallet subtitle, colored amount + time, and `<` | `Add` | `>` footer.
      */
     private fun showCalendarDaySheet(initialYear: Int, initialMonth: Int, initialDay: Int) {
+        val rootGroup = binding.root as? ViewGroup ?: return
         var curYear = initialYear
         var curMonth = initialMonth
         var curDay = initialDay
 
-        val sheet = BottomSheetDialog(this)
         val surfaceColor = ContextCompat.getColor(this, R.color.rss_surface)
         val textColor = ContextCompat.getColor(this, R.color.rss_text)
         val mutedColor = ContextCompat.getColor(this, R.color.rss_muted)
@@ -2482,14 +2467,21 @@ class MainActivity : AppCompatActivity() {
         val redColor = Color.parseColor("#DC2626")
         val colorTheme = ThemeManager.getColorTheme(this)
 
+        lateinit var overlayHandle: IconColorPickerHelper.FullScreenOverlayHandle
+        overlayHandle = IconColorPickerHelper.openFullScreenOverlay(
+            context = this,
+            root = rootGroup,
+            activeOverlays = activeOverlays,
+            title = "Daily Transactions",
+            screenTag = "calendar_day_fullscreen",
+            elevationDp = 36f
+        )
+        overlayHandle.content.setPadding(0, 0, 0, dp(24))
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(surfaceColor)
-                val r = dp(20).toFloat()
-                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            }
-            layoutParams = ViewGroup.LayoutParams(-1, -2)
+            setBackgroundColor(surfaceColor)
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
 
         val headerRow = LinearLayout(this).apply {
@@ -2498,12 +2490,12 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(18), dp(16), dp(18), dp(14))
         }
         val dateTitleView = TextView(this).apply {
-            textSize = 16.5f
+            textSize = 17f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(textColor)
         }
         val dailyTotalView = TextView(this).apply {
-            textSize = 16.5f
+            textSize = 17f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(textColor)
             gravity = Gravity.END
@@ -2517,17 +2509,11 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(borderColor)
         })
 
-        val maxListHeightPx = (resources.displayMetrics.heightPixels * 0.56f).toInt()
-        val scrollList = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
-            isFillViewport = false
-        }
         val listHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(6), dp(16), dp(8))
+            setPadding(dp(16), dp(8), dp(16), dp(12))
         }
-        scrollList.addView(listHost)
-        root.addView(scrollList)
+        root.addView(listHost)
 
         root.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(-1, dp(1))
@@ -2646,7 +2632,7 @@ class MainActivity : AppCompatActivity() {
                         isClickable = true
                         isFocusable = true
                         setOnClickListener {
-                            sheet.dismiss()
+                            overlayHandle.dismiss()
                             showTransactionActionSheet(tx)
                         }
                     }
@@ -2729,13 +2715,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            scrollList.post {
-                val measuredHeight = listHost.measuredHeight
-                val targetHeight = if (measuredHeight > maxListHeightPx) maxListHeightPx else ViewGroup.LayoutParams.WRAP_CONTENT
-                if (scrollList.layoutParams.height != targetHeight) {
-                    scrollList.layoutParams = scrollList.layoutParams.apply { height = targetHeight }
-                }
-            }
         }
 
         prevBtn.setOnClickListener {
@@ -2779,7 +2758,7 @@ class MainActivity : AppCompatActivity() {
                 set(Calendar.SECOND, now.get(Calendar.SECOND))
                 set(Calendar.MILLISECOND, 0)
             }
-            sheet.dismiss()
+            overlayHandle.dismiss()
             addTransactionLauncher.launch(
                 Intent(this, AddTransactionActivity::class.java).apply {
                     putExtra(AddTransactionActivity.EXTRA_INITIAL_DATE_MILLIS, selectedCal.timeInMillis)
@@ -2788,8 +2767,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         bindDay()
-        sheet.setContentView(root)
-        sheet.show()
+        overlayHandle.content.addView(root)
     }
 
     private fun compactMinorLabel(minor: Long): String {
@@ -6242,30 +6220,40 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showWalletDialog(existing: Wallet?) {
-        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
-        val name = field("Wallet name", existing?.name ?: "", InputType.TYPE_CLASS_TEXT)
-        val type = dropdownField("Account type", listOf("Cash", "Bank", "Card", "Savings", "Credit", "Investment", "Other"), existing?.type ?: "Bank")
-        val opening = field("Opening balance", if (existing?.payLaterEnabled == true) "0.00" else existing?.openingMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "0.00", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL).apply {
+        val rootGroup = binding.root as? ViewGroup ?: return
+        val name = IconColorPickerHelper.styledEditText(this, "Wallet name", existing?.name ?: "", InputType.TYPE_CLASS_TEXT)
+        val walletTypes = listOf("Cash", "Bank", "Card", "Savings", "Credit", "Investment", "Other")
+        var selectedType = existing?.type?.takeIf { it.isNotBlank() } ?: "Bank"
+        val opening = IconColorPickerHelper.styledEditText(
+            this,
+            "Opening balance",
+            if (existing?.payLaterEnabled == true) "0.00" else existing?.openingMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "0.00",
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        ).apply {
             if (existing?.payLaterEnabled == true) {
                 isEnabled = false
             }
         }
-        container.addView(name); container.addView(type); container.addView(opening)
-
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(if (existing == null) "Add Wallet" else "Edit Wallet")
-            .setView(container)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton(if (existing == null) "Add" else "Save", null)
-            .create()
-
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        lateinit var overlayHandle: IconColorPickerHelper.FullScreenOverlayHandle
+        overlayHandle = IconColorPickerHelper.openFullScreenOverlay(
+            context = this,
+            root = rootGroup,
+            activeOverlays = activeOverlays,
+            title = if (existing == null) "Add Wallet" else "Edit Wallet",
+            screenTag = "wallet_editor_fullscreen",
+            bottomButtonLabel = if (existing == null) "Add Wallet" else "Save Wallet",
+            onBottomButton = {
                 val newName = name.text.toString().trim()
-                val newType = type.text.toString().trim().ifEmpty { "Other" }
+                val newType = selectedType.trim().ifEmpty { "Other" }
                 val newOpening = if (existing?.payLaterEnabled == true) 0L else parseMinor(opening.text.toString())
-                if (newName.isEmpty()) { Snackbar.make(binding.root, "Enter a wallet name", Snackbar.LENGTH_SHORT).show(); return@setOnClickListener }
-                if (wallets.any { it.name.equals(newName, true) && it !== existing }) { Snackbar.make(binding.root, "Wallet name already exists", Snackbar.LENGTH_SHORT).show(); return@setOnClickListener }
+                if (newName.isEmpty()) {
+                    Snackbar.make(binding.root, "Enter a wallet name", Snackbar.LENGTH_SHORT).show()
+                    return@openFullScreenOverlay
+                }
+                if (wallets.any { it.name.equals(newName, true) && it !== existing }) {
+                    Snackbar.make(binding.root, "Wallet name already exists", Snackbar.LENGTH_SHORT).show()
+                    return@openFullScreenOverlay
+                }
                 if (existing == null) {
                     wallets.add(Wallet(newName, newType, newOpening))
                 } else {
@@ -6294,10 +6282,56 @@ class MainActivity : AppCompatActivity() {
                     }
                     syncTransactionsToDatabase()
                 }
-                refreshAllScreens(); persistState(); dialog.dismiss()
+                refreshAllScreens()
+                persistState()
+                overlayHandle.dismiss()
+            },
+            elevationDp = 42f
+        )
+
+        val typeValue = TextView(this).apply {
+            text = "$selectedType ▾"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+        }
+        val typeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.keypad_key_bg)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) }
+            isClickable = true
+            isFocusable = true
+            addView(TextView(this@MainActivity).apply {
+                text = "Account type"
+                textSize = 14f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            addView(typeValue)
+            setOnClickListener {
+                IconColorPickerHelper.openSingleChoiceOverlay(
+                    context = this@MainActivity,
+                    root = rootGroup,
+                    activeOverlays = activeOverlays,
+                    title = "Account type",
+                    items = walletTypes,
+                    selectedIndex = walletTypes.indexOfFirst { it.equals(selectedType, true) }.coerceAtLeast(0),
+                    onSelected = { idx ->
+                        selectedType = walletTypes[idx]
+                        typeValue.text = "$selectedType ▾"
+                    }
+                )
             }
         }
-        dialog.show()
+
+        overlayHandle.content.addView(IconColorPickerHelper.sectionLabel(this, "Wallet Name"))
+        overlayHandle.content.addView(name)
+        overlayHandle.content.addView(IconColorPickerHelper.sectionLabel(this, "Account Type"))
+        overlayHandle.content.addView(typeRow)
+        overlayHandle.content.addView(IconColorPickerHelper.sectionLabel(this, "Opening Balance"))
+        overlayHandle.content.addView(opening)
     }
 
     private fun confirmDeleteWallet(wallet: Wallet) {

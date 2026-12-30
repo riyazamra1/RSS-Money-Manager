@@ -698,6 +698,7 @@ object PayableUiHelper {
             setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 8) }
         }
+        RssNumberKeypad.attach(paymentAmountInput)
         formCard.addView(paymentAmountInput)
 
         // Quick preset chips: Full Due / 50%
@@ -1017,6 +1018,7 @@ object PayableUiHelper {
                         setPadding(dp(context, 10), dp(context, 8), dp(context, 12), dp(context, 8))
                         isSingleLine = true
                         layoutParams = LinearLayout.LayoutParams(0, dp(context, 46), 0.9f)
+                        RssNumberKeypad.attach(this)
                         addTextChangedListener(object : TextWatcher {
                             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {

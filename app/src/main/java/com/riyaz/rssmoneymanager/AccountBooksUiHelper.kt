@@ -340,11 +340,11 @@ object AccountBooksUiHelper {
                     contentDescription = "Edit account ${book.name}"
                     layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(4) }
                     setOnClickListener {
+                        dialog.dismiss()
                         showCreateOrEditAccountDialog(
                             activity = activity,
                             existingBook = book
                         ) {
-                            renderAccountsList()
                             onAccountOrDataChanged()
                         }
                     }
@@ -422,10 +422,9 @@ object AccountBooksUiHelper {
             layoutParams = LinearLayout.LayoutParams(-1, dp(50))
             ThemeManager.applyAccentPill(this)
             setOnClickListener {
+                dialog.dismiss()
                 showCreateOrEditAccountDialog(activity = activity, existingBook = null) {
-                    renderAccountsList()
                     onAccountOrDataChanged()
-                    dialog.dismiss()
                 }
             }
         }
@@ -448,6 +447,7 @@ object AccountBooksUiHelper {
         existingBook: UserAccountBook? = null,
         onSaved: (UserAccountBook) -> Unit = {}
     ) {
+        val rootGroup = activity.window.decorView as? ViewGroup ?: return
         val density = activity.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
 
@@ -459,21 +459,15 @@ object AccountBooksUiHelper {
         var selectedColorHex = existingBook?.colorHex ?: "#8B5CF6"
         var selectedCurrencyCode = existingBook?.currencyCode ?: CurrencyManager.getSelectedCurrency(activity).code
 
-        val scroll = ScrollView(activity)
+        val nameInput = IconColorPickerHelper.styledEditText(
+            context = activity,
+            hintText = "Account name (e.g., Business, Family, Personal)",
+            initialValue = existingBook?.name.orEmpty(),
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        )
         val container = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(14), dp(20), dp(8))
-        }
-        scroll.addView(container)
-
-        val nameInput = EditText(activity).apply {
-            hint = "Account name (e.g., Business, Family, Personal)"
-            setText(existingBook?.name.orEmpty())
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            setSingleLine(true)
-            textSize = 15f
-            setTextColor(textColor)
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+            setPadding(dp(4), dp(4), dp(4), dp(8))
         }
         container.addView(nameInput)
 
@@ -647,43 +641,47 @@ object AccountBooksUiHelper {
             currencyRow.addView(currencyValue)
             currencyRow.setOnClickListener {
                 val currencies = CurrencyManager.SUPPORTED_CURRENCIES
-                val labels = currencies.map { "${it.code} (${it.symbol}) — ${it.name}" }.toTypedArray()
+                val labels = currencies.map { "${it.code} (${it.symbol}) — ${it.name}" }
                 val idx = currencies.indexOfFirst { it.code.equals(selectedCurrencyCode, true) }.coerceAtLeast(0)
-                MaterialAlertDialogBuilder(activity)
-                    .setTitle("Account Currency")
-                    .setSingleChoiceItems(labels, idx) { d, which ->
+                IconColorPickerHelper.openSingleChoiceOverlay(
+                    context = activity,
+                    root = rootGroup,
+                    title = "Account Currency",
+                    items = labels,
+                    selectedIndex = idx,
+                    onSelected = { which ->
                         val chosen = currencies[which]
                         selectedCurrencyCode = chosen.code
                         currencyValue.text = "${chosen.code} (${chosen.symbol}) ▾"
-                        d.dismiss()
                     }
-                    .show()
+                )
             }
             container.addView(currencyRow)
 
-            openingInput = EditText(activity).apply {
-                hint = "Starting Cash Balance (optional, e.g. 0.00)"
+            openingInput = IconColorPickerHelper.styledEditText(
+                context = activity,
+                hintText = "Starting Cash Balance (optional, e.g. 0.00)",
+                initialValue = "",
                 inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-                setSingleLine(true)
-                textSize = 14.5f
-                setTextColor(textColor)
-                layoutParams = LinearLayout.LayoutParams(-1, -2)
-            }
+            )
             container.addView(openingInput)
         }
 
         val dialogTitle = if (existingBook == null) "Create New Account" else "Edit Account"
         val positiveLabel = if (existingBook == null) "Create & Switch" else "Save Changes"
 
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(dialogTitle)
-            .setView(scroll)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton(positiveLabel) { _, _ ->
+        lateinit var overlayHandle: IconColorPickerHelper.FullScreenOverlayHandle
+        overlayHandle = IconColorPickerHelper.openFullScreenOverlay(
+            context = activity,
+            root = rootGroup,
+            title = dialogTitle,
+            screenTag = "account_editor_fullscreen",
+            bottomButtonLabel = positiveLabel,
+            onBottomButton = {
                 val enteredName = nameInput.text?.toString()?.trim().orEmpty()
                 if (enteredName.isBlank()) {
                     Toast.makeText(activity, "Please enter an account name", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
+                    return@openFullScreenOverlay
                 }
                 val result = if (existingBook == null) {
                     val openingMinor = CurrencyManager.parseMinor(openingInput?.text?.toString().orEmpty())
@@ -712,12 +710,15 @@ object AccountBooksUiHelper {
                             if (existingBook == null) "Created & switched to ${saved.name}" else "Updated ${saved.name}",
                             Toast.LENGTH_SHORT
                         ).show()
+                        overlayHandle.dismiss()
                         onSaved(saved)
                     }
                     .onFailure { err ->
                         Toast.makeText(activity, err.localizedMessage ?: "Failed to save account", Toast.LENGTH_SHORT).show()
                     }
-            }
-            .show()
+            },
+            elevationDp = 42f
+        )
+        overlayHandle.content.addView(container)
     }
 }

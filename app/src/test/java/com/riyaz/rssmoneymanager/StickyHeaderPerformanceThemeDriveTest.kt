@@ -635,4 +635,47 @@ class StickyHeaderPerformanceThemeDriveTest {
         controller.pause().stop().destroy()
         dao.deleteAllTransactions()
     }
+
+    @Test
+    fun appendPendingSavedPatchMergesMultipleNewTransactions() {
+        val now = System.currentTimeMillis()
+        val first = Transaction(
+            id = 101L,
+            amount = 5000L,
+            description = "Coffee",
+            category = "Beverages",
+            date = now,
+            type = "Expense",
+            wallet = "Cash",
+            lkrAmountMinor = 5000L
+        )
+        val second = Transaction(
+            id = 102L,
+            amount = 12000L,
+            description = "Lunch",
+            category = "Dining",
+            date = now + 1000L,
+            type = "Expense",
+            wallet = "Cash",
+            lkrAmountMinor = 12000L
+        )
+        AddTransactionActivity.publishPendingSavedPatch(
+            AddTransactionActivity.Companion.PendingSavedPatch(
+                replacedIds = emptySet(),
+                savedTransactions = listOf(first),
+                isEdit = false
+            )
+        )
+        AddTransactionActivity.appendPendingSavedPatch(
+            AddTransactionActivity.Companion.PendingSavedPatch(
+                replacedIds = emptySet(),
+                savedTransactions = listOf(second),
+                isEdit = false
+            )
+        )
+        val consumed = AddTransactionActivity.consumePendingSavedPatch()
+        assertNotNull(consumed)
+        assertEquals(listOf(101L, 102L), consumed!!.savedTransactions.map { it.id })
+        assertNull(AddTransactionActivity.consumePendingSavedPatch())
+    }
 }

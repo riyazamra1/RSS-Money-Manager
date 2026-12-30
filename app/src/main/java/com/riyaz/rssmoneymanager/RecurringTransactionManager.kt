@@ -41,6 +41,52 @@ data class RecurringSchedule(
 
     fun hasExecutedOccurrence(occurrenceKey: String): Boolean =
         occurrenceKey.isNotBlank() && occurrenceKey in executedOccurrenceKeys
+
+    fun formatRepeatSentence(): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = nextDueDateMillis }
+        val step = interval.coerceAtLeast(1)
+        val base = when (frequency) {
+            "Daily" -> if (step == 1) "Every day" else "Every $step days"
+            "Weekly" -> {
+                val weekBase = if (step == 1) "Every week" else "Every $step weeks"
+                val days = weeklyDaysSet()
+                if (days.isEmpty()) weekBase else {
+                    val names = listOf(
+                        Calendar.SUNDAY to "Sun",
+                        Calendar.MONDAY to "Mon",
+                        Calendar.TUESDAY to "Tue",
+                        Calendar.WEDNESDAY to "Wed",
+                        Calendar.THURSDAY to "Thu",
+                        Calendar.FRIDAY to "Fri",
+                        Calendar.SATURDAY to "Sat"
+                    ).filter { it.first in days }.joinToString(", ") { it.second }
+                    "$weekBase on $names"
+                }
+            }
+            "Monthly" -> {
+                val monthBase = if (step == 1) "Every month" else "Every $step months"
+                if (monthlyMode == RecurringSpec.MONTHLY_END_OF_MONTH) {
+                    "$monthBase on the last day"
+                } else {
+                    "$monthBase on the day ${cal.get(Calendar.DAY_OF_MONTH)}"
+                }
+            }
+            "Yearly" -> {
+                val yearBase = if (step == 1) "Every year" else "Every $step years"
+                val md = java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(nextDueDateMillis))
+                "$yearBase on $md"
+            }
+            else -> frequency
+        }
+        val endSuffix = when (endType) {
+            RecurringSpec.END_UNTIL -> if (untilMillis > 0L) {
+                " Until ${java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()).format(java.util.Date(untilMillis))}."
+            } else ""
+            RecurringSpec.END_FOR_TIMES -> " For ${timesCount.coerceAtLeast(1)} time(s)."
+            else -> ""
+        }
+        return "$base.$endSuffix"
+    }
 }
 
 class RecurringTransactionManager(private val context: Context) {

@@ -131,8 +131,8 @@ object WalletIntegrationHelper {
      */
     fun promptWalletSelection(
         context: Context,
-        @Suppress("UNUSED_PARAMETER") root: ViewGroup?,
-        @Suppress("UNUSED_PARAMETER") activeOverlays: MutableList<View>?,
+        root: ViewGroup?,
+        activeOverlays: MutableList<View>?,
         assignedWallet: String?,
         title: String,
         onSelected: (String) -> Unit,
@@ -145,25 +145,51 @@ object WalletIntegrationHelper {
         }
         val definitions = WalletBalanceHelper.loadWalletDefinitions(context, fallbackDefaults = false)
         val realWallets = WalletSplitHelper.realWalletNames(definitions.map { it.name })
+        val overlayRoot = root ?: (context as? android.app.Activity)?.findViewById<ViewGroup>(android.R.id.content)
         if (realWallets.isEmpty()) {
-            MaterialAlertDialogBuilder(context)
-                .setTitle("No Wallet Available")
-                .setMessage("Please create a wallet in Accounts first before updating wallet balances and transactions.")
-                .setPositiveButton("OK") { _, _ -> onCanceled() }
-                .setOnCancelListener { onCanceled() }
-                .show()
+            if (overlayRoot != null) {
+                IconColorPickerHelper.showActionInfo(
+                    context,
+                    "👛",
+                    "No Wallet Available",
+                    "Please create a wallet in Accounts first before updating wallet balances and transactions."
+                )
+                onCanceled()
+            } else {
+                MaterialAlertDialogBuilder(context)
+                    .setTitle("No Wallet Available")
+                    .setMessage("Please create a wallet in Accounts first before updating wallet balances and transactions.")
+                    .setPositiveButton("OK") { _, _ -> onCanceled() }
+                    .setOnCancelListener { onCanceled() }
+                    .show()
+            }
             return
         }
         val labels = realWallets.map { name ->
             val code = WalletBalanceHelper.walletCurrencyCode(context, name, definitions)
             "$name ($code)"
-        }.toTypedArray()
+        }
+        if (overlayRoot != null) {
+            IconColorPickerHelper.openSingleChoiceOverlay(
+                context = context,
+                root = overlayRoot,
+                activeOverlays = activeOverlays,
+                title = title,
+                items = labels,
+                selectedIndex = -1,
+                onSelected = { which ->
+                    if (which in realWallets.indices) onSelected(realWallets[which]) else onCanceled()
+                },
+                onCanceled = onCanceled
+            )
+            return
+        }
 
         var pickedIndex = -1
         var committed = false
         MaterialAlertDialogBuilder(context)
             .setTitle(title)
-            .setSingleChoiceItems(labels, -1) { _, which ->
+            .setSingleChoiceItems(labels.toTypedArray(), -1) { _, which ->
                 pickedIndex = which
             }
             .setNegativeButton("Cancel") { _, _ ->

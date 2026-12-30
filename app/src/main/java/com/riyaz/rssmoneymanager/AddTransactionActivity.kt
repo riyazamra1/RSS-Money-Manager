@@ -79,6 +79,7 @@ class AddTransactionActivity : AppCompatActivity() {
 
     private var editTransactionId: Long = 0L
     private var isStandaloneEntry: Boolean = false
+    private var hasPublishedPatchInSession: Boolean = false
     private var selectedType: String = "Expense"
     private var selectedCategory: String = ""
     private var selectedWallet: String = ""
@@ -239,18 +240,16 @@ class AddTransactionActivity : AppCompatActivity() {
         CategoryIconHelper.init(this)
 
         editTransactionId = intent.getLongExtra(EXTRA_TRANSACTION_ID, 0L)
-        isStandaloneEntry = intent.getBooleanExtra(EXTRA_STANDALONE_ENTRY, false)
-        if (isStandaloneEntry) {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
-                setShowWhenLocked(true)
-                setTurnScreenOn(true)
-            } else {
-                @Suppress("DEPRECATION")
-                window.addFlags(
-                    android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                )
-            }
+        isStandaloneEntry = intent.getBooleanExtra(EXTRA_STANDALONE_ENTRY, false) && editTransactionId == 0L
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(isStandaloneEntry)
+            setTurnScreenOn(isStandaloneEntry)
+        } else if (isStandaloneEntry) {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            )
         }
         intent.getStringExtra(EXTRA_INITIAL_TYPE)?.takeIf { it in listOf("Income", "Expense", "Transfer") }?.let {
             selectedType = it
@@ -3277,13 +3276,81 @@ class AddTransactionActivity : AppCompatActivity() {
                 }
                 patchResult
             }
-            publishPendingSavedPatch(patch)
-            if (isStandaloneEntry) {
-                android.widget.Toast.makeText(this@AddTransactionActivity, "Transaction saved!", android.widget.Toast.LENGTH_SHORT).show()
+            if (hasPublishedPatchInSession && !isEditOperation) {
+                appendPendingSavedPatch(patch)
+            } else {
+                publishPendingSavedPatch(patch)
+                hasPublishedPatchInSession = !isEditOperation
             }
             setResult(RESULT_OK)
-            finish()
+            if (isEditOperation) {
+                finish()
+            } else {
+                android.widget.Toast.makeText(
+                    this@AddTransactionActivity,
+                    "Transaction saved!",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                resetFormForNextEntry()
+            }
         }
+    }
+
+    private fun resetFormForNextEntry() {
+        hideNumberKeypad(clearFocus = true)
+        editTransactionId = 0L
+        loadedExistingTx = null
+        existingPayableRefId = ""
+        selectedCategory = ""
+        lineItems.clear()
+        clearItemComposer()
+        isSplitWalletMode = false
+        splitDrafts.clear()
+        isDivideMode = false
+        pendingCalcOp = null
+        pendingCalcFirst = null
+        isRecurring = false
+        recurringSpec = RecurringSpec(frequency = "None")
+        attachedPhotoPath = ""
+
+        isApplyingSmartAmount = true
+        isApplyingSmartDescription = true
+        try {
+            binding.entryCountInput.setText("1")
+            binding.entryAmountInput.setText("")
+            binding.entryDescriptionInput.setText("")
+            binding.entryMemoInput.setText("")
+            binding.entryFeeSwitch.isChecked = false
+            binding.entryFeeInput.setText("")
+            binding.entryFutureRecurringSwitch.isChecked = false
+        } finally {
+            isApplyingSmartAmount = false
+            isApplyingSmartDescription = false
+        }
+        isAmountManuallyEdited = false
+        lastAutoFilledAmountText = null
+        binding.entrySmartMemoryChip.visibility = View.GONE
+
+        refreshAutoTransferFeeCategory()
+        renderCategoryGrid()
+        renderWalletChips()
+        renderLineItems()
+        updateOperatorUi()
+        updateRecurringChip()
+        updateReceiptPhotoStatus()
+        updateSplitModeUi()
+        updateDropdownLabels()
+        updateTypeUi()
+        recalculateTotal()
+        loadWalletBalancesFromDb()
+
+        binding.entrySaveButton.isEnabled = true
+        binding.entryFormScrollView.post {
+            if (!isFinishing && !isDestroyed) {
+                binding.entryFormScrollView.scrollTo(0, 0)
+            }
+        }
+        focusDescriptionFieldOnStartup()
     }
 
     private fun confirmDuplicateExisting() {
@@ -3537,6 +3604,20 @@ class AddTransactionActivity : AppCompatActivity() {
 
         fun publishPendingSavedPatch(patch: PendingSavedPatch) {
             pendingSavedPatch = patch
+        }
+
+        fun appendPendingSavedPatch(patch: PendingSavedPatch) {
+            val current = pendingSavedPatch
+            pendingSavedPatch = if (current == null || current.isEdit || patch.isEdit) {
+                patch
+            } else {
+                PendingSavedPatch(
+                    replacedIds = current.replacedIds + patch.replacedIds,
+                    savedTransactions = current.savedTransactions + patch.savedTransactions,
+                    isEdit = false,
+                    removedTransferParentId = patch.removedTransferParentId.takeIf { it > 0L } ?: current.removedTransferParentId
+                )
+            }
         }
 
         fun consumePendingSavedPatch(): PendingSavedPatch? {

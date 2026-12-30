@@ -239,7 +239,212 @@ object IconColorPickerHelper {
     }
 
     fun showActionInfo(context: Context, icon: String, title: String, message: String) {
-        showActionConfirm(context, icon, title, message, "Got it", danger = false, showCancel = false) {}
+        val activity = context as? Activity
+        val root = activity?.findViewById<ViewGroup>(android.R.id.content)
+        if (root == null) {
+            showActionConfirm(context, icon, title, message, "Got it", danger = false, showCancel = false) {}
+            return
+        }
+        val handle = openFullScreenOverlay(
+            context = context,
+            root = root,
+            activeOverlays = null,
+            title = title,
+            screenTag = "info_detail_fullscreen",
+            elevationDp = 42f,
+            bottomButtonLabel = "Close"
+        )
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+            setPadding(dp(context, 18), dp(context, 18), dp(context, 18), dp(context, 18))
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        val headerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 16) }
+        }
+        headerRow.addView(TextView(context).apply {
+            text = icon.ifBlank { "ℹ️" }
+            textSize = 24f
+            gravity = Gravity.CENTER
+            background = badgeDrawable(ThemeManager.getColorTheme(context).accent)
+            layoutParams = LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)).apply {
+                marginEnd = dp(context, 14)
+            }
+        })
+        headerRow.addView(TextView(context).apply {
+            text = title
+            textSize = 21f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        card.addView(headerRow)
+        card.addView(TextView(context).apply {
+            text = message
+            textSize = 15f
+            setLineSpacing(dp(context, 4).toFloat(), 1.15f)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+        })
+        handle.content.setPadding(0, 0, 0, dp(context, 24))
+        handle.content.addView(card)
+        // Re-wire close footer button directly to dismiss this overlay.
+        handle.page.findViewWithTag<View>("info_detail_fullscreen_back_button")?.setOnClickListener {
+            handle.dismiss()
+        }
+        val outer = handle.page.getChildAt(0) as? LinearLayout
+        val footer = outer?.getChildAt(outer.childCount - 1) as? FrameLayout
+        footer?.getChildAt(0)?.setOnClickListener { handle.dismiss() }
+    }
+
+    fun openOptionsOverlay(
+        context: Context,
+        root: ViewGroup,
+        activeOverlays: MutableList<View>? = null,
+        title: String,
+        options: List<Pair<String, () -> Unit>>
+    ) {
+        val handle = openFullScreenOverlay(
+            context = context,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = title,
+            screenTag = "options_fullscreen",
+            elevationDp = 44f
+        )
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        options.forEachIndexed { index, (label, action) ->
+            card.addView(TextView(context).apply {
+                text = label
+                textSize = 16f
+                setTypeface(null, if (label.equals("Delete", true)) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(
+                    if (label.equals("Delete", true)) ContextCompat.getColor(context, R.color.rss_expense)
+                    else ContextCompat.getColor(context, R.color.rss_text)
+                )
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(context, 20), dp(context, 16), dp(context, 20), dp(context, 16))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(context, 56))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    handle.dismiss()
+                    action()
+                }
+            })
+            if (index < options.lastIndex) {
+                card.addView(View(context).apply {
+                    setBackgroundColor(ContextCompat.getColor(context, R.color.rss_card_border))
+                    layoutParams = LinearLayout.LayoutParams(-1, dp(context, 1)).apply {
+                        marginStart = dp(context, 20)
+                    }
+                })
+            }
+        }
+        handle.content.setPadding(0, dp(context, 8), 0, dp(context, 24))
+        handle.content.addView(card)
+    }
+
+    fun openSingleChoiceOverlay(
+        context: Context,
+        root: ViewGroup,
+        activeOverlays: MutableList<View>? = null,
+        title: String,
+        items: List<String>,
+        selectedIndex: Int = -1,
+        onSelected: (Int) -> Unit,
+        onCanceled: () -> Unit = {}
+    ) {
+        var resolved = false
+        val handle = openFullScreenOverlay(
+            context = context,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = title,
+            screenTag = "single_choice_fullscreen",
+            elevationDp = 44f
+        )
+        handle.page.findViewWithTag<View>("single_choice_fullscreen_back_button")?.setOnClickListener {
+            handle.dismiss()
+            if (!resolved) onCanceled()
+        }
+        val accent = ThemeManager.getColorTheme(context).accent
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        items.forEachIndexed { index, label ->
+            val isSelected = index == selectedIndex
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(context, 20), dp(context, 15), dp(context, 20), dp(context, 15))
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    resolved = true
+                    handle.dismiss()
+                    onSelected(index)
+                }
+            }
+            row.addView(TextView(context).apply {
+                text = label
+                textSize = 15.5f
+                setTypeface(null, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (isSelected) accent else ContextCompat.getColor(context, R.color.rss_text))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            if (isSelected) {
+                row.addView(TextView(context).apply {
+                    text = "✓"
+                    textSize = 16f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(accent)
+                })
+            }
+            card.addView(row)
+            if (index < items.lastIndex) {
+                card.addView(View(context).apply {
+                    setBackgroundColor(ContextCompat.getColor(context, R.color.rss_card_border))
+                    layoutParams = LinearLayout.LayoutParams(-1, dp(context, 1)).apply {
+                        marginStart = dp(context, 20)
+                    }
+                })
+            }
+        }
+        handle.content.setPadding(0, dp(context, 8), 0, dp(context, 24))
+        handle.content.addView(card)
+    }
+
+    fun buildDetailRow(
+        context: Context,
+        label: String,
+        value: String,
+        valueColor: Int? = null
+    ): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.TOP
+        setPadding(0, dp(context, 9), 0, dp(context, 9))
+        addView(TextView(context).apply {
+            text = label
+            textSize = 15f
+            setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+            layoutParams = LinearLayout.LayoutParams(dp(context, 108), -2)
+        })
+        addView(TextView(context).apply {
+            text = value
+            textSize = 15.5f
+            setTextColor(valueColor ?: ContextCompat.getColor(context, R.color.rss_text))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
     }
 
     val GOAL_ICONS = listOf(
@@ -324,7 +529,8 @@ object IconColorPickerHelper {
         onBottomButton: (() -> Unit)? = null,
         elevationDp: Float = 30f,
         showBackButton: Boolean = true,
-        toolbarActions: List<Pair<String, () -> Unit>> = emptyList()
+        toolbarActions: List<Pair<String, () -> Unit>> = emptyList(),
+        rightIconActions: List<Triple<Int, String, () -> Unit>> = emptyList()
     ): FullScreenOverlayHandle {
         fun dp(v: Int) = dp(context, v)
 
@@ -337,6 +543,7 @@ object IconColorPickerHelper {
         }
 
         val dismiss: () -> Unit = {
+            RssNumberKeypad.hide(page)
             activeOverlays?.remove(page)
             root.removeView(page)
         }
@@ -408,6 +615,21 @@ object IconColorPickerHelper {
                 setOnClickListener { action.second.invoke() }
             }
             toolbar.addView(actionView)
+        }
+
+        rightIconActions.forEach { (iconRes, desc, onClick) ->
+            val iconBtn = ImageView(context).apply {
+                setImageResource(iconRes)
+                setColorFilter(ContextCompat.getColor(context, R.color.rss_text))
+                contentDescription = desc
+                tag = "${screenTag}_action_${desc.lowercase().replace(' ', '_')}"
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(11), dp(11), dp(11), dp(11))
+                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
+                setOnClickListener { onClick() }
+            }
+            toolbar.addView(iconBtn)
         }
 
         val rightBtn: TextView? = if (!rightActionLabel.isNullOrBlank()) {
@@ -495,6 +717,7 @@ object IconColorPickerHelper {
         layoutParams = LinearLayout.LayoutParams(-1, dp(context, 50)).apply {
             bottomMargin = dp(context, 8)
         }
+        RssNumberKeypad.attach(this)
     }
 
     /**

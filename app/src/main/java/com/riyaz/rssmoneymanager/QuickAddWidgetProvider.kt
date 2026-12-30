@@ -75,7 +75,8 @@ class QuickAddWidgetProvider : AppWidgetProvider() {
                     context,
                     2002,
                     Intent(context, AddTransactionActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        putExtra(AddTransactionActivity.EXTRA_STANDALONE_ENTRY, true)
                         putExtra(AddTransactionActivity.EXTRA_INITIAL_TYPE, "Expense")
                     },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -87,7 +88,8 @@ class QuickAddWidgetProvider : AppWidgetProvider() {
                     context,
                     2003,
                     Intent(context, AddTransactionActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        putExtra(AddTransactionActivity.EXTRA_STANDALONE_ENTRY, true)
                         putExtra(AddTransactionActivity.EXTRA_INITIAL_TYPE, "Income")
                     },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -99,7 +101,8 @@ class QuickAddWidgetProvider : AppWidgetProvider() {
                     context,
                     2004,
                     Intent(context, AddTransactionActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        putExtra(AddTransactionActivity.EXTRA_STANDALONE_ENTRY, true)
                         putExtra(AddTransactionActivity.EXTRA_INITIAL_TYPE, "Transfer")
                     },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

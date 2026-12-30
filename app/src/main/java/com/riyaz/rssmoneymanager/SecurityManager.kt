@@ -250,7 +250,16 @@ object GlobalAppLockHelper {
             activity is AuthActivity ||
             activity is OnboardingActivity ||
             activity is FirstTimeSetupActivity ||
-            activity is MainActivity
+            activity is MainActivity ||
+            isStandaloneQuickAdd(activity)
+
+    internal fun isStandaloneQuickAdd(activity: AppCompatActivity): Boolean {
+        if (activity !is AddTransactionActivity) return false
+        val launchIntent = activity.intent ?: return false
+        val isStandalone = launchIntent.getBooleanExtra(AddTransactionActivity.EXTRA_STANDALONE_ENTRY, false)
+        val isNewTransaction = launchIntent.getLongExtra(AddTransactionActivity.EXTRA_TRANSACTION_ID, 0L) == 0L
+        return isStandalone && isNewTransaction
+    }
 
     fun enforceIfNeeded(activity: AppCompatActivity) {
         if (isExemptActivity(activity) || activity.isFinishing || activity.isDestroyed) return
