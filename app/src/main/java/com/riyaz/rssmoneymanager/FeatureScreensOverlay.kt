@@ -523,6 +523,9 @@ object FeatureScreensOverlay {
                 }
                 detailCard.addView(withdrawBtn)
 
+                // Assigned after the detail UI is built; listeners run only after setup completes.
+                var refreshDetail: () -> Unit = {}
+
                 val goalWalletSwitchRow = Switch(context).apply {
                     text = "Update Wallet & Transactions: ${if (g.updateWalletAndTransactions) "ON" else "OFF"}"
                     textSize = 13.5f
@@ -632,7 +635,7 @@ object FeatureScreensOverlay {
                 val historyContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 detailHandle.content.addView(historyContainer)
 
-                fun refreshDetail() {
+                refreshDetail = fun() {
                     val curGoal = goals.getOrNull(realIndex) ?: return
                     val rem = (curGoal.targetMinor - curGoal.currentMinor).coerceAtLeast(0L)
                     val pctFloat = if (curGoal.targetMinor > 0L) {
