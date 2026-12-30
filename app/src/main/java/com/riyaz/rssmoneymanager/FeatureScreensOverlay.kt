@@ -1918,7 +1918,7 @@ object FeatureScreensOverlay {
                     Snackbar.make(root, "Enter a person/entity name and valid amount", Snackbar.LENGTH_SHORT).show()
                 } else {
                     val rem = remainingInput?.let { parseMinor(it.text.toString()).coerceIn(0L, initial) } ?: initial
-                    val persistDebt: (String) -> Unit = { resolvedWallet ->
+                    val persistDebt: (String) -> Unit = persistDebt@{ resolvedWallet ->
                         val activeCurrency = existing?.currencyCode?.ifBlank {
                             CurrencyManager.getSelectedCurrency(context).code
                         } ?: CurrencyManager.getSelectedCurrency(context).code
@@ -1935,7 +1935,7 @@ object FeatureScreensOverlay {
                                 walletName = if (dontUseWallet) "" else resolvedWallet,
                                 dontUseWallet = dontUseWallet,
                                 currencyCode = activeCurrency,
-                                linkedTxMarker = if (dontUseWallet) "" else WalletIntegrationHelper.debtCreateMarker(java.util.UUID.randomUUID().toString())
+                                linkedTxMarker = ""
                             )
                             val finalDebt = if (dontUseWallet) newDebt else newDebt.copy(
                                 linkedTxMarker = WalletIntegrationHelper.debtCreateMarker(newDebt.id)
