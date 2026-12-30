@@ -404,13 +404,13 @@ object MainAnalyticsAndDetailHelper {
                 val walletLabel = WalletSplitHelper.detailedWalletSummary(context, tx.walletSplitsJson, tx.wallet, maskAmounts = false)
                 val dateText = SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault()).format(Date(tx.timestampMillis))
                 holder.subtitle.text = "$catLabel • $walletLabel • $dateText"
-                val sign = if (tx.type == "Income") "+" else if (tx.type == "Expense") "-" else "⇄ "
+                val sign = WalletIntegrationHelper.displaySign(tx.type).ifEmpty { "⇄ " }
                 val lkrCurrency = CurrencyManager.findByCode("LKR")!!
                 val amountInLkr = if (tx.currencyCode.equals("LKR", true)) tx.totalMinor else tx.lkrAmountMinor
                 holder.amount.text = "$sign${CurrencyManager.formatMinor(amountInLkr, lkrCurrency)}"
-                val color = when (tx.type) {
-                    "Income" -> R.color.rss_income
-                    "Expense" -> R.color.rss_expense
+                val color = when (WalletIntegrationHelper.walletMovementSign(tx.type)) {
+                    1L -> R.color.rss_income
+                    -1L -> R.color.rss_expense
                     else -> R.color.rss_blue
                 }
                 holder.amount.setTextColor(ContextCompat.getColor(context, color))
@@ -2052,14 +2052,14 @@ object MainAnalyticsAndDetailHelper {
                     })
                     row.addView(meta)
                     row.addView(TextView(context).apply {
-                        val sign = if (tx.type == "Income") "+" else if (tx.type == "Expense") "-" else "⇄ "
+                        val sign = WalletIntegrationHelper.displaySign(tx.type).ifEmpty { "⇄ " }
                         val displayAmt = if (tx.type == "Transfer" || isSplitShare) walletShareMinor else tx.totalMinor
                         text = "$sign${dispWalletUnmasked(displayAmt)}"
                         textSize = 14.5f
                         setTypeface(null, Typeface.BOLD)
-                        val colRes = when (tx.type) {
-                            "Income" -> R.color.rss_income
-                            "Expense" -> R.color.rss_expense
+                        val colRes = when (WalletIntegrationHelper.walletMovementSign(tx.type)) {
+                            1L -> R.color.rss_income
+                            -1L -> R.color.rss_expense
                             else -> R.color.rss_blue
                         }
                         setTextColor(ContextCompat.getColor(context, colRes))

@@ -22,6 +22,11 @@ import android.widget.Switch
 import androidx.core.content.ContextCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
@@ -37,6 +42,8 @@ import java.util.Locale
  * 3. Recurring Schedules (Full-screen list + Full-screen Add/Edit Recurring Schedule with RecurringPickerBottomSheet)
  */
 object FeatureScreensOverlay {
+
+    private val integrationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private fun simpleWatcher(onChanged: () -> Unit) = object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -599,7 +606,13 @@ object FeatureScreensOverlay {
                             if (isNotEmpty()) append(" • ")
                             append("Achieved ${curGoal.achievedDate}")
                         }
-                    }.ifBlank { "Savings milestone" }
+                        if (isNotEmpty()) append(" • ")
+                        if (curGoal.updateWalletAndTransactions) {
+                            append("Wallet: ${curGoal.walletName.ifBlank { "Select on action" }}")
+                        } else {
+                            append("Wallet sync: OFF")
+                        }
+                    }
                     savedVal.text = formatGoalMinor(curGoal, curGoal.currentMinor)
                     remainVal.text = formatGoalMinor(curGoal, rem)
                     pctOverlay.text = String.format(Locale.US, "%.2f%%", pctFloat)
@@ -762,18 +775,43 @@ object FeatureScreensOverlay {
                                         if (newAmount <= 0L || newAmount > allowedMax || depositIndex < 0) {
                                             android.widget.Toast.makeText(context, "Enter an amount within the goal's remaining limit.", android.widget.Toast.LENGTH_LONG).show()
                                         } else {
-                                            curGoal.currentMinor = curGoal.currentMinor - dep.amountMinor + newAmount
-                                            curGoal.deposits[depositIndex] = dep.copy(
-                                                amountMinor = newAmount,
-                                                note = noteInput.text.toString().trim()
-                                            )
-                                            if (!curGoal.isAchieved()) curGoal.achievedDate = ""
-                                            if (curGoal.isAchieved() && curGoal.achievedDate.isBlank()) {
-                                                curGoal.achievedDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                                            val updatedNote = noteInput.text.toString().trim()
+                                            val applyEdit: (String) -> Unit = { savedMarker ->
+                                                curGoal.currentMinor = curGoal.currentMinor - dep.amountMinor + newAmount
+                                                curGoal.deposits[depositIndex] = dep.copy(
+                                                    amountMinor = newAmount,
+                                                    note = updatedNote,
+                                                    linkedTxMarker = savedMarker.ifBlank { dep.linkedTxMarker }
+                                                )
+                                                if (!curGoal.isAchieved()) curGoal.achievedDate = ""
+                                                if (curGoal.isAchieved() && curGoal.achievedDate.isBlank()) {
+                                                    curGoal.achievedDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                                                }
+                                                onGoalsChanged()
+                                                refreshDetail()
+                                                refreshList()
                                             }
-                                            onGoalsChanged()
-                                            refreshDetail()
-                                            refreshList()
+                                            if (dep.linkedTxMarker.isNotBlank() && dep.walletName.isNotBlank()) {
+                                                integrationScope.launch {
+                                                    withContext(Dispatchers.IO) {
+                                                        WalletIntegrationHelper.recordGoalDepositTransaction(
+                                                            context = context.applicationContext,
+                                                            dao = AppDatabase.getInstance(context.applicationContext).transactionDao(),
+                                                            goalName = curGoal.name,
+                                                            depositId = dep.id,
+                                                            amountMinor = newAmount,
+                                                            goalCurrencyCode = curGoal.currencyCode,
+                                                            walletName = dep.walletName,
+                                                            note = updatedNote,
+                                                            timestampMillis = dep.timestampMillis,
+                                                            updateIfExists = true
+                                                        )
+                                                    }
+                                                    applyEdit(dep.linkedTxMarker)
+                                                }
+                                            } else {
+                                                applyEdit(dep.linkedTxMarker)
+                                            }
                                         }
                                     }
                                     .show()
@@ -788,18 +826,63 @@ object FeatureScreensOverlay {
                                     if (room < dep.amountMinor) {
                                         android.widget.Toast.makeText(context, "There isn't enough remaining goal balance for this duplicate deposit.", android.widget.Toast.LENGTH_LONG).show()
                                     } else {
-                                        curGoal.deposits.add(dep.copy(
-                                            id = java.util.UUID.randomUUID().toString(),
-                                            timestampMillis = System.currentTimeMillis(),
-                                            note = "${dep.note.ifBlank { "Deposit" }} (Copy)"
-                                        ))
-                                        curGoal.currentMinor = Math.addExact(curGoal.currentMinor, dep.amountMinor)
-                                        if (curGoal.isAchieved() && curGoal.achievedDate.isBlank()) {
-                                            curGoal.achievedDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                                        val dupId = java.util.UUID.randomUUID().toString()
+                                        val dupNote = "${dep.note.ifBlank { "Deposit" }} (Copy)"
+                                        val dupTs = System.currentTimeMillis()
+                                        val saveDup: (String, String, Long, String, Long) -> Unit = { wName, marker, wAmt, cCode, rate ->
+                                            curGoal.deposits.add(dep.copy(
+                                                id = dupId,
+                                                timestampMillis = dupTs,
+                                                note = dupNote,
+                                                walletName = wName,
+                                                linkedTxMarker = marker,
+                                                walletAmountMinor = wAmt,
+                                                currencyCode = cCode,
+                                                exchangeRateToLkrScaled = rate
+                                            ))
+                                            curGoal.currentMinor = Math.addExact(curGoal.currentMinor, dep.amountMinor)
+                                            if (curGoal.isAchieved() && curGoal.achievedDate.isBlank()) {
+                                                curGoal.achievedDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                                            }
+                                            onGoalsChanged()
+                                            refreshDetail()
+                                            refreshList()
                                         }
-                                        onGoalsChanged()
-                                        refreshDetail()
-                                        refreshList()
+                                        if (curGoal.updateWalletAndTransactions) {
+                                            WalletIntegrationHelper.promptWalletSelection(
+                                                context = context,
+                                                root = root,
+                                                activeOverlays = activeOverlays,
+                                                assignedWallet = curGoal.walletName.ifBlank { dep.walletName },
+                                                title = "Select Wallet for \"${curGoal.name}\" Deposit",
+                                                onSelected = { resolvedWallet ->
+                                                    integrationScope.launch {
+                                                        val (savedTx, _) = withContext(Dispatchers.IO) {
+                                                            WalletIntegrationHelper.recordGoalDepositTransaction(
+                                                                context = context.applicationContext,
+                                                                dao = AppDatabase.getInstance(context.applicationContext).transactionDao(),
+                                                                goalName = curGoal.name,
+                                                                depositId = dupId,
+                                                                amountMinor = dep.amountMinor,
+                                                                goalCurrencyCode = curGoal.currencyCode,
+                                                                walletName = resolvedWallet,
+                                                                note = dupNote,
+                                                                timestampMillis = dupTs
+                                                            )
+                                                        }
+                                                        saveDup(
+                                                            resolvedWallet,
+                                                            WalletIntegrationHelper.goalDepositMarker(dupId),
+                                                            savedTx.amount,
+                                                            savedTx.currencyCode,
+                                                            savedTx.exchangeRateToLkrScaled
+                                                        )
+                                                    }
+                                                }
+                                            )
+                                        } else {
+                                            saveDup("", "", 0L, curGoal.currencyCode, 0L)
+                                        }
                                     }
                                 }
                             })
@@ -809,14 +892,30 @@ object FeatureScreensOverlay {
                                     "Remove ${formatGoalMinor(curGoal, dep.amountMinor)} from “${curGoal.name}”?",
                                     "Delete", danger = true
                                 ) {
-                                    val depositIndex = curGoal.deposits.indexOfFirst { it.id == dep.id }
-                                    if (depositIndex >= 0) {
-                                        curGoal.deposits.removeAt(depositIndex)
-                                        curGoal.currentMinor = (curGoal.currentMinor - dep.amountMinor).coerceAtLeast(0L)
-                                        if (!curGoal.isAchieved()) curGoal.achievedDate = ""
-                                        onGoalsChanged()
-                                        refreshDetail()
-                                        refreshList()
+                                    val removeRecord = {
+                                        val depositIndex = curGoal.deposits.indexOfFirst { it.id == dep.id }
+                                        if (depositIndex >= 0) {
+                                            curGoal.deposits.removeAt(depositIndex)
+                                            curGoal.currentMinor = (curGoal.currentMinor - dep.amountMinor).coerceAtLeast(0L)
+                                            if (!curGoal.isAchieved()) curGoal.achievedDate = ""
+                                            onGoalsChanged()
+                                            refreshDetail()
+                                            refreshList()
+                                        }
+                                    }
+                                    val marker = dep.linkedTxMarker.ifBlank { "" }
+                                    if (marker.isNotBlank()) {
+                                        integrationScope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                WalletIntegrationHelper.deleteTransactionByMarker(
+                                                    AppDatabase.getInstance(context.applicationContext).transactionDao(),
+                                                    marker
+                                                )
+                                            }
+                                            removeRecord()
+                                        }
+                                    } else {
+                                        removeRecord()
                                     }
                                 }
                             })
@@ -845,24 +944,62 @@ object FeatureScreensOverlay {
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Withdraw") { _, _ ->
                             val amount = parseMinor(amtInput.text.toString())
+                            val curGoal = goals.getOrNull(realIndex) ?: g
+                            val note = noteInput.text.toString().trim()
                             if (amount <= 0L) {
                                 android.widget.Toast.makeText(context, "Enter a withdrawal amount greater than zero.", android.widget.Toast.LENGTH_SHORT).show()
-                            } else if (amount > g.currentMinor) {
+                            } else if (amount > curGoal.currentMinor) {
                                 android.widget.Toast.makeText(context, "Withdrawal exceeds the available goal balance.", android.widget.Toast.LENGTH_LONG).show()
                             } else {
-                                val history = loadWithdrawals(g)
-                                history.put(JSONObject().apply {
-                                    put("amountMinor", amount)
-                                    put("timestampMillis", System.currentTimeMillis())
-                                    put("note", noteInput.text.toString().trim())
-                                })
-                                context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-                                    .edit().putString(withdrawalPrefsKey(g), history.toString()).apply()
-                                g.currentMinor = Math.subtractExact(g.currentMinor, amount)
-                                if (!g.isAchieved()) g.achievedDate = ""
-                                onGoalsChanged()
-                                refreshDetail()
-                                refreshList()
+                                val withdrawalId = java.util.UUID.randomUUID().toString()
+                                val ts = System.currentTimeMillis()
+                                val applyWithdrawal: (String, String) -> Unit = { wName, marker ->
+                                    val history = loadWithdrawals(curGoal)
+                                    history.put(JSONObject().apply {
+                                        put("id", withdrawalId)
+                                        put("amountMinor", amount)
+                                        put("timestampMillis", ts)
+                                        put("note", note)
+                                        if (wName.isNotBlank()) put("walletName", wName)
+                                        if (marker.isNotBlank()) put("linkedTxMarker", marker)
+                                    })
+                                    context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
+                                        .edit().putString(withdrawalPrefsKey(curGoal), history.toString()).apply()
+                                    curGoal.currentMinor = Math.subtractExact(curGoal.currentMinor, amount)
+                                    if (!curGoal.isAchieved()) curGoal.achievedDate = ""
+                                    onGoalsChanged()
+                                    refreshDetail()
+                                    refreshList()
+                                }
+                                if (curGoal.updateWalletAndTransactions) {
+                                    WalletIntegrationHelper.promptWalletSelection(
+                                        context = context,
+                                        root = root,
+                                        activeOverlays = activeOverlays,
+                                        assignedWallet = curGoal.walletName,
+                                        title = "Select Wallet for \"${curGoal.name}\" Withdrawal",
+                                        onSelected = { resolvedWallet ->
+                                            integrationScope.launch {
+                                                withContext(Dispatchers.IO) {
+                                                    WalletIntegrationHelper.recordGoalWithdrawalTransaction(
+                                                        context = context.applicationContext,
+                                                        dao = AppDatabase.getInstance(context.applicationContext).transactionDao(),
+                                                        goalName = curGoal.name,
+                                                        withdrawalId = withdrawalId,
+                                                        amountMinor = amount,
+                                                        goalCurrencyCode = curGoal.currencyCode,
+                                                        walletName = resolvedWallet,
+                                                        note = note,
+                                                        timestampMillis = ts
+                                                    )
+                                                }
+                                                applyWithdrawal(resolvedWallet, WalletIntegrationHelper.goalWithdrawMarker(withdrawalId))
+                                            }
+                                        }
+                                    )
+                                } else {
+                                    applyWithdrawal("", "")
+                                }
                             }
                         }
                         .show()
@@ -887,31 +1024,78 @@ object FeatureScreensOverlay {
                         .setView(wrap)
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Deposit") { _, _ ->
+                            val curGoal = goals.getOrNull(realIndex) ?: g
                             val add = parseMinor(amtInput.text.toString())
-                            val remaining = (g.targetMinor - g.currentMinor).coerceAtLeast(0L)
+                            val note = noteInput.text.toString().trim()
+                            val remaining = (curGoal.targetMinor - curGoal.currentMinor).coerceAtLeast(0L)
                             if (add <= 0L) {
                                 android.widget.Toast.makeText(context, "Enter a deposit amount greater than zero.", android.widget.Toast.LENGTH_SHORT).show()
                             } else if (add > remaining) {
                                 android.widget.Toast.makeText(
                                     context,
-                                    "Deposit exceeds the remaining goal amount: " + formatGoalMinor(g, remaining),
+                                    "Deposit exceeds the remaining goal amount: " + formatGoalMinor(curGoal, remaining),
                                     android.widget.Toast.LENGTH_LONG
                                 ).show()
                             } else {
-                                g.currentMinor = Math.addExact(g.currentMinor, add)
-                                g.deposits.add(
-                                    GoalDepositRecord(
-                                        amountMinor = add,
-                                        timestampMillis = System.currentTimeMillis(),
-                                        note = noteInput.text.toString().trim()
+                                val depositId = java.util.UUID.randomUUID().toString()
+                                val ts = System.currentTimeMillis()
+                                val applyDeposit: (String, String, Long, String, Long) -> Unit = { wName, marker, wAmt, cCode, rate ->
+                                    curGoal.currentMinor = Math.addExact(curGoal.currentMinor, add)
+                                    curGoal.deposits.add(
+                                        GoalDepositRecord(
+                                            id = depositId,
+                                            amountMinor = add,
+                                            timestampMillis = ts,
+                                            note = note,
+                                            walletName = wName,
+                                            linkedTxMarker = marker,
+                                            walletAmountMinor = wAmt,
+                                            currencyCode = cCode,
+                                            exchangeRateToLkrScaled = rate
+                                        )
                                     )
-                                )
-                                if (g.isAchieved() && g.achievedDate.isBlank()) {
-                                    g.achievedDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                                    if (curGoal.isAchieved() && curGoal.achievedDate.isBlank()) {
+                                        curGoal.achievedDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                                    }
+                                    onGoalsChanged()
+                                    refreshDetail()
+                                    refreshList()
                                 }
-                                onGoalsChanged()
-                                refreshDetail()
-                                refreshList()
+                                if (curGoal.updateWalletAndTransactions) {
+                                    WalletIntegrationHelper.promptWalletSelection(
+                                        context = context,
+                                        root = root,
+                                        activeOverlays = activeOverlays,
+                                        assignedWallet = curGoal.walletName,
+                                        title = "Select Wallet for \"${curGoal.name}\" Deposit",
+                                        onSelected = { resolvedWallet ->
+                                            integrationScope.launch {
+                                                val (savedTx, _) = withContext(Dispatchers.IO) {
+                                                    WalletIntegrationHelper.recordGoalDepositTransaction(
+                                                        context = context.applicationContext,
+                                                        dao = AppDatabase.getInstance(context.applicationContext).transactionDao(),
+                                                        goalName = curGoal.name,
+                                                        depositId = depositId,
+                                                        amountMinor = add,
+                                                        goalCurrencyCode = curGoal.currencyCode,
+                                                        walletName = resolvedWallet,
+                                                        note = note,
+                                                        timestampMillis = ts
+                                                    )
+                                                }
+                                                applyDeposit(
+                                                    resolvedWallet,
+                                                    WalletIntegrationHelper.goalDepositMarker(depositId),
+                                                    savedTx.amount,
+                                                    savedTx.currencyCode,
+                                                    savedTx.exchangeRateToLkrScaled
+                                                )
+                                            }
+                                        }
+                                    )
+                                } else {
+                                    applyDeposit("", "", 0L, curGoal.currencyCode, 0L)
+                                }
                             }
                         }
                         .show()
@@ -1038,6 +1222,48 @@ object FeatureScreensOverlay {
             }
             formCard.addView(currencySelector)
 
+            var updateWalletEnabled = existing?.updateWalletAndTransactions ?: false
+            var chosenGoalWallet = existing?.walletName.orEmpty()
+            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Wallet Integration"))
+            val goalWalletSwitch = Switch(context).apply {
+                text = "Update Wallet & Transactions: ${if (updateWalletEnabled) "ON" else "OFF"}"
+                textSize = 14f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                isChecked = updateWalletEnabled
+                layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+            }
+            val goalWalletSelector = TextView(context).apply {
+                text = chosenGoalWallet.ifBlank { "Select Wallet ▾" }
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.keypad_key_bg)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(4) }
+                isClickable = true
+                setOnClickListener {
+                    CategoryWalletPickerHelper.showWalletPicker(context, root, activeOverlays, chosenGoalWallet, anchor = this@apply) { picked ->
+                        chosenGoalWallet = picked
+                        text = "$picked ▾"
+                    }
+                }
+            }
+            goalWalletSelector.visibility = if (updateWalletEnabled) View.VISIBLE else View.GONE
+            goalWalletSwitch.setOnCheckedChangeListener { _, checked ->
+                updateWalletEnabled = checked
+                goalWalletSwitch.text = "Update Wallet & Transactions: ${if (checked) "ON" else "OFF"}"
+                goalWalletSelector.visibility = if (checked) View.VISIBLE else View.GONE
+            }
+            formCard.addView(goalWalletSwitch)
+            formCard.addView(goalWalletSelector)
+            formCard.addView(TextView(context).apply {
+                text = "When ON, deposits create Expense transactions (debit wallet) and withdrawals create Income transactions (credit wallet)."
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                setPadding(0, dp(2), 0, dp(6))
+            })
+
             editor.content.addView(formCard)
 
             val updatePreview = IconColorPickerHelper.attachLivePreviewAndPickers(
@@ -1083,32 +1309,49 @@ object FeatureScreensOverlay {
                 if (n.isEmpty() || t <= 0L) {
                     Snackbar.make(root, "Please enter a goal name and valid target amount", Snackbar.LENGTH_SHORT).show()
                 } else {
-                    val savedMinor = c.coerceAtMost(t)
-                    val achievedDt = if (savedMinor >= t) {
-                        existing?.achievedDate?.ifBlank {
-                            SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
-                        } ?: SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
-                    } else ""
-                    val updated = SavingsGoalRecord(
-                        name = n,
-                        targetMinor = t,
-                        currentMinor = savedMinor,
-                        targetDate = dateInput.text.toString().trim(),
-                        icon = chosenIcon,
-                        color = chosenColor,
-                        currencyCode = chosenCurrency,
-                        achievedDate = achievedDt,
-                        deposits = existing?.deposits?.toMutableList() ?: mutableListOf()
-                    )
-                    if (editIndex in goals.indices) {
-                        goals[editIndex] = updated
-                    } else {
-                        goals.add(0, updated)
+                    val persistGoal: (String) -> Unit = { resolvedWallet ->
+                        val savedMinor = c.coerceAtMost(t)
+                        val achievedDt = if (savedMinor >= t) {
+                            existing?.achievedDate?.ifBlank {
+                                SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                            } ?: SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                        } else ""
+                        val updated = SavingsGoalRecord(
+                            id = existing?.id ?: java.util.UUID.randomUUID().toString(),
+                            name = n,
+                            targetMinor = t,
+                            currentMinor = savedMinor,
+                            targetDate = dateInput.text.toString().trim(),
+                            icon = chosenIcon,
+                            color = chosenColor,
+                            currencyCode = chosenCurrency,
+                            achievedDate = achievedDt,
+                            deposits = existing?.deposits?.toMutableList() ?: mutableListOf(),
+                            walletName = if (updateWalletEnabled) resolvedWallet else chosenGoalWallet,
+                            updateWalletAndTransactions = updateWalletEnabled
+                        )
+                        if (editIndex in goals.indices) {
+                            goals[editIndex] = updated
+                        } else {
+                            goals.add(0, updated)
+                        }
+                        onGoalsChanged()
+                        refreshList()
+                        editor.dismiss()
+                        Snackbar.make(root, "Saved goal \"$n\"!", Snackbar.LENGTH_SHORT).show()
                     }
-                    onGoalsChanged()
-                    refreshList()
-                    editor.dismiss()
-                    Snackbar.make(root, "Saved goal \"$n\"!", Snackbar.LENGTH_SHORT).show()
+                    if (updateWalletEnabled) {
+                        WalletIntegrationHelper.promptWalletSelection(
+                            context = context,
+                            root = root,
+                            activeOverlays = activeOverlays,
+                            assignedWallet = chosenGoalWallet,
+                            title = "Select Wallet for \"$n\"",
+                            onSelected = { resolved -> persistGoal(resolved) }
+                        )
+                    } else {
+                        persistGoal("")
+                    }
                 }
             }
         }
@@ -1180,7 +1423,7 @@ object FeatureScreensOverlay {
                                                 copyName = "${g.name} (Copy $copyNumber)"
                                                 copyNumber++
                                             }
-                                            goals.add(0, g.copy(name = copyName, currentMinor = 0L, achievedDate = "", deposits = mutableListOf()))
+                                            goals.add(0, g.copy(id = java.util.UUID.randomUUID().toString(), name = copyName, currentMinor = 0L, achievedDate = "", deposits = mutableListOf()))
                                             selectedTab = "ONGOING"
                                             styleTabs()
                                             onGoalsChanged()
@@ -1288,6 +1531,7 @@ object FeatureScreensOverlay {
                             copyNumber++
                         }
                         val copied = g.copy(
+                            id = java.util.UUID.randomUUID().toString(),
                             name = copyName,
                             currentMinor = 0L,
                             achievedDate = "",
@@ -1521,12 +1765,20 @@ object FeatureScreensOverlay {
                             "Remove the record for \"${existing.personName}\"?",
                             "Delete", danger = true
                         ) {
-                            debtManager.deleteDebt(existing.id)
-                            onDebtsChanged()
-                            refreshList()
-                            activeOverlays.lastOrNull()?.let { top ->
-                                activeOverlays.remove(top)
-                                root.removeView(top)
+                            integrationScope.launch {
+                                withContext(Dispatchers.IO) {
+                                    WalletIntegrationHelper.deleteDebtLinkedTransactions(
+                                        AppDatabase.getInstance(context.applicationContext).transactionDao(),
+                                        existing
+                                    )
+                                }
+                                debtManager.deleteDebt(existing.id)
+                                onDebtsChanged()
+                                refreshList()
+                                activeOverlays.lastOrNull()?.let { top ->
+                                    activeOverlays.remove(top)
+                                    root.removeView(top)
+                                }
                             }
                         }
                     }
@@ -1666,9 +1918,12 @@ object FeatureScreensOverlay {
                     Snackbar.make(root, "Enter a person/entity name and valid amount", Snackbar.LENGTH_SHORT).show()
                 } else {
                     val rem = remainingInput?.let { parseMinor(it.text.toString()).coerceIn(0L, initial) } ?: initial
-                    if (existing == null) {
-                        debtManager.addDebt(
-                            Debt(
+                    val persistDebt: (String) -> Unit = { resolvedWallet ->
+                        val activeCurrency = existing?.currencyCode?.ifBlank {
+                            CurrencyManager.getSelectedCurrency(context).code
+                        } ?: CurrencyManager.getSelectedCurrency(context).code
+                        if (existing == null) {
+                            val newDebt = Debt(
                                 personName = p,
                                 type = chosenType,
                                 initialMinor = initial,
@@ -1677,28 +1932,108 @@ object FeatureScreensOverlay {
                                 notes = notesInput.text.toString().trim(),
                                 icon = chosenIcon,
                                 color = chosenColor,
-                                walletName = if (dontUseWallet) "" else chosenWallet,
-                                dontUseWallet = dontUseWallet
+                                walletName = if (dontUseWallet) "" else resolvedWallet,
+                                dontUseWallet = dontUseWallet,
+                                currencyCode = activeCurrency,
+                                linkedTxMarker = if (dontUseWallet) "" else WalletIntegrationHelper.debtCreateMarker(java.util.UUID.randomUUID().toString())
                             )
+                            val finalDebt = if (dontUseWallet) newDebt else newDebt.copy(
+                                linkedTxMarker = WalletIntegrationHelper.debtCreateMarker(newDebt.id)
+                            )
+                            if (!dontUseWallet) {
+                                integrationScope.launch {
+                                    val (savedTx, _) = withContext(Dispatchers.IO) {
+                                        WalletIntegrationHelper.recordDebtCreationTransaction(
+                                            context = context.applicationContext,
+                                            dao = AppDatabase.getInstance(context.applicationContext).transactionDao(),
+                                            debt = finalDebt,
+                                            walletName = resolvedWallet
+                                        )
+                                    }
+                                    finalDebt.currencyCode = savedTx.currencyCode
+                                    finalDebt.exchangeRateToLkrScaled = savedTx.exchangeRateToLkrScaled
+                                    debtManager.addDebt(finalDebt)
+                                    onDebtsChanged()
+                                    refreshList()
+                                    editor.dismiss()
+                                    Snackbar.make(root, "Saved debt record for \"$p\"!", Snackbar.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                debtManager.addDebt(finalDebt)
+                                onDebtsChanged()
+                                refreshList()
+                                editor.dismiss()
+                                Snackbar.make(root, "Saved debt record for \"$p\"!", Snackbar.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            val prevSnapshot = existing.copy(repayments = existing.repayments.toList())
+                            val oldMarker = existing.linkedTxMarker.ifBlank { WalletIntegrationHelper.debtCreateMarker(existing.id) }
+                            existing.personName = p
+                            existing.type = chosenType
+                            existing.initialMinor = initial
+                            existing.remainingMinor = rem
+                            existing.isSettled = rem == 0L
+                            existing.dueDate = dueInput.text.toString().trim()
+                            existing.notes = notesInput.text.toString().trim()
+                            existing.icon = chosenIcon
+                            existing.color = chosenColor
+                            existing.walletName = if (dontUseWallet) "" else resolvedWallet
+                            existing.dontUseWallet = dontUseWallet
+                            existing.currencyCode = activeCurrency
+                            existing.linkedTxMarker = if (dontUseWallet) "" else oldMarker
+                            try {
+                                debtManager.updateDebt(existing)
+                            } catch (e: IllegalArgumentException) {
+                                existing.personName = prevSnapshot.personName
+                                existing.type = prevSnapshot.type
+                                existing.initialMinor = prevSnapshot.initialMinor
+                                existing.remainingMinor = prevSnapshot.remainingMinor
+                                existing.isSettled = prevSnapshot.isSettled
+                                existing.dueDate = prevSnapshot.dueDate
+                                existing.notes = prevSnapshot.notes
+                                existing.icon = prevSnapshot.icon
+                                existing.color = prevSnapshot.color
+                                existing.walletName = prevSnapshot.walletName
+                                existing.dontUseWallet = prevSnapshot.dontUseWallet
+                                existing.currencyCode = prevSnapshot.currencyCode
+                                existing.linkedTxMarker = prevSnapshot.linkedTxMarker
+                                Snackbar.make(root, e.message ?: "Unable to update debt record.", Snackbar.LENGTH_LONG).show()
+                                return@persistDebt
+                            }
+                            integrationScope.launch {
+                                withContext(Dispatchers.IO) {
+                                    val dao = AppDatabase.getInstance(context.applicationContext).transactionDao()
+                                    if (dontUseWallet) {
+                                        WalletIntegrationHelper.deleteTransactionByMarker(dao, oldMarker)
+                                    } else {
+                                        WalletIntegrationHelper.recordDebtCreationTransaction(
+                                            context = context.applicationContext,
+                                            dao = dao,
+                                            debt = existing,
+                                            walletName = resolvedWallet,
+                                            updateIfExists = true
+                                        )
+                                    }
+                                }
+                                onDebtsChanged()
+                                refreshList()
+                                editor.dismiss()
+                                Snackbar.make(root, "Saved debt record for \"$p\"!", Snackbar.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    if (!dontUseWallet) {
+                        WalletIntegrationHelper.promptWalletSelection(
+                            context = context,
+                            root = root,
+                            activeOverlays = activeOverlays,
+                            assignedWallet = chosenWallet,
+                            title = "Select Wallet for \"$p\"",
+                            onSelected = { resolved -> persistDebt(resolved) }
                         )
                     } else {
-                        existing.personName = p
-                        existing.type = chosenType
-                        existing.initialMinor = initial
-                        existing.remainingMinor = rem
-                        existing.isSettled = rem == 0L
-                        existing.dueDate = dueInput.text.toString().trim()
-                        existing.notes = notesInput.text.toString().trim()
-                        existing.icon = chosenIcon
-                        existing.color = chosenColor
-                        existing.walletName = if (dontUseWallet) "" else chosenWallet
-                        existing.dontUseWallet = dontUseWallet
-                        debtManager.updateDebt(existing)
+                        persistDebt("")
                     }
-                    onDebtsChanged()
-                    refreshList()
-                    editor.dismiss()
-                    Snackbar.make(root, "Saved debt record for \"$p\"!", Snackbar.LENGTH_SHORT).show()
                 }
             }
         }
@@ -1760,9 +2095,10 @@ object FeatureScreensOverlay {
                         isFocusable = true
                         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
                         setOnClickListener {
-                            val historyText = debt.repayments.sortedByDescending { it.timestampMillis }.joinToString("\\n") { repayment ->
+                            val historyText = debt.repayments.sortedByDescending { it.timestampMillis }.joinToString("\n") { repayment ->
                                 val date = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(repayment.timestampMillis))
-                                "• $date — ${formatMinor(repayment.amountMinor)}${repayment.note.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
+                                val wInfo = if (repayment.walletName.isNotBlank()) " • ${repayment.walletName}" else ""
+                                "• $date — ${formatMinor(repayment.amountMinor)}$wInfo${repayment.note.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
                             }.ifBlank { "No repayments recorded" }
                             val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\nWallet: ${if (debt.dontUseWallet) "Not used" else debt.walletName.ifBlank { "Not selected" }}\n\nRepayment history:\n$historyText\n\n${debt.notes.ifBlank { "No notes" }}"
                             IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
@@ -1787,7 +2123,8 @@ object FeatureScreensOverlay {
                                                 remainingMinor = debt.initialMinor,
                                                 isSettled = false,
                                                 timestampMillis = System.currentTimeMillis(),
-                                                repayments = emptyList()
+                                                repayments = emptyList(),
+                                                linkedTxMarker = ""
                                             ))
                                             onDebtsChanged()
                                             refreshList()
@@ -1797,9 +2134,17 @@ object FeatureScreensOverlay {
                                             "Delete record for \"${debt.personName}\"? This cannot be undone.",
                                             "Delete", danger = true
                                         ) {
-                                            debtManager.deleteDebt(debt.id)
-                                            onDebtsChanged()
-                                            refreshList()
+                                            integrationScope.launch {
+                                                withContext(Dispatchers.IO) {
+                                                    WalletIntegrationHelper.deleteDebtLinkedTransactions(
+                                                        AppDatabase.getInstance(context.applicationContext).transactionDao(),
+                                                        debt
+                                                    )
+                                                }
+                                                debtManager.deleteDebt(debt.id)
+                                                onDebtsChanged()
+                                                refreshList()
+                                            }
                                         }
                                     }
                                 }.show()
@@ -1886,13 +2231,71 @@ object FeatureScreensOverlay {
                                     .setNegativeButton("Cancel", null)
                                     .setPositiveButton("Record") { _, _ ->
                                         val amt = parseMinor(repayInput.text.toString())
-                                        if (amt > 0L) {
-                                            if (debtManager.recordRepayment(debt.id, amt, repayNoteInput.text.toString())) {
+                                        val note = repayNoteInput.text.toString().trim()
+                                        if (amt <= 0L || amt > debt.remainingMinor) {
+                                            Snackbar.make(handle.content, "Repayment must be greater than zero and cannot exceed the remaining balance.", Snackbar.LENGTH_LONG).show()
+                                        } else if (debt.dontUseWallet) {
+                                            if (debtManager.recordRepayment(debt.id, amt, note)) {
                                                 onDebtsChanged()
                                                 refreshList()
                                             } else {
                                                 Snackbar.make(handle.content, "Repayment must be greater than zero and cannot exceed the remaining balance.", Snackbar.LENGTH_LONG).show()
                                             }
+                                        } else {
+                                            WalletIntegrationHelper.promptWalletSelection(
+                                                context = context,
+                                                root = root,
+                                                activeOverlays = activeOverlays,
+                                                assignedWallet = debt.walletName,
+                                                title = "Select Wallet for Repayment",
+                                                onSelected = { resolvedWallet ->
+                                                    val repId = java.util.UUID.randomUUID().toString()
+                                                    val repMarker = WalletIntegrationHelper.debtRepayMarker(repId)
+                                                    val repPreview = DebtRepayment(
+                                                        id = repId,
+                                                        amountMinor = amt,
+                                                        timestampMillis = System.currentTimeMillis(),
+                                                        note = note,
+                                                        walletName = resolvedWallet,
+                                                        linkedTxMarker = repMarker,
+                                                        currencyCode = debt.currencyCode,
+                                                        exchangeRateToLkrScaled = debt.exchangeRateToLkrScaled
+                                                    )
+                                                    integrationScope.launch {
+                                                        val (savedTx, _) = withContext(Dispatchers.IO) {
+                                                            WalletIntegrationHelper.recordDebtRepaymentTransaction(
+                                                                context = context.applicationContext,
+                                                                dao = AppDatabase.getInstance(context.applicationContext).transactionDao(),
+                                                                debt = debt,
+                                                                repayment = repPreview,
+                                                                walletName = resolvedWallet
+                                                            )
+                                                        }
+                                                        val saved = debtManager.recordRepaymentEntry(
+                                                            debtId = debt.id,
+                                                            repaymentMinor = amt,
+                                                            note = note,
+                                                            repaymentId = repId,
+                                                            walletName = resolvedWallet,
+                                                            linkedTxMarker = repMarker,
+                                                            currencyCode = savedTx.currencyCode,
+                                                            exchangeRateToLkrScaled = savedTx.exchangeRateToLkrScaled
+                                                        )
+                                                        if (saved == null) {
+                                                            withContext(Dispatchers.IO) {
+                                                                WalletIntegrationHelper.deleteTransactionByMarker(
+                                                                    AppDatabase.getInstance(context.applicationContext).transactionDao(),
+                                                                    repMarker
+                                                                )
+                                                            }
+                                                            Snackbar.make(handle.content, "Repayment could not be recorded.", Snackbar.LENGTH_LONG).show()
+                                                        } else {
+                                                            onDebtsChanged()
+                                                            refreshList()
+                                                        }
+                                                    }
+                                                }
+                                            )
                                         }
                                     }
                                     .show()
@@ -1924,11 +2327,12 @@ object FeatureScreensOverlay {
                             setOnClickListener { callback() }
                         }
                     actionRow.addView(actionChip("View", String.format(Locale.US, "#%06X", 0xFFFFFF and ThemeManager.getColorTheme(context).accent)) {
-                        val historyText = debt.repayments.sortedByDescending { it.timestampMillis }.joinToString("\\n") { repayment ->
+                        val historyText = debt.repayments.sortedByDescending { it.timestampMillis }.joinToString("\n") { repayment ->
                             val date = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(repayment.timestampMillis))
-                            "• $date — ${formatMinor(repayment.amountMinor)}${repayment.note.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
+                            val wInfo = if (repayment.walletName.isNotBlank()) " • ${repayment.walletName}" else ""
+                            "• $date — ${formatMinor(repayment.amountMinor)}$wInfo${repayment.note.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
                         }.ifBlank { "No repayments recorded" }
-                        val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\n\nRepayment history:\n$historyText\n\n${debt.notes.ifBlank { "No notes" }}"
+                        val detail = "${if (debt.type.equals("Lent", true)) "Receivable • Owed to you" else "Payable • You owe"}\nOriginal: ${formatMinor(debt.initialMinor)}\nRemaining: ${formatMinor(debt.remainingMinor)}\nDue: ${debt.dueDate.ifBlank { "Not set" }}\nWallet: ${if (debt.dontUseWallet) "Not used" else debt.walletName.ifBlank { "Not selected" }}\n\nRepayment history:\n$historyText\n\n${debt.notes.ifBlank { "No notes" }}"
                         IconColorPickerHelper.showActionInfo(context, emoji, debt.personName, detail)
                     })
                     actionRow.addView(actionChip("Edit", "#7C3AED") { openDebtEditor(debt) })
@@ -1939,7 +2343,8 @@ object FeatureScreensOverlay {
                             remainingMinor = debt.initialMinor,
                             isSettled = false,
                             timestampMillis = System.currentTimeMillis(),
-                            repayments = emptyList()
+                            repayments = emptyList(),
+                            linkedTxMarker = ""
                         )
                         debtManager.addDebt(copyDebt)
                         onDebtsChanged()
@@ -1951,9 +2356,17 @@ object FeatureScreensOverlay {
                             "Delete record for \"${debt.personName}\"? This cannot be undone.",
                             "Delete", danger = true
                         ) {
-                            debtManager.deleteDebt(debt.id)
-                            onDebtsChanged()
-                            refreshList()
+                            integrationScope.launch {
+                                withContext(Dispatchers.IO) {
+                                    WalletIntegrationHelper.deleteDebtLinkedTransactions(
+                                        AppDatabase.getInstance(context.applicationContext).transactionDao(),
+                                        debt
+                                    )
+                                }
+                                debtManager.deleteDebt(debt.id)
+                                onDebtsChanged()
+                                refreshList()
+                            }
                         }
                     })
                     actions.addView(actionRow)
@@ -1978,7 +2391,7 @@ object FeatureScreensOverlay {
         walletNames: List<String>,
         formatMinor: (Long) -> String,
         parseMinor: (String) -> Long,
-        onExecuteSchedule: (RecurringSchedule) -> Unit,
+        onExecuteSchedule: (RecurringSchedule, () -> Unit) -> Unit,
         onScheduleChanged: () -> Unit = {}
     ) {
         fun dp(v: Int) = IconColorPickerHelper.dp(context, v)
@@ -2033,10 +2446,12 @@ object FeatureScreensOverlay {
             val categoriesForType = CategoryIconHelper.loadOrderedCategories(context, chosenType)
             var chosenCategory = existing?.category?.takeIf { old -> categoriesForType.any { item -> item.equals(old, true) } }
                 ?: categoriesForType.firstOrNull().orEmpty()
-            var chosenWallet = existing?.wallet?.ifBlank { walletNames.firstOrNull().orEmpty() }
-                ?: walletNames.firstOrNull().orEmpty()
+            var chosenWallet = existing?.wallet?.takeIf { old ->
+                old.isNotBlank() && walletNames.any { it.equals(old, true) }
+            } ?: walletNames.firstOrNull().orEmpty()
             var chosenDateMillis = existing?.nextDueDateMillis ?: System.currentTimeMillis()
             var showFutureTransactions = existing?.showFutureTransactions ?: false
+            var autoUpdateWallet = existing?.autoUpdateWallet ?: false
 
             val defaultBadge = CategoryIconHelper.badgeForCategory(chosenCategory, context)
             var chosenIcon = existing?.icon?.ifBlank { defaultBadge.emoji } ?: "🔄"
@@ -2227,6 +2642,26 @@ object FeatureScreensOverlay {
                 setPadding(0, dp(4), 0, dp(8))
             })
 
+            formCard.addView(IconColorPickerHelper.sectionLabel(context, "Automatic Wallet Integration"))
+            val autoWalletSwitch = Switch(context).apply {
+                text = "Automatically Update Wallet & Transactions: ${if (autoUpdateWallet) "ON" else "OFF"}"
+                textSize = 14f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                isChecked = autoUpdateWallet
+                layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+                setOnCheckedChangeListener { _, checked ->
+                    autoUpdateWallet = checked
+                    text = "Automatically Update Wallet & Transactions: ${if (checked) "ON" else "OFF"}"
+                }
+            }
+            formCard.addView(autoWalletSwitch)
+            formCard.addView(TextView(context).apply {
+                text = "When ON, due and overdue occurrences automatically create transactions and update the selected wallet without duplicates."
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                setPadding(0, dp(4), 0, dp(8))
+            })
+
             editor.content.addView(formCard)
 
             val updatePreview = IconColorPickerHelper.attachLivePreviewAndPickers(
@@ -2259,57 +2694,74 @@ object FeatureScreensOverlay {
                 if (d.isEmpty() || a <= 0L) {
                     Snackbar.make(root, "Please enter a description and valid amount", Snackbar.LENGTH_SHORT).show()
                 } else {
-                    val weeklyCsv = chosenSpec.weeklyDays.sorted().joinToString(",")
-                    if (existing == null) {
-                        recManager.add(
-                            RecurringSchedule(
-                                description = d,
-                                type = chosenType,
-                                count = 1L,
-                                unitMinor = a,
-                                totalMinor = a,
-                                category = chosenCategory,
-                                wallet = chosenWallet,
-                                frequency = chosenSpec.frequency,
-                                nextDueDateMillis = chosenDateMillis,
-                                isActive = true,
-                                icon = chosenIcon,
-                                color = chosenColor,
-                                interval = chosenSpec.interval,
-                                weeklyDaysCsv = weeklyCsv,
-                                monthlyMode = chosenSpec.monthlyMode,
-                                endType = chosenSpec.endType,
-                                untilMillis = chosenSpec.untilMillis,
-                                timesCount = chosenSpec.timesCount,
-                                memo = memoInput.text.toString().trim(),
-                                showFutureTransactions = showFutureTransactions
+                    val persistSchedule: (String) -> Unit = { resolvedWallet ->
+                        val weeklyCsv = chosenSpec.weeklyDays.sorted().joinToString(",")
+                        if (existing == null) {
+                            recManager.add(
+                                RecurringSchedule(
+                                    description = d,
+                                    type = chosenType,
+                                    count = 1L,
+                                    unitMinor = a,
+                                    totalMinor = a,
+                                    category = chosenCategory,
+                                    wallet = resolvedWallet,
+                                    frequency = chosenSpec.frequency,
+                                    nextDueDateMillis = chosenDateMillis,
+                                    isActive = true,
+                                    icon = chosenIcon,
+                                    color = chosenColor,
+                                    interval = chosenSpec.interval,
+                                    weeklyDaysCsv = weeklyCsv,
+                                    monthlyMode = chosenSpec.monthlyMode,
+                                    endType = chosenSpec.endType,
+                                    untilMillis = chosenSpec.untilMillis,
+                                    timesCount = chosenSpec.timesCount,
+                                    memo = memoInput.text.toString().trim(),
+                                    showFutureTransactions = showFutureTransactions,
+                                    autoUpdateWallet = autoUpdateWallet,
+                                    currencyCode = CurrencyManager.getSelectedCurrency(context).code
+                                )
                             )
+                        } else {
+                            existing.description = d
+                            existing.type = chosenType
+                            existing.unitMinor = a
+                            existing.totalMinor = a
+                            existing.category = chosenCategory
+                            existing.wallet = resolvedWallet
+                            existing.frequency = chosenSpec.frequency
+                            existing.interval = chosenSpec.interval
+                            existing.weeklyDaysCsv = weeklyCsv
+                            existing.monthlyMode = chosenSpec.monthlyMode
+                            existing.endType = chosenSpec.endType
+                            existing.untilMillis = chosenSpec.untilMillis
+                            existing.timesCount = chosenSpec.timesCount
+                            existing.memo = memoInput.text.toString().trim()
+                            existing.showFutureTransactions = showFutureTransactions
+                            existing.autoUpdateWallet = autoUpdateWallet
+                            existing.nextDueDateMillis = chosenDateMillis
+                            existing.icon = chosenIcon
+                            existing.color = chosenColor
+                            recManager.update(existing)
+                        }
+                        refreshList()
+                        onScheduleChanged()
+                        editor.dismiss()
+                        Snackbar.make(root, "Saved recurring schedule \"$d\"!", Snackbar.LENGTH_SHORT).show()
+                    }
+                    if (autoUpdateWallet) {
+                        WalletIntegrationHelper.promptWalletSelection(
+                            context = context,
+                            root = root,
+                            activeOverlays = activeOverlays,
+                            assignedWallet = chosenWallet,
+                            title = "Select Wallet for \"$d\"",
+                            onSelected = { resolved -> persistSchedule(resolved) }
                         )
                     } else {
-                        existing.description = d
-                        existing.type = chosenType
-                        existing.unitMinor = a
-                        existing.totalMinor = a
-                        existing.category = chosenCategory
-                        existing.wallet = chosenWallet
-                        existing.frequency = chosenSpec.frequency
-                        existing.interval = chosenSpec.interval
-                        existing.weeklyDaysCsv = weeklyCsv
-                        existing.monthlyMode = chosenSpec.monthlyMode
-                        existing.endType = chosenSpec.endType
-                        existing.untilMillis = chosenSpec.untilMillis
-                        existing.timesCount = chosenSpec.timesCount
-                        existing.memo = memoInput.text.toString().trim()
-                        existing.showFutureTransactions = showFutureTransactions
-                        existing.nextDueDateMillis = chosenDateMillis
-                        existing.icon = chosenIcon
-                        existing.color = chosenColor
-                        recManager.update(existing)
+                        persistSchedule(chosenWallet)
                     }
-                    refreshList()
-                    onScheduleChanged()
-                    editor.dismiss()
-                    Snackbar.make(root, "Saved recurring schedule \"$d\"!", Snackbar.LENGTH_SHORT).show()
                 }
             }
         }
@@ -2404,7 +2856,7 @@ object FeatureScreensOverlay {
                         setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
                     })
                     titleCol.addView(TextView(context).apply {
-                        text = "Next: ${dateFmt.format(Date(s.nextDueDateMillis))} (${if (s.isActive) "Active" else "Paused"})"
+                        text = "Next: ${dateFmt.format(Date(s.nextDueDateMillis))} (${if (s.isActive) "Active" else "Paused"}) • Auto wallet: ${if (s.autoUpdateWallet) "ON" else "OFF"}"
                         textSize = 11f
                         setTextColor(
                             ContextCompat.getColor(context, if (s.isActive) R.color.rss_income else R.color.rss_muted)
@@ -2438,11 +2890,10 @@ object FeatureScreensOverlay {
                         setPadding(dp(12), dp(6), dp(12), dp(6))
                         isClickable = true
                         setOnClickListener {
-                            onExecuteSchedule(s)
-                            s.nextDueDateMillis = RecurringSchedulePreview.nextDate(s, s.nextDueDateMillis)
-                            recManager.update(s)
-                            refreshList()
-                            onScheduleChanged()
+                            onExecuteSchedule(s) {
+                                refreshList()
+                                onScheduleChanged()
+                            }
                         }
                     })
                     executionRow.addView(TextView(context).apply {

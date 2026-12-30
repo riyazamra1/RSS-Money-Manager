@@ -22,13 +22,23 @@ data class GoalDepositRecord(
     val id: String = java.util.UUID.randomUUID().toString(),
     val amountMinor: Long,
     val timestampMillis: Long = System.currentTimeMillis(),
-    val note: String = ""
+    val note: String = "",
+    val walletName: String = "",
+    val linkedTxMarker: String = "",
+    val walletAmountMinor: Long = 0L,
+    val currencyCode: String = "",
+    val exchangeRateToLkrScaled: Long = 0L
 ) {
     fun toJson(): org.json.JSONObject = org.json.JSONObject().apply {
         put("id", id)
         put("amountMinor", amountMinor)
         put("timestampMillis", timestampMillis)
         if (note.isNotBlank()) put("note", note)
+        if (walletName.isNotBlank()) put("walletName", walletName)
+        if (linkedTxMarker.isNotBlank()) put("linkedTxMarker", linkedTxMarker)
+        if (walletAmountMinor > 0L) put("walletAmountMinor", walletAmountMinor)
+        if (currencyCode.isNotBlank()) put("currencyCode", currencyCode)
+        if (exchangeRateToLkrScaled > 0L) put("exchangeRateToLkrScaled", exchangeRateToLkrScaled)
     }
 
     companion object {
@@ -36,7 +46,12 @@ data class GoalDepositRecord(
             id = obj.optString("id", java.util.UUID.randomUUID().toString()),
             amountMinor = obj.optLong("amountMinor", 0L),
             timestampMillis = obj.optLong("timestampMillis", System.currentTimeMillis()),
-            note = obj.optString("note", "")
+            note = obj.optString("note", ""),
+            walletName = obj.optString("walletName", ""),
+            linkedTxMarker = obj.optString("linkedTxMarker", ""),
+            walletAmountMinor = obj.optLong("walletAmountMinor", 0L),
+            currencyCode = obj.optString("currencyCode", ""),
+            exchangeRateToLkrScaled = obj.optLong("exchangeRateToLkrScaled", 0L)
         )
     }
 }
@@ -50,11 +65,15 @@ data class SavingsGoalRecord(
     var color: Int = 0,
     var currencyCode: String = "",
     var achievedDate: String = "",
-    var deposits: MutableList<GoalDepositRecord> = mutableListOf()
+    var deposits: MutableList<GoalDepositRecord> = mutableListOf(),
+    val id: String = java.util.UUID.randomUUID().toString(),
+    var walletName: String = "",
+    var updateWalletAndTransactions: Boolean = false
 ) {
     fun isAchieved(): Boolean = targetMinor > 0L && currentMinor >= targetMinor
 
     fun toJson(): org.json.JSONObject = org.json.JSONObject().apply {
+        put("id", id)
         put("name", name)
         put("targetMinor", targetMinor)
         put("currentMinor", currentMinor)
@@ -63,6 +82,8 @@ data class SavingsGoalRecord(
         if (color != 0) put("color", color)
         if (currencyCode.isNotBlank()) put("currencyCode", currencyCode)
         if (achievedDate.isNotBlank()) put("achievedDate", achievedDate)
+        if (walletName.isNotBlank()) put("walletName", walletName)
+        put("updateWalletAndTransactions", updateWalletAndTransactions)
         if (deposits.isNotEmpty()) {
             put("deposits", org.json.JSONArray().apply { deposits.forEach { put(it.toJson()) } })
         }
@@ -77,6 +98,7 @@ data class SavingsGoalRecord(
                 }
             }
             return SavingsGoalRecord(
+                id = obj.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
                 name = obj.optString("name", "Savings Goal"),
                 targetMinor = obj.optLong("targetMinor", 0L),
                 currentMinor = obj.optLong("currentMinor", 0L),
@@ -85,7 +107,9 @@ data class SavingsGoalRecord(
                 color = obj.optInt("color", 0),
                 currencyCode = obj.optString("currencyCode", ""),
                 achievedDate = obj.optString("achievedDate", ""),
-                deposits = depList
+                deposits = depList,
+                walletName = obj.optString("walletName", ""),
+                updateWalletAndTransactions = obj.optBoolean("updateWalletAndTransactions", false)
             )
         }
 

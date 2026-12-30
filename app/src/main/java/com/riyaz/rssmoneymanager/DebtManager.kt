@@ -9,7 +9,11 @@ data class DebtRepayment(
     val id: String = UUID.randomUUID().toString(),
     val amountMinor: Long,
     val timestampMillis: Long = System.currentTimeMillis(),
-    val note: String = ""
+    val note: String = "",
+    val walletName: String = "",
+    val linkedTxMarker: String = "",
+    val currencyCode: String = "",
+    val exchangeRateToLkrScaled: Long = 0L
 )
 
 data class Debt(
@@ -26,8 +30,13 @@ data class Debt(
     var color: Int = 0,
     var walletName: String = "",
     var dontUseWallet: Boolean = true,
-    var repayments: List<DebtRepayment> = emptyList()
-)
+    var repayments: List<DebtRepayment> = emptyList(),
+    var currencyCode: String = "",
+    var exchangeRateToLkrScaled: Long = 0L,
+    var linkedTxMarker: String = ""
+) {
+    val updateWalletAndTransactions: Boolean get() = !dontUseWallet
+}
 
 class DebtManager(private val context: Context) {
     private val prefs by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
@@ -82,27 +91,47 @@ class DebtManager(private val context: Context) {
     }
 
     @Synchronized
-    fun recordRepayment(debtId: String, repaymentMinor: Long, note: String = ""): Boolean {
-        if (repaymentMinor <= 0L) return false
-        val debt = debts.find { it.id == debtId } ?: return false
-        if (debt.isSettled || repaymentMinor > debt.remainingMinor) return false
+    fun recordRepaymentEntry(
+        debtId: String,
+        repaymentMinor: Long,
+        note: String = "",
+        repaymentId: String = UUID.randomUUID().toString(),
+        walletName: String = "",
+        linkedTxMarker: String = "",
+        currencyCode: String = "",
+        exchangeRateToLkrScaled: Long = 0L
+    ): DebtRepayment? {
+        if (repaymentMinor <= 0L) return null
+        val debt = debts.find { it.id == debtId } ?: return null
+        if (debt.isSettled || repaymentMinor > debt.remainingMinor) return null
+        if (debt.repayments.any { it.id == repaymentId }) return null
 
         val updatedRemaining = runCatching { Math.subtractExact(debt.remainingMinor, repaymentMinor) }
-            .getOrNull() ?: return false
+            .getOrNull() ?: return null
         val nextTimestamp = maxOf(
             System.currentTimeMillis(),
             debt.repayments.maxOfOrNull { it.timestampMillis }?.let { Math.addExact(it, 1L) } ?: 0L
         )
-        debt.repayments = debt.repayments + DebtRepayment(
+        val entry = DebtRepayment(
+            id = repaymentId,
             amountMinor = repaymentMinor,
             timestampMillis = nextTimestamp,
-            note = note.trim()
+            note = note.trim(),
+            walletName = walletName.trim(),
+            linkedTxMarker = linkedTxMarker.trim(),
+            currencyCode = currencyCode.trim(),
+            exchangeRateToLkrScaled = exchangeRateToLkrScaled
         )
+        debt.repayments = debt.repayments + entry
         debt.remainingMinor = updatedRemaining
         debt.isSettled = updatedRemaining == 0L
         save()
-        return true
+        return entry
     }
+
+    @Synchronized
+    fun recordRepayment(debtId: String, repaymentMinor: Long, note: String = ""): Boolean =
+        recordRepaymentEntry(debtId, repaymentMinor, note) != null
 
     @Synchronized
     fun getRepaymentHistory(debtId: String): List<DebtRepayment> =
@@ -173,6 +202,9 @@ class DebtManager(private val context: Context) {
                         color = obj.optInt("color", 0),
                         walletName = obj.optString("walletName", ""),
                         dontUseWallet = obj.optBoolean("dontUseWallet", true),
+                        currencyCode = obj.optString("currencyCode", ""),
+                        exchangeRateToLkrScaled = obj.optLong("exchangeRateToLkrScaled", 0L),
+                        linkedTxMarker = obj.optString("linkedTxMarker", ""),
                         repayments = obj.optJSONArray("repayments")?.let { history ->
                             (0 until history.length()).mapNotNull { index ->
                                 history.optJSONObject(index)?.let { entry ->
@@ -180,7 +212,11 @@ class DebtManager(private val context: Context) {
                                         id = entry.optString("id", UUID.randomUUID().toString()),
                                         amountMinor = entry.optLong("amountMinor", 0L),
                                         timestampMillis = entry.optLong("timestampMillis", System.currentTimeMillis()),
-                                        note = entry.optString("note", "")
+                                        note = entry.optString("note", ""),
+                                        walletName = entry.optString("walletName", ""),
+                                        linkedTxMarker = entry.optString("linkedTxMarker", ""),
+                                        currencyCode = entry.optString("currencyCode", ""),
+                                        exchangeRateToLkrScaled = entry.optLong("exchangeRateToLkrScaled", 0L)
                                     )
                                 }
                             }
@@ -210,6 +246,9 @@ class DebtManager(private val context: Context) {
                 if (debt.color != 0) put("color", debt.color)
                 put("walletName", debt.walletName)
                 put("dontUseWallet", debt.dontUseWallet)
+                if (debt.currencyCode.isNotBlank()) put("currencyCode", debt.currencyCode)
+                if (debt.exchangeRateToLkrScaled > 0L) put("exchangeRateToLkrScaled", debt.exchangeRateToLkrScaled)
+                if (debt.linkedTxMarker.isNotBlank()) put("linkedTxMarker", debt.linkedTxMarker)
                 put("repayments", JSONArray().apply {
                     debt.repayments.forEach { repayment ->
                         put(JSONObject().apply {
@@ -217,6 +256,10 @@ class DebtManager(private val context: Context) {
                             put("amountMinor", repayment.amountMinor)
                             put("timestampMillis", repayment.timestampMillis)
                             put("note", repayment.note)
+                            if (repayment.walletName.isNotBlank()) put("walletName", repayment.walletName)
+                            if (repayment.linkedTxMarker.isNotBlank()) put("linkedTxMarker", repayment.linkedTxMarker)
+                            if (repayment.currencyCode.isNotBlank()) put("currencyCode", repayment.currencyCode)
+                            if (repayment.exchangeRateToLkrScaled > 0L) put("exchangeRateToLkrScaled", repayment.exchangeRateToLkrScaled)
                         })
                     }
                 })

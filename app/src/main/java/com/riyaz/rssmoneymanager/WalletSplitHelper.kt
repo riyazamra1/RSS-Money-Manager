@@ -182,9 +182,9 @@ object WalletSplitHelper {
         else "$cleanMemo [[RSS_PAYABLE_REF:$cleanRef]]"
     }
 
-    /** Internal fee-link and payable-reference markers are never user-facing notes. */
+    /** Internal fee-link, payable, goal, debt, and recurring markers are never user-facing notes. */
     fun displayableMemo(memo: String): String =
-        if (isLinkedTransferFeeMemo(memo)) "" else stripPayableRef(memo)
+        if (isLinkedTransferFeeMemo(memo)) "" else WalletIntegrationHelper.stripInternalMarkers(memo)
 
     fun computeWalletBalances(
         wallets: List<Pair<String, Long>>,
@@ -193,27 +193,27 @@ object WalletSplitHelper {
     ): Map<String, Long> {
         val deltasByLower = HashMap<String, Long>(wallets.size.coerceAtLeast(16))
         for (entry in entries) {
-            when (entry.type.trim().lowercase()) {
-                "transfer" -> {
-                    val arrowIdx = entry.wallet.indexOf('→')
-                    if (arrowIdx >= 0 && entry.wallet.indexOf('→', arrowIdx + 1) < 0) {
-                        val fromLower = entry.wallet.substring(0, arrowIdx).trim().lowercase()
-                        val toLower = entry.wallet.substring(arrowIdx + 1).trim().lowercase()
-                        if (fromLower.isNotEmpty() && toLower.isNotEmpty() && fromLower == toLower) {
-                            continue
-                        }
-                        if (fromLower.isNotEmpty()) {
-                            deltasByLower[fromLower] = (deltasByLower[fromLower] ?: 0L) - entry.totalMinor
-                        }
-                        if (toLower.isNotEmpty() && toLower != fromLower) {
-                            val targetAmt = parseTransferCurrencyDetails(entry.walletSplitsJson)?.targetAmountMinor
-                                ?: entry.totalMinor
-                            deltasByLower[toLower] = (deltasByLower[toLower] ?: 0L) + targetAmt
-                        }
+            val normalizedType = entry.type.trim().lowercase()
+            if (normalizedType == "transfer") {
+                val arrowIdx = entry.wallet.indexOf('→')
+                if (arrowIdx >= 0 && entry.wallet.indexOf('→', arrowIdx + 1) < 0) {
+                    val fromLower = entry.wallet.substring(0, arrowIdx).trim().lowercase()
+                    val toLower = entry.wallet.substring(arrowIdx + 1).trim().lowercase()
+                    if (fromLower.isNotEmpty() && toLower.isNotEmpty() && fromLower == toLower) {
+                        continue
+                    }
+                    if (fromLower.isNotEmpty()) {
+                        deltasByLower[fromLower] = (deltasByLower[fromLower] ?: 0L) - entry.totalMinor
+                    }
+                    if (toLower.isNotEmpty() && toLower != fromLower) {
+                        val targetAmt = parseTransferCurrencyDetails(entry.walletSplitsJson)?.targetAmountMinor
+                            ?: entry.totalMinor
+                        deltasByLower[toLower] = (deltasByLower[toLower] ?: 0L) + targetAmt
                     }
                 }
-                "income", "expense" -> {
-                    val sign = if (entry.type.trim().equals("Income", ignoreCase = true)) 1L else -1L
+            } else {
+                val sign = WalletIntegrationHelper.walletMovementSign(entry.type)
+                if (sign != 0L) {
                     val explicit = parseExplicitSplits(entry.walletSplitsJson)
                     if (explicit.isNotEmpty()) {
                         for (split in explicit) {
@@ -271,11 +271,7 @@ object WalletSplitHelper {
             0L
         }
         if (matchedAmt == 0L) return 0L
-        return when {
-            type.trim().equals("Income", ignoreCase = true) -> matchedAmt
-            type.trim().equals("Expense", ignoreCase = true) -> -matchedAmt
-            else -> 0L
-        }
+        return WalletIntegrationHelper.walletMovementSign(type) * matchedAmt
     }
 
     fun amountShareForWallet(

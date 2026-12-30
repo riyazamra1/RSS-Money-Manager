@@ -126,7 +126,7 @@ object ReportAggregation {
             var total = 0L
             var count = 0
             transactions.forEach { tx ->
-                if (tx.type.equals("Transfer", ignoreCase = true)) return@forEach
+                if (!WalletIntegrationHelper.isOrdinaryIncomeOrExpense(tx.type)) return@forEach
                 val nativeShare = WalletSplitHelper.amountShareForWallet(
                     type = tx.type,
                     targetWallet = wallet,
@@ -159,7 +159,7 @@ object ReportAggregation {
         useLkr: Boolean = false
     ): List<ReportBreakdown> {
         val selected = transactions.filter { tx ->
-            !tx.type.equals("Transfer", ignoreCase = true) &&
+            WalletIntegrationHelper.isOrdinaryIncomeOrExpense(tx.type) &&
                 (transactionType.isNullOrBlank() || tx.type.equals(transactionType, ignoreCase = true)) &&
                 tx.category.isNotBlank()
         }

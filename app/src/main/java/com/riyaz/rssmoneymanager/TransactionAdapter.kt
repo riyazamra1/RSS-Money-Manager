@@ -230,14 +230,10 @@ class TransactionAdapter(
                 binding.transactionItemsSummary.visibility = View.GONE
             }
 
-            val sign = when (transaction.type) {
-                "Income" -> "+"
-                "Expense" -> "-"
-                else -> ""
-            }
-            val amountColor = when (transaction.type) {
-                "Income" -> cachedIncomeColor
-                "Expense" -> cachedExpenseColor
+            val sign = WalletIntegrationHelper.displaySign(transaction.type)
+            val amountColor = when (WalletIntegrationHelper.walletMovementSign(transaction.type)) {
+                1L -> cachedIncomeColor
+                -1L -> cachedExpenseColor
                 else -> cachedTransferColor
             }
             binding.transactionAmount.setTextColor(amountColor)

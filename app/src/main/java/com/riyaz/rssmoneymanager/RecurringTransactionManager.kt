@@ -27,13 +27,20 @@ data class RecurringSchedule(
     var untilMillis: Long = 0L,
     var timesCount: Int = 12,
     var memo: String = "",
-    var showFutureTransactions: Boolean = false
+    var showFutureTransactions: Boolean = false,
+    var autoUpdateWallet: Boolean = false,
+    var currencyCode: String = "",
+    var executedCount: Int = 0,
+    var executedOccurrenceKeys: MutableSet<String> = mutableSetOf()
 ) {
     fun weeklyDaysSet(): Set<Int> = weeklyDaysCsv
         .split(",")
         .mapNotNull { it.trim().toIntOrNull() }
         .filter { it in Calendar.SUNDAY..Calendar.SATURDAY }
         .toSet()
+
+    fun hasExecutedOccurrence(occurrenceKey: String): Boolean =
+        occurrenceKey.isNotBlank() && occurrenceKey in executedOccurrenceKeys
 }
 
 class RecurringTransactionManager(private val context: Context) {
@@ -50,11 +57,18 @@ class RecurringTransactionManager(private val context: Context) {
     }
 
     @Synchronized
-    fun getAll(): List<RecurringSchedule> = schedules.toList()
+    fun getAll(): List<RecurringSchedule> = schedules.map {
+        it.copy(executedOccurrenceKeys = it.executedOccurrenceKeys.toMutableSet())
+    }
+
+    @Synchronized
+    fun getById(id: String): RecurringSchedule? = schedules.find { it.id == id }?.let {
+        it.copy(executedOccurrenceKeys = it.executedOccurrenceKeys.toMutableSet())
+    }
 
     @Synchronized
     fun add(schedule: RecurringSchedule) {
-        schedules.add(0, schedule)
+        schedules.add(0, schedule.copy(executedOccurrenceKeys = schedule.executedOccurrenceKeys.toMutableSet()))
         save()
     }
 
@@ -62,7 +76,7 @@ class RecurringTransactionManager(private val context: Context) {
     fun update(schedule: RecurringSchedule) {
         val index = schedules.indexOfFirst { it.id == schedule.id }
         if (index != -1) {
-            schedules[index] = schedule
+            schedules[index] = schedule.copy(executedOccurrenceKeys = schedule.executedOccurrenceKeys.toMutableSet())
             save()
         }
     }
@@ -78,6 +92,29 @@ class RecurringTransactionManager(private val context: Context) {
         val item = schedules.find { it.id == id } ?: return
         item.isActive = !item.isActive
         save()
+    }
+
+    @Synchronized
+    fun markOccurrenceExecuted(
+        scheduleId: String,
+        occurrenceKey: String,
+        nextDueDateMillis: Long,
+        incrementExecutedCount: Boolean = false,
+        deactivateIfEnded: Boolean = false
+    ): Boolean {
+        val item = schedules.find { it.id == scheduleId } ?: return false
+        val added = if (occurrenceKey.isNotBlank()) item.executedOccurrenceKeys.add(occurrenceKey) else false
+        if (incrementExecutedCount && added) {
+            item.executedCount += 1
+        }
+        if (nextDueDateMillis > item.nextDueDateMillis) {
+            item.nextDueDateMillis = nextDueDateMillis
+        }
+        if (deactivateIfEnded) {
+            item.isActive = false
+        }
+        save()
+        return added
     }
 
     fun calculateNextDate(fromMillis: Long, frequency: String, interval: Int = 1): Long {
@@ -122,7 +159,18 @@ class RecurringTransactionManager(private val context: Context) {
                         untilMillis = obj.optLong("untilMillis", 0L),
                         timesCount = obj.optInt("timesCount", 12).coerceAtLeast(1),
                         memo = obj.optString("memo", ""),
-                        showFutureTransactions = obj.optBoolean("showFutureTransactions", false)
+                        showFutureTransactions = obj.optBoolean("showFutureTransactions", false),
+                        autoUpdateWallet = obj.optBoolean("autoUpdateWallet", false),
+                        currencyCode = obj.optString("currencyCode", ""),
+                        executedCount = obj.optInt("executedCount", 0).coerceAtLeast(0),
+                        executedOccurrenceKeys = obj.optJSONArray("executedOccurrenceKeys")?.let { keysArr ->
+                            val set = mutableSetOf<String>()
+                            for (k in 0 until keysArr.length()) {
+                                val key = keysArr.optString(k).trim()
+                                if (key.isNotEmpty()) set.add(key)
+                            }
+                            set
+                        } ?: mutableSetOf()
                     )
                 )
             }
@@ -156,6 +204,14 @@ class RecurringTransactionManager(private val context: Context) {
                 put("timesCount", s.timesCount.coerceAtLeast(1))
                 put("memo", s.memo)
                 put("showFutureTransactions", s.showFutureTransactions)
+                put("autoUpdateWallet", s.autoUpdateWallet)
+                if (s.currencyCode.isNotBlank()) put("currencyCode", s.currencyCode)
+                if (s.executedCount > 0) put("executedCount", s.executedCount)
+                if (s.executedOccurrenceKeys.isNotEmpty()) {
+                    put("executedOccurrenceKeys", JSONArray().apply {
+                        s.executedOccurrenceKeys.sorted().forEach { put(it) }
+                    })
+                }
             })
         }
         prefs.edit().putString(KEY_SCHEDULES, array.toString()).apply()

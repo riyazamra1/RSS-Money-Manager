@@ -484,10 +484,34 @@ class MainActivity : AppCompatActivity() {
             transactionAdapter.refreshFormatting()
         }
         reloadTransactionsFromRoomImmediately()
+        processOverdueRecurringSchedulesAsync()
         startForegroundAutoSyncLoop()
     }
 
     private var foregroundAutoSyncJob: kotlinx.coroutines.Job? = null
+    private var recurringCheckInProgress = false
+
+    private fun processOverdueRecurringSchedulesAsync() {
+        if (recurringCheckInProgress || isFinishing || isDestroyed) return
+        recurringCheckInProgress = true
+        lifecycleScope.launch {
+            try {
+                val result = WalletIntegrationHelper.processOverdueRecurringSchedules(
+                    context = applicationContext,
+                    dao = AppDatabase.getInstance(applicationContext).transactionDao(),
+                    recManager = RecurringTransactionManager.getInstance(applicationContext)
+                )
+                if (result.createdCount > 0 && !isFinishing && !isDestroyed) {
+                    reloadTransactionsFromRoomImmediately()
+                    WidgetDataHelper.refreshAllWidgetsAsync(this@MainActivity)
+                }
+            } catch (_: Exception) {
+                // Keep app startup resilient if recurring catch-up encounters an I/O issue.
+            } finally {
+                recurringCheckInProgress = false
+            }
+        }
+    }
 
     private fun observeRssCoreSyncEvents() {
         lifecycleScope.launch {
@@ -883,17 +907,13 @@ class MainActivity : AppCompatActivity() {
         })
         headerRow.addView(headerMeta)
         headerRow.addView(TextView(this).apply {
-            val sign = when (transaction.type) {
-                "Income" -> "+"
-                "Expense" -> "-"
-                else -> ""
-            }
+            val sign = WalletIntegrationHelper.displaySign(transaction.type)
             text = "$sign$amountLabel"
             textSize = 17f
             setTypeface(null, Typeface.BOLD)
-            val colorRes = when (transaction.type) {
-                "Income" -> R.color.rss_income
-                "Expense" -> R.color.rss_expense
+            val colorRes = when (WalletIntegrationHelper.walletMovementSign(transaction.type)) {
+                1L -> R.color.rss_income
+                -1L -> R.color.rss_expense
                 else -> R.color.rss_blue
             }
             setTextColor(ContextCompat.getColor(this@MainActivity, colorRes))
@@ -1523,6 +1543,7 @@ class MainActivity : AppCompatActivity() {
         if (hasLoadedInitialRoomSnapshot && transactions == dbTransactions) {
             return
         }
+        val wasInitialLoad = !hasLoadedInitialRoomSnapshot
         hasLoadedInitialRoomSnapshot = true
         dbTransactions = transactions
         recentTransactions.clear()
@@ -1531,6 +1552,9 @@ class MainActivity : AppCompatActivity() {
         binding.root.post {
             if (!isFinishing && !isDestroyed) {
                 WidgetDataHelper.refreshAllWidgetsAsync(this)
+                if (wasInitialLoad) {
+                    processOverdueRecurringSchedulesAsync()
+                }
             }
         }
     }
@@ -2674,13 +2698,15 @@ class MainActivity : AppCompatActivity() {
                         gravity = Gravity.END
                         layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) }
                     }
-                    val amountText = when (tx.type) {
-                        "Expense" -> "-${formatLkrMinor(tx.lkrAmountMinor)}"
+                    val sign = WalletIntegrationHelper.displaySign(tx.type)
+                    val amountText = when {
+                        sign == "-" -> "-${formatLkrMinor(tx.lkrAmountMinor)}"
+                        sign == "+" -> "+${formatLkrMinor(tx.lkrAmountMinor)}"
                         else -> formatLkrMinor(tx.lkrAmountMinor)
                     }
-                    val amountColor = when (tx.type) {
-                        "Income" -> greenColor
-                        "Expense" -> redColor
+                    val amountColor = when (WalletIntegrationHelper.walletMovementSign(tx.type)) {
+                        1L -> greenColor
+                        -1L -> redColor
                         else -> textColor
                     }
                     right.addView(TextView(this).apply {
@@ -3882,6 +3908,16 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
+                WalletIntegrationHelper.isDebtTransactionType(tx.type) -> {
+                    // Debt movements affect carry-over wallet balances but NOT ordinary Income/Expense totals.
+                    if (inUpToEnd) {
+                        val (_, normalLkr) = eligibleLkrForTx(tx, includedAllWallets, includedNormalWallets)
+                        if (normalLkr != 0L) {
+                            val sign = WalletIntegrationHelper.walletMovementSign(tx.type)
+                            upToNormalMovementLkr = Math.addExact(upToNormalMovementLkr, sign * normalLkr)
+                        }
+                    }
+                }
             }
         }
 
@@ -4158,6 +4194,16 @@ class MainActivity : AppCompatActivity() {
                         val delta = eligibleTransferNormalLkr(tx, includedNormalWallets)
                         if (delta != 0L) {
                             priorFlow = Math.addExact(priorFlow, delta)
+                        }
+                    }
+                }
+                WalletIntegrationHelper.isDebtTransactionType(tx.type) -> {
+                    // Debt movements affect prior wallet balance without inflating Income/Expense reports.
+                    if (inPrior) {
+                        val (eligibleLkr, _) = eligibleLkrForTx(tx, includedAllWallets, includedNormalWallets)
+                        if (eligibleLkr != 0L) {
+                            val sign = WalletIntegrationHelper.walletMovementSign(tx.type)
+                            priorFlow = Math.addExact(priorFlow, sign * eligibleLkr)
                         }
                     }
                 }
@@ -5690,7 +5736,11 @@ class MainActivity : AppCompatActivity() {
             activeOverlays = activeOverlays,
             formatMinor = ::formatMinor,
             parseMinor = ::parseMinor,
-            onDebtsChanged = { renderAccounts() }
+            onDebtsChanged = {
+                reloadTransactionsFromRoomImmediately()
+                refreshAllScreens()
+                WidgetDataHelper.refreshAllWidgetsAsync(this)
+            }
         )
     }
 
@@ -5701,30 +5751,53 @@ class MainActivity : AppCompatActivity() {
             root = root,
             activeOverlays = activeOverlays,
             categoryNames = categoryNames(),
-            walletNames = walletNames(),
+            walletNames = WalletIntegrationHelper.configuredWalletNames(this),
             formatMinor = ::formatMinor,
             parseMinor = ::parseMinor,
-            onExecuteSchedule = { s ->
-                val generated = UiTransaction(
-                    type = s.type,
-                    count = s.count,
-                    unitMinor = s.unitMinor,
-                    totalMinor = s.totalMinor,
-                    description = "${s.description} (Recurring)",
-                    category = s.category,
-                    wallet = s.wallet,
-                    memo = s.memo.ifBlank { "Auto-generated" },
-                    items = emptyList(),
-                    recurring = true,
-                    timestampMillis = System.currentTimeMillis()
+            onExecuteSchedule = { s, onComplete ->
+                WalletIntegrationHelper.promptWalletSelection(
+                    context = this,
+                    root = root,
+                    activeOverlays = activeOverlays,
+                    assignedWallet = s.wallet,
+                    title = "Select Wallet for \"${s.description}\"",
+                    onSelected = { resolvedWallet ->
+                        lifecycleScope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                WalletIntegrationHelper.executeRecurringOccurrence(
+                                    context = applicationContext,
+                                    dao = AppDatabase.getInstance(applicationContext).transactionDao(),
+                                    recManager = RecurringTransactionManager.getInstance(applicationContext),
+                                    schedule = s,
+                                    walletOverride = resolvedWallet,
+                                    occurrenceDueMillis = s.nextDueDateMillis,
+                                    transactionDateMillis = System.currentTimeMillis(),
+                                    ignoreActiveCheck = true
+                                )
+                            }
+                            when (result.status) {
+                                WalletIntegrationHelper.RecurringExecStatus.CREATED -> {
+                                    reloadTransactionsFromRoomImmediately()
+                                    refreshAllScreens()
+                                    WidgetDataHelper.refreshAllWidgetsAsync(this@MainActivity)
+                                    Snackbar.make(binding.root, "Recurring transaction created!", Snackbar.LENGTH_SHORT).show()
+                                }
+                                WalletIntegrationHelper.RecurringExecStatus.ALREADY_EXECUTED -> {
+                                    refreshAllScreens()
+                                    Snackbar.make(binding.root, "This occurrence was already recorded.", Snackbar.LENGTH_SHORT).show()
+                                }
+                                WalletIntegrationHelper.RecurringExecStatus.MISSING_WALLET -> {
+                                    Snackbar.make(binding.root, "Please select a valid wallet first.", Snackbar.LENGTH_SHORT).show()
+                                }
+                                WalletIntegrationHelper.RecurringExecStatus.INACTIVE_OR_ENDED -> {
+                                    Snackbar.make(binding.root, "This schedule has ended.", Snackbar.LENGTH_SHORT).show()
+                                }
+                            }
+                            onComplete()
+                        }
+                    },
+                    onCanceled = { onComplete() }
                 )
-                recentTransactions.add(0, generated)
-                lifecycleScope.launch(Dispatchers.IO) {
-                    transactionRepository.insert(generated.toEntity())
-                }
-                persistState()
-                refreshAllScreens()
-                Snackbar.make(binding.root, "Recurring transaction created!", Snackbar.LENGTH_SHORT).show()
             },
             onScheduleChanged = { refreshAllScreens() }
         )
@@ -6281,7 +6354,12 @@ class MainActivity : AppCompatActivity() {
             goals = savingsGoals,
             formatMinor = ::formatMinor,
             parseMinor = ::parseMinor,
-            onGoalsChanged = { persistState() }
+            onGoalsChanged = {
+                persistState()
+                reloadTransactionsFromRoomImmediately()
+                refreshAllScreens()
+                WidgetDataHelper.refreshAllWidgetsAsync(this)
+            }
         )
     }
 
