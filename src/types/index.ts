@@ -226,5 +226,6 @@ export interface SettingsState {
   pinLength: number;
   biometricEnabled: boolean;
   lockIntervalMillis: number;
+  autoUpdateWalletEnabled?: boolean;
   sectionViewModes: Record<SettingsSectionKey, 'grid' | 'list' | 'icon'>;
 }

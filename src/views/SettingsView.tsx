@@ -338,6 +338,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <option value="Saturday">Saturday</option>
             </select>
           </div>
+
+          {/* Automatically update wallet & transaction */}
+          <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Automatically Update Wallet Balances</div>
+              <div className="text-slate-400 text-[11px]">Automatically adjust wallet balances when transactions are created or updated</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onUpdateSettings({ ...settings, autoUpdateWalletEnabled: !(settings.autoUpdateWalletEnabled ?? true) })}
+              className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-colors ${
+                (settings.autoUpdateWalletEnabled ?? true)
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              {(settings.autoUpdateWalletEnabled ?? true) ? 'Enabled' : 'Disabled'}
+            </button>
+          </div>
         </div>
       </div>
 

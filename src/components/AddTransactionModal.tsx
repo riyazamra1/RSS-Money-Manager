@@ -9,6 +9,7 @@ import {
   SmartMemoryEntry,
 } from '../types';
 import { formatMinor, parseMinor, minorToDecimalString } from '../utils/money';
+import { NumericKeypad } from './NumericKeypad';
 import { useSwipeNavigation } from '../hooks/useSwipeNavigation';
 import {
   X,
@@ -431,7 +432,6 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     }
 
     onSave(tx);
-    onClose();
   };
 
   if (!isOpen) return null;
@@ -568,108 +568,15 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             </div>
           </div>
 
-          {/* Embedded Numeric Keypad when toggled */}
           {showKeypad && items.length === 0 && (
-            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-600 dark:text-slate-300">
-                  {keypadTarget === 'amount' ? `Unit Amount (${currency.symbol})` : 'Count / Qty'}
-                  {keypadExpr ? ` · ${keypadExpr}` : ''}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setKeypadTarget((prev) => (prev === 'amount' ? 'count' : 'amount'))
-                  }
-                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-400 text-slate-950 rounded-lg font-bold"
-                >
-                  <ArrowRightLeft className="w-3 h-3" />
-                  <span>Tab: {keypadTarget === 'amount' ? 'Qty' : 'Amount'}</span>
-                </button>
-              </div>
-              <div className="grid grid-cols-4 gap-1.5 text-sm font-bold">
-                {['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '-'].map((k) => {
-                  const isOp = ['÷', '×', '-'].includes(k);
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() =>
-                        isOp
-                          ? setKeypadExpr((prev) => (prev || activeKeypadVal || '0') + ` ${k} `)
-                          : handleKeypadDigit(k)
-                      }
-                      className={`h-9 rounded-xl transition-transform active:scale-95 ${
-                        isOp
-                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                          : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                      {k}
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setKeypadExpr('');
-                    setActiveKeypadVal(keypadTarget === 'count' ? '1' : '0.00');
-                  }}
-                  className="h-9 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                >
-                  C
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleKeypadDigit('0')}
-                  className="h-9 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700"
-                >
-                  0
-                </button>
-                <button
-                  type="button"
-                  disabled={keypadTarget === 'count'}
-                  onClick={handleKeypadDot}
-                  className="h-9 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 disabled:opacity-40"
-                >
-                  .
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setKeypadExpr((prev) => (prev || activeKeypadVal || '0') + ' + ')
-                  }
-                  className="h-9 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  onClick={handleKeypadBackspace}
-                  className="h-9 rounded-xl bg-slate-200 dark:bg-slate-700 flex items-center justify-center"
-                >
-                  <Delete className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={evaluateKeypadExpr}
-                  className="h-9 rounded-xl bg-slate-200 dark:bg-slate-700"
-                >
-                  =
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    evaluateKeypadExpr();
-                    setShowKeypad(false);
-                  }}
-                  className="col-span-2 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center gap-1"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Done</span>
-                </button>
-              </div>
-            </div>
+            <NumericKeypad
+              value={amountInput}
+              onChange={setAmountInput}
+              currencySymbol={currency.symbol}
+              showCountTab={true}
+              countValue={countInput}
+              onCountChange={setCountInput}
+            />
           )}
 
           {/* 5. Description */}

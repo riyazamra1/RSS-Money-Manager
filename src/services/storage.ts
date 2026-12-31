@@ -62,6 +62,7 @@ const DEFAULT_SETTINGS: SettingsState = {
   pinLength: 4,
   biometricEnabled: false,
   lockIntervalMillis: 0,
+  autoUpdateWalletEnabled: true,
   sectionViewModes: {
     management: 'grid',
     configuration: 'list',
@@ -369,7 +370,8 @@ export class AppStorage {
   // DERIVED BALANCES — O(N + W) single-pass calculation for large transaction histories
   public static calculateDerivedBalances(
     wallets: Wallet[],
-    transactions: Transaction[]
+    transactions: Transaction[],
+    autoUpdateWallets: boolean = true
   ): {
     walletBalances: Map<string, number>;
     totalBalanceMinor: number;
@@ -397,6 +399,8 @@ export class AppStorage {
       } else if (txType === 'Expense') {
         totalExpense += amount;
       }
+
+      if (!autoUpdateWallets) continue;
 
       if (txType === 'Transfer') {
         const arrowIdx = tx.wallet.indexOf('→');

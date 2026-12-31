@@ -86,8 +86,8 @@ export const App: React.FC = () => {
 
   // Calculate derived balances (single-pass O(N + W))
   const { walletBalances, totalBalanceMinor, totalIncomeMinor, totalExpenseMinor } = useMemo(() => {
-    return AppStorage.calculateDerivedBalances(wallets, transactions);
-  }, [wallets, transactions]);
+    return AppStorage.calculateDerivedBalances(wallets, transactions, settings.autoUpdateWalletEnabled ?? true);
+  }, [wallets, transactions, settings.autoUpdateWalletEnabled]);
 
   // Active ledger totals for sticky header on transactions view
   const [txFilteredTotals, setTxFilteredTotals] = useState<{
@@ -318,6 +318,8 @@ export const App: React.FC = () => {
   }, []);
 
   const handleOpenAddModal = useCallback(() => {
+    SecurityService.markUnlocked();
+    setIsLocked(false);
     setEditingTransaction(null);
     setIsAddModalOpen(true);
   }, []);
