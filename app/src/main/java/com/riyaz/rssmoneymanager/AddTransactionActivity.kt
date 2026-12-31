@@ -3479,7 +3479,6 @@ class AddTransactionActivity : AppCompatActivity() {
                     finish()
                 }
             }
-            .show()
     }
 
     private fun startCategoryReorderDrag(view: View, categoryName: String) {

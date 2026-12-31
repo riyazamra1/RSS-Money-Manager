@@ -380,8 +380,13 @@ class FullScreenFeaturesAndLockLogoTest {
             ShadowLooper.idleMainLooper()
             FullScreenHelper.apply(mainActivity)
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                val expectedCutoutMode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
                 assertEquals(
-                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES,
+                    expectedCutoutMode,
                     mainActivity.window.attributes.layoutInDisplayCutoutMode
                 )
             }

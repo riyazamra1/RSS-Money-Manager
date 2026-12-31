@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Wallet, Transaction, CurrencyInfo } from '../types';
 import { formatMinor, parseMinor, minorToDecimalString } from '../utils/money';
 import { SUPPORTED_CURRENCIES } from '../data/initialData';
+import { NumericKeypad } from '../components/NumericKeypad';
 import {
   Wallet as WalletIcon,
   Plus,
@@ -670,14 +671,21 @@ export const WalletsView: React.FC<WalletsViewProps> = ({
                   </select>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-500">Opening Balance</label>
-                  <input
-                    type="number"
-                    step="0.01"
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-500">Opening Balance</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={openingInput}
+                      onChange={(e) => setOpeningInput(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-slate-800 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-semibold tabular-nums focus:outline-hidden"
+                    />
+                  </div>
+                  <NumericKeypad
                     value={openingInput}
-                    onChange={(e) => setOpeningInput(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-800 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-semibold tabular-nums focus:outline-hidden"
+                    onChange={setOpeningInput}
+                    currencySymbol={currency.symbol}
                   />
                 </div>
               </div>

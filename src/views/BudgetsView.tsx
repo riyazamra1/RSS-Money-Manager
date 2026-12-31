@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { BudgetRecord, Category, CurrencyInfo, Transaction } from '../types';
 import { formatMinor, parseMinor } from '../utils/money';
+import { NumericKeypad } from '../components/NumericKeypad';
 import {
   Target,
   Plus,
@@ -412,6 +413,12 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({
                   />
                 </div>
               </div>
+
+              <NumericKeypad
+                value={limitInput}
+                onChange={setLimitInput}
+                currencySymbol={currency.symbol}
+              />
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
