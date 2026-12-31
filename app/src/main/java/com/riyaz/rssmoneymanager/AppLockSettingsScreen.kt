@@ -10,9 +10,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.switchmaterial.SwitchMaterial
 
@@ -27,8 +24,7 @@ object AppLockSettingsScreen {
         onChangePin: (() -> Unit) -> Unit,
         onPinLengthChange: (Int, () -> Unit) -> Unit
     ) {
-        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
-        WindowInsetsControllerCompat(activity.window, root).hide(WindowInsetsCompat.Type.systemBars())
+        FullScreenHelper.apply(activity)
 
         val page = FrameLayout(activity).apply {
             tag = "app_lock_settings_fullscreen"
@@ -40,8 +36,7 @@ object AppLockSettingsScreen {
         fun close() {
             overlays.remove(page)
             root.removeView(page)
-            WindowInsetsControllerCompat(activity.window, root).show(WindowInsetsCompat.Type.systemBars())
-            WindowCompat.setDecorFitsSystemWindows(activity.window, true)
+            FullScreenHelper.apply(activity)
         }
         fun label(value: String, size: Float = 15f, bold: Boolean = false) =
             TextView(activity).apply {

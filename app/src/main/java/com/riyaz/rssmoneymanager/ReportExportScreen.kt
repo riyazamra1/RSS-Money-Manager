@@ -3,7 +3,6 @@ package com.riyaz.rssmoneymanager
 import android.app.Activity
 import android.app.DatePickerDialog
 import android.view.ContextThemeWrapper
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -11,9 +10,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import java.text.SimpleDateFormat
@@ -41,8 +37,7 @@ object ReportExportScreen {
         onSave: (ReportExportManager.ExportPayload) -> Unit = { dispatchSave(activity, it) }
     ) {
         val exportContext = ContextThemeWrapper(activity, R.style.RssExportTheme)
-        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
-        WindowInsetsControllerCompat(activity.window, root).hide(WindowInsetsCompat.Type.systemBars())
+        FullScreenHelper.apply(activity)
 
         val page = FrameLayout(exportContext).apply {
             tag = "report_export_fullscreen"
@@ -53,8 +48,7 @@ object ReportExportScreen {
         fun close() {
             overlays.remove(page)
             root.removeView(page)
-            WindowInsetsControllerCompat(activity.window, root).show(WindowInsetsCompat.Type.systemBars())
-            WindowCompat.setDecorFitsSystemWindows(activity.window, true)
+            FullScreenHelper.apply(activity)
         }
 
         val body = LinearLayout(exportContext).apply {
@@ -191,80 +185,20 @@ object ReportExportScreen {
                 isFocusable = true
             }
             selector.setOnClickListener {
-                val list = LinearLayout(exportContext).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(activity, 6), dp(activity, 6), dp(activity, 6), dp(activity, 6))
-                }
-                var popup: android.widget.PopupWindow? = null
-                options.forEachIndexed { index, option ->
-                    val optionRow = LinearLayout(exportContext).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        minimumHeight = dp(activity, 48)
-                        setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8))
-                        isClickable = true
-                        isFocusable = true
-                        val optionIcon = when (option) {
-                            "Record" -> "🧾"
-                            "Report" -> "📊"
-                            "By Category" -> "🏷️"
-                            "By Wallet" -> "👛"
-                            "All Wallets" -> "🌐"
-                            ".rmm" -> "🔐"
-                            ".csv" -> "📄"
-                            ".xls" -> "📈"
-                            else -> "💼"
-                        }
-                        addView(TextView(exportContext).apply {
-                            text = optionIcon
-                            textSize = 17f
-                            gravity = Gravity.CENTER
-                        }, LinearLayout.LayoutParams(dp(activity, 26), dp(activity, 28)))
-                        addView(View(activity).apply {
-                            background = GradientDrawable().apply {
-                                shape = GradientDrawable.OVAL
-                                setColor(colors[index % colors.size])
-                            }
-                        }, LinearLayout.LayoutParams(dp(activity, 8), dp(activity, 8)))
-                        addView(TextView(exportContext).apply {
-                            text = option; textSize = 15f
-                            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
-                            setPadding(dp(activity, 12), 0, 0, 0)
-                        }, LinearLayout.LayoutParams(0, -2, 1f))
-                        if (option == selectedValue.text.toString()) {
-                            addView(TextView(exportContext).apply {
-                                text = "✓"; textSize = 17f
-                                setTextColor(colors[index % colors.size])
-                            })
-                        }
-                        setOnClickListener {
-                            selectedValue.text = option
-                            onSelected(option)
-                            popup?.dismiss()
-                        }
+                val selectedIdx = options.indexOfFirst { it == selectedValue.text.toString() }
+                IconColorPickerHelper.openSingleChoiceOverlay(
+                    context = activity,
+                    root = root,
+                    activeOverlays = overlays,
+                    title = label,
+                    items = options,
+                    selectedIndex = selectedIdx,
+                    onSelected = { idx ->
+                        val option = options[idx]
+                        selectedValue.text = option
+                        onSelected(option)
                     }
-                    list.addView(optionRow)
-                }
-                val scroll = android.widget.ScrollView(exportContext).apply {
-                    isFillViewport = true
-                    addView(list)
-                }
-                val popupBackground = GradientDrawable().apply {
-                    setColor(ContextCompat.getColor(activity, R.color.rss_surface))
-                    cornerRadius = dp(activity, 12).toFloat()
-                    setStroke(dp(activity, 1), ContextCompat.getColor(activity, R.color.rss_card_border))
-                }
-                popup = android.widget.PopupWindow(
-                    scroll,
-                    selector.width.coerceAtLeast(dp(activity, 220)),
-                    minOf(dp(activity, 280), dp(activity, 60) * options.size + dp(activity, 12)),
-                    true
-                ).apply {
-                    setBackgroundDrawable(popupBackground)
-                    elevation = dp(activity, 10).toFloat()
-                    isOutsideTouchable = true
-                }
-                popup.showAsDropDown(selector, 0, dp(activity, 4))
+                )
             }
             column.addView(selector)
             card.addView(column)

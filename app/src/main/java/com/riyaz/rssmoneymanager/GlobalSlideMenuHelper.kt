@@ -237,5 +237,6 @@ object GlobalSlideMenuHelper {
             setWindowAnimations(android.R.style.Animation_Dialog)
         }
         dialog.show()
+        FullScreenHelper.applyToWindow(dialog.window, root)
     }
 }

@@ -7,8 +7,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.ColorDrawable
-import android.widget.PopupWindow
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -44,20 +42,10 @@ object CategoryWalletPickerHelper {
         showBackButton: Boolean = false,
         toolbarActions: List<Pair<String, () -> Unit>> = emptyList()
     ): PickerSurface {
-        val selectorPrefs = context.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-        val selectorKey = if (screenTag.contains("wallet", ignoreCase = true)) "wallet_selector_full_screen" else "category_selector_full_screen"
-        val fullScreen = selectorPrefs.getBoolean(selectorKey, selectorPrefs.getBoolean("selector_full_screen", true))
-        if (fullScreen) {
-            // Host full-screen selectors at the Activity window root. Callers may pass
-            // a nested content container; attaching to the decor root guarantees the
-            // overlay is above every screen layer and discoverable by window-level
-            // back handling and accessibility traversal.
-            val activity = context as? Activity
-            // Keep the overlay inside the Activity content root so it remains
-            // part of the screen hierarchy used by navigation, accessibility and
-            // existing selector callers/tests. The content root fills the window.
-            val overlayRoot = activity?.findViewById<ViewGroup>(android.R.id.content)
-                ?: root
+        val activity = context as? Activity
+        val overlayRoot = activity?.findViewById<ViewGroup>(android.R.id.content)
+            ?: if (root.parent != null) root else null
+        if (overlayRoot != null) {
             val handle = IconColorPickerHelper.openFullScreenOverlay(
                 context, overlayRoot, activeOverlays, title, screenTag, slideMenuKey,
                 elevationDp = 48f, showBackButton = showBackButton,
@@ -116,24 +104,11 @@ object CategoryWalletPickerHelper {
         }
         scroll.addView(content)
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val height = (context.resources.displayMetrics.heightPixels * 0.72f).toInt().coerceAtLeast(dp(context, 300))
-        if (anchor != null) {
-            val popup = PopupWindow(outer, anchor.width.coerceAtLeast(dp(context, 280)), height, true).apply {
-                isOutsideTouchable = true
-                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                elevation = dp(context, 12).toFloat()
-                inputMethodMode = PopupWindow.INPUT_METHOD_NEEDED
-                softInputMode = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            }
-            dismissSurface = { popup.dismiss() }
-            popup.showAsDropDown(anchor)
-            return PickerSurface(content) { popup.dismiss() }
-        }
-        val dialog = Dialog(context)
-        dialog.setContentView(outer)
+        val dialog = Dialog(context, android.R.style.Theme_DeviceDefault_NoActionBar)
+        dialog.setContentView(outer, ViewGroup.LayoutParams(-1, -1))
         dialog.show()
-        dialog.window?.setLayout(-1, height)
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(-1, -1)
+        FullScreenHelper.applyToWindow(dialog.window, outer)
         dismissSurface = { dialog.dismiss() }
         return PickerSurface(content) { dialog.dismiss() }
     }

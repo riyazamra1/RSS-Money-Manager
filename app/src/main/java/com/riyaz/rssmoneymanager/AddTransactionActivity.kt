@@ -30,8 +30,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.riyaz.rssmoneymanager.databinding.ActivityAddTransactionBinding
 import kotlinx.coroutines.Dispatchers
@@ -1377,25 +1375,26 @@ class AddTransactionActivity : AppCompatActivity() {
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
-                    MaterialAlertDialogBuilder(this@AddTransactionActivity)
-                        .setIcon(R.drawable.ic_action_delete)
-                        .setTitle("Remove Line Item")
-                        .setMessage("Remove \"${item.name}\" (${CurrencyManager.formatMinor(this@AddTransactionActivity, item.lineTotalMinor)})?")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Remove") { _, _ ->
-                            if (idx in lineItems.indices) {
-                                lineItems.removeAt(idx)
-                                if (editingLineItemIndex == idx) {
-                                    clearItemComposer()
-                                    binding.entryItemComposer.visibility = View.GONE
-                                } else if (editingLineItemIndex > idx) {
-                                    editingLineItemIndex--
-                                }
-                                if (lineItems.isNotEmpty()) syncAmountFromLineItems()
-                                renderLineItems()
+                    IconColorPickerHelper.showActionConfirm(
+                        context = this@AddTransactionActivity,
+                        icon = "🗑️",
+                        title = "Remove Line Item",
+                        message = "Remove \"${item.name}\" (${CurrencyManager.formatMinor(this@AddTransactionActivity, item.lineTotalMinor)})?",
+                        confirmLabel = "Remove",
+                        danger = true
+                    ) {
+                        if (idx in lineItems.indices) {
+                            lineItems.removeAt(idx)
+                            if (editingLineItemIndex == idx) {
+                                clearItemComposer()
+                                binding.entryItemComposer.visibility = View.GONE
+                            } else if (editingLineItemIndex > idx) {
+                                editingLineItemIndex--
                             }
+                            if (lineItems.isNotEmpty()) syncAmountFromLineItems()
+                            renderLineItems()
                         }
-                        .show()
+                    }
                 }
             })
             binding.entryItemsSection.addView(row)
@@ -1457,17 +1456,19 @@ class AddTransactionActivity : AppCompatActivity() {
             binding.entryPhotoPreview.setImageURI(Uri.fromFile(File(attachedPhotoPath)))
             binding.entryPhotoPreview.contentDescription = "Attached receipt photo preview"
             binding.entryPhotoPreview.setOnLongClickListener {
-                MaterialAlertDialogBuilder(this)
-                    .setTitle("Delete attached image?")
-                    .setMessage("Remove this receipt image from the transaction?")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Delete") { _, _ ->
-                        val oldPath = attachedPhotoPath
-                        attachedPhotoPath = ""
-                        // Keep the old file until the edit is saved; cancelling must preserve the original receipt.
-                        updateReceiptPhotoStatus()
-                    }
-                    .show()
+                IconColorPickerHelper.showActionConfirm(
+                    context = this,
+                    icon = "🗑️",
+                    title = "Delete attached image?",
+                    message = "Remove this receipt image from the transaction?",
+                    confirmLabel = "Delete",
+                    danger = true
+                ) {
+                    val oldPath = attachedPhotoPath
+                    attachedPhotoPath = ""
+                    // Keep the old file until the edit is saved; cancelling must preserve the original receipt.
+                    updateReceiptPhotoStatus()
+                }
                 true
             }
         } else {
@@ -2397,16 +2398,17 @@ class AddTransactionActivity : AppCompatActivity() {
                         setPadding(dp(8), dp(8), dp(8), dp(8))
                         layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
                         setOnClickListener {
-                            MaterialAlertDialogBuilder(this@AddTransactionActivity)
-                                .setIcon(R.drawable.ic_action_delete)
-                                .setTitle("Delete Template")
-                                .setMessage("Delete template \"${tpl.title}\"?")
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Delete") { _, _ ->
-                                    TransactionTemplateManager.delete(this@AddTransactionActivity, tpl.id)
-                                    refreshTemplatesList()
-                                }
-                                .show()
+                            IconColorPickerHelper.showActionConfirm(
+                                context = this@AddTransactionActivity,
+                                icon = "🗑️",
+                                title = "Delete Template",
+                                message = "Delete template \"${tpl.title}\"?",
+                                confirmLabel = "Delete",
+                                danger = true
+                            ) {
+                                TransactionTemplateManager.delete(this@AddTransactionActivity, tpl.id)
+                                refreshTemplatesList()
+                            }
                         }
                     })
                     listHost.addView(card)
@@ -2558,14 +2560,20 @@ class AddTransactionActivity : AppCompatActivity() {
             isClickable = true
             setOnClickListener {
                 val idx = categories.indexOfFirst { it.equals(chosenCategory, true) }.coerceAtLeast(0)
-                MaterialAlertDialogBuilder(this@AddTransactionActivity)
-                    .setTitle("Category")
-                    .setSingleChoiceItems(categories.toTypedArray(), idx) { d, which ->
+                val root = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return@setOnClickListener
+                IconColorPickerHelper.openSingleChoiceOverlay(
+                    context = this@AddTransactionActivity,
+                    root = root,
+                    activeOverlays = activeOverlays,
+                    title = "Category",
+                    items = categories,
+                    selectedIndex = idx,
+                    onSelected = { which ->
                         chosenCategory = categories[which]
                         text = "$chosenCategory ▾"
                         refreshPreview()
-                        d.dismiss()
-                    }.show()
+                    }
+                )
             }
         }
         formCard.addView(catPicker)
@@ -2583,14 +2591,20 @@ class AddTransactionActivity : AppCompatActivity() {
             isClickable = true
             setOnClickListener {
                 val idx = wallets.indexOfFirst { it.equals(chosenWallet, true) }.coerceAtLeast(0)
-                MaterialAlertDialogBuilder(this@AddTransactionActivity)
-                    .setTitle("Wallet")
-                    .setSingleChoiceItems(wallets.toTypedArray(), idx) { d, which ->
+                val root = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return@setOnClickListener
+                IconColorPickerHelper.openSingleChoiceOverlay(
+                    context = this@AddTransactionActivity,
+                    root = root,
+                    activeOverlays = activeOverlays,
+                    title = "Wallet",
+                    items = wallets,
+                    selectedIndex = idx,
+                    onSelected = { which ->
                         chosenWallet = wallets[which]
                         text = "$chosenWallet ▾"
                         refreshPreview()
-                        d.dismiss()
-                    }.show()
+                    }
+                )
             }
         }
         formCard.addView(walletPicker)
@@ -3168,15 +3182,16 @@ class AddTransactionActivity : AppCompatActivity() {
 
         if (editTransactionId > 0L) {
             val formatted = CurrencyManager.formatMinor(this, entity.amount)
-            MaterialAlertDialogBuilder(this)
-                .setIcon(R.drawable.ic_action_edit)
-                .setTitle("Confirm Edit")
-                .setMessage("Save changes to \"${entity.description}\" ($formatted)?")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Update") { _, _ ->
-                    commitSaveTransaction(entity.copy(photoPath = attachedPhotoPath), isDuplicate = false, transferFeeMinor = feeMinor, transferFeeCategory = feeCategory, rawDesc = descInput)
-                }
-                .show()
+            IconColorPickerHelper.showActionConfirm(
+                context = this,
+                icon = "✏️",
+                title = "Confirm Edit",
+                message = "Save changes to \"${entity.description}\" ($formatted)?",
+                confirmLabel = "Update",
+                danger = false
+            ) {
+                commitSaveTransaction(entity.copy(photoPath = attachedPhotoPath), isDuplicate = false, transferFeeMinor = feeMinor, transferFeeCategory = feeCategory, rawDesc = descInput)
+            }
         } else {
             commitSaveTransaction(entity.copy(photoPath = attachedPhotoPath), isDuplicate = false, transferFeeMinor = feeMinor, transferFeeCategory = feeCategory, rawDesc = descInput)
         }
@@ -3362,55 +3377,56 @@ class AddTransactionActivity : AppCompatActivity() {
             calculateCurrentTotalMinor()
         }
         val formatted = CurrencyManager.formatMinor(this, total)
-        MaterialAlertDialogBuilder(this)
-            .setIcon(R.drawable.ic_action_duplicate)
-            .setTitle("Duplicate Transaction")
-            .setMessage("Create a duplicate copy of \"$desc\" ($formatted) with today's date?")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Duplicate") { _, _ ->
-                lifecycleScope.launch {
-                    val insertedCopy = withContext(Dispatchers.IO) {
-                        val original = transactionRepository.getById(editTransactionId)
-                        if (original != null) {
-                            val cleanMemo = WalletSplitHelper.stripPayableRef(original.memo)
-                            val dupMemo = if (original.type == "Expense" && WalletPolicy.isPayableWallet(applicationContext, original.wallet)) {
-                                WalletSplitHelper.attachPayableRef(cleanMemo, UUID.randomUUID().toString())
-                            } else cleanMemo
-                            val copyUnsaved = original.copy(
-                                id = 0L,
-                                date = System.currentTimeMillis(),
-                                memo = dupMemo
-                            )
-                            val newId = transactionRepository.insert(copyUnsaved)
-                            val appContext = applicationContext
-                            RssMoneyManagerApplication.applicationScope.launch(Dispatchers.IO) {
-                                val snapshot = WidgetDataHelper.computeLiveSnapshot(appContext)
-                                RssMoneyWidgetProvider.updateWithSnapshot(appContext, snapshot)
-                                QuickAddWidgetProvider.updateWithSnapshot(appContext, snapshot)
-                                QuickEntryWidgetProvider.updateAll(appContext)
-                                MonthlySummaryWidgetProvider.updateWithSnapshot(appContext, snapshot)
-                                WalletsWidgetProvider.updateWithSnapshot(appContext, snapshot)
-                                RssCoreSyncManager.markLocalDataChanged(appContext, triggerPush = true)
-                            }
-                            copyUnsaved.copy(id = newId)
-                        } else {
-                            null
-                        }
-                    }
-                    if (insertedCopy != null) {
-                        publishPendingSavedPatch(
-                            PendingSavedPatch(
-                                replacedIds = emptySet(),
-                                savedTransactions = listOf(insertedCopy),
-                                isEdit = false
-                            )
+        IconColorPickerHelper.showActionConfirm(
+            context = this,
+            icon = "📋",
+            title = "Duplicate Transaction",
+            message = "Create a duplicate copy of \"$desc\" ($formatted) with today's date?",
+            confirmLabel = "Duplicate",
+            danger = false
+        ) {
+            lifecycleScope.launch {
+                val insertedCopy = withContext(Dispatchers.IO) {
+                    val original = transactionRepository.getById(editTransactionId)
+                    if (original != null) {
+                        val cleanMemo = WalletSplitHelper.stripPayableRef(original.memo)
+                        val dupMemo = if (original.type == "Expense" && WalletPolicy.isPayableWallet(applicationContext, original.wallet)) {
+                            WalletSplitHelper.attachPayableRef(cleanMemo, UUID.randomUUID().toString())
+                        } else cleanMemo
+                        val copyUnsaved = original.copy(
+                            id = 0L,
+                            date = System.currentTimeMillis(),
+                            memo = dupMemo
                         )
+                        val newId = transactionRepository.insert(copyUnsaved)
+                        val appContext = applicationContext
+                        RssMoneyManagerApplication.applicationScope.launch(Dispatchers.IO) {
+                            val snapshot = WidgetDataHelper.computeLiveSnapshot(appContext)
+                            RssMoneyWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                            QuickAddWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                            QuickEntryWidgetProvider.updateAll(appContext)
+                            MonthlySummaryWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                            WalletsWidgetProvider.updateWithSnapshot(appContext, snapshot)
+                            RssCoreSyncManager.markLocalDataChanged(appContext, triggerPush = true)
+                        }
+                        copyUnsaved.copy(id = newId)
+                    } else {
+                        null
                     }
-                    setResult(RESULT_OK)
-                    finish()
                 }
+                if (insertedCopy != null) {
+                    publishPendingSavedPatch(
+                        PendingSavedPatch(
+                            replacedIds = emptySet(),
+                            savedTransactions = listOf(insertedCopy),
+                            isEdit = false
+                        )
+                    )
+                }
+                setResult(RESULT_OK)
+                finish()
             }
-            .show()
+        }
     }
 
     private fun confirmDeleteExisting() {
@@ -3424,12 +3440,14 @@ class AddTransactionActivity : AppCompatActivity() {
         } else {
             "Are you sure you want to delete this transaction?"
         }
-        MaterialAlertDialogBuilder(this)
-            .setIcon(R.drawable.ic_action_delete)
-            .setTitle("Delete Transaction")
-            .setMessage(confirmMessage)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ ->
+        IconColorPickerHelper.showActionConfirm(
+            context = this,
+            icon = "🗑️",
+            title = "Delete Transaction",
+            message = confirmMessage,
+            confirmLabel = "Delete",
+            danger = true
+        ) {
                 lifecycleScope.launch {
                     val deletedId = editTransactionId
                     withContext(Dispatchers.IO) {

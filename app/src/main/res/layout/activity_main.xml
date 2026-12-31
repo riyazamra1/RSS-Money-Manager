@@ -4,8 +4,7 @@
     android:id="@+id/main_drawer_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/rss_surface_soft"
-    android:fitsSystemWindows="true">
+    android:background="@color/rss_surface_soft">
 
     <androidx.coordinatorlayout.widget.CoordinatorLayout
         android:id="@+id/main_coordinator_root"

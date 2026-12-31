@@ -34,7 +34,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -49,7 +48,6 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.riyaz.rssmoneymanager.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
@@ -1253,34 +1251,39 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmSaveTransactionAsTemplate(transaction: Transaction) {
+        val root = binding.root as? ViewGroup ?: return
         val defaultTitle = transaction.description.ifBlank { transaction.category.ifBlank { transaction.type } }
-        val input = EditText(this).apply {
-            setText(defaultTitle)
-            hint = "Template title"
-            setSelection(text.length)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            setBackgroundResource(R.drawable.keypad_key_bg)
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(4))
-            addView(input)
-        }
-        MaterialAlertDialogBuilder(this)
-            .setIcon(R.drawable.ic_action_template)
-            .setTitle("Save as Template")
-            .setMessage("Save this transaction as a reusable template for future one-tap entry.")
-            .setView(box)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save Template") { _, _ ->
+        val input = IconColorPickerHelper.styledEditText(
+            context = this,
+            hintText = "Template title",
+            initialValue = defaultTitle
+        ).apply { setSelection(text.length) }
+        lateinit var handle: IconColorPickerHelper.FullScreenOverlayHandle
+        handle = IconColorPickerHelper.openFullScreenOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = "Save as Template",
+            screenTag = "save_template_fullscreen",
+            bottomButtonLabel = "Save Template",
+            onBottomButton = {
                 val saved = TransactionTemplateManager.saveFromTransaction(
                     context = this,
                     transaction = transaction,
                     customTitle = input.text.toString().trim()
                 )
+                handle.dismiss()
                 Snackbar.make(binding.root, "Saved template \"${saved.title}\"!", Snackbar.LENGTH_SHORT).show()
-            }
-            .show()
+            },
+            elevationDp = 42f
+        )
+        handle.content.addView(TextView(this).apply {
+            text = "Save this transaction as a reusable template for future one-tap entry."
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_muted))
+            setPadding(0, 0, 0, dp(14))
+        })
+        handle.content.addView(input)
     }
 
     private fun confirmEditTransaction(transaction: Transaction) {
@@ -3182,27 +3185,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmSignOut() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Sign Out")
-            .setMessage("Sign out of your account? Any pending changes will sync to RSS Core and remain safely saved.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Sign Out") { _, _ ->
-                lifecycleScope.launch {
-                    if (RssCoreSyncManager.isAutoSyncEnabled(this@MainActivity) &&
-                        RssCoreSyncManager.hasPendingLocalChanges(this@MainActivity)
-                    ) {
-                        runCatching {
-                            RssCoreSyncManager.syncWithRssCore(applicationContext, preferRemoteOnEmpty = false)
-                        }
+        IconColorPickerHelper.showActionConfirm(
+            context = this,
+            icon = "🚪",
+            title = "Sign Out",
+            message = "Sign out of your account? Any pending changes will sync to RSS Core and remain safely saved.",
+            confirmLabel = "Sign Out",
+            danger = true
+        ) {
+            lifecycleScope.launch {
+                if (RssCoreSyncManager.isAutoSyncEnabled(this@MainActivity) &&
+                    RssCoreSyncManager.hasPendingLocalChanges(this@MainActivity)
+                ) {
+                    runCatching {
+                        RssCoreSyncManager.syncWithRssCore(applicationContext, preferRemoteOnEmpty = false)
                     }
-                    AuthAccountStore(this@MainActivity).signOut()
-                    startActivity(Intent(this@MainActivity, AuthActivity::class.java).apply {
-                        putExtra(AuthActivity.EXTRA_INITIAL_MODE, AuthActivity.MODE_LOGIN)
-                    })
-                    finish()
                 }
+                AuthAccountStore(this@MainActivity).signOut()
+                startActivity(Intent(this@MainActivity, AuthActivity::class.java).apply {
+                    putExtra(AuthActivity.EXTRA_INITIAL_MODE, AuthActivity.MODE_LOGIN)
+                })
+                finish()
             }
-            .show()
+        }
     }
 
     private fun applyAppearanceChange(mode: String) {
@@ -3398,20 +3403,22 @@ class MainActivity : AppCompatActivity() {
                         Snackbar.make(binding.root, "Theme: ${theme.displayName}", Snackbar.LENGTH_SHORT).show()
                     }
                     setOnLongClickListener {
-                        com.google.android.material.dialog.MaterialAlertDialogBuilder(this@MainActivity)
-                            .setTitle(theme.displayName)
-                            .setMessage("Delete or manage this custom theme palette?")
-                            .setPositiveButton("Delete") { _, _ ->
-                                ThemeManager.deleteCustomTheme(this@MainActivity, theme.id)
-                                if (currentTheme.id == theme.id) {
-                                    ThemeManager.setColorTheme(this@MainActivity, ThemeManager.AVAILABLE_THEMES.first().id)
-                                    applyActiveColorTheme()
-                                    updateMineBadge()
-                                }
-                                renderThemeSwatches()
+                        IconColorPickerHelper.showActionConfirm(
+                            context = this@MainActivity,
+                            icon = "🎨",
+                            title = theme.displayName,
+                            message = "Delete or manage this custom theme palette?",
+                            confirmLabel = "Delete",
+                            danger = true
+                        ) {
+                            ThemeManager.deleteCustomTheme(this@MainActivity, theme.id)
+                            if (currentTheme.id == theme.id) {
+                                ThemeManager.setColorTheme(this@MainActivity, ThemeManager.AVAILABLE_THEMES.first().id)
+                                applyActiveColorTheme()
+                                updateMineBadge()
                             }
-                            .setNegativeButton("Cancel", null)
-                            .show()
+                            renderThemeSwatches()
+                        }
                         true
                     }
                 }
@@ -5395,55 +5402,60 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showWalletAdjustmentCategoryPicker(type: String, onSelected: (String) -> Unit) {
+        val root = binding.root as? ViewGroup ?: return
         val categoriesForType = CategoryIconHelper.loadOrderedCategories(this, type).toMutableList()
-        val options = (categoriesForType + "＋ Create category").toTypedArray()
-        MaterialAlertDialogBuilder(this)
-            .setTitle("$type adjustment category")
-            .setItems(options) { _, which ->
+        val options = categoriesForType + "＋ Create category"
+        IconColorPickerHelper.openSingleChoiceOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = "$type adjustment category",
+            items = options,
+            onSelected = { which ->
                 if (which < categoriesForType.size) {
                     onSelected(categoriesForType[which])
                 } else {
-                    val input = EditText(this).apply {
-                        hint = "Category name"
-                        setSingleLine(true)
-                        setPadding(dp(16), dp(12), dp(16), dp(12))
-                    }
-                    MaterialAlertDialogBuilder(this)
-                        .setTitle("Create $type category")
-                        .setView(input)
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Save", null)
-                        .create().also { dialog ->
-                            dialog.setOnShowListener {
-                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                                    val name = input.text.toString().trim()
-                                    if (name.isBlank()) {
-                                        input.error = "Enter a category name"
-                                        return@setOnClickListener
-                                    }
-                                    val latest = CategoryIconHelper.loadOrderedCategories(this, type).toMutableList()
-                                    if (latest.any { it.trim().equals(name, ignoreCase = true) }) {
-                                        input.error = "This $type category already exists"
-                                        return@setOnClickListener
-                                    }
-                                    latest.add(name)
-                                    CategoryIconHelper.saveOrderedCategories(this, latest, type)
-                                    CategoryIconHelper.setCategoryType(this, name, type, type)
-                                    RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
-                                    onSelected(name)
-                                    dialog.dismiss()
-                                }
+                    val input = IconColorPickerHelper.styledEditText(
+                        context = this,
+                        hintText = "Category name"
+                    )
+                    lateinit var createHandle: IconColorPickerHelper.FullScreenOverlayHandle
+                    createHandle = IconColorPickerHelper.openFullScreenOverlay(
+                        context = this,
+                        root = root,
+                        activeOverlays = activeOverlays,
+                        title = "Create $type category",
+                        screenTag = "create_adjustment_category_fullscreen",
+                        bottomButtonLabel = "Save",
+                        onBottomButton = {
+                            val name = input.text.toString().trim()
+                            val latest = CategoryIconHelper.loadOrderedCategories(this, type).toMutableList()
+                            if (name.isBlank()) {
+                                input.error = "Enter a category name"
+                            } else if (latest.any { it.trim().equals(name, ignoreCase = true) }) {
+                                input.error = "This $type category already exists"
+                            } else {
+                                latest.add(name)
+                                CategoryIconHelper.saveOrderedCategories(this, latest, type)
+                                CategoryIconHelper.setCategoryType(this, name, type, type)
+                                RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
+                                createHandle.dismiss()
+                                onSelected(name)
                             }
-                        }.show()
+                        },
+                        elevationDp = 46f
+                    )
+                    createHandle.content.addView(input)
                 }
             }
-            .show()
+        )
     }
 
     private fun showBalanceAdjustmentMethodDialog(wallet: Wallet, targetMinor: Long, currentBalanceMinor: Long) {
+        val root = binding.root as? ViewGroup ?: return
         val choices = android.widget.RadioGroup(this).apply {
             orientation = android.widget.RadioGroup.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
+            setPadding(dp(8), dp(4), dp(8), dp(12))
         }
         fun makeChoice(title: String, caption: String): android.widget.RadioButton {
             val label = android.text.SpannableString("$title\n$caption")
@@ -5455,7 +5467,7 @@ class MainActivity : AppCompatActivity() {
                 text = label
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
                 textSize = 14f
-                setPadding(dp(4), dp(10), dp(4), dp(10))
+                setPadding(dp(4), dp(12), dp(4), dp(12))
             }
         }
         val transactionChoice = makeChoice(
@@ -5471,11 +5483,6 @@ class MainActivity : AppCompatActivity() {
         choices.check(transactionChoice.id)
 
         var selectedAdjustmentCategory = "Adjustment"
-        val selectionContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            addView(choices)
-        }
         lateinit var categoryButton: TextView
         categoryButton = TextView(this).apply {
             text = "Category: $selectedAdjustmentCategory  ▾"
@@ -5498,16 +5505,16 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        selectionContainer.addView(categoryButton)
 
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle("How should the balance be adjusted?")
-            .setView(selectionContainer)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Continue", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        lateinit var handle: IconColorPickerHelper.FullScreenOverlayHandle
+        handle = IconColorPickerHelper.openFullScreenOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = "Adjust Balance",
+            screenTag = "balance_adjustment_method_fullscreen",
+            bottomButtonLabel = "Continue",
+            onBottomButton = {
                 if (choices.checkedRadioButtonId == openingChoice.id) {
                     val transactionMovement = currentBalanceMinor - wallet.openingMinor
                     val updatedInitial = targetMinor - transactionMovement
@@ -5556,10 +5563,19 @@ class MainActivity : AppCompatActivity() {
                         Snackbar.make(binding.root, "Updated ${wallet.name} balance with a transaction.", Snackbar.LENGTH_SHORT).show()
                     }
                 }
-                dialog.dismiss()
-            }
-        }
-        dialog.show()
+                handle.dismiss()
+            },
+            elevationDp = 42f
+        )
+        handle.content.addView(TextView(this).apply {
+            text = "How should the balance be adjusted?"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+            setPadding(dp(8), 0, dp(8), dp(8))
+        })
+        handle.content.addView(choices)
+        handle.content.addView(categoryButton)
     }
 
     private fun showBudgetManager() {
@@ -5689,21 +5705,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showLockIntervalDialog() {
+        val root = binding.root as? ViewGroup ?: return
         val sec = SecurityManager.getInstance(this)
-        val labels = SecurityManager.LOCK_INTERVAL_OPTIONS.map { it.label }.toTypedArray()
+        val labels = SecurityManager.LOCK_INTERVAL_OPTIONS.map { it.label }
         val currentIdx = SecurityManager.LOCK_INTERVAL_OPTIONS
             .indexOfFirst { it.millis == sec.getLockIntervalMillis() }
             .coerceAtLeast(0)
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Auto-Lock Interval")
-            .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+        IconColorPickerHelper.openSingleChoiceOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = "Auto-Lock Interval",
+            items = labels,
+            selectedIndex = currentIdx,
+            onSelected = { which ->
                 val chosen = SecurityManager.LOCK_INTERVAL_OPTIONS[which]
                 sec.setLockIntervalMillis(chosen.millis)
                 Snackbar.make(binding.root, "Lock interval set to ${chosen.label}", Snackbar.LENGTH_SHORT).show()
-                dialog.dismiss()
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        )
     }
 
     private fun showDebtTracker() {
@@ -5845,7 +5865,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         clearBtn.setOnClickListener {
-            MaterialAlertDialogBuilder(this).setTitle("Reset Smart Memory").setMessage("Delete all learned category mappings?").setNegativeButton("Cancel", null).setPositiveButton("Reset") { _, _ -> sm.clear(); refresh() }.show()
+            IconColorPickerHelper.showActionConfirm(
+                context = this,
+                icon = "🗑️",
+                title = "Reset Smart Memory",
+                message = "Delete all learned category mappings?",
+                confirmLabel = "Reset",
+                danger = true
+            ) {
+                sm.clear()
+                refresh()
+            }
         }
 
         refresh()
@@ -6105,32 +6135,52 @@ class MainActivity : AppCompatActivity() {
                     Snackbar.make(binding.root, validation.message, Snackbar.LENGTH_LONG).show()
                 },
                 onFailure = { err ->
-                    MaterialAlertDialogBuilder(this@MainActivity)
-                        .setTitle("Backup Cannot Be Restored")
-                        .setMessage(err.localizedMessage ?: "Google Drive restore failed.")
-                        .setPositiveButton("OK", null)
-                        .show()
+                    IconColorPickerHelper.showActionInfo(
+                        context = this@MainActivity,
+                        icon = "⚠️",
+                        title = "Backup Cannot Be Restored",
+                        message = err.localizedMessage ?: "Google Drive restore failed."
+                    )
                 }
             )
         }
     }
 
     private fun exportCsv() {
+        val root = binding.root as? ViewGroup ?: return
         val csv = BackupRestoreManager.exportTransactionsToCsv(this)
-        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
-        container.addView(EditText(this).apply { setText(csv); textSize = 11f; isFocusable = false; maxLines = 10 })
-        MaterialAlertDialogBuilder(this)
-            .setTitle("CSV Export")
-            .setView(container)
-            .setNeutralButton("Share") { _, _ ->
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { putExtra(Intent.EXTRA_TEXT, csv); type = "text/plain" }, "Share CSV"))
-            }
-            .setPositiveButton("Copy") { _, _ ->
-                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("RSS Money Manager CSV", csv))
+        lateinit var handle: IconColorPickerHelper.FullScreenOverlayHandle
+        handle = IconColorPickerHelper.openFullScreenOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = "CSV Export",
+            screenTag = "csv_export_fullscreen",
+            bottomButtonLabel = "Copy CSV",
+            onBottomButton = {
+                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                    .setPrimaryClip(ClipData.newPlainText("RSS Money Manager CSV", csv))
                 Snackbar.make(binding.root, "CSV copied!", Snackbar.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Close", null)
-            .show()
+                handle.dismiss()
+            },
+            elevationDp = 42f,
+            toolbarActions = listOf(
+                "↗" to {
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        putExtra(Intent.EXTRA_TEXT, csv)
+                        type = "text/plain"
+                    }, "Share CSV"))
+                }
+            )
+        )
+        handle.content.addView(EditText(this).apply {
+            setText(csv)
+            textSize = 11.5f
+            isFocusable = false
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.rss_text))
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.rss_surface))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        })
     }
 
     private fun showCategoryManager() {
@@ -6248,43 +6298,41 @@ class MainActivity : AppCompatActivity() {
                 val newOpening = if (existing?.payLaterEnabled == true) 0L else parseMinor(opening.text.toString())
                 if (newName.isEmpty()) {
                     Snackbar.make(binding.root, "Enter a wallet name", Snackbar.LENGTH_SHORT).show()
-                    return@openFullScreenOverlay
-                }
-                if (wallets.any { it.name.equals(newName, true) && it !== existing }) {
+                } else if (wallets.any { it.name.equals(newName, true) && it !== existing }) {
                     Snackbar.make(binding.root, "Wallet name already exists", Snackbar.LENGTH_SHORT).show()
-                    return@openFullScreenOverlay
-                }
-                if (existing == null) {
-                    wallets.add(Wallet(newName, newType, newOpening))
                 } else {
-                    val oldName = existing.name
-                    if (!existing.payLaterEnabled && existing.openingMinor != newOpening) {
-                        existing.initialAmountHistory.add(
-                            WalletInitialAmountChange(existing.openingMinor, newOpening, System.currentTimeMillis())
-                        )
-                    }
-                    existing.name = newName; existing.type = newType; existing.openingMinor = newOpening
-                    recentTransactions.forEach { tx ->
-                        if (tx.type == "Transfer") {
-                            tx.wallet = tx.wallet.replace("$oldName → ", "$newName → ").replace(" → $oldName", " → $newName")
-                        } else {
-                            val updatedSplits = WalletSplitHelper.renameWalletInSplitsJson(tx.walletSplitsJson, oldName, newName)
-                            if (updatedSplits != tx.walletSplitsJson) {
-                                tx.walletSplitsJson = updatedSplits
-                                tx.wallet = WalletSplitHelper.displayWalletLabel(WalletSplitHelper.parseExplicitSplits(updatedSplits), tx.wallet)
-                            } else if (tx.wallet.equals(oldName, true)) {
-                                tx.wallet = newName
+                    if (existing == null) {
+                        wallets.add(Wallet(newName, newType, newOpening))
+                    } else {
+                        val oldName = existing.name
+                        if (!existing.payLaterEnabled && existing.openingMinor != newOpening) {
+                            existing.initialAmountHistory.add(
+                                WalletInitialAmountChange(existing.openingMinor, newOpening, System.currentTimeMillis())
+                            )
+                        }
+                        existing.name = newName; existing.type = newType; existing.openingMinor = newOpening
+                        recentTransactions.forEach { tx ->
+                            if (tx.type == "Transfer") {
+                                tx.wallet = tx.wallet.replace("$oldName → ", "$newName → ").replace(" → $oldName", " → $newName")
+                            } else {
+                                val updatedSplits = WalletSplitHelper.renameWalletInSplitsJson(tx.walletSplitsJson, oldName, newName)
+                                if (updatedSplits != tx.walletSplitsJson) {
+                                    tx.walletSplitsJson = updatedSplits
+                                    tx.wallet = WalletSplitHelper.displayWalletLabel(WalletSplitHelper.parseExplicitSplits(updatedSplits), tx.wallet)
+                                } else if (tx.wallet.equals(oldName, true)) {
+                                    tx.wallet = newName
+                                }
                             }
                         }
+                        if (!oldName.equals(newName, ignoreCase = true)) {
+                            PayableManager.getInstance(this@MainActivity).renameWallet(oldName, newName)
+                        }
+                        syncTransactionsToDatabase()
                     }
-                    if (!oldName.equals(newName, ignoreCase = true)) {
-                        PayableManager.getInstance(this@MainActivity).renameWallet(oldName, newName)
-                    }
-                    syncTransactionsToDatabase()
+                    refreshAllScreens()
+                    persistState()
+                    overlayHandle.dismiss()
                 }
-                refreshAllScreens()
-                persistState()
-                overlayHandle.dismiss()
             },
             elevationDp = 42f
         )
@@ -6360,22 +6408,27 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             if (inUse) {
-                MaterialAlertDialogBuilder(this@MainActivity)
-                    .setTitle("Wallet is in use")
-                    .setMessage("${wallet.name} has transaction history, a split allocation, or a transfer reference. Move or remove those transactions before deleting this wallet.")
-                    .setPositiveButton("OK", null).show()
+                IconColorPickerHelper.showActionInfo(
+                    context = this@MainActivity,
+                    icon = "🔒",
+                    title = "Wallet is in use",
+                    message = "${wallet.name} has transaction history, a split allocation, or a transfer reference. Move or remove those transactions before deleting this wallet."
+                )
                 return@launch
             }
-            MaterialAlertDialogBuilder(this@MainActivity)
-                .setTitle("Delete Wallet")
-                .setMessage("Delete ${wallet.name}? This wallet has no linked transactions.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Delete") { _, _ ->
-                    wallets.remove(wallet)
-                    if (wallets.isEmpty()) wallets.add(Wallet("Cash", "Cash", 0L))
-                    persistState()
-                    refreshAllScreens()
-                }.show()
+            IconColorPickerHelper.showActionConfirm(
+                context = this@MainActivity,
+                icon = "🗑️",
+                title = "Delete Wallet",
+                message = "Delete ${wallet.name}? This wallet has no linked transactions.",
+                confirmLabel = "Delete",
+                danger = true
+            ) {
+                wallets.remove(wallet)
+                if (wallets.isEmpty()) wallets.add(Wallet("Cash", "Cash", 0L))
+                persistState()
+                refreshAllScreens()
+            }
         }
     }
 

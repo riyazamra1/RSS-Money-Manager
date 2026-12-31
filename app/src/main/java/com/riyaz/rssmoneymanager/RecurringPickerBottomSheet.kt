@@ -572,6 +572,11 @@ object RecurringPickerBottomSheet {
         } else {
             fallbackDialog?.setContentView(root)
             fallbackDialog?.show()
+            fallbackDialog?.window?.apply {
+                setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                setGravity(Gravity.FILL)
+                FullScreenHelper.applyToWindow(this, root)
+            }
         }
     }
 }

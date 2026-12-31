@@ -73,14 +73,14 @@ data class RecurringSchedule(
             }
             "Yearly" -> {
                 val yearBase = if (step == 1) "Every year" else "Every $step years"
-                val md = java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(nextDueDateMillis))
+                val md = java.text.SimpleDateFormat("MMM d", java.util.Locale.US).format(java.util.Date(nextDueDateMillis))
                 "$yearBase on $md"
             }
             else -> frequency
         }
         val endSuffix = when (endType) {
             RecurringSpec.END_UNTIL -> if (untilMillis > 0L) {
-                " Until ${java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()).format(java.util.Date(untilMillis))}."
+                " Until ${java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.US).format(java.util.Date(untilMillis))}."
             } else ""
             RecurringSpec.END_FOR_TIMES -> " For ${timesCount.coerceAtLeast(1)} time(s)."
             else -> ""

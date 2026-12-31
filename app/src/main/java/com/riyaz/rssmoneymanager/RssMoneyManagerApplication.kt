@@ -62,11 +62,14 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
             private var activityReferences = 0
             private var isActivityChangingConfigurations = false
 
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                FullScreenHelper.apply(activity)
+            }
             override fun onActivityStarted(activity: Activity) {
                 val enteringForeground = activityReferences == 0 && !isActivityChangingConfigurations
                 activityReferences++
                 SecurityManager.clearInternalRecreate()
+                FullScreenHelper.apply(activity)
                 if (enteringForeground && activity !is SplashActivity) {
                     RssCoreSyncManager.triggerForegroundSyncAsync(applicationContext)
                 }
@@ -75,6 +78,7 @@ class RssMoneyManagerApplication : Application(), Configuration.Provider {
                 }
             }
             override fun onActivityResumed(activity: Activity) {
+                FullScreenHelper.apply(activity)
                 if (activity is AppCompatActivity) {
                     GlobalAppLockHelper.enforceIfNeeded(activity)
                     RssNumberKeypad.install(activity)

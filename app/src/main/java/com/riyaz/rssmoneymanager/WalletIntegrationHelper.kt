@@ -1,9 +1,17 @@
 package com.riyaz.rssmoneymanager
 
+import android.app.Activity
+import android.app.Dialog
 import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Typeface
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -145,24 +153,16 @@ object WalletIntegrationHelper {
         }
         val definitions = WalletBalanceHelper.loadWalletDefinitions(context, fallbackDefaults = false)
         val realWallets = WalletSplitHelper.realWalletNames(definitions.map { it.name })
-        val overlayRoot = root ?: (context as? android.app.Activity)?.findViewById<ViewGroup>(android.R.id.content)
+        val hostActivity = unwrapActivity(context)
+        val overlayRoot = root ?: hostActivity?.findViewById<ViewGroup>(android.R.id.content)
         if (realWallets.isEmpty()) {
-            if (overlayRoot != null) {
-                IconColorPickerHelper.showActionInfo(
-                    context,
-                    "👛",
-                    "No Wallet Available",
-                    "Please create a wallet in Accounts first before updating wallet balances and transactions."
-                )
-                onCanceled()
-            } else {
-                MaterialAlertDialogBuilder(context)
-                    .setTitle("No Wallet Available")
-                    .setMessage("Please create a wallet in Accounts first before updating wallet balances and transactions.")
-                    .setPositiveButton("OK") { _, _ -> onCanceled() }
-                    .setOnCancelListener { onCanceled() }
-                    .show()
-            }
+            IconColorPickerHelper.showActionInfo(
+                hostActivity ?: context,
+                "👛",
+                "No Wallet Available",
+                "Please create a wallet in Accounts first before updating wallet balances and transactions."
+            )
+            onCanceled()
             return
         }
         val labels = realWallets.map { name ->
@@ -171,7 +171,7 @@ object WalletIntegrationHelper {
         }
         if (overlayRoot != null) {
             IconColorPickerHelper.openSingleChoiceOverlay(
-                context = context,
+                context = hostActivity ?: context,
                 root = overlayRoot,
                 activeOverlays = activeOverlays,
                 title = title,
@@ -185,28 +185,75 @@ object WalletIntegrationHelper {
             return
         }
 
-        var pickedIndex = -1
-        var committed = false
-        MaterialAlertDialogBuilder(context)
-            .setTitle(title)
-            .setSingleChoiceItems(labels.toTypedArray(), -1) { _, which ->
-                pickedIndex = which
-            }
-            .setNegativeButton("Cancel") { _, _ ->
-                if (!committed) onCanceled()
-            }
-            .setPositiveButton("Use Wallet") { _, _ ->
-                if (pickedIndex in realWallets.indices) {
-                    committed = true
-                    onSelected(realWallets[pickedIndex])
-                } else {
-                    onCanceled()
+        val dialog = Dialog(context, android.R.style.Theme_DeviceDefault_NoActionBar)
+        val dp = { v: Int -> (v * context.resources.displayMetrics.density).toInt() }
+        var resolved = false
+        val outer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface_soft))
+        }
+        val toolbar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+            setPadding(dp(12), dp(12), dp(16), dp(12))
+            addView(TextView(context).apply {
+                text = "‹"
+                textSize = 28f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+                setOnClickListener {
+                    dialog.dismiss()
+                    if (!resolved) onCanceled()
                 }
-            }
-            .setOnCancelListener {
-                if (!committed) onCanceled()
-            }
-            .show()
+            })
+            addView(TextView(context).apply {
+                text = title
+                textSize = 18f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                setPadding(dp(6), 0, 0, 0)
+            })
+        }
+        outer.addView(toolbar)
+        val list = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+        }
+        labels.forEachIndexed { idx, label ->
+            list.addView(TextView(context).apply {
+                text = label
+                textSize = 16f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                setPadding(dp(20), dp(16), dp(20), dp(16))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    resolved = true
+                    dialog.dismiss()
+                    onSelected(realWallets[idx])
+                }
+            })
+        }
+        outer.addView(ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            addView(list)
+        })
+        dialog.setContentView(outer)
+        dialog.setOnCancelListener { if (!resolved) onCanceled() }
+        dialog.show()
+        dialog.window?.apply {
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setGravity(Gravity.FILL)
+            FullScreenHelper.applyToWindow(this, outer)
+        }
+    }
+
+    private tailrec fun unwrapActivity(context: Context): Activity? = when (context) {
+        is Activity -> context
+        is ContextWrapper -> unwrapActivity(context.baseContext)
+        else -> null
     }
 
     // =========================================================================

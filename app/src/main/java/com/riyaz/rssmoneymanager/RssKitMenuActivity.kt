@@ -22,7 +22,6 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.widget.ImageViewCompat
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.riyaz.rssmoneymanager.databinding.ActivityRssKitMenuBinding
 import kotlinx.coroutines.Dispatchers
@@ -189,7 +188,7 @@ class RssKitMenuActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 if (activeOverlays.isNotEmpty()) {
                     val top = activeOverlays.removeAt(activeOverlays.lastIndex)
-                    (binding.root as? android.view.ViewGroup)?.removeView(top)
+                    (top.parent as? android.view.ViewGroup)?.removeView(top)
                     return
                 }
                 if (binding.aboutPage.visibility == View.VISIBLE ||
@@ -983,20 +982,34 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun showPinLockDialog() {
-        val options = if (securityManager.isPinEnabled()) arrayOf("Change PIN", "Turn PIN Lock OFF") else arrayOf("Set 4-digit PIN", "Cancel")
-        MaterialAlertDialogBuilder(this).setTitle("PIN Lock").setItems(options) { dialog, which ->
-            when (which) {
-                0 -> promptSetNewPin()
-                1 -> if (securityManager.isPinEnabled()) {
-                    MaterialAlertDialogBuilder(this)
-                        .setTitle("Disable PIN Lock?")
-                        .setMessage("This will also disable biometric authentication.")
-                        .setNegativeButton("Keep enabled", null)
-                        .setPositiveButton("Turn off") { _, _ -> securityManager.disablePin(); refreshAllSettingsValues() }
-                        .show()
-                } else dialog.dismiss()
-            }
-        }.show()
+        val root = binding.root as? ViewGroup ?: return
+        val actions = if (securityManager.isPinEnabled()) {
+            listOf(
+                "Change PIN" to { promptSetNewPin() },
+                "Turn PIN Lock OFF" to {
+                    IconColorPickerHelper.showActionConfirm(
+                        context = this,
+                        icon = "🔓",
+                        title = "Disable PIN Lock?",
+                        message = "This will also disable biometric authentication.",
+                        confirmLabel = "Turn off",
+                        danger = true
+                    ) {
+                        securityManager.disablePin()
+                        refreshAllSettingsValues()
+                    }
+                }
+            )
+        } else {
+            listOf("Set 4-digit PIN" to { promptSetNewPin() })
+        }
+        IconColorPickerHelper.openOptionsOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = "PIN Lock",
+            options = actions
+        )
     }
 
     private fun setupManagementSection() {
@@ -1018,20 +1031,26 @@ class RssKitMenuActivity : AppCompatActivity() {
 
     private fun setupConfigurationSection() {
         binding.cfgFirstDayWeekRow.setOnClickListener {
-            val options = arrayOf("Monday", "Sunday", "Saturday")
+            val root = binding.root as? ViewGroup ?: return@setOnClickListener
+            val options = listOf("Monday", "Sunday", "Saturday")
             val current = prefs.getString(KEY_FIRST_DAY_WEEK, "Monday") ?: "Monday"
             val idx = options.indexOf(current).coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Set first day of week")
-                .setSingleChoiceItems(options, idx) { d, which ->
+            IconColorPickerHelper.openSingleChoiceOverlay(
+                context = this,
+                root = root,
+                activeOverlays = activeOverlays,
+                title = "Set first day of week",
+                items = options,
+                selectedIndex = idx,
+                onSelected = { which ->
                     prefs.edit().putString(KEY_FIRST_DAY_WEEK, options[which]).apply()
                     refreshAllSettingsValues()
-                    d.dismiss()
                 }
-                .show()
+            )
         }
 
         binding.cfgFirstDayMonthRow.setOnClickListener {
+            val root = binding.root as? ViewGroup ?: return@setOnClickListener
             val options = (1..28).map { day ->
                 val suffix = when {
                     day in 11..13 -> "th"
@@ -1041,45 +1060,59 @@ class RssKitMenuActivity : AppCompatActivity() {
                     else -> "th"
                 }
                 "$day$suffix"
-            }.toTypedArray()
+            }
             val current = prefs.getString(KEY_FIRST_DAY_MONTH, "1st") ?: "1st"
             val idx = options.indexOf(current).coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Set first day of month")
-                .setSingleChoiceItems(options, idx) { d, which ->
+            IconColorPickerHelper.openSingleChoiceOverlay(
+                context = this,
+                root = root,
+                activeOverlays = activeOverlays,
+                title = "Set first day of month",
+                items = options,
+                selectedIndex = idx,
+                onSelected = { which ->
                     prefs.edit().putString(KEY_FIRST_DAY_MONTH, options[which]).apply()
                     refreshAllSettingsValues()
-                    d.dismiss()
                 }
-                .show()
+            )
         }
 
         binding.cfgStartupScreenRow.setOnClickListener {
-            val options = arrayOf("Transaction", "Calendar", "Statistic", "Wallet")
+            val root = binding.root as? ViewGroup ?: return@setOnClickListener
+            val options = listOf("Transaction", "Calendar", "Statistic", "Wallet")
             val current = prefs.getString(KEY_STARTUP_SCREEN, "Transaction") ?: "Transaction"
             val idx = options.indexOf(current).coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Startup screen")
-                .setSingleChoiceItems(options, idx) { d, which ->
+            IconColorPickerHelper.openSingleChoiceOverlay(
+                context = this,
+                root = root,
+                activeOverlays = activeOverlays,
+                title = "Startup screen",
+                items = options,
+                selectedIndex = idx,
+                onSelected = { which ->
                     prefs.edit().putString(KEY_STARTUP_SCREEN, options[which]).apply()
                     refreshAllSettingsValues()
-                    d.dismiss()
                 }
-                .show()
+            )
         }
 
         binding.cfgLanguageRow.setOnClickListener {
-            val options = arrayOf("System default", "English", "தமிழ் (Tamil)", "සිංහල (Sinhala)")
+            val root = binding.root as? ViewGroup ?: return@setOnClickListener
+            val options = listOf("System default", "English", "தமிழ் (Tamil)", "සිංහල (Sinhala)")
             val current = prefs.getString(KEY_LANGUAGE, "System default") ?: "System default"
             val idx = options.indexOf(current).coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Language")
-                .setSingleChoiceItems(options, idx) { d, which ->
+            IconColorPickerHelper.openSingleChoiceOverlay(
+                context = this,
+                root = root,
+                activeOverlays = activeOverlays,
+                title = "Language",
+                items = options,
+                selectedIndex = idx,
+                onSelected = { which ->
                     prefs.edit().putString(KEY_LANGUAGE, options[which]).apply()
                     refreshAllSettingsValues()
-                    d.dismiss()
                 }
-                .show()
+            )
         }
 
         binding.cfgPasswordRow.setOnClickListener { showAppLockSettingsScreen() }
@@ -1099,47 +1132,62 @@ class RssKitMenuActivity : AppCompatActivity() {
         binding.settingColorThemeSelector.setOnClickListener { showColorThemeDialog() }
 
         binding.cfgIncomeExpenseColorsRow.setOnClickListener {
-            val options = arrayOf("Green/Red", "Blue/Orange", "Emerald/Crimson")
+            val root = binding.root as? ViewGroup ?: return@setOnClickListener
+            val options = listOf("Green/Red", "Blue/Orange", "Emerald/Crimson")
             val current = prefs.getString(KEY_INCOME_EXPENSE_COLORS, "Green/Red") ?: "Green/Red"
             val idx = options.indexOf(current).coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Income/Expense colors settings")
-                .setSingleChoiceItems(options, idx) { d, which ->
+            IconColorPickerHelper.openSingleChoiceOverlay(
+                context = this,
+                root = root,
+                activeOverlays = activeOverlays,
+                title = "Income/Expense colors settings",
+                items = options,
+                selectedIndex = idx,
+                onSelected = { which ->
                     prefs.edit().putString(KEY_INCOME_EXPENSE_COLORS, options[which]).apply()
                     refreshAllSettingsValues()
                     binding.settingsStatus.text = "Income/Expense colours changed to ${options[which]}. They will be applied when you return to the ledger."
-                    d.dismiss()
                 }
-                .show()
+            )
         }
 
         binding.cfgKeyboardZeroRow.setOnClickListener {
-            val options = arrayOf("2 digits - 00", "3 digits - 000", "1 digit - 0")
+            val root = binding.root as? ViewGroup ?: return@setOnClickListener
+            val options = listOf("2 digits - 00", "3 digits - 000", "1 digit - 0")
             val current = prefs.getString(KEY_KEYBOARD_ZERO, "2 digits - 00") ?: "2 digits - 00"
             val idx = options.indexOf(current).coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Keyboard zero settings")
-                .setSingleChoiceItems(options, idx) { d, which ->
+            IconColorPickerHelper.openSingleChoiceOverlay(
+                context = this,
+                root = root,
+                activeOverlays = activeOverlays,
+                title = "Keyboard zero settings",
+                items = options,
+                selectedIndex = idx,
+                onSelected = { which ->
                     prefs.edit().putString(KEY_KEYBOARD_ZERO, options[which]).apply()
                     refreshAllSettingsValues()
-                    d.dismiss()
                 }
-                .show()
+            )
         }
 
         binding.cfgCurrencyFormatRow.setOnClickListener {
+            val root = binding.root as? ViewGroup ?: return@setOnClickListener
             val sym = CurrencyManager.getSelectedCurrency(this).symbol
-            val options = arrayOf("$sym 1,234.56", "$sym 1,234", "1,234.56 $sym")
+            val options = listOf("$sym 1,234.56", "$sym 1,234", "1,234.56 $sym")
             val current = prefs.getString(KEY_CURRENCY_FORMAT, options[0]) ?: options[0]
             val idx = options.indexOf(current).coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Currency format")
-                .setSingleChoiceItems(options, idx) { d, which ->
+            IconColorPickerHelper.openSingleChoiceOverlay(
+                context = this,
+                root = root,
+                activeOverlays = activeOverlays,
+                title = "Currency format",
+                items = options,
+                selectedIndex = idx,
+                onSelected = { which ->
                     prefs.edit().putString(KEY_CURRENCY_FORMAT, options[which]).apply()
                     refreshAllSettingsValues()
-                    d.dismiss()
                 }
-                .show()
+            )
         }
 
         binding.cfgFloatingAddSwitch.setOnCheckedChangeListener { _, checked ->
@@ -1219,36 +1267,38 @@ class RssKitMenuActivity : AppCompatActivity() {
                 Snackbar.make(binding.root, "Set an App Lock PIN before clearing local data.", Snackbar.LENGTH_LONG).show()
                 return@setOnClickListener
             }
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Clear All Local Money Manager Data")
-                .setMessage("This permanently clears the active account's wallets, transactions, categories, budgets, goals, debts, recurring records and templates. Sign-in and Google Drive connection settings are preserved. Verify your PIN to continue.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Continue") { _, _ ->
-                    promptVerifyCurrentPin {
-                        lifecycleScope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    RssCoreSyncManager.withExclusiveLocalRestore {
-                                        RssCoreSyncManager.beginLocalWorkspaceReset(applicationContext)
-                                        AccountBookManager.applyWorkspaceJson(applicationContext, JSONObject().put("transactions", JSONArray()))
-                                        AccountBookManager.saveActiveAccountSnapshot(applicationContext)
-                                    }
+            IconColorPickerHelper.showActionConfirm(
+                context = this,
+                icon = "🗑️",
+                title = "Clear All Local Money Manager Data",
+                message = "This permanently clears the active account's wallets, transactions, categories, budgets, goals, debts, recurring records and templates. Sign-in and Google Drive connection settings are preserved. Verify your PIN to continue.",
+                confirmLabel = "Continue",
+                danger = true
+            ) {
+                promptVerifyCurrentPin {
+                    lifecycleScope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                RssCoreSyncManager.withExclusiveLocalRestore {
+                                    RssCoreSyncManager.beginLocalWorkspaceReset(applicationContext)
+                                    AccountBookManager.applyWorkspaceJson(applicationContext, JSONObject().put("transactions", JSONArray()))
+                                    AccountBookManager.saveActiveAccountSnapshot(applicationContext)
                                 }
                             }
-                            result.fold(
-                                onSuccess = {
-                                    refreshAllSettingsValues()
-                                    binding.settingsStatus.text = "All local finance records in the active account were cleared."
-                                    Snackbar.make(binding.root, "Local Money Manager data cleared.", Snackbar.LENGTH_LONG).show()
-                                },
-                                onFailure = { error ->
-                                    Snackbar.make(binding.root, error.localizedMessage ?: "Could not clear local data.", Snackbar.LENGTH_LONG).show()
-                                }
-                            )
                         }
+                        result.fold(
+                            onSuccess = {
+                                refreshAllSettingsValues()
+                                binding.settingsStatus.text = "All local finance records in the active account were cleared."
+                                Snackbar.make(binding.root, "Local Money Manager data cleared.", Snackbar.LENGTH_LONG).show()
+                            },
+                            onFailure = { error ->
+                                Snackbar.make(binding.root, error.localizedMessage ?: "Could not clear local data.", Snackbar.LENGTH_LONG).show()
+                            }
+                        )
                     }
                 }
-                .show()
+            }
         }
     }
 
@@ -1346,24 +1396,26 @@ class RssKitMenuActivity : AppCompatActivity() {
                         }
                     }
                     utilityAction(body, "SIGN OUT OF GOOGLE DRIVE", "#EF4444") {
-                        MaterialAlertDialogBuilder(this)
-                            .setTitle("Sign out of Google Drive?")
-                            .setMessage("This disconnects $connectedDriveEmail from Google Drive Backup & Auto Sync. Your Google Drive files, local backups, and synced account data will not be deleted.")
-                            .setNegativeButton("CANCEL", null)
-                            .setPositiveButton("SIGN OUT") { _, _ ->
-                                GoogleDriveSyncManager.signOut(this@RssKitMenuActivity) {
-                                    body.post {
-                                        refreshAllSettingsValues()
-                                        renderAutoSyncBody()
-                                        Snackbar.make(
-                                            binding.root,
-                                            "Signed out of Google Drive. Tap LOGIN to connect another account.",
-                                            Snackbar.LENGTH_LONG
-                                        ).show()
-                                    }
+                        IconColorPickerHelper.showActionConfirm(
+                            context = this,
+                            icon = "☁️",
+                            title = "Sign out of Google Drive?",
+                            message = "This disconnects $connectedDriveEmail from Google Drive Backup & Auto Sync. Your Google Drive files, local backups, and synced account data will not be deleted.",
+                            confirmLabel = "SIGN OUT",
+                            danger = true
+                        ) {
+                            GoogleDriveSyncManager.signOut(this@RssKitMenuActivity) {
+                                body.post {
+                                    refreshAllSettingsValues()
+                                    renderAutoSyncBody()
+                                    Snackbar.make(
+                                        binding.root,
+                                        "Signed out of Google Drive. Tap LOGIN to connect another account.",
+                                        Snackbar.LENGTH_LONG
+                                    ).show()
                                 }
                             }
-                            .show()
+                        }
                     }
                 }
             }
@@ -1467,50 +1519,49 @@ class RssKitMenuActivity : AppCompatActivity() {
         val bioOn = securityManager.isBiometricEnabled()
         val intervalLabel = securityManager.getLockIntervalLabel()
 
-        val items = arrayOf(
-            if (pinOn) "PIN Lock: ON • Change 4-Digit PIN" else "PIN Lock: OFF • Set 4-Digit PIN",
-            if (bioOn) "Biometric Unlock: ON (Tap to turn Off)" else "Biometric Unlock: OFF (Tap to turn On)",
-            "Lock Interval: $intervalLabel",
-            if (pinOn) "Turn PIN Lock OFF" else "Cancel"
-        )
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Password, PIN & Biometric Security")
-            .setItems(items) { dialog, which ->
-                when (which) {
-                    0 -> promptSetNewPin()
-                    1 -> {
-                        if (!securityManager.isPinEnabled()) {
-                            Snackbar.make(binding.root, "Set a 4-digit PIN first to enable Biometric unlock.", Snackbar.LENGTH_LONG).show()
-                            promptSetNewPin(enableBiometricAfter = false)
-                        } else {
-                            val next = !securityManager.isBiometricEnabled()
-                            if (next && !securityManager.isBiometricAvailableOnDevice()) {
-                                Snackbar.make(binding.root, "No enrolled fingerprint or biometric credential is available on this device.", Snackbar.LENGTH_LONG).show()
-                                return@setItems
-                            }
-                            securityManager.setBiometricEnabled(next)
-                            refreshAllSettingsValues()
-                            Snackbar.make(
-                                binding.root,
-                                if (next) "Biometric Fingerprint unlock enabled" else "Biometric unlock disabled",
-                                Snackbar.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                    2 -> showLockIntervalPickerDialog()
-                    3 -> {
-                        if (pinOn) {
-                            securityManager.disablePin()
-                            refreshAllSettingsValues()
-                            Snackbar.make(binding.root, "PIN & Biometric lock disabled", Snackbar.LENGTH_SHORT).show()
-                        } else {
-                            dialog.dismiss()
-                        }
+        val options = listOf<Pair<String, () -> Unit>>(
+            (if (pinOn) "PIN Lock: ON • Change 4-Digit PIN" else "PIN Lock: OFF • Set 4-Digit PIN") to {
+                promptSetNewPin()
+            },
+            (if (bioOn) "Biometric Unlock: ON (Tap to turn Off)" else "Biometric Unlock: OFF (Tap to turn On)") to {
+                if (!securityManager.isPinEnabled()) {
+                    Snackbar.make(binding.root, "Set a 4-digit PIN first to enable Biometric unlock.", Snackbar.LENGTH_LONG).show()
+                    promptSetNewPin(enableBiometricAfter = false)
+                } else {
+                    val next = !securityManager.isBiometricEnabled()
+                    if (next && !securityManager.isBiometricAvailableOnDevice()) {
+                        Snackbar.make(binding.root, "No enrolled fingerprint or biometric credential is available on this device.", Snackbar.LENGTH_LONG).show()
+                    } else {
+                        securityManager.setBiometricEnabled(next)
+                        refreshAllSettingsValues()
+                        Snackbar.make(
+                            binding.root,
+                            if (next) "Biometric Fingerprint unlock enabled" else "Biometric unlock disabled",
+                            Snackbar.LENGTH_SHORT
+                        ).show()
                     }
                 }
+            },
+            "Lock Interval: $intervalLabel" to {
+                showLockIntervalPickerDialog()
             }
-            .show()
+        ) + if (pinOn) {
+            listOf("Turn PIN Lock OFF" to {
+                securityManager.disablePin()
+                refreshAllSettingsValues()
+                Snackbar.make(binding.root, "PIN & Biometric lock disabled", Snackbar.LENGTH_SHORT).show()
+            })
+        } else {
+            emptyList()
+        }
+
+        IconColorPickerHelper.openOptionsOverlay(
+            context = this,
+            root = findViewById(android.R.id.content),
+            activeOverlays = activeOverlays,
+            title = "Password, PIN & Biometric Security",
+            options = options
+        )
     }
 
     private fun promptSetNewPin(
@@ -1601,42 +1652,50 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun showLockIntervalPickerDialog() {
+        val root = binding.root as? ViewGroup ?: return
         val options = SecurityManager.LOCK_INTERVAL_OPTIONS
-        val labels = options.map { it.label }.toTypedArray()
+        val labels = options.map { it.label }
         val currentMillis = securityManager.getLockIntervalMillis()
         val selectedIdx = options.indexOfFirst { it.millis == currentMillis }.coerceAtLeast(0)
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Auto-Lock Interval")
-            .setSingleChoiceItems(labels, selectedIdx) { dialog, which ->
+        IconColorPickerHelper.openSingleChoiceOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = "Auto-Lock Interval",
+            items = labels,
+            selectedIndex = selectedIdx,
+            onSelected = { which ->
                 val chosen = options[which]
                 securityManager.setLockIntervalMillis(chosen.millis)
                 refreshAllSettingsValues()
                 binding.settingsStatus.text = "Auto-lock interval set to ${chosen.label}"
-                dialog.dismiss()
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        )
     }
 
     private fun showSyncIntervalDialog() {
+        val root = binding.root as? ViewGroup ?: return
         val options = GoogleDriveSyncManager.INTERVAL_OPTIONS
-        val labels = options.map { it.label }.toTypedArray()
+        val labels = options.map { it.label }
         val currentMin = GoogleDriveSyncManager.getSyncIntervalMinutes(this)
         val idx = options.indexOfFirst { it.minutes == currentMin }.coerceAtLeast(0)
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Select Auto Sync Interval")
-            .setSingleChoiceItems(labels, idx) { dialog, which ->
+        IconColorPickerHelper.openSingleChoiceOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = "Select Auto Sync Interval",
+            items = labels,
+            selectedIndex = idx,
+            onSelected = { which ->
                 val chosen = options[which]
                 GoogleDriveSyncManager.setSyncIntervalMinutes(this, chosen.minutes)
                 RssCoreSyncManager.setSyncIntervalMinutes(this, chosen.minutes)
                 refreshAllSettingsValues()
                 binding.settingsStatus.text = "Auto sync interval set to ${chosen.label}"
-                dialog.dismiss()
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        )
     }
 
     private fun openGoogleDriveScreen() {
@@ -1666,11 +1725,12 @@ class RssKitMenuActivity : AppCompatActivity() {
             },
             onExportRmmExternal = {
                 if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
-                    MaterialAlertDialogBuilder(this)
-                        .setTitle("Sign In Required")
-                        .setMessage("Sign in to your account before exporting an encrypted .rmm file.")
-                        .setPositiveButton("OK", null)
-                        .show()
+                    IconColorPickerHelper.showActionInfo(
+                        context = this,
+                        icon = "🔐",
+                        title = "Sign In Required",
+                        message = "Sign in to your account before exporting an encrypted .rmm file."
+                    )
                 } else {
                     RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
                 }
@@ -1681,38 +1741,39 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun showBackupAndRestoreHubDialog() {
+        val root = binding.root as? ViewGroup ?: return
         val connectedEmail = GoogleDriveSyncManager.getConnectedAccountEmail(this)
         val driveStatus = if (connectedEmail.isNotBlank()) "Connected ($connectedEmail)" else "Connect Google Account"
-        val actions = arrayOf(
-            "☁️  Google Drive Backup / Restore ($driveStatus)",
-            "💾  SD Card / Local Backups (Create & Browse)",
-            "📥  Import .db (SQLite), .rmm, or .csv/.cvs Backup",
-            "📤  Export Encrypted .rmm File (Local / SD / USB)",
-            "📊  Exports (CSV Share / Copy)"
-        )
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Backup, Import (.db/.rmm/.csv) & Drive")
-            .setItems(actions) { _, which ->
-                when (which) {
-                    0 -> openGoogleDriveScreen()
-                    1 -> openSdCardScreen()
-                    2 -> { RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { importRmmLauncher.launch(arrayOf("*/*")) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false } }
-                    3 -> {
-                        if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
-                            MaterialAlertDialogBuilder(this)
-                                .setTitle("Sign In Required")
-                                .setMessage("Sign in to your account before creating an encrypted .rmm export.")
-                                .setPositiveButton("OK", null)
-                                .show()
-                        } else {
-                            RssMoneyManagerApplication.externalDocumentPickerActive = true; runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }.onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
-                        }
+        IconColorPickerHelper.openOptionsOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = "Backup, Import (.db/.rmm/.csv) & Drive",
+            options = listOf(
+                "☁️  Google Drive Backup / Restore ($driveStatus)" to { openGoogleDriveScreen() },
+                "💾  SD Card / Local Backups (Create & Browse)" to { openSdCardScreen() },
+                "📥  Import .db (SQLite), .rmm, or .csv/.cvs Backup" to {
+                    RssMoneyManagerApplication.externalDocumentPickerActive = true
+                    runCatching { importRmmLauncher.launch(arrayOf("*/*")) }
+                        .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
+                },
+                "📤  Export Encrypted .rmm File (Local / SD / USB)" to {
+                    if (BackupRestoreManager.resolveCurrentUserEmail(this).isBlank()) {
+                        IconColorPickerHelper.showActionInfo(
+                            context = this,
+                            icon = "🔐",
+                            title = "Sign In Required",
+                            message = "Sign in to your account before creating an encrypted .rmm export."
+                        )
+                    } else {
+                        RssMoneyManagerApplication.externalDocumentPickerActive = true
+                        runCatching { exportRmmLauncher.launch(BackupRestoreManager.defaultRmmFileName()) }
+                            .onFailure { RssMoneyManagerApplication.externalDocumentPickerActive = false }
                     }
-                    4 -> BackupScreensHelper.showCsvExportDialog(this)
-                }
-            }
-            .setNegativeButton("Close", null)
-            .show()
+                },
+                "📊  Exports (CSV Share / Copy)" to { BackupScreensHelper.showCsvExportDialog(this) }
+            )
+        )
     }
 
     private fun refreshAllSettingsValues() {
@@ -1785,21 +1846,25 @@ class RssKitMenuActivity : AppCompatActivity() {
     }
 
     private fun showCurrencyDialog() {
-        val names = CurrencyManager.SUPPORTED_CURRENCIES.map { "${it.code} (${it.symbol}) — ${it.name}" }.toTypedArray()
+        val root = binding.root as? ViewGroup ?: return
+        val names = CurrencyManager.SUPPORTED_CURRENCIES.map { "${it.code} (${it.symbol}) — ${it.name}" }
         val current = CurrencyManager.getSelectedCurrency(this)
         val selectedIndex = CurrencyManager.SUPPORTED_CURRENCIES.indexOfFirst { it.code == current.code }.coerceAtLeast(0)
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Select Currency (${CurrencyManager.SUPPORTED_CURRENCIES.size} currencies)")
-            .setSingleChoiceItems(names, selectedIndex) { dialog, which ->
+        IconColorPickerHelper.openSingleChoiceOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = "Select Currency (${CurrencyManager.SUPPORTED_CURRENCIES.size} currencies)",
+            items = names,
+            selectedIndex = selectedIndex,
+            onSelected = { which ->
                 val chosen = CurrencyManager.SUPPORTED_CURRENCIES[which]
                 CurrencyManager.setSelectedCurrency(this, chosen.code)
                 refreshAllSettingsValues()
                 binding.settingsStatus.text = "Currency changed to ${chosen.code} (${chosen.symbol})"
-                dialog.dismiss()
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        )
     }
 
 

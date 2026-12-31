@@ -1,7 +1,6 @@
 package com.riyaz.rssmoneymanager
 
 import android.app.Activity
-import android.app.ProgressDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -17,15 +16,14 @@ import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.LifecycleCoroutineScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -323,26 +321,28 @@ object BackupScreensHelper {
         }
 
         signOutBtn.setOnClickListener {
-            MaterialAlertDialogBuilder(activity)
-                .setTitle("Sign out of Google Drive?")
-                .setMessage("This disconnects the Google account from this app. Your Google Drive files and local backups will not be deleted. You can sign in with another Google account afterward.")
-                .setNegativeButton("CANCEL", null)
-                .setPositiveButton("SIGN OUT") { _, _ ->
-                    signOutBtn.isEnabled = false
-                    GoogleDriveSyncManager.signOut(activity) { success ->
-                        signOutBtn.post {
-                            signOutBtn.isEnabled = true
-                            refreshDriveState()
-                            val message = if (success) {
-                                "Google Drive signed out. Tap LOGIN to choose another account."
-                            } else {
-                                "Google Drive sign out failed. Please try again."
-                            }
-                            Snackbar.make(root, message, Snackbar.LENGTH_LONG).show()
+            IconColorPickerHelper.showActionConfirm(
+                context = activity,
+                icon = "☁️",
+                title = "Sign out of Google Drive?",
+                message = "This disconnects the Google account from this app. Your Google Drive files and local backups will not be deleted. You can sign in with another Google account afterward.",
+                confirmLabel = "SIGN OUT",
+                danger = true
+            ) {
+                signOutBtn.isEnabled = false
+                GoogleDriveSyncManager.signOut(activity) { success ->
+                    signOutBtn.post {
+                        signOutBtn.isEnabled = true
+                        refreshDriveState()
+                        val message = if (success) {
+                            "Google Drive signed out. Tap LOGIN to choose another account."
+                        } else {
+                            "Google Drive sign out failed. Please try again."
                         }
+                        Snackbar.make(root, message, Snackbar.LENGTH_LONG).show()
                     }
                 }
-                .show()
+            }
         }
 
         backupBtn.setOnClickListener {
@@ -371,11 +371,12 @@ object BackupScreensHelper {
                     onFailure = { err ->
                         val msg = err.localizedMessage ?: "Google Drive restore failed."
                         footerNote.text = "If an error has occurred, please send us the error code.\n$msg"
-                        MaterialAlertDialogBuilder(activity)
-                            .setTitle("Backup Cannot Be Restored")
-                            .setMessage(msg)
-                            .setPositiveButton("OK", null)
-                            .show()
+                        IconColorPickerHelper.showActionInfo(
+                            activity,
+                            "⚠️",
+                            "Backup Cannot Be Restored",
+                            msg
+                        )
                     }
                 )
             }
@@ -740,32 +741,33 @@ object BackupScreensHelper {
                     ?.sortedBy { it.name?.lowercase(Locale.US).orEmpty() }
                     .orEmpty()
             }
+            val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content)
             if (files.isEmpty()) {
-                MaterialAlertDialogBuilder(activity)
-                    .setTitle("No Backup Files Found")
-                    .setMessage("Choose a folder containing your .csv, .cvs, .rmm, or .db backup files.")
-                    .setPositiveButton("OK", null)
-                    .show()
+                IconColorPickerHelper.showActionInfo(
+                    activity,
+                    "📁",
+                    "No Backup Files Found",
+                    "Choose a folder containing your .csv, .cvs, .rmm, or .db backup files."
+                )
                 return@launch
             }
-            val selected = BooleanArray(files.size)
-            val labels = files.map { it.name ?: "Backup file" }.toTypedArray()
-            MaterialAlertDialogBuilder(activity)
-                .setTitle("Select Backup Files")
-                .setMessage("Tap the checkbox beside one or more files to restore (no file count limit). No long-press is required.")
-                .setMultiChoiceItems(labels, selected) { _, which, checked ->
-                    selected[which] = checked
-                }
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Continue") { _, _ ->
+            val labels = files.map { it.name ?: "Backup file" }
+            IconColorPickerHelper.openMultiChoiceOverlay(
+                context = activity,
+                root = contentRoot,
+                title = "Select Backup Files",
+                subtitle = "Tap one or more files to restore (no file count limit). No long-press is required.",
+                items = labels,
+                confirmLabel = "Continue",
+                onConfirmed = { selected ->
                     val chosen = files.indices.filter { selected[it] }.map { files[it].uri }
                     if (chosen.isEmpty()) {
-                        Snackbar.make(activity.findViewById(android.R.id.content), "Select at least one backup file.", Snackbar.LENGTH_LONG).show()
+                        Snackbar.make(contentRoot, "Select at least one backup file.", Snackbar.LENGTH_LONG).show()
                     } else {
                         handleImportedBackupUris(activity, chosen, lifecycleScope, onRestored)
                     }
                 }
-                .show()
+            )
         }
     }
 
@@ -778,11 +780,15 @@ object BackupScreensHelper {
         onRestored: () -> Unit
     ) {
         lifecycleScope.launch {
+            val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content)
             val bytes = withContext(Dispatchers.IO) { BackupRestoreManager.readBytesFromUri(activity, uri).getOrNull() }
             if (bytes == null) {
-                MaterialAlertDialogBuilder(activity).setTitle("Cannot Read Selected File")
-                    .setMessage("The selected file could not be opened. Please select it again.")
-                    .setPositiveButton("OK", null).show()
+                IconColorPickerHelper.showActionInfo(
+                    activity,
+                    "⚠️",
+                    "Cannot Read Selected File",
+                    "The selected file could not be opened. Please select it again."
+                )
                 return@launch
             }
             val kind = ExternalCsvImporter.classifyCsvKind(String(bytes, Charsets.UTF_8))
@@ -791,16 +797,23 @@ object BackupScreensHelper {
                     handleImportedBackupUri(activity, uri, lifecycleScope, onRestored)
                 } else {
                     val fileName = resolveFileName(activity, uri)
-                    MaterialAlertDialogBuilder(activity).setTitle("Unsupported File Skipped")
-                        .setMessage("\"$fileName\" was not recognized as a Transactions, Categories, or Wallets CSV. Your ${collectedUris.size} selected file(s) are still staged.")
-                        .setPositiveButton("Restore Selected") { _, _ ->
-                            val batch = collectedUris.toList()
-                            collectedUris.clear()
-                            handleImportedBackupUris(activity, batch, lifecycleScope, onRestored)
-                        }
-                        .setNeutralButton("Add More") { _, _ -> onPickNext() }
-                        .setNegativeButton("Cancel") { _, _ -> collectedUris.clear() }
-                        .show()
+                    IconColorPickerHelper.openMultiActionInfoOverlay(
+                        context = activity,
+                        root = contentRoot,
+                        icon = "📄",
+                        title = "Unsupported File Skipped",
+                        message = "\"$fileName\" was not recognized as a Transactions, Categories, or Wallets CSV. Your ${collectedUris.size} selected file(s) are still staged.",
+                        actions = listOf(
+                            Triple("Restore Selected", true) {
+                                val batch = collectedUris.toList()
+                                collectedUris.clear()
+                                handleImportedBackupUris(activity, batch, lifecycleScope, onRestored)
+                            },
+                            Triple("Add More", false) { onPickNext() },
+                            Triple("Cancel", false) { collectedUris.clear() }
+                        ),
+                        onCanceled = { collectedUris.clear() }
+                    )
                 }
                 return@launch
             }
@@ -823,21 +836,27 @@ object BackupScreensHelper {
                 if (count > 1) "$count $k" else k
             }.ifBlank { "${collectedUris.size} file(s)" }
 
-            MaterialAlertDialogBuilder(activity)
-                .setTitle("${collectedUris.size} File${if (collectedUris.size == 1) "" else "s"} Selected")
-                .setMessage("Ready: $summaryText CSV.\n\nTap Restore Now to preview and import, or Add More Files to include additional CSV exports (no file limit).\n\nYour existing data has not been changed.")
-                .setNegativeButton("Cancel") { _, _ -> collectedUris.clear() }
-                .setNeutralButton("Add More Files") { _, _ -> onPickNext() }
-                .setPositiveButton("Restore Now") { _, _ ->
-                    val batch = collectedUris.toList()
-                    collectedUris.clear()
-                    if (batch.size == 1) {
-                        handleImportedBackupUri(activity, batch.first(), lifecycleScope, onRestored)
-                    } else {
-                        handleImportedBackupUris(activity, batch, lifecycleScope, onRestored)
-                    }
-                }
-                .show()
+            IconColorPickerHelper.openMultiActionInfoOverlay(
+                context = activity,
+                root = contentRoot,
+                icon = "📦",
+                title = "${collectedUris.size} File${if (collectedUris.size == 1) "" else "s"} Selected",
+                message = "Ready: $summaryText CSV.\n\nTap Restore Now to preview and import, or Add More Files to include additional CSV exports (no file limit).\n\nYour existing data has not been changed.",
+                actions = listOf(
+                    Triple("Restore Now", true) {
+                        val batch = collectedUris.toList()
+                        collectedUris.clear()
+                        if (batch.size == 1) {
+                            handleImportedBackupUri(activity, batch.first(), lifecycleScope, onRestored)
+                        } else {
+                            handleImportedBackupUris(activity, batch, lifecycleScope, onRestored)
+                        }
+                    },
+                    Triple("Add More Files", false) { onPickNext() },
+                    Triple("Cancel", false) { collectedUris.clear() }
+                ),
+                onCanceled = { collectedUris.clear() }
+            )
         }
     }
 
@@ -868,6 +887,7 @@ object BackupScreensHelper {
         }
 
         lifecycleScope.launch {
+            val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content)
             val loaded = withContext(Dispatchers.IO) {
                 combinedUris.mapNotNull { uri ->
                     val bytes = BackupRestoreManager.readBytesFromUri(activity, uri).getOrNull()
@@ -877,11 +897,12 @@ object BackupScreensHelper {
                 }
             }
             if (loaded.isEmpty()) {
-                MaterialAlertDialogBuilder(activity)
-                    .setTitle("Cannot Read Selected Files")
-                    .setMessage("None of the selected files could be read. Please select them again.")
-                    .setPositiveButton("OK", null)
-                    .show()
+                IconColorPickerHelper.showActionInfo(
+                    activity,
+                    "⚠️",
+                    "Cannot Read Selected Files",
+                    "None of the selected files could be read. Please select them again."
+                )
                 return@launch
             }
 
@@ -900,11 +921,12 @@ object BackupScreensHelper {
                     return@launch
                 }
                 val details = classified.joinToString("\n") { "• ${it.first}" }
-                MaterialAlertDialogBuilder(activity)
-                    .setTitle("Unsupported Backup Files")
-                    .setMessage("Could not detect valid CSV backup columns in the selected files. Select .csv/.cvs, .rmm, or .db files.\n\n$details")
-                    .setPositiveButton("OK", null)
-                    .show()
+                IconColorPickerHelper.showActionInfo(
+                    activity,
+                    "⚠️",
+                    "Unsupported Backup Files",
+                    "Could not detect valid CSV backup columns in the selected files. Select .csv/.cvs, .rmm, or .db files.\n\n$details"
+                )
                 return@launch
             }
 
@@ -917,11 +939,12 @@ object BackupScreensHelper {
                 )
             }
             if (!preview.isValid) {
-                MaterialAlertDialogBuilder(activity)
-                    .setTitle("CSV Restore Validation Failed")
-                    .setMessage(preview.message)
-                    .setPositiveButton("OK", null)
-                    .show()
+                IconColorPickerHelper.showActionInfo(
+                    activity,
+                    "⚠️",
+                    "CSV Restore Validation Failed",
+                    preview.message
+                )
                 return@launch
             }
 
@@ -965,53 +988,40 @@ object BackupScreensHelper {
                 "An encrypted emergency backup will be saved before Replace All."
             }
 
-            val container = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(activity, 24), dp(activity, 8), dp(activity, 24), 0)
-            }
-            container.addView(TextView(activity).apply {
-                text = "Files: $totalValidCount (${breakdown.joinToString(", ")})\n\n" +
-                    summaryLines.joinToString("\n") +
-                    skippedNotice +
-                    "\n\n$replaceHint"
-                textSize = 14f
-                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
-            })
+            val previewBody = "Files: $totalValidCount (${breakdown.joinToString(", ")})\n\n" +
+                summaryLines.joinToString("\n") +
+                skippedNotice +
+                "\n\n$replaceHint"
 
-            var dialogRef: androidx.appcompat.app.AlertDialog? = null
-            if (collectedUris != null && onPickNext != null) {
-                val addMoreLink = TextView(activity).apply {
-                    text = "＋ Add more files"
-                    textSize = 14f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(Color.parseColor("#0D8BFF"))
-                    setPadding(0, dp(activity, 14), 0, dp(activity, 4))
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener {
-                        collectedUris.clear()
-                        collectedUris.addAll(validUris)
-                        dialogRef?.dismiss()
-                        onPickNext()
-                    }
+            val addMoreAction: (() -> Unit)? = if (collectedUris != null && onPickNext != null) {
+                {
+                    collectedUris.clear()
+                    collectedUris.addAll(validUris)
+                    onPickNext()
                 }
-                container.addView(addMoreLink)
-            }
+            } else null
 
-            dialogRef = MaterialAlertDialogBuilder(activity)
-                .setTitle("Restore $totalValidCount CSV File${if (totalValidCount == 1) "" else "s"}")
-                .setView(container)
-                .setNegativeButton("Cancel") { _, _ -> collectedUris?.clear() }
-                .setNeutralButton("Merge") { _, _ ->
-                    collectedUris?.clear()
-                    launchCsvRestore(activity, preview, replaceExisting = false, lifecycleScope, onRestored)
-                }
-                .setPositiveButton("Replace All") { _, _ ->
-                    collectedUris?.clear()
-                    launchCsvRestore(activity, preview, replaceExisting = true, lifecycleScope, onRestored)
-                }
-                .create()
-            dialogRef.show()
+            IconColorPickerHelper.openMultiActionInfoOverlay(
+                context = activity,
+                root = contentRoot,
+                icon = "🗂️",
+                title = "Restore $totalValidCount CSV File${if (totalValidCount == 1) "" else "s"}",
+                message = previewBody,
+                extraLinkLabel = if (addMoreAction != null) "＋ Add more files" else null,
+                onExtraLink = addMoreAction,
+                actions = listOf(
+                    Triple("Replace All", true) {
+                        collectedUris?.clear()
+                        launchCsvRestore(activity, preview, replaceExisting = true, lifecycleScope, onRestored)
+                    },
+                    Triple("Merge", false) {
+                        collectedUris?.clear()
+                        launchCsvRestore(activity, preview, replaceExisting = false, lifecycleScope, onRestored)
+                    },
+                    Triple("Cancel", false) { collectedUris?.clear() }
+                ),
+                onCanceled = { collectedUris?.clear() }
+            )
         }
     }
 
@@ -1022,11 +1032,12 @@ object BackupScreensHelper {
         onRestored: () -> Unit
     ) {
         lifecycleScope.launch {
+            val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content)
             val bytes = withContext(Dispatchers.IO) {
                 BackupRestoreManager.readBytesFromUri(activity, uri).getOrNull()
             }
             if (bytes == null || bytes.isEmpty()) {
-                Snackbar.make(activity.findViewById(android.R.id.content), "Could not read selected backup file.", Snackbar.LENGTH_LONG).show()
+                Snackbar.make(contentRoot, "Could not read selected backup file.", Snackbar.LENGTH_LONG).show()
                 return@launch
             }
 
@@ -1044,42 +1055,44 @@ object BackupScreensHelper {
                     BackupRestoreManager.validateRmmOrJson(bytes, activity)
                 }
                 if (!validation.isValid || validation.parsedJson == null) {
-                    MaterialAlertDialogBuilder(activity)
-                        .setTitle("Backup Cannot Be Restored")
-                        .setMessage(validation.message)
-                        .setPositiveButton("OK", null)
-                        .show()
+                    IconColorPickerHelper.showActionInfo(
+                        activity,
+                        "⚠️",
+                        "Backup Cannot Be Restored",
+                        validation.message
+                    )
                 } else {
                     val userLine = if (validation.ownerEmail.isNotBlank()) "\nUser: ${validation.ownerEmail}" else ""
-                    MaterialAlertDialogBuilder(activity)
-                        .setTitle("Restore Encrypted .rmm Backup")
-                        .setMessage(
-                            "Verified encrypted RSS Money Manager (.rmm) backup with " +
-                                "${validation.transactionCount} transactions and ${validation.walletCount} wallets.$userLine\n\n" +
-                                "An emergency backup will be saved before restoring. Restore now?"
-                        )
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Restore") { _, _ ->
-                            lifecycleScope.launch {
-                                val res = withContext(Dispatchers.IO) {
-                                    runCatching { BackupRestoreManager.restoreBackup(activity, validation.parsedJson) }
-                                }
-                                res.fold(
-                                    onSuccess = {
-                                        onRestored()
-                                        Snackbar.make(activity.findViewById(android.R.id.content), "Encrypted .rmm backup restored!", Snackbar.LENGTH_LONG).show()
-                                    },
-                                    onFailure = { err ->
-                                        MaterialAlertDialogBuilder(activity)
-                                            .setTitle("Backup Cannot Be Restored")
-                                            .setMessage(err.localizedMessage ?: "Restore failed.")
-                                            .setPositiveButton("OK", null)
-                                            .show()
-                                    }
-                                )
+                    IconColorPickerHelper.showActionConfirm(
+                        context = activity,
+                        icon = "🔐",
+                        title = "Restore Encrypted .rmm Backup",
+                        message = "Verified encrypted RSS Money Manager (.rmm) backup with " +
+                            "${validation.transactionCount} transactions and ${validation.walletCount} wallets.$userLine\n\n" +
+                            "An emergency backup will be saved before restoring. Restore now?",
+                        confirmLabel = "Restore",
+                        danger = false
+                    ) {
+                        lifecycleScope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                runCatching { BackupRestoreManager.restoreBackup(activity, validation.parsedJson) }
                             }
+                            res.fold(
+                                onSuccess = {
+                                    onRestored()
+                                    Snackbar.make(contentRoot, "Encrypted .rmm backup restored!", Snackbar.LENGTH_LONG).show()
+                                },
+                                onFailure = { err ->
+                                    IconColorPickerHelper.showActionInfo(
+                                        activity,
+                                        "⚠️",
+                                        "Backup Cannot Be Restored",
+                                        err.localizedMessage ?: "Restore failed."
+                                    )
+                                }
+                            )
                         }
-                        .show()
+                    }
                 }
                 return@launch
             }
@@ -1097,11 +1110,12 @@ object BackupScreensHelper {
                     }
                 }
                 if (!preview.isValid) {
-                    MaterialAlertDialogBuilder(activity)
-                        .setTitle("Unsupported Backup File")
-                        .setMessage("Could not restore \"$fileName\". Supported formats: .db (SQLite), .rmm, and .csv/.cvs.\n\nDetails: ${preview.message}")
-                        .setPositiveButton("OK", null)
-                        .show()
+                    IconColorPickerHelper.showActionInfo(
+                        activity,
+                        "⚠️",
+                        "Unsupported Backup File",
+                        "Could not restore \"$fileName\". Supported formats: .db (SQLite), .rmm, and .csv/.cvs.\n\nDetails: ${preview.message}"
+                    )
                 } else {
                     val title = when (detectedKind) {
                         "categories" -> "Restore Categories CSV"
@@ -1113,26 +1127,32 @@ object BackupScreensHelper {
                         "wallets" -> "Detected ${preview.walletDefinitions.size} wallets.\nChoose Merge (keep existing) or Replace All (only replaces wallets)."
                         else -> "Detected ${preview.detectedWallets.size} wallets and ${preview.detectedCategories.size} categories.\nChoose Merge (keep existing data) or Replace All (emergency backup is saved automatically)."
                     }
-                    MaterialAlertDialogBuilder(activity)
-                        .setTitle(title)
-                        .setMessage("${preview.message}\n\n$detailLine")
-                        .setNegativeButton("Cancel", null)
-                        .setNeutralButton("Merge") { _, _ ->
-                            launchCsvRestore(activity, preview, replaceExisting = false, lifecycleScope, onRestored)
-                        }
-                        .setPositiveButton("Replace All") { _, _ ->
-                            launchCsvRestore(activity, preview, replaceExisting = true, lifecycleScope, onRestored)
-                        }
-                        .show()
+                    IconColorPickerHelper.openMultiActionInfoOverlay(
+                        context = activity,
+                        root = contentRoot,
+                        icon = "📄",
+                        title = title,
+                        message = "${preview.message}\n\n$detailLine",
+                        actions = listOf(
+                            Triple("Replace All", true) {
+                                launchCsvRestore(activity, preview, replaceExisting = true, lifecycleScope, onRestored)
+                            },
+                            Triple("Merge", false) {
+                                launchCsvRestore(activity, preview, replaceExisting = false, lifecycleScope, onRestored)
+                            },
+                            Triple("Cancel", false) {}
+                        )
+                    )
                 }
                 return@launch
             }
 
-            MaterialAlertDialogBuilder(activity)
-                .setTitle("Backup Cannot Be Restored")
-                .setMessage("Unrecognized file format. Please choose a valid .db (SQLite), .rmm, or .csv/.cvs backup file.")
-                .setPositiveButton("OK", null)
-                .show()
+            IconColorPickerHelper.showActionInfo(
+                activity,
+                "⚠️",
+                "Backup Cannot Be Restored",
+                "Unrecognized file format. Please choose a valid .db (SQLite), .rmm, or .csv/.cvs backup file."
+            )
         }
     }
 
@@ -1143,23 +1163,43 @@ object BackupScreensHelper {
         lifecycleScope: LifecycleCoroutineScope,
         onRestored: () -> Unit
     ) {
+        val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content)
         val progressMessage = if (preview.transactions.isEmpty()) {
             "Importing categories and wallets. Please keep the app open..."
         } else {
             "Importing ${preview.transactions.size} transactions. Please keep the app open..."
         }
-        val progress = ProgressDialog.show(
-            activity,
-            if (replaceExisting) "Restoring backup" else "Merging backup",
-            progressMessage,
-            true,
-            false
+        val handle = IconColorPickerHelper.openFullScreenOverlay(
+            context = activity,
+            root = contentRoot,
+            title = if (replaceExisting) "Restoring backup" else "Merging backup",
+            screenTag = "csv_restore_progress_fullscreen",
+            elevationDp = 48f,
+            showBackButton = false
         )
+        handle.content.addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            setPadding(dp(activity, 24), dp(activity, 40), dp(activity, 24), dp(activity, 40))
+            addView(ProgressBar(activity).apply {
+                isIndeterminate = true
+                layoutParams = LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48)).apply {
+                    bottomMargin = dp(activity, 18)
+                }
+            })
+            addView(TextView(activity).apply {
+                text = progressMessage
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            })
+        })
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { ExternalCsvImporter.applyCsvImport(activity, preview, replaceExisting) }
             }
-            progress.dismiss()
+            handle.dismiss()
             result.fold(
                 onSuccess = { summary ->
                     onRestored()
@@ -1176,14 +1216,15 @@ object BackupScreensHelper {
                             "Merged ${summary.importedTransactions} transactions (+${summary.addedWallets} wallets, +${summary.addedCategories} categories)."
                         }
                     }
-                    Snackbar.make(activity.findViewById(android.R.id.content), message, Snackbar.LENGTH_LONG).show()
+                    Snackbar.make(contentRoot, message, Snackbar.LENGTH_LONG).show()
                 },
                 onFailure = { failure ->
-                    MaterialAlertDialogBuilder(activity)
-                        .setTitle("CSV Restore Failed")
-                        .setMessage(failure.localizedMessage ?: "The CSV restore could not be completed.")
-                        .setPositiveButton("OK", null)
-                        .show()
+                    IconColorPickerHelper.showActionInfo(
+                        activity,
+                        "⚠️",
+                        "CSV Restore Failed",
+                        failure.localizedMessage ?: "The CSV restore could not be completed."
+                    )
                 }
             )
         }
@@ -1195,69 +1236,68 @@ object BackupScreensHelper {
         lifecycleScope: LifecycleCoroutineScope,
         onRestored: () -> Unit
     ) {
+        val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content)
         if (!preview.isValid) {
-            MaterialAlertDialogBuilder(activity)
-                .setTitle("SQLite .db Cannot Be Restored")
-                .setMessage(preview.message)
-                .setPositiveButton("OK", null)
-                .show()
+            IconColorPickerHelper.showActionInfo(
+                activity,
+                "⚠️",
+                "SQLite .db Cannot Be Restored",
+                preview.message
+            )
             return
         }
         val tablesLine = if (preview.discoveredTables.isNotEmpty()) {
             "\nTables found: ${preview.discoveredTables.joinToString(", ")}"
         } else ""
-        MaterialAlertDialogBuilder(activity)
-            .setTitle("Restore SQLite .db Backup")
-            .setMessage(
-                "${preview.message}$tablesLine\n\n" +
-                    "Choose Merge to add into your existing records, or Replace All (an automatic emergency .rmm backup is saved first)."
+        IconColorPickerHelper.openMultiActionInfoOverlay(
+            context = activity,
+            root = contentRoot,
+            icon = "🗄️",
+            title = "Restore SQLite .db Backup",
+            message = "${preview.message}$tablesLine\n\n" +
+                "Choose Merge to add into your existing records, or Replace All (an automatic emergency .rmm backup is saved first).",
+            actions = listOf(
+                Triple("Replace All", true) {
+                    lifecycleScope.launch {
+                        val summary = withContext(Dispatchers.IO) {
+                            ExternalDbImporter.applyDbImport(activity, preview, replaceExisting = true)
+                        }
+                        onRestored()
+                        Snackbar.make(
+                            contentRoot,
+                            "Restored .db backup: ${summary.importedTransactions} transactions, ${summary.addedWallets} wallets.",
+                            Snackbar.LENGTH_LONG
+                        ).show()
+                    }
+                },
+                Triple("Merge", false) {
+                    lifecycleScope.launch {
+                        val summary = withContext(Dispatchers.IO) {
+                            ExternalDbImporter.applyDbImport(activity, preview, replaceExisting = false)
+                        }
+                        onRestored()
+                        Snackbar.make(
+                            contentRoot,
+                            "Merged .db backup: ${summary.importedTransactions} transactions, ${summary.addedWallets} wallets, ${summary.addedCategories} categories.",
+                            Snackbar.LENGTH_LONG
+                        ).show()
+                    }
+                },
+                Triple("Cancel", false) {}
             )
-            .setNegativeButton("Cancel", null)
-            .setNeutralButton("Merge") { _, _ ->
-                lifecycleScope.launch {
-                    val summary = withContext(Dispatchers.IO) {
-                        ExternalDbImporter.applyDbImport(activity, preview, replaceExisting = false)
-                    }
-                    onRestored()
-                    Snackbar.make(
-                        activity.findViewById(android.R.id.content),
-                        "Merged .db backup: ${summary.importedTransactions} transactions, ${summary.addedWallets} wallets, ${summary.addedCategories} categories.",
-                        Snackbar.LENGTH_LONG
-                    ).show()
-                }
-            }
-            .setPositiveButton("Replace All") { _, _ ->
-                lifecycleScope.launch {
-                    val summary = withContext(Dispatchers.IO) {
-                        ExternalDbImporter.applyDbImport(activity, preview, replaceExisting = true)
-                    }
-                    onRestored()
-                    Snackbar.make(
-                        activity.findViewById(android.R.id.content),
-                        "Restored .db backup: ${summary.importedTransactions} transactions, ${summary.addedWallets} wallets.",
-                        Snackbar.LENGTH_LONG
-                    ).show()
-                }
-            }
-            .show()
+        )
     }
 
     fun showCsvExportDialog(activity: Activity) {
         val csv = BackupRestoreManager.exportTransactionsToCsv(activity)
-        val container = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), 0)
-        }
-        container.addView(EditText(activity).apply {
-            setText(csv)
-            textSize = 11f
-            isFocusable = false
-            maxLines = 10
-        })
-        MaterialAlertDialogBuilder(activity)
-            .setTitle("Exports (CSV)")
-            .setView(container)
-            .setNeutralButton("Share") { _, _ ->
+        val contentRoot = activity.findViewById<ViewGroup>(android.R.id.content)
+        val handle = IconColorPickerHelper.openFullScreenOverlay(
+            context = activity,
+            root = contentRoot,
+            title = "Exports (CSV)",
+            screenTag = "csv_export_preview_fullscreen",
+            rightActionLabel = "Share",
+            onRightAction = {
                 activity.startActivity(
                     Intent.createChooser(
                         Intent(Intent.ACTION_SEND).apply {
@@ -1267,14 +1307,26 @@ object BackupScreensHelper {
                         "Share CSV Export"
                     )
                 )
-            }
-            .setPositiveButton("Copy") { _, _ ->
-                (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                    .setPrimaryClip(ClipData.newPlainText("RSS Money Manager CSV", csv))
-                Snackbar.make(activity.findViewById(android.R.id.content), "CSV copied to clipboard!", Snackbar.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Close", null)
-            .show()
+            },
+            bottomButtonLabel = "Copy CSV",
+            elevationDp = 44f
+        )
+        val page = handle.page
+        val outer = page.getChildAt(0) as? LinearLayout
+        val footer = outer?.getChildAt(outer.childCount - 1) as? FrameLayout
+        footer?.getChildAt(0)?.setOnClickListener {
+            (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                .setPrimaryClip(ClipData.newPlainText("RSS Money Manager CSV", csv))
+            Snackbar.make(contentRoot, "CSV copied to clipboard!", Snackbar.LENGTH_SHORT).show()
+        }
+        handle.content.addView(TextView(activity).apply {
+            text = csv
+            textSize = 12f
+            setTextIsSelectable(true)
+            setTextColor(ContextCompat.getColor(activity, R.color.rss_text))
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
+            setPadding(dp(activity, 14), dp(activity, 14), dp(activity, 14), dp(activity, 14))
+        })
     }
 
     private fun resolveFileName(context: Context, uri: Uri): String {

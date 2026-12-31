@@ -300,17 +300,20 @@ object ThemeStudioScreen {
         scrollContent.addView(savedCustomGrid)
 
         fun confirmAndDeleteCustomTheme(theme: AppColorTheme, onRefresh: () -> Unit) {
-            androidx.appcompat.app.AlertDialog.Builder(activity)
-                .setTitle("Delete saved theme?")
-                .setMessage("\"${theme.displayName}\" will be removed. Built-in themes will not be affected.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Delete") { _, _ ->
-                    ThemeManager.deleteCustomTheme(activity, theme.id)
-                    if (selected.id == theme.id) selected = ThemeManager.getColorTheme(activity)
-                    onRefresh()
-                    editCustomButton?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
-                    renderPreview()
-                }.show()
+            IconColorPickerHelper.showActionConfirm(
+                context = activity,
+                icon = "🎨",
+                title = "Delete saved theme?",
+                message = "\"${theme.displayName}\" will be removed. Built-in themes will not be affected.",
+                confirmLabel = "Delete",
+                danger = true
+            ) {
+                ThemeManager.deleteCustomTheme(activity, theme.id)
+                if (selected.id == theme.id) selected = ThemeManager.getColorTheme(activity)
+                onRefresh()
+                editCustomButton?.visibility = if (selected.id.startsWith("custom_")) View.VISIBLE else View.GONE
+                renderPreview()
+            }
         }
 
         fun renderThemeCards(target: LinearLayout, themes: List<AppColorTheme>, customThemes: Boolean) {

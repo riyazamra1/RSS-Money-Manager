@@ -25,7 +25,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.play.core.appupdate.AppUpdateManager
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
@@ -409,15 +408,12 @@ class AppUpdateController(context: Context) {
     }
 
     private fun showDownloadProgressDialog(activity: Activity, release: ApkRelease) {
-        val dialog = Dialog(activity)
+        val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar)
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(activity, 24), dp(activity, 24), dp(activity, 24), dp(activity, 24))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(activity, 22).toFloat()
-                setColor(ContextCompat.getColor(activity, R.color.rss_surface))
-            }
+            gravity = Gravity.CENTER
+            setPadding(dp(activity, 28), dp(activity, 32), dp(activity, 28), dp(activity, 32))
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface))
         }
         val title = TextView(activity).apply {
             text = "Downloading RSS Money Manager"
@@ -486,8 +482,12 @@ class AppUpdateController(context: Context) {
         dialog.setCancelable(false)
         dialog.setCanceledOnTouchOutside(false)
         dialog.show()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        dialog.window?.setLayout(dp(activity, 320), ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setGravity(Gravity.FILL)
+            FullScreenHelper.applyToWindow(this, content)
+        }
         downloadProgressDialog = dialog
         downloadProgressLabel = label
         downloadProgressBar = progress
@@ -679,7 +679,7 @@ class AppUpdateController(context: Context) {
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         releaseDetailsDialog?.dismiss()
-        val dialog = Dialog(activity)
+        val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar)
         val page = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(ContextCompat.getColor(activity, R.color.rss_surface_soft))
@@ -816,14 +816,16 @@ class AppUpdateController(context: Context) {
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
-                    MaterialAlertDialogBuilder(activity)
-                        .setTitle("Postpone this update?")
-                        .setMessage(
-                            "The update will remain available. RSS Money Manager will not download or install it unless you choose Update Now."
-                        )
-                        .setNegativeButton("Keep Update Open", null)
-                        .setPositiveButton("Later") { _, _ -> dialog.dismiss() }
-                        .show()
+                    IconColorPickerHelper.showActionConfirm(
+                        context = activity,
+                        icon = "⏳",
+                        title = "Postpone this update?",
+                        message = "The update will remain available. RSS Money Manager will not download or install it unless you choose Update Now.",
+                        confirmLabel = "Later",
+                        danger = false
+                    ) {
+                        dialog.dismiss()
+                    }
                 }
             }
             val updateNow = TextView(activity).apply {
@@ -895,8 +897,12 @@ class AppUpdateController(context: Context) {
             if (releaseStatusView === status) releaseStatusView = null
         }
         dialog.show()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setGravity(Gravity.FILL)
+            FullScreenHelper.applyToWindow(this, page)
+        }
         releaseDetailsDialog = dialog
     }
 
@@ -904,11 +910,7 @@ class AppUpdateController(context: Context) {
         (value * context.resources.displayMetrics.density).toInt()
 
     private fun showInfo(activity: Activity, title: String, message: String) {
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(title)
-            .setMessage(message)
-            .setPositiveButton("OK", null)
-            .show()
+        IconColorPickerHelper.showActionInfo(activity, "ℹ️", title, message)
     }
 
     private data class ApkRelease(

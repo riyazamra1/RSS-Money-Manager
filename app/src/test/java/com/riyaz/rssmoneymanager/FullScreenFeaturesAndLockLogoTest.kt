@@ -372,6 +372,62 @@ class FullScreenFeaturesAndLockLogoTest {
         assertNotNull(templateEditor.findViewWithTag<View>("icon_color_picker_icon_section"))
     }
 
+    @Test
+    fun accountManagerAndPickersUseFullScreenOverlaysWithoutPopups() {
+        val mainController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val mainActivity = mainController.get()
+        try {
+            ShadowLooper.idleMainLooper()
+            FullScreenHelper.apply(mainActivity)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                assertEquals(
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES,
+                    mainActivity.window.attributes.layoutInDisplayCutoutMode
+                )
+            }
+
+            val booksDialog = AccountBooksUiHelper.showAccountManagerSheet(mainActivity) {}
+            try {
+                assertTrue("Account manager dialog should be showing", booksDialog.isShowing)
+                val attrs = booksDialog.window?.attributes
+                assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, attrs?.width)
+                assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, attrs?.height)
+            } finally {
+                booksDialog.dismiss()
+            }
+        } finally {
+            mainController.pause().stop()
+            ShadowLooper.idleMainLooper()
+            mainController.destroy()
+            ShadowLooper.idleMainLooper()
+        }
+
+        val walletController = Robolectric.buildActivity(AddWalletActivity::class.java).setup()
+        val walletActivity = walletController.get()
+        try {
+            ShadowLooper.idleMainLooper()
+            walletActivity.findViewById<View>(R.id.wallet_currency_selector_row).performClick()
+            ShadowLooper.idleMainLooper()
+            val root = walletActivity.findViewById<ViewGroup>(android.R.id.content)
+            assertNotNull(
+                "Wallet currency picker must open full-screen single-choice overlay",
+                root.findViewWithTag<View>("single_choice_fullscreen")
+            )
+            assertNull("Wallet currency picker must not open an AlertDialog", ShadowDialog.getLatestDialog())
+            walletActivity.onBackPressedDispatcher.onBackPressed()
+            ShadowLooper.idleMainLooper()
+            assertNull(
+                "Back press must dismiss full-screen currency overlay",
+                root.findViewWithTag<View>("single_choice_fullscreen")
+            )
+        } finally {
+            walletController.pause().stop()
+            ShadowLooper.idleMainLooper()
+            walletController.destroy()
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
     private fun findEditText(root: View): EditText? {
         if (root is EditText) return root
         if (root is ViewGroup) {

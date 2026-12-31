@@ -7,7 +7,6 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -27,6 +26,7 @@ class CategoryChildManagerActivity : AppCompatActivity() {
     private lateinit var list: RecyclerView
     private lateinit var adapter: ChildAdapter
     private val children = mutableListOf<String>()
+    private val activeOverlays = mutableListOf<View>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applySavedAppearance(this)
@@ -60,6 +60,16 @@ class CategoryChildManagerActivity : AppCompatActivity() {
             override fun clearView(rv: RecyclerView, vh: RecyclerView.ViewHolder) { super.clearView(rv, vh); saveOrder() }
         }
         ItemTouchHelper(callback).attachToRecyclerView(list)
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (activeOverlays.isNotEmpty()) {
+                    val top = activeOverlays.removeAt(activeOverlays.lastIndex)
+                    (top.parent as? android.view.ViewGroup)?.removeView(top)
+                } else {
+                    finish()
+                }
+            }
+        })
         loadChildren()
     }
 
@@ -82,19 +92,34 @@ class CategoryChildManagerActivity : AppCompatActivity() {
     }
 
     private fun addChild() {
-        val input = EditText(this).apply { hint = "Child category name" }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Add child category").setView(input)
-            .setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
+        val root = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        val input = IconColorPickerHelper.styledEditText(this, "Child category name")
+        lateinit var handle: IconColorPickerHelper.FullScreenOverlayHandle
+        handle = IconColorPickerHelper.openFullScreenOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = "Add child category",
+            screenTag = "add_child_category_fullscreen",
+            bottomButtonLabel = "Save",
+            onBottomButton = {
                 val name = input.text.toString().trim()
                 val all = CategoryIconHelper.loadOrderedCategories(this, categoryType).toMutableList()
-                if (name.isBlank() || all.any { it.equals(name, true) }) { Toast.makeText(this, "Enter a unique category name", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
-                all.add(name)
-                CategoryIconHelper.setCategoryType(this, name, categoryType, categoryType)
-                CategoryIconHelper.setParentCategory(this, name, parentName, categoryType)
-                CategoryIconHelper.saveOrderedCategories(this, all, categoryType)
-                RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
-                loadChildren()
-            }.show()
+                if (name.isBlank() || all.any { it.equals(name, true) }) {
+                    Toast.makeText(this, "Enter a unique category name", Toast.LENGTH_SHORT).show()
+                } else {
+                    all.add(name)
+                    CategoryIconHelper.setCategoryType(this, name, categoryType, categoryType)
+                    CategoryIconHelper.setParentCategory(this, name, parentName, categoryType)
+                    CategoryIconHelper.saveOrderedCategories(this, all, categoryType)
+                    RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
+                    handle.dismiss()
+                    loadChildren()
+                }
+            },
+            elevationDp = 42f
+        )
+        handle.content.addView(input)
     }
 
     private fun editChild(name: String) {
@@ -106,22 +131,28 @@ class CategoryChildManagerActivity : AppCompatActivity() {
     }
 
     private fun deleteChild(name: String) {
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Delete child category?")
-            .setMessage("Delete '$name'?").setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ ->
-                lifecycleScope.launch {
-                    val used = withContext(Dispatchers.IO) {
-                        AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
-                            .any { it.category.equals(name, true) && it.type.equals(categoryType, true) }
-                    }
-                    if (used) { Toast.makeText(this@CategoryChildManagerActivity, "Cannot delete: transactions use this category.", Toast.LENGTH_LONG).show(); return@launch }
-                    val all = CategoryIconHelper.loadOrderedCategories(this@CategoryChildManagerActivity, categoryType).toMutableList()
-                    all.removeAll { it.equals(name, true) }
-                    CategoryIconHelper.deleteCustomStyle(this@CategoryChildManagerActivity, name, categoryType)
-                    CategoryIconHelper.saveOrderedCategories(this@CategoryChildManagerActivity, all, categoryType)
-                    RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
-                    loadChildren()
+        IconColorPickerHelper.showActionConfirm(
+            context = this,
+            icon = "🗑️",
+            title = "Delete child category?",
+            message = "Delete '$name'?",
+            confirmLabel = "Delete",
+            danger = true
+        ) {
+            lifecycleScope.launch {
+                val used = withContext(Dispatchers.IO) {
+                    AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
+                        .any { it.category.equals(name, true) && it.type.equals(categoryType, true) }
                 }
-            }.show()
+                if (used) { Toast.makeText(this@CategoryChildManagerActivity, "Cannot delete: transactions use this category.", Toast.LENGTH_LONG).show(); return@launch }
+                val all = CategoryIconHelper.loadOrderedCategories(this@CategoryChildManagerActivity, categoryType).toMutableList()
+                all.removeAll { it.equals(name, true) }
+                CategoryIconHelper.deleteCustomStyle(this@CategoryChildManagerActivity, name, categoryType)
+                CategoryIconHelper.saveOrderedCategories(this@CategoryChildManagerActivity, all, categoryType)
+                RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
+                loadChildren()
+            }
+        }
     }
 
     private inner class ChildAdapter : RecyclerView.Adapter<ChildAdapter.Holder>() {

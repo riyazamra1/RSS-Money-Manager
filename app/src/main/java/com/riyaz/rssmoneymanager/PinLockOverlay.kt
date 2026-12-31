@@ -1,5 +1,6 @@
 package com.riyaz.rssmoneymanager
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -16,9 +17,6 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -57,11 +55,10 @@ object PinLockOverlay {
         val requiredPinLength = pinLength.coerceIn(4, 6)
         // Draw edge-to-edge before measuring the design canvas so the footer is
         // included in the usable screen area rather than pushed below a scroll view.
-        val activity = context as? AppCompatActivity
-        val window = activity?.window
+        val activity = context as? Activity ?: context as? AppCompatActivity
+        val window = (context as? AppCompatActivity)?.window ?: activity?.window
         if (window != null) {
-            WindowCompat.setDecorFitsSystemWindows(window, false)
-            WindowInsetsControllerCompat(window, root).hide(WindowInsetsCompat.Type.systemBars())
+            FullScreenHelper.applyToWindow(window, root)
         }
 
         val metrics = context.resources.displayMetrics
@@ -382,14 +379,14 @@ object PinLockOverlay {
         // display bounds and centered directly in the full-screen overlay.
         overlay.addView(designCanvas, designCanvas.layoutParams as FrameLayout.LayoutParams)
         overlay.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewAttachedToWindow(v: View) {
+                androidx.core.view.ViewCompat.requestApplyInsets(root)
+            }
             override fun onViewDetachedFromWindow(v: View) {
                 SecurityManager.isBiometricPromptShowing = false
                 activeBiometricPrompt?.cancelAuthentication()
-                window?.let {
-                    WindowInsetsControllerCompat(it, overlay).show(WindowInsetsCompat.Type.systemBars())
-                    WindowCompat.setDecorFitsSystemWindows(it, true)
-                }
+                activity?.let { FullScreenHelper.apply(it) }
+                androidx.core.view.ViewCompat.requestApplyInsets(root)
             }
         })
 

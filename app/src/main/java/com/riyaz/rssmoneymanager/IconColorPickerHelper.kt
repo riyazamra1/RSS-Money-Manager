@@ -233,9 +233,11 @@ object IconColorPickerHelper {
         }
         dialog.setOnShowListener {
             dialog.window?.setLayout((context.resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(280)), -2)
+            FullScreenHelper.applyToWindow(dialog.window, panel)
         }
         dialog.show()
         dialog.window?.setLayout((context.resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(280)), -2)
+        FullScreenHelper.applyToWindow(dialog.window, panel)
     }
 
     fun showActionInfo(context: Context, icon: String, title: String, message: String) {
@@ -422,6 +424,236 @@ object IconColorPickerHelper {
         }
         handle.content.setPadding(0, dp(context, 8), 0, dp(context, 24))
         handle.content.addView(card)
+    }
+
+    fun openMultiChoiceOverlay(
+        context: Context,
+        root: ViewGroup,
+        activeOverlays: MutableList<View>? = null,
+        title: String,
+        subtitle: String = "",
+        items: List<String>,
+        initialSelected: BooleanArray = BooleanArray(items.size),
+        confirmLabel: String = "Continue",
+        onConfirmed: (BooleanArray) -> Unit,
+        onCanceled: () -> Unit = {}
+    ) {
+        val selected = initialSelected.copyOf(items.size)
+        var resolved = false
+        val handle = openFullScreenOverlay(
+            context = context,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = title,
+            screenTag = "multi_choice_fullscreen",
+            elevationDp = 44f,
+            bottomButtonLabel = confirmLabel,
+            onBottomButton = {
+                resolved = true
+                handleDismissAndInvoke(root, activeOverlays, onConfirmed, selected)
+            }
+        )
+        // Store late dismiss reference via tag/view lookup since onBottomButton runs after handle init.
+        val page = handle.page
+        val outer = page.getChildAt(0) as? LinearLayout
+        val footer = outer?.getChildAt(outer.childCount - 1) as? FrameLayout
+        footer?.getChildAt(0)?.setOnClickListener {
+            resolved = true
+            handle.dismiss()
+            onConfirmed(selected)
+        }
+        page.findViewWithTag<View>("multi_choice_fullscreen_back_button")?.setOnClickListener {
+            handle.dismiss()
+            if (!resolved) onCanceled()
+        }
+        if (subtitle.isNotBlank()) {
+            handle.content.addView(TextView(context).apply {
+                text = subtitle
+                textSize = 14f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_muted))
+                setPadding(dp(context, 20), dp(context, 10), dp(context, 20), dp(context, 12))
+            })
+        }
+        val accent = ThemeManager.getColorTheme(context).accent
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        items.forEachIndexed { index, label ->
+            val checkMark = TextView(context).apply {
+                textSize = 18f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(context, 30), dp(context, 30)).apply {
+                    marginEnd = dp(context, 14)
+                }
+            }
+            fun syncCheck() {
+                val isChecked = selected[index]
+                checkMark.text = if (isChecked) "✓" else ""
+                checkMark.setTextColor(if (isChecked) Color.WHITE else Color.TRANSPARENT)
+                checkMark.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(context, 8).toFloat()
+                    if (isChecked) {
+                        setColor(accent)
+                    } else {
+                        setColor(ContextCompat.getColor(context, R.color.rss_surface_soft))
+                        setStroke(dp(context, 2), ContextCompat.getColor(context, R.color.rss_card_border))
+                    }
+                }
+            }
+            syncCheck()
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(context, 20), dp(context, 15), dp(context, 20), dp(context, 15))
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    selected[index] = !selected[index]
+                    syncCheck()
+                }
+            }
+            row.addView(checkMark)
+            row.addView(TextView(context).apply {
+                text = label
+                textSize = 15.5f
+                setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            card.addView(row)
+            if (index < items.lastIndex) {
+                card.addView(View(context).apply {
+                    setBackgroundColor(ContextCompat.getColor(context, R.color.rss_card_border))
+                    layoutParams = LinearLayout.LayoutParams(-1, dp(context, 1)).apply {
+                        marginStart = dp(context, 20)
+                    }
+                })
+            }
+        }
+        handle.content.setPadding(0, dp(context, 8), 0, dp(context, 24))
+        handle.content.addView(card)
+    }
+
+    private fun handleDismissAndInvoke(
+        @Suppress("UNUSED_PARAMETER") root: ViewGroup,
+        @Suppress("UNUSED_PARAMETER") activeOverlays: MutableList<View>?,
+        onConfirmed: (BooleanArray) -> Unit,
+        selected: BooleanArray
+    ) {
+        onConfirmed(selected)
+    }
+
+    fun openMultiActionInfoOverlay(
+        context: Context,
+        root: ViewGroup,
+        activeOverlays: MutableList<View>? = null,
+        icon: String,
+        title: String,
+        message: String,
+        actions: List<Triple<String, Boolean, () -> Unit>>,
+        extraLinkLabel: String? = null,
+        onExtraLink: (() -> Unit)? = null,
+        onCanceled: () -> Unit = {}
+    ) {
+        var resolved = false
+        val handle = openFullScreenOverlay(
+            context = context,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = title,
+            screenTag = "multi_action_fullscreen",
+            elevationDp = 44f
+        )
+        handle.page.findViewWithTag<View>("multi_action_fullscreen_back_button")?.setOnClickListener {
+            handle.dismiss()
+            if (!resolved) onCanceled()
+        }
+        val accent = ThemeManager.getColorTheme(context).accent
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(context, R.color.rss_surface))
+            setPadding(dp(context, 18), dp(context, 18), dp(context, 18), dp(context, 18))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 16) }
+        }
+        val headerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 14) }
+        }
+        headerRow.addView(TextView(context).apply {
+            text = icon.ifBlank { "📦" }
+            textSize = 24f
+            gravity = Gravity.CENTER
+            background = badgeDrawable(accent)
+            layoutParams = LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)).apply {
+                marginEnd = dp(context, 14)
+            }
+        })
+        headerRow.addView(TextView(context).apply {
+            text = title
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        card.addView(headerRow)
+        card.addView(TextView(context).apply {
+            text = message
+            textSize = 14.5f
+            setLineSpacing(dp(context, 4).toFloat(), 1.15f)
+            setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+        })
+        if (!extraLinkLabel.isNullOrBlank() && onExtraLink != null) {
+            card.addView(TextView(context).apply {
+                text = extraLinkLabel
+                textSize = 14.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(accent)
+                setPadding(0, dp(context, 14), 0, dp(context, 4))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    resolved = true
+                    handle.dismiss()
+                    onExtraLink()
+                }
+            })
+        }
+        handle.content.addView(card)
+
+        actions.forEach { (label, primary, callback) ->
+            handle.content.addView(TextView(context).apply {
+                text = label
+                textSize = 15.5f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                if (primary) {
+                    ThemeManager.applyAccentPill(this)
+                } else {
+                    setTextColor(ContextCompat.getColor(context, R.color.rss_text))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(context, 18).toFloat()
+                        setColor(ContextCompat.getColor(context, R.color.rss_surface))
+                        setStroke(dp(context, 1), ContextCompat.getColor(context, R.color.rss_card_border))
+                    }
+                }
+                layoutParams = LinearLayout.LayoutParams(-1, dp(context, 52)).apply {
+                    bottomMargin = dp(context, 10)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    resolved = true
+                    handle.dismiss()
+                    callback()
+                }
+            })
+        }
     }
 
     fun buildDetailRow(

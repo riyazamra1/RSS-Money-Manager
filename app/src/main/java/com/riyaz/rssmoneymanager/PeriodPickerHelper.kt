@@ -322,6 +322,11 @@ object PeriodPickerBottomSheet {
         } else {
             fallbackDialog?.setContentView(overlayRoot)
             fallbackDialog?.show()
+            fallbackDialog?.window?.apply {
+                setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                setGravity(Gravity.FILL)
+                FullScreenHelper.applyToWindow(this, overlayRoot)
+            }
         }
     }
 }

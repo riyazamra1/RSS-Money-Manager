@@ -21,7 +21,6 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -38,7 +37,7 @@ object AccountBooksUiHelper {
         activity: Activity,
         onAccountOrDataChanged: () -> Unit = {}
     ): Dialog {
-        val dialog = Dialog(activity)
+        val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
 
         val density = activity.resources.displayMetrics.density
@@ -56,29 +55,8 @@ object AccountBooksUiHelper {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(20))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadii = floatArrayOf(
-                    dp(24).toFloat(), dp(24).toFloat(),
-                    dp(24).toFloat(), dp(24).toFloat(),
-                    0f, 0f, 0f, 0f
-                )
-                setColor(surfaceColor)
-            }
+            setBackgroundColor(surfaceColor)
         }
-
-        // Top drag handle
-        root.addView(View(activity).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(42), dp(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(14)
-            }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(2).toFloat()
-                setColor(borderColor)
-            }
-        })
 
         // Header row: title + signed-in user email + close button
         val authStore = AuthAccountStore(activity)
@@ -361,22 +339,24 @@ object AccountBooksUiHelper {
                         contentDescription = "Delete account ${book.name}"
                         layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
                         setOnClickListener {
-                            MaterialAlertDialogBuilder(activity)
-                                .setTitle("Delete Account \"${book.name}\"?")
-                                .setMessage("All transactions, wallets, and budgets inside \"${book.name}\" will be removed. Your other accounts will not be affected.")
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Delete") { _, _ ->
-                                    AccountBookManager.deleteAccount(activity, book.id)
-                                        .onSuccess {
-                                            renderAccountsList()
-                                            onAccountOrDataChanged()
-                                            Toast.makeText(activity, "Deleted account ${book.name}", Toast.LENGTH_SHORT).show()
-                                        }
-                                        .onFailure { err ->
-                                            Toast.makeText(activity, err.localizedMessage ?: "Cannot delete account", Toast.LENGTH_SHORT).show()
-                                        }
-                                }
-                                .show()
+                            IconColorPickerHelper.showActionConfirm(
+                                context = activity,
+                                icon = "🗑️",
+                                title = "Delete Account \"${book.name}\"?",
+                                message = "All transactions, wallets, and budgets inside \"${book.name}\" will be removed. Your other accounts will not be affected.",
+                                confirmLabel = "Delete",
+                                danger = true
+                            ) {
+                                AccountBookManager.deleteAccount(activity, book.id)
+                                    .onSuccess {
+                                        renderAccountsList()
+                                        onAccountOrDataChanged()
+                                        Toast.makeText(activity, "Deleted account ${book.name}", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .onFailure { err ->
+                                        Toast.makeText(activity, err.localizedMessage ?: "Cannot delete account", Toast.LENGTH_SHORT).show()
+                                    }
+                            }
                         }
                     })
                 }
@@ -432,13 +412,14 @@ object AccountBooksUiHelper {
 
         renderAccountsList()
 
-        dialog.setContentView(root)
+        dialog.setContentView(root, ViewGroup.LayoutParams(-1, -1))
         dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setGravity(Gravity.BOTTOM)
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setBackgroundDrawable(ColorDrawable(surfaceColor))
+            setGravity(Gravity.FILL)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         dialog.show()
+        FullScreenHelper.applyToWindow(dialog.window, root)
         return dialog
     }
 
@@ -447,7 +428,7 @@ object AccountBooksUiHelper {
         existingBook: UserAccountBook? = null,
         onSaved: (UserAccountBook) -> Unit = {}
     ) {
-        val rootGroup = activity.window.decorView as? ViewGroup ?: return
+        val rootGroup = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
         val density = activity.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
 
@@ -681,41 +662,41 @@ object AccountBooksUiHelper {
                 val enteredName = nameInput.text?.toString()?.trim().orEmpty()
                 if (enteredName.isBlank()) {
                     Toast.makeText(activity, "Please enter an account name", Toast.LENGTH_SHORT).show()
-                    return@openFullScreenOverlay
-                }
-                val result = if (existingBook == null) {
-                    val openingMinor = CurrencyManager.parseMinor(openingInput?.text?.toString().orEmpty())
-                    AccountBookManager.createAccount(
-                        context = activity,
-                        name = enteredName,
-                        icon = selectedIcon,
-                        colorHex = selectedColorHex,
-                        currencyCode = selectedCurrencyCode,
-                        openingCashMinor = openingMinor,
-                        switchImmediately = true
-                    )
                 } else {
-                    AccountBookManager.updateAccount(
-                        context = activity,
-                        accountId = existingBook.id,
-                        newName = enteredName,
-                        newIcon = selectedIcon,
-                        newColorHex = selectedColorHex
-                    )
+                    val result = if (existingBook == null) {
+                        val openingMinor = CurrencyManager.parseMinor(openingInput?.text?.toString().orEmpty())
+                        AccountBookManager.createAccount(
+                            context = activity,
+                            name = enteredName,
+                            icon = selectedIcon,
+                            colorHex = selectedColorHex,
+                            currencyCode = selectedCurrencyCode,
+                            openingCashMinor = openingMinor,
+                            switchImmediately = true
+                        )
+                    } else {
+                        AccountBookManager.updateAccount(
+                            context = activity,
+                            accountId = existingBook.id,
+                            newName = enteredName,
+                            newIcon = selectedIcon,
+                            newColorHex = selectedColorHex
+                        )
+                    }
+                    result
+                        .onSuccess { saved ->
+                            Toast.makeText(
+                                activity,
+                                if (existingBook == null) "Created & switched to ${saved.name}" else "Updated ${saved.name}",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            overlayHandle.dismiss()
+                            onSaved(saved)
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(activity, err.localizedMessage ?: "Failed to save account", Toast.LENGTH_SHORT).show()
+                        }
                 }
-                result
-                    .onSuccess { saved ->
-                        Toast.makeText(
-                            activity,
-                            if (existingBook == null) "Created & switched to ${saved.name}" else "Updated ${saved.name}",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        overlayHandle.dismiss()
-                        onSaved(saved)
-                    }
-                    .onFailure { err ->
-                        Toast.makeText(activity, err.localizedMessage ?: "Failed to save account", Toast.LENGTH_SHORT).show()
-                    }
             },
             elevationDp = 42f
         )

@@ -20,7 +20,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Switch
 import androidx.core.content.ContextCompat
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -523,9 +522,7 @@ object FeatureScreensOverlay {
                 }
                 detailCard.addView(withdrawBtn)
 
-                // Assigned after the detail UI is built; listeners run only after setup completes.
-                var refreshDetail: () -> Unit = {}
-
+                var suppressGoalSwitch = false
                 val goalWalletSwitchRow = Switch(context).apply {
                     text = "Update Wallet & Transactions: ${if (g.updateWalletAndTransactions) "ON" else "OFF"}"
                     textSize = 13.5f
@@ -533,6 +530,7 @@ object FeatureScreensOverlay {
                     isChecked = g.updateWalletAndTransactions
                     layoutParams = LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) }
                     setOnCheckedChangeListener { _, checked ->
+                        if (suppressGoalSwitch) return@setOnCheckedChangeListener
                         val curGoal = goals.getOrNull(realIndex) ?: g
                         if (checked && WalletIntegrationHelper.resolveRealWallet(context, curGoal.walletName) == null) {
                             WalletIntegrationHelper.promptWalletSelection(
@@ -550,7 +548,9 @@ object FeatureScreensOverlay {
                                     refreshList()
                                 },
                                 onCanceled = {
+                                    suppressGoalSwitch = true
                                     isChecked = false
+                                    suppressGoalSwitch = false
                                     text = "Update Wallet & Transactions: OFF"
                                 }
                             )
@@ -635,7 +635,7 @@ object FeatureScreensOverlay {
                 val historyContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 detailHandle.content.addView(historyContainer)
 
-                refreshDetail = fun() {
+                fun refreshDetail() {
                     val curGoal = goals.getOrNull(realIndex) ?: return
                     val rem = (curGoal.targetMinor - curGoal.currentMinor).coerceAtLeast(0L)
                     val pctFloat = if (curGoal.targetMinor > 0L) {
@@ -2256,6 +2256,7 @@ object FeatureScreensOverlay {
                                 topMargin = dp(12); bottomMargin = dp(8)
                             }
                         })
+                        var suppressDebtSwitch = false
                         val detailWalletSwitch = Switch(context).apply {
                             text = "Update Wallet & Transactions: ${if (!debt.dontUseWallet) "ON" else "OFF"}"
                             textSize = 14f
@@ -2263,6 +2264,7 @@ object FeatureScreensOverlay {
                             isChecked = !debt.dontUseWallet
                             layoutParams = LinearLayout.LayoutParams(-1, dp(48))
                             setOnCheckedChangeListener { _, checked ->
+                                if (suppressDebtSwitch) return@setOnCheckedChangeListener
                                 if (checked && WalletIntegrationHelper.resolveRealWallet(context, debt.walletName) == null) {
                                     WalletIntegrationHelper.promptWalletSelection(
                                         context = context,
@@ -2279,7 +2281,9 @@ object FeatureScreensOverlay {
                                             refreshList()
                                         },
                                         onCanceled = {
+                                            suppressDebtSwitch = true
                                             isChecked = false
+                                            suppressDebtSwitch = false
                                             text = "Update Wallet & Transactions: OFF"
                                         }
                                     )
@@ -3108,6 +3112,7 @@ object FeatureScreensOverlay {
                                 topMargin = dp(14); bottomMargin = dp(8)
                             }
                         })
+                        var suppressAutoSwitch = false
                         val detailAutoSwitch = Switch(context).apply {
                             text = "Update Wallet & Transactions: ${if (s.autoUpdateWallet) "ON" else "OFF"}"
                             textSize = 14f
@@ -3115,6 +3120,7 @@ object FeatureScreensOverlay {
                             isChecked = s.autoUpdateWallet
                             layoutParams = LinearLayout.LayoutParams(-1, dp(48))
                             setOnCheckedChangeListener { _, checked ->
+                                if (suppressAutoSwitch) return@setOnCheckedChangeListener
                                 if (checked && WalletIntegrationHelper.resolveRealWallet(context, s.wallet) == null) {
                                     WalletIntegrationHelper.promptWalletSelection(
                                         context = context,
@@ -3131,7 +3137,9 @@ object FeatureScreensOverlay {
                                             onScheduleChanged()
                                         },
                                         onCanceled = {
+                                            suppressAutoSwitch = true
                                             isChecked = false
+                                            suppressAutoSwitch = false
                                             text = "Update Wallet & Transactions: OFF"
                                         }
                                     )

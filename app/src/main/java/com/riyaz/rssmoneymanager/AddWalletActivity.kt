@@ -14,10 +14,10 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.riyaz.rssmoneymanager.databinding.ActivityAddWalletBinding
 import kotlinx.coroutines.Dispatchers
@@ -61,12 +61,25 @@ class AddWalletActivity : AppCompatActivity() {
     private var walletOnlineResults: List<OnlineIconSearchHelper.OnlineIconResult> = emptyList()
     private var walletOnlineSearchJob: Job? = null
     private var isSavingWallet: Boolean = false
+    private val activeOverlays = mutableListOf<View>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applySavedAppearance(this)
         super.onCreate(savedInstanceState)
         binding = ActivityAddWalletBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (activeOverlays.isNotEmpty()) {
+                    val top = activeOverlays.removeAt(activeOverlays.lastIndex)
+                    (top.parent as? android.view.ViewGroup)?.removeView(top)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
 
         CategoryIconHelper.init(this)
 
@@ -163,19 +176,23 @@ class AddWalletActivity : AppCompatActivity() {
 
         binding.walletCurrencySelectorRow.setOnClickListener {
             val all = CurrencyManager.SUPPORTED_CURRENCIES
-            val labels = all.map { "${it.code} (${it.symbol}) — ${it.name}" }.toTypedArray()
+            val labels = all.map { "${it.code} (${it.symbol}) — ${it.name}" }
             val curIdx = all.indexOfFirst { it.code.equals(selectedCurrencyCode, true) }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Wallet Currency")
-                .setSingleChoiceItems(labels, curIdx) { d, which ->
+            IconColorPickerHelper.openSingleChoiceOverlay(
+                context = this,
+                root = findViewById(android.R.id.content),
+                activeOverlays = activeOverlays,
+                title = "Wallet Currency",
+                items = labels,
+                selectedIndex = curIdx,
+                onSelected = { which ->
                     val picked = all[which]
                     selectedCurrencyCode = picked.code
                     binding.walletCurrencyPrefix.text = picked.symbol
                     binding.walletCurrencyValue.text = "${picked.code} - ${picked.symbol}"
                     updateLivePreview()
-                    d.dismiss()
                 }
-                .show()
+            )
         }
 
         binding.walletExcludeSwitch.setOnCheckedChangeListener { _, checked ->
@@ -772,37 +789,40 @@ class AddWalletActivity : AppCompatActivity() {
                 }
             }
             if (inUse) {
-                MaterialAlertDialogBuilder(this@AddWalletActivity)
-                    .setIcon(R.drawable.ic_action_delete)
-                    .setTitle("Wallet is in use")
-                    .setMessage("\"$targetName\" has transaction history, a split allocation, or a transfer reference. Move or remove those transactions before deleting this wallet.")
-                    .setPositiveButton("OK", null).show()
+                IconColorPickerHelper.showActionInfo(
+                    context = this@AddWalletActivity,
+                    icon = "🔒",
+                    title = "Wallet is in use",
+                    message = "\"$targetName\" has transaction history, a split allocation, or a transfer reference. Move or remove those transactions before deleting this wallet."
+                )
                 return@launch
             }
-            MaterialAlertDialogBuilder(this@AddWalletActivity)
-                .setIcon(R.drawable.ic_action_delete)
-                .setTitle("Delete Wallet")
-                .setMessage("Delete \"$targetName\"? This wallet has no linked transactions.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Delete") { _, _ ->
-                    val arr = loadWalletsArray()
-                    val kept = JSONArray()
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.getJSONObject(i)
-                        if (!obj.optString("name").equals(targetName, ignoreCase = true)) kept.put(obj)
-                    }
-                    if (kept.length() == 0) {
-                        kept.put(JSONObject().apply {
-                            put("name", "Cash"); put("type", "Cash"); put("openingMinor", 0L)
-                            put("icon", "💵"); put("color", Color.parseColor("#FF5722"))
-                        })
-                    }
-                    prefs.edit().putString("wallets", kept.toString()).putString("wallets_json", kept.toString()).apply()
-                    WidgetDataHelper.refreshAllWidgetsAsync(this@AddWalletActivity)
-                    RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
-                    setResult(RESULT_OK)
-                    finish()
-                }.show()
+            IconColorPickerHelper.showActionConfirm(
+                context = this@AddWalletActivity,
+                icon = "🗑️",
+                title = "Delete Wallet",
+                message = "Delete \"$targetName\"? This wallet has no linked transactions.",
+                confirmLabel = "Delete",
+                danger = true
+            ) {
+                val arr = loadWalletsArray()
+                val kept = JSONArray()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    if (!obj.optString("name").equals(targetName, ignoreCase = true)) kept.put(obj)
+                }
+                if (kept.length() == 0) {
+                    kept.put(JSONObject().apply {
+                        put("name", "Cash"); put("type", "Cash"); put("openingMinor", 0L)
+                        put("icon", "💵"); put("color", Color.parseColor("#FF5722"))
+                    })
+                }
+                prefs.edit().putString("wallets", kept.toString()).putString("wallets_json", kept.toString()).apply()
+                WidgetDataHelper.refreshAllWidgetsAsync(this@AddWalletActivity)
+                RssCoreSyncManager.markLocalDataChanged(applicationContext, triggerPush = true)
+                setResult(RESULT_OK)
+                finish()
+            }
         }
     }
 

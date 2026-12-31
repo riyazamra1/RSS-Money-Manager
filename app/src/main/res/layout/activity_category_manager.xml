@@ -2,8 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/rss_surface_soft"
-    android:fitsSystemWindows="true">
+    android:background="@color/rss_surface_soft">
 
     <!-- PAGE 1: FULL-SCREEN CATEGORY GRID / LIST VIEW -->
     <LinearLayout

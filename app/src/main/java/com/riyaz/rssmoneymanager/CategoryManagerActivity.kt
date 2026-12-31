@@ -69,6 +69,7 @@ class CategoryManagerActivity : AppCompatActivity() {
     private var pickerOnlineSearchJob: Job? = null
     private var pickerOnlineResults: List<OnlineIconSearchHelper.OnlineIconResult> = emptyList()
     private var pickerQuery: String = ""
+    private val activeOverlays = mutableListOf<View>()
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         return SwipeTabNavigator.dispatchActivityTouchEvent(
@@ -159,6 +160,11 @@ class CategoryManagerActivity : AppCompatActivity() {
     private fun setupBackHandling() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (activeOverlays.isNotEmpty()) {
+                    val top = activeOverlays.removeAt(activeOverlays.lastIndex)
+                    (top.parent as? android.view.ViewGroup)?.removeView(top)
+                    return
+                }
                 when {
                     binding.categoryIconPickerPage.visibility == View.VISIBLE -> {
                         binding.categoryIconPickerPage.visibility = View.GONE
@@ -423,15 +429,21 @@ class CategoryManagerActivity : AppCompatActivity() {
             val topLevel = editorCategories.filter {
                 !it.equals(editingOriginalName, true) && CategoryIconHelper.getParentCategory(this, it, editorType).isBlank()
             }
-            val opts = (listOf("None (Top level)") + topLevel).toTypedArray()
+            val opts = listOf("None (Top level)") + topLevel
             val curIdx = if (editorParent.isBlank()) 0 else opts.indexOfFirst { it.equals(editorParent, true) }.coerceAtLeast(0)
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                .setTitle("Parent Category")
-                .setSingleChoiceItems(opts, curIdx) { d, which ->
+            val root = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return@setOnClickListener
+            IconColorPickerHelper.openSingleChoiceOverlay(
+                context = this,
+                root = root,
+                activeOverlays = activeOverlays,
+                title = "Parent Category",
+                items = opts,
+                selectedIndex = curIdx,
+                onSelected = { which ->
                     editorParent = if (which == 0) "" else opts[which]
                     binding.editorParentSelector.text = if (editorParent.isBlank()) "None (Top level) ▾" else "$editorParent ▾"
-                    d.dismiss()
-                }.show()
+                }
+            )
         }
         autoDetectOnlineEnabled = prefs.getBoolean(KEY_AUTO_DETECT_ONLINE, true)
         binding.editorAutoDetectSwitch.isChecked = autoDetectOnlineEnabled
@@ -1407,11 +1419,15 @@ class CategoryManagerActivity : AppCompatActivity() {
         val isDefault = CategoryIconHelper.isDefaultCategory(catName)
         val badge = CategoryIconHelper.badgeForCategory(catName, this, activeCategoryType())
         val parent = CategoryIconHelper.getParentCategory(this, catName, activeCategoryType())
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle(catName)
-            .setItems(arrayOf("View", "Edit", "Duplicate", "Delete")) { _, which ->
-                when (which) {
-                    0 -> IconColorPickerHelper.showActionInfo(
+        val root = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        IconColorPickerHelper.openOptionsOverlay(
+            context = this,
+            root = root,
+            activeOverlays = activeOverlays,
+            title = catName,
+            options = listOf(
+                "View" to {
+                    IconColorPickerHelper.showActionInfo(
                         this,
                         badge.emoji,
                         catName,
@@ -1421,22 +1437,23 @@ class CategoryManagerActivity : AppCompatActivity() {
                             if (isDefault) "Built-in default category" else "Custom category"
                         ).joinToString("\n")
                     )
-                    1 -> openEditor(existingCategoryName = catName)
-                    2 -> {
-                        var copyName = "$catName (Copy)"
-                        var suffix = 2
-                        while (categories.any { it.equals(copyName, true) }) { copyName = "$catName (Copy $suffix)"; suffix++ }
-                        val index = categories.indexOfFirst { it.equals(catName, true) }
-                        categories.add((index + 1).coerceIn(0, categories.size), copyName)
-                        CategoryIconHelper.setCategoryType(this, copyName, activeCategoryType())
-                        if (parent.isNotBlank()) CategoryIconHelper.setParentCategory(this, copyName, parent)
-                        persistCategories()
-                        renderCategories()
-                        android.widget.Toast.makeText(this, "Duplicated as $copyName", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                    3 -> confirmDeleteCategory(catName)
-                }
-            }.show()
+                },
+                "Edit" to { openEditor(existingCategoryName = catName) },
+                "Duplicate" to {
+                    var copyName = "$catName (Copy)"
+                    var suffix = 2
+                    while (categories.any { it.equals(copyName, true) }) { copyName = "$catName (Copy $suffix)"; suffix++ }
+                    val index = categories.indexOfFirst { it.equals(catName, true) }
+                    categories.add((index + 1).coerceIn(0, categories.size), copyName)
+                    CategoryIconHelper.setCategoryType(this, copyName, activeCategoryType())
+                    if (parent.isNotBlank()) CategoryIconHelper.setParentCategory(this, copyName, parent)
+                    persistCategories()
+                    renderCategories()
+                    android.widget.Toast.makeText(this, "Duplicated as $copyName", android.widget.Toast.LENGTH_SHORT).show()
+                },
+                "Delete" to { confirmDeleteCategory(catName) }
+            )
+        )
     }
     private fun moveCategoryInVisibleOrder(filtered: List<String>, catName: String, delta: Int) {
         val visibleIdx = filtered.indexOfFirst { it.equals(catName, true) }
@@ -1751,33 +1768,36 @@ class CategoryManagerActivity : AppCompatActivity() {
             Snackbar.make(binding.root, "Default categories cannot be deleted", Snackbar.LENGTH_SHORT).show()
             return
         }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("Delete category?")
-            .setMessage("Delete '$parentName'? Any child categories will become top-level categories. Existing transactions will be preserved.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ ->
-                lifecycleScope.launch {
-                    val type = activeCategoryType()
-                    val transactions = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                        AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
-                    }
-                    if (transactions.any { it.category.equals(parentName, true) && it.type.equals(type, true) }) {
-                        Snackbar.make(binding.root, "Cannot delete '$parentName': transactions use this category.", Snackbar.LENGTH_LONG).show()
-                        return@launch
-                    }
-                    val children = categories.filter {
-                        CategoryIconHelper.getParentCategory(this@CategoryManagerActivity, it, type).equals(parentName, true)
-                    }
-                    children.forEach { CategoryIconHelper.setParentCategory(this@CategoryManagerActivity, it, "", type) }
-                    categories.removeAll { it.equals(parentName, true) }
-                    CategoryIconHelper.deleteCustomStyle(this@CategoryManagerActivity, parentName, type)
-                    persistCategories()
-                    binding.categoryEditorPage.visibility = View.GONE
-                    binding.categoryMainPage.visibility = View.VISIBLE
-                    renderCategories()
-                    Snackbar.make(binding.root, "Deleted '$parentName'; " + children.size + " child categories promoted.", Snackbar.LENGTH_LONG).show()
+        IconColorPickerHelper.showActionConfirm(
+            context = this,
+            icon = "🗑️",
+            title = "Delete category?",
+            message = "Delete '$parentName'? Any child categories will become top-level categories. Existing transactions will be preserved.",
+            confirmLabel = "Delete",
+            danger = true
+        ) {
+            lifecycleScope.launch {
+                val type = activeCategoryType()
+                val transactions = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    AppDatabase.getInstance(applicationContext).transactionDao().getAllTransactionsSnapshot()
                 }
-            }.show()
+                if (transactions.any { it.category.equals(parentName, true) && it.type.equals(type, true) }) {
+                    Snackbar.make(binding.root, "Cannot delete '$parentName': transactions use this category.", Snackbar.LENGTH_LONG).show()
+                    return@launch
+                }
+                val children = categories.filter {
+                    CategoryIconHelper.getParentCategory(this@CategoryManagerActivity, it, type).equals(parentName, true)
+                }
+                children.forEach { CategoryIconHelper.setParentCategory(this@CategoryManagerActivity, it, "", type) }
+                categories.removeAll { it.equals(parentName, true) }
+                CategoryIconHelper.deleteCustomStyle(this@CategoryManagerActivity, parentName, type)
+                persistCategories()
+                binding.categoryEditorPage.visibility = View.GONE
+                binding.categoryMainPage.visibility = View.VISIBLE
+                renderCategories()
+                Snackbar.make(binding.root, "Deleted '$parentName'; " + children.size + " child categories promoted.", Snackbar.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun activeCategoryType(): String = if (activeTypeTab == "INCOME") "Income" else "Expense"

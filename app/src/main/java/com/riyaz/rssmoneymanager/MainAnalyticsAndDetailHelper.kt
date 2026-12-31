@@ -1,6 +1,5 @@
 package com.riyaz.rssmoneymanager
 
-import android.app.Activity
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
@@ -19,7 +18,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -706,7 +704,7 @@ object MainAnalyticsAndDetailHelper {
             incomeTab.setOnClickListener { selectCategoryTypeTab("Income") }
             expenseTab.setOnClickListener { selectCategoryTypeTab("Expense") }
 
-            categoryDialog = Dialog(context).apply {
+            categoryDialog = Dialog(context, android.R.style.Theme_DeviceDefault_NoActionBar).apply {
                 setContentView(categoryPage)
             }
             renderCategoryChoices()
@@ -717,6 +715,7 @@ object MainAnalyticsAndDetailHelper {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             categoryDialog?.let { dlg ->
+                FullScreenHelper.applyToWindow(dlg.window, categoryPage)
                 SwipeTabNavigator.installDialogSwipe(
                     dialog = dlg,
                     tabCount = 2,
@@ -727,66 +726,20 @@ object MainAnalyticsAndDetailHelper {
             }
         }
         walletChip.setOnClickListener {
-            val walletContent = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(context, 18), dp(context, 8), dp(context, 18), dp(context, 8))
-            }
-            val walletScroll = ScrollView(context).apply {
-                isFillViewport = true
-                addView(walletContent)
-            }
-            var walletDialog: androidx.appcompat.app.AlertDialog? = null
-            val savedWalletMap = WalletIconHelper.loadSavedWalletMap(context)
-            fun walletChoice(label: String, isAll: Boolean) {
-                val badge = if (isAll) CategoryBadge("👛", Color.parseColor("#0D8BFF"), Color.parseColor("#E6F4FF"))
-                    else WalletIconHelper.resolveBadge(context, label, savedWalletMap)
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(context, 10), dp(context, 10), dp(context, 10), dp(context, 10))
-                    isClickable = true
-                    setOnClickListener {
-                        selectedWallet = if (isAll) null else label
-                        renderResults()
-                        walletDialog?.dismiss()
-                    }
+            val opts = listOf("All wallets") + wallets.distinct()
+            val cur = if (selectedWallet == null) 0 else opts.indexOfFirst { it.equals(selectedWallet, true) }.coerceAtLeast(0)
+            IconColorPickerHelper.openSingleChoiceOverlay(
+                context = context,
+                root = root,
+                activeOverlays = activeOverlays,
+                title = "Filter Wallet",
+                items = opts,
+                selectedIndex = cur,
+                onSelected = { which ->
+                    selectedWallet = if (which == 0) null else opts[which]
+                    renderResults()
                 }
-                val iconView: View = if (isAll) {
-                    TextView(context).apply {
-                        text = badge.emoji
-                        textSize = 19f
-                        gravity = Gravity.CENTER
-                        background = CategoryIconHelper.colorfulBadgeDrawable(badge, solidVibrant = true)
-                        layoutParams = LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)).apply {
-                            marginEnd = dp(context, 12)
-                        }
-                    }
-                } else {
-                    WalletIconHelper.createWalletIconView(
-                        context = context,
-                        walletName = label,
-                        sizeDp = 40,
-                        metaMap = savedWalletMap
-                    ).apply {
-                        (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = dp(context, 12)
-                    }
-                }
-                row.addView(iconView)
-                row.addView(TextView(context).apply {
-                    text = label
-                    textSize = 15f
-                    setTextColor(ContextCompat.getColor(context, R.color.rss_text))
-                })
-                walletContent.addView(row)
-            }
-            walletDialog = MaterialAlertDialogBuilder(context)
-                .setTitle("Filter Wallet")
-                .setView(walletScroll)
-                .setNegativeButton("Close", null)
-                .create()
-            walletChoice("All wallets", true)
-            wallets.distinct().forEach { walletChoice(it, false) }
-            walletDialog?.show()
+            )
         }
         searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -1484,17 +1437,21 @@ object MainAnalyticsAndDetailHelper {
             }
         }
         walletFilterBtn.setOnClickListener {
-            val opts = (listOf("All Wallets") + wallets.distinct()).toTypedArray()
+            val opts = listOf("All Wallets") + wallets.distinct()
             val cur = if (selectedWallet == null) 0 else opts.indexOfFirst { it.equals(selectedWallet, true) }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(context)
-                .setTitle("Select Wallet")
-                .setSingleChoiceItems(opts, cur) { d, which ->
+            IconColorPickerHelper.openSingleChoiceOverlay(
+                context = context,
+                root = root,
+                activeOverlays = activeOverlays,
+                title = "Select Wallet",
+                items = opts,
+                selectedIndex = cur,
+                onSelected = { which ->
                     selectedWallet = if (which == 0) null else opts[which]
-                    d.dismiss()
                     scroll.scrollTo(0, 0)
                     renderStructure()
                 }
-                .show()
+            )
         }
 
         renderStructure()
