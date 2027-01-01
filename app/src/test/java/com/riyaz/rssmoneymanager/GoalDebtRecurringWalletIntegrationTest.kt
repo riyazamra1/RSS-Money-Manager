@@ -517,18 +517,18 @@ class GoalDebtRecurringWalletIntegrationTest {
         )
         assertEquals("Every 2 months on the last day. For 6 time(s).", monthlyLastDay.formatRepeatSentence())
 
-        val daily = monthlyUntil.copy(frequency = "Daily", interval = 1, endType = RecurringSpec.END_NEVER)
+        val daily = monthlyUntil.copy(frequency = "Daily", interval = 1, endType = RecurringSpec.END_FOREVER)
         assertEquals("Every day.", daily.formatRepeatSentence())
 
         val weekly = monthlyUntil.copy(
             frequency = "Weekly",
             interval = 1,
             weeklyDaysCsv = "${Calendar.MONDAY},${Calendar.FRIDAY}",
-            endType = RecurringSpec.END_NEVER
+            endType = RecurringSpec.END_FOREVER
         )
         assertEquals("Every week on Mon, Fri.", weekly.formatRepeatSentence())
 
-        val yearly = monthlyUntil.copy(frequency = "Yearly", interval = 1, endType = RecurringSpec.END_NEVER)
+        val yearly = monthlyUntil.copy(frequency = "Yearly", interval = 1, endType = RecurringSpec.END_FOREVER)
         assertEquals("Every year on Aug 17.", yearly.formatRepeatSentence())
     }
 }
