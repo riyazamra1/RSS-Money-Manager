@@ -190,7 +190,7 @@ object ReportExportScreen {
                     context = activity,
                     root = root,
                     activeOverlays = overlays,
-                    title = label,
+                    title = title,
                     items = options,
                     selectedIndex = selectedIdx,
                     onSelected = { idx ->
