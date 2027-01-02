@@ -240,7 +240,7 @@ class NavigationTemplatesAndWalletsTest {
             put(org.json.JSONObject().apply { put("name", "Third Wallet"); put("type", "Savings"); put("icon", "🐷") })
         }
         appContext.getSharedPreferences("money_manager", Context.MODE_PRIVATE)
-            .edit().putString("wallets", wallets.toString()).apply()
+            .edit().putString("wallets", wallets.toString()).putString("wallets_json", wallets.toString()).apply()
 
         val root = android.widget.FrameLayout(appContext)
         val overlays = mutableListOf<View>()
