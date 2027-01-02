@@ -418,7 +418,7 @@ class FullScreenFeaturesAndLockLogoTest {
                 "Wallet currency picker must open full-screen single-choice overlay",
                 root.findViewWithTag<View>("single_choice_fullscreen")
             )
-            assertNull("Wallet currency picker must not open an AlertDialog", ShadowDialog.getLatestDialog())
+            assertTrue("Wallet currency picker must not open an AlertDialog", ShadowDialog.getShownDialogs().none { it.isShowing })
             walletActivity.onBackPressedDispatcher.onBackPressed()
             ShadowLooper.idleMainLooper()
             assertNull(
